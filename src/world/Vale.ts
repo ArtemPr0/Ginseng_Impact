@@ -207,6 +207,20 @@ export function buildVale(api: RealmApi, link: (at: Vector3, radius: number, hei
     const fallTop = vy - 0.35, fallFoot = (CLOUD_LEVEL.vale ?? -30) + 2;
     api.place(cascade({ x: riverX + valeMeander(lip), z: lip, top: fallTop, height: fallTop - fallFoot, width: 6.8, yaw: 0, curve: 9, foot: false }));
     api.water?.(riverX - 5 - VALE_MEANDER_AMP, riverX + 5 + VALE_MEANDER_AMP, z0, lip, vy - 0.35);
+    // Its head end pours off the north edge too (the playtest of 2026-11-18, round 4: it stopped flat on the grass a
+    // few metres short of the drop): a short reach from the head, flowing north, then a fall into the clouds.
+    let north = z0;
+    while (north > z0 - 40 && api.h(riverX + valeMeander(north), north) > vy - 3) north -= 0.5;
+    const nLip = north + 1.5;
+    const head: Array<[number, number, number]> = [];
+    // (The grass rim at the head stands over the water: the reach runs up over it, a hand deep, then off.)
+    const over = (x: number, z: number) => Math.max(vy - 0.34, Math.max(api.h(x, z), api.h(x - 2, z), api.h(x + 2, z)) + 0.08);
+    for (let z = z0 + 6; z > nLip; z -= 1) head.push([riverX + valeMeander(z), z, over(riverX + valeMeander(z), z)]);
+    const lipY = over(riverX + valeMeander(nLip), nLip);
+    head.push([riverX + valeMeander(nLip), nLip, lipY]);
+    api.place(waterRibbon(head, 6.6, [0x041628, 0x1c5a8a, 0xa8d0ff], 1.7));
+    api.place(cascade({ x: riverX + valeMeander(nLip), z: nLip, top: lipY, height: lipY - fallFoot, width: 6.8, yaw: Math.PI, curve: 9, foot: false }));
+    api.water?.(riverX - 5 - VALE_MEANDER_AMP, riverX + 5 + VALE_MEANDER_AMP, nLip, z0, vy - 0.35);
   }
   const bridgeZ = Z + 40;
   // The gnomes' ferry: two gnomes rowing a boat up and down the river below the bridge, past the landing (Pois pier),
@@ -218,7 +232,9 @@ export function buildVale(api: RealmApi, link: (at: Vector3, radius: number, hei
     let t = 0;
     api.place(modelLandmark('boat', start.x, start.z, vy - 0.3, { collider: 'none',
       onLoad: (m) => {
-        for (const [dz, model] of [[0.55, 'cup-gnome'], [-0.45, 'gnome-brother']] as const) {
+        // On the two thwarts (measured headless: their tops 0.53 m at z -0.5..-0.1 and 0.7..1.0); at 0.55 the cup gnome
+        // sat over the oars' inboard shafts, standing on them (the playtest of 2026-11-18, round 4).
+        for (const [dz, model] of [[0.85, 'cup-gnome'], [-0.3, 'gnome-brother']] as const) {
           const rig = new Rig({ id: 'ferry-gnome', name: 'Gnome', title: '', element: 'fog', weapon: 'staff', maxHp: 1, atk: 1, accent: PALETTE_GOLD }, model);
           rig.root.position.set(0, 0.32, dz);
           // Facing the way the boat goes (facing the stern, as real rowers do, read as the boat going backwards: the
