@@ -17,27 +17,28 @@ W, H = (1080, 1920) if vertical else (1920, 1080)
 FPS = 30
 
 # (shot, seconds to use, start offset in seconds, card or None, transition into the NEXT shot in seconds)
+# (FULL stays under the game score's 57.7 s.)
 FULL = [
-    ('s1-vortex', 4.2, 0.0, 'title', 0.8),
+    ('s1-vortex', 3.5, 0.0, 'title', 0.8),
     ('s2-falls', 2.6, 0.0, 's2', 0.8),
     ('s3-cathedral', 2.6, 0.0, 's3', 0.8),
     ('s4-village', 2.6, 0.0, 's4', 0.8),
     ('s5-lune', 2.8, 0.0, 's5', 0.8),
-    ('g13-sunken', 4.0, 1.4, 'g13', 0.5),
+    ('g13-sunken', 3.4, 1.4, 'g13', 0.5),
     # The skeletons: a leg off and it hops, both off and it falls and crawls at him; then the kills, the bones collapsing.
     ('g1-limbs', 4.6, 0.4, 'g1', 0.25),
-    ('g1-limbs', 3.2, 6.0, None, 0.25),
-    ('g2-earth', 3.4, 0.2, 'g2', 0.25),
+    ('g1-limbs', 2.7, 6.1, None, 0.25),
+    ('g2-earth', 3.0, 0.2, 'g2', 0.25),
     # The whole crush, from the hole opening to the last of the castle falling in.
-    ('g3-castle', 6.8, 1.0, 'g3', 0.25),
-    ('g8-tornado', 3.5, 0.3, 'g8', 0.25),
-    ('g9-spider', 3.0, 1.0, 'g9', 0.25),
+    ('g3-castle', 6.0, 1.3, 'g3', 0.25),
+    ('g8-tornado', 3.1, 0.3, 'g8', 0.25),
+    ('g9-spider', 2.7, 1.0, 'g9', 0.25),
     # The wall up, the snail's rings breaking on it, the wall thrown back into the snail.
-    ('g12-snail', 6.2, 0.5, 'g12', 0.25),
-    ('g4-house', 4.4, 1.2, 'g4', 0.25),
+    ('g12-snail', 5.6, 0.7, 'g12', 0.25),
+    ('g4-house', 3.9, 1.2, 'g4', 0.25),
     ('g10-knight-house', 3.8, 1.2, 'g10', 0.25),
     ('g11-knight-head', 3.8, 1.2, 'g11', 0.25),
-    ('g6-mushrooms', 5.0, 0.6, 'g6', 0.8),
+    ('g6-mushrooms', 4.0, 0.9, 'g6', 0.8),
     ('s6-outro', 4.6, 0.0, 'end', 0.0),
 ]
 SHORT = [
