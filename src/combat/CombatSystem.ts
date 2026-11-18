@@ -47,7 +47,7 @@ import { loadModel, ModelRig } from '../models/ModelRig';
 import { Vfx } from './Vfx';
 import { PRESENT_MODELS } from '../data/colliderGrids';
 import type { HeightWorld } from '../world/Colliders';
-import { pushOut, SolidBodies, type PushBody } from './Solid';
+import { blocksHero, pushOut, SolidBodies, type PushBody } from './Solid';
 import { edgeSafeReach, flightTime, lungeReach, SLOW_MO } from './Juice';
 import { blowKindOf, breaksThings, coneSmash } from './Smash';
 import { Gore } from './Gore';
@@ -2467,7 +2467,7 @@ export class CombatSystem {
     const bodies = this.bodies;
     bodies.length = 0;
     for (const e of this.enemies) {
-      if (!e.alive || e.def.flying || e.def.passive || e.def.solid || Math.abs(e.pos.x - c.pos.x) > 12 || Math.abs(e.pos.z - c.pos.z) > 12) continue;
+      if (!blocksHero(e) || Math.abs(e.pos.x - c.pos.x) > 12 || Math.abs(e.pos.z - c.pos.z) > 12) continue;
       const sc = e.def.scale ?? 1;
       bodies.push({ pos: e.pos, r: e.def.bodyRadius * sc, alive: true, height: e.def.height * sc });
     }

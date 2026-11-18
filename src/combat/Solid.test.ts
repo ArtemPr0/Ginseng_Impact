@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HeightWorld } from '../world/Colliders';
-import { HERO_R, pushOut, SolidBodies, type PushBody, type SolidBody } from './Solid';
+import { HERO_R, pushOut, SolidBodies, type PushBody, type SolidBody, blocksHero } from './Solid';
 
 const flat = { heightAt: () => 0 };
 
@@ -108,5 +108,21 @@ describe('pushOut', () => {
     const away = { x: 4, y: 0, z: 0 };
     pushOut({ x: 1, y: 0, z: 0 }, [body(0, 0, 3)], free, away);
     expect(away.x).toBe(4);
+  });
+});
+
+describe('blocksHero: which mobs the hero cannot walk through', () => {
+  const def = { flying: false, passive: false, solid: false };
+  it('a mob on its feet blocks', () => {
+    expect(blocksHero({ alive: true, held: false, thrown: null, def })).toBe(true);
+  });
+  it('one the hero holds (or has thrown) does not: it shoved him across the plaza (trailer 2026-11-18)', () => {
+    expect(blocksHero({ alive: true, held: true, thrown: null, def })).toBe(false);
+    expect(blocksHero({ alive: true, held: false, thrown: {}, def })).toBe(false);
+  });
+  it('dead, flying, passive or standable ones do not', () => {
+    expect(blocksHero({ alive: false, held: false, thrown: null, def })).toBe(false);
+    expect(blocksHero({ alive: true, held: false, thrown: null, def: { ...def, flying: true } })).toBe(false);
+    expect(blocksHero({ alive: true, held: false, thrown: null, def: { ...def, solid: true } })).toBe(false);
   });
 });

@@ -90,3 +90,11 @@ export function pushOut(p: { x: number; y: number; z: number }, bodies: Iterable
     }
   }
 }
+
+/**
+ * A mob the hero cannot walk through on foot: alive, on its own feet (not held or in the air from a throw: the one in
+ * Sir Aldric's hand shoved him across the plaza), not a flyer, a drifting critter or a standable body.
+ */
+export function blocksHero(e: { alive: boolean; held: boolean; thrown: unknown; def: { flying?: boolean; passive?: boolean; solid?: unknown } }): boolean {
+  return e.alive && !e.held && !e.thrown && !e.def.flying && !e.def.passive && !e.def.solid;
+}
