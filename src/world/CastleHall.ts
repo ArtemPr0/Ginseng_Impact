@@ -10,6 +10,7 @@
  * clear aisle 8 m wide down the middle; pillars in four rows either side, at x ±7.5 and ±11.5 from its middle and
  * z −11.5, −5, 4 and 10.5, each about 2.4 m through.
  */
+import { CROWN, crownBase } from './Crown';
 import { Color, Group, type Mesh, type MeshStandardMaterial, PointLight, Vector3 } from 'three';
 import { CASTLE_HALL, LAYOUT, SINK } from '../data/world';
 import { MODELS } from '../data/models';
@@ -37,6 +38,9 @@ export const CASTLE_DOOR = { x: LAYOUT.castle.x, z: LAYOUT.castle.z + 10, rise: 
 const BLUE_FIRE = { core: 0x3a7bff, inner: 0xd6e6ff, ember: 0x1a3cff };
 const face = (yaw: number) => Math.PI / 2 - yaw;
 const PILLAR_X = [-11.5, -7.5, 7.5, 11.5];
+/** The crown model's width across its rim at its registry height (measured headless: 0.649 m at 0.4 m tall). */
+const CROWN_MODEL_WIDTH = 0.649 * (MODELS['giant-crown'].height / 0.4);
+
 const PILLAR_Z = [-11.5, -5, 4, 10.5];
 
 function restyle(model: ModelRig, fn: (mat: MeshStandardMaterial) => void): void {
@@ -49,7 +53,7 @@ function restyle(model: ModelRig, fn: (mat: MeshStandardMaterial) => void): void
   });
 }
 
-export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what: string, line?: string) => void, groundAt: (x: number, z: number) => number): Interactable[] {
+export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what: string, line?: string) => void, groundAt: (x: number, z: number) => number, crownSeat?: (out: Vector3) => boolean): Interactable[] {
   const R = CASTLE_HALL;
   const x = R.x, z = R.z, y = R.y;
   api.realm(R.id);
@@ -103,11 +107,12 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   api.group.add(moonLight);
   const halo = glow(0x8fb0ff, 9, DAIS.x, y + 7.6, DAIS.z - 1.8, 0.35);
 
-  // Sir Bonesworth on the throne, the lost crown on his skull (ThroneKeeper: ask him three times). The crown is a real
-  // crown now, 0.4 m tall and too wide for any head, slipping over his brow; it hung huge over the empty throne before (the playtest of
-  // 2026-11-14: "the crown is massive and looks strange as its not on anyones head").
+  // Sir Bonesworth on the throne, the lost crown on his skull (ThroneKeeper: ask him three times). It hung huge over the
+  // empty throne once (the playtest of 2026-11-14), then sat 0.65 m wide on a 0.32 m skull; now it fits a head (Crown.ts).
   const keeper = new ThroneKeeper();
-  const seat = { x: T.x, y: floor + 0.5, z: T.z + 0.3 };
+  // (Measured headless: the seat's top is 0.97 m over the floor and its front edge 0.45 m in front of the throne's middle;
+  // seated 0.25 m further back his shins and feet were inside its front, the playtest of 2026-11-18 round 4.)
+  const seat = { x: T.x, y: floor + 0.5, z: T.z + 0.55 };
   const aside = { x: T.x + 3.3, y: floor, z: T.z + 2.2 };
   let keeperRig: ModelRig | null = null;
   let keeperRoot: Group | null = null;
@@ -115,7 +120,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     yaw: face(Math.PI / 2), clip: 'sit', collider: 'none',
     update: (_dt, root, model) => { keeperRoot = root; keeperRig = model; },
   }));
-  const CROWN_H = 0.4;
+  const CROWN_H = MODELS['giant-crown'].height * (CROWN.width / CROWN_MODEL_WIDTH);
   const head = new Vector3();
   const from = new Vector3();
   let fly = -1;
@@ -126,16 +131,18 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     update: (dt, root, _m, player) => {
       crownTilt += dt;
       if (keeper.crown === 'keeper') {
+        const top = (keeperRig as ModelRig | null)?.bone(/headtop_end$/i);
         const bone = (keeperRig as ModelRig | null)?.bone(/head$/i);
-        if (bone) { bone.getWorldPosition(head); head.y += 0.1; } else head.set(seat.x, seat.y + 1.45, seat.z);
+        if (top) { top.getWorldPosition(head); head.y = crownBase(head.y); } else if (bone) { bone.getWorldPosition(head); head.y += 0.2 - CROWN.sink; } else head.set(seat.x, seat.y + 1.1, seat.z);
         root.position.copy(head);
-        // Too big: it rides low and tipped, rocking as he breathes.
-        root.rotation.set(0.12, crownTilt * 0.1, 0.28 + Math.sin(crownTilt * 1.3) * 0.05);
+        // A touch askew on a skull, rocking a little as he breathes.
+        root.rotation.set(0.05, crownTilt * 0.1, 0.1 + Math.sin(crownTilt * 1.3) * 0.03);
         fly = -1;
         return;
       }
       // Thrown to the hero: an arc over 0.9 s, spinning, then it sits on their head wherever they go.
-      const onHero = head.set(player.x, player.y + 1.82, player.z);
+      // (On the hero's head, wherever the head is: Crown.ts; main finds it on the hero's rig.)
+      const onHero = crownSeat?.(head) ? head : head.set(player.x, player.y + 1.75, player.z);
       if (fly < 0) { fly = 0; from.copy(root.position); }
       if (fly < 1) {
         fly = Math.min(1, fly + dt / 0.9);
@@ -144,7 +151,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
         root.rotation.set(0, fly * Math.PI * 6, 0);
       } else {
         root.position.copy(onHero);
-        root.rotation.set(0.06, crownTilt * 0.3, 0.1);
+        root.rotation.set(0.03, crownTilt * 0.3, 0.04);
       }
     },
   }));

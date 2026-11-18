@@ -1,3 +1,4 @@
+import { CROWN, crownBase } from './world/Crown';
 import { CameraBob } from './render/CameraBob';
 import { SKILLS } from './combat/Skills';
 import { aimPoint, AIM_RANGE, SpellBuffer, spellRange, AimHold, aimShape, holeLift } from './combat/Aim';
@@ -498,6 +499,15 @@ const adventures = new Adventures({
 });
 area.hooks.events = events;
 area.hooks.snailBody = () => combat.enemies.find((e) => e.def.kind === 'moonsnail');
+// The lost crown on the active hero's head: under the top of the head where the rig has one, on Orlan's hat cone.
+area.hooks.crownSeat = (out) => {
+  const r = rigs[party.activeIndex];
+  const top = r.model?.bone(/headtop_end$/i);
+  if (top) { top.getWorldPosition(out); out.y = crownBase(out.y); return true; }
+  r.root.getWorldPosition(out);
+  out.y += CROWN.hatRest * r.root.scale.y;
+  return true;
+};
 area.hooks.soundWanted = () => adventures.quests.stage('sound') === 'active';
 area.hooks.foundSound = () => adventures.foundSound();
 area.hooks.teleport = teleport;
