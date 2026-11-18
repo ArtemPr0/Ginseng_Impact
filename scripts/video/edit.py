@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""python3 scripts/video/edit.py <workDir> <music> <out.mp4> [--vertical] [--short] [--music-start=S]
+
+Cuts the Cobalt Reverie trailer from <workDir>/raw/<shot>/NNNNN.jpg (scripts/video/record.sh) and
+<workDir>/raw/cards/*.png (trailer-cards.js), in the @ozavry_ reel style: slow push-ins that dissolve into one
+another under a poetic caption, then gameplay cut on the beat, then the end card. A soft vignette, a little film
+grain and a gentle cobalt-violet grade over everything. --vertical makes a 1080x1920 crop (Reels/Shorts), --short
+keeps only the reel's ~16 s (four vistas, three fights, the end card)."""
+import subprocess, sys
+from pathlib import Path
+
+work, music, out = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+vertical, short = '--vertical' in sys.argv, '--short' in sys.argv
+mstart = next((float(a.split('=')[1]) for a in sys.argv if a.startswith('--music-start=')), 0.0)
+raw, cards = work / 'raw', work / 'raw' / 'cards'
+W, H = (1080, 1920) if vertical else (1920, 1080)
+FPS = 30
+
+# (shot, seconds to use, start offset in seconds, card or None, transition into the NEXT shot in seconds)
+FULL = [
+    ('s1-vortex', 5.0, 0.0, 'title', 0.8),
+    ('s2-falls', 3.0, 0.0, 's2', 0.8),
+    ('s3-cathedral', 3.0, 0.0, 's3', 0.8),
+    ('s4-village', 3.0, 0.0, 's4', 0.8),
+    ('s5-lune', 3.0, 0.0, 's5', 0.5),
+    ('g1-limbs', 6.0, 0.3, 'g1', 0.25),
+    ('g2-earth', 4.0, 0.2, 'g2', 0.25),
+    ('g3-castle', 5.0, 0.5, 'g3', 0.25),
+    ('g8-tornado', 4.5, 0.3, 'g8', 0.25),
+    ('g9-spider', 4.0, 1.0, 'g9', 0.25),
+    ('g4-house', 5.6, 0.4, 'g4', 0.25),
+    ('g5-ice', 4.0, 0.2, 'g5', 0.25),
+    ('g6-mushrooms', 3.5, 0.2, 'g6', 0.25),
+    ('g7-grab', 4.2, 0.2, 'g7', 0.8),
+    ('s6-outro', 6.0, 0.0, 'end', 0.0),
+]
+SHORT = [
+    ('s1-vortex', 3.2, 1.0, 'title', 0.6),
+    ('g1-limbs', 2.6, 1.6, None, 0.2),
+    ('g2-earth', 2.4, 0.3, None, 0.2),
+    ('g3-castle', 2.4, 2.0, None, 0.2),
+    ('g8-tornado', 2.4, 0.6, None, 0.2),
+    ('g4-house', 3.0, 3.2, None, 0.6),
+    ('s6-outro', 3.2, 2.0, 'end', 0.0),
+]
+EDIT = [s for s in (SHORT if short else FULL) if (raw / s[0]).is_dir()]
+
+args, chains = ['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error'], []
+for i, (shot, dur, start, card, _) in enumerate(EDIT):
+    args += ['-framerate', str(FPS), '-start_number', str(int(start * FPS)), '-i', str(raw / shot / '%05d.jpg')]
+crop = 'crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale=1080:1920:flags=lanczos,' if vertical else ''
+for i, (shot, dur, start, card, _) in enumerate(EDIT):
+    chains.append(f'[{i}:v]trim=duration={dur},setpts=PTS-STARTPTS,{crop}fps={FPS},format=yuv420p,setsar=1[v{i}]')
+# Dissolves between shots (xfade offsets are on the joined timeline).
+cur, t = 'v0', EDIT[0][1]
+starts = [0.0]
+for i in range(1, len(EDIT)):
+    tr = EDIT[i - 1][4] or 0.04
+    off = t - tr
+    starts.append(off)
+    chains.append(f'[{cur}][v{i}]xfade=transition=fade:duration={tr}:offset={off:.3f}[x{i}]')
+    cur, t = f'x{i}', off + EDIT[i][1]
+total = t
+# Captions: each fades in after its shot starts and out before it ends.
+n_in = len(EDIT)
+card_inputs = []
+for i, (shot, dur, start, card, _) in enumerate(EDIT):
+    if not card: continue
+    f = cards / f"{'v-' if vertical else ''}{card}.png"
+    if not f.exists(): continue
+    k = n_in + len(card_inputs)
+    card_inputs.append(f)
+    a = starts[i] + (0.5 if card not in ('title', 'end') else 0.7)
+    b = starts[i] + dur - (0.4 if card != 'end' else 0.0)
+    fo = min(b, total) - 0.6
+    chains.append(f'[{k}:v]format=rgba,fade=in:st={a:.2f}:d=0.6:alpha=1,fade=out:st={fo:.2f}:d=0.6:alpha=1[c{k}]')
+    chains.append(f'[{cur}][c{k}]overlay=0:0:enable=\'between(t,{a:.2f},{min(b, total):.2f})\'[o{k}]')
+    cur = f'o{k}'
+for f in card_inputs:
+    args += ['-loop', '1', '-framerate', str(FPS), '-t', f'{total:.2f}', '-i', str(f)]
+# The reel grade: a touch more saturation and violet in the shadows, film grain, a soft vignette; fade from and to black.
+chains.append(f'[{cur}]eq=saturation=1.12:contrast=1.04,colorbalance=bs=0.04:rs=0.02,noise=alls=7:allf=t,'
+              f'vignette=PI/4.6,fade=in:st=0:d=0.8,fade=out:st={total - 1.0:.2f}:d=1.0,format=yuv420p[vout]')
+m = len(EDIT) + len(card_inputs)
+args += ['-ss', str(mstart), '-i', music]
+chains.append(f'[{m}:a]atrim=0:{total:.2f},asetpts=PTS-STARTPTS,afade=in:st=0:d=0.5,afade=out:st={total - 2.0:.2f}:d=2.0[aout]')
+args += ['-filter_complex', ';'.join(chains), '-map', '[vout]', '-map', '[aout]',
+         '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-r', str(FPS),
+         '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-t', f'{total:.2f}', out]
+subprocess.run(args, check=True)
+print(f'{out}: {total:.1f}s, {len(EDIT)} shots, {len(card_inputs)} cards, {W}x{H}')
