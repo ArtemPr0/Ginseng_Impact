@@ -233,6 +233,20 @@ describe('nothing floats (playtest 2026-11-17: blocks hanging in the air over a 
   });
 });
 
+describe('a cloud of blocks never holds itself up (playtest 2026-11-18, third round: a thrown Stone Wall hung in the air in pieces)', () => {
+  it('a sleeping block with a gap under it, over a lower block it does not touch, falls onto it', () => {
+    const sim = new DebrisSim(() => 0);
+    const low = sim.add({ x: 0, y: 0.5, z: 0, r: 0.87, box: { x: 0.5, y: 0.5, z: 0.5 } });
+    // 0.6 m of air between them: within the bounding spheres' reach, not touching.
+    const high = sim.add({ x: 0.2, y: 2.1, z: 0, r: 0.87, box: { x: 0.5, y: 0.5, z: 0.5 } });
+    for (let i = 0; i < 60; i++) sim.step(1 / 60);
+    high.y = 2.1; high.vx = high.vy = high.vz = 0; high.awake = false;
+    for (let i = 0; i < 90; i++) sim.step(1 / 60);
+    expect(high.y).toBeLessThan(1.6);
+    expect(low.y).toBeLessThan(0.6);
+  });
+});
+
 describe('falling through a building\'s column (playtest 2026-11-18: pieces "teleport to their previous position a bit, then drop")', () => {
   /** A solid column 5 m tall over |x| < 2 (a wall or roof still standing above), the ground at 0; `below` asks for surfaces under it. */
   const column = (x: number, _z: number, _y: number, _p?: unknown, below?: number) => {

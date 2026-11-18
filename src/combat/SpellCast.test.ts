@@ -423,6 +423,59 @@ describe('the black hole\'s collapse (critic round 2: it burst as a flat white d
   });
 });
 
+describe('the black hole ends as in the reel (playtest 2026-11-18, third round: "more epic than just purple smoke")', () => {
+  const named = (scene: Group, n: string) => { let f = null as null | Group; scene.traverse((o) => { if (o.name === n) f = o as Group; }); return f as Group | null; };
+  it('keeps what it swallowed and, when it bursts, blasts it all out wide and it rains down', () => {
+    const { host, sim } = fakeHost();
+    const pieces = [0.4, -0.6, 1.2].map((x) => sim.add({ x, y: 0.3, z: 10, r: 0.3, box: { x: 0.2, y: 0.2, z: 0.2 }, density: 2000, obj: new Group() as never }));
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 1, new Vector3(0, 0, 10));
+    let t = 0, burstAt = -1;
+    const speed = (p: typeof pieces[0]) => Math.hypot(p.vx, p.vz);
+    let fastest = 0;
+    for (let i = 0; i < 120; i++) {
+      sc.update(0.05); sim.step(0.05); t += 0.05;
+      if (burstAt < 0 && pieces.some((p) => speed(p) > 8)) burstAt = t;
+      if (burstAt > 0) fastest = Math.max(fastest, ...pieces.map(speed));
+    }
+    for (const p of pieces) expect(p.dead).toBeFalsy();
+    expect(burstAt).toBeGreaterThan(5);
+    expect(fastest).toBeGreaterThan(12);
+    for (const p of pieces) expect((p.obj as unknown as Group).scale.x).toBeGreaterThan(0.8);
+    // Flung out, far from where it was eaten, and coming down.
+    expect(Math.max(...pieces.map((p) => Math.hypot(p.x, p.z - 10)))).toBeGreaterThan(10);
+  });
+  it('a shockwave ring spreads flat and wide from the point it collapsed to, then is gone', () => {
+    const { host, scene } = fakeHost();
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 1, new Vector3(0, 0, 10));
+    let widest = 0, seen = false;
+    for (let i = 0; i < 160; i++) {
+      sc.update(0.05);
+      const r = named(scene, 'hole-shock');
+      if (r) { seen = true; widest = Math.max(widest, r.scale.x); expect(Math.abs(r.rotation.x + Math.PI / 2)).toBeLessThan(0.3); }
+    }
+    expect(seen).toBe(true);
+    expect(widest).toBeGreaterThan(25);
+    expect(named(scene, 'hole-shock')).toBeNull();
+  });
+  it('the view goes dark violet as it implodes (no trip warp: its colours swirled for seconds), then flashes when it bursts', () => {
+    const calls: string[] = [];
+    const { host, scene } = fakeHost({ trip: () => calls.push('trip'), pulse: (n: number) => calls.push(`pulse ${n}`) } as never);
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 1, new Vector3(0, 0, 10));
+    let dark = 0;
+    for (let i = 0; i < 80; i++) {
+      sc.update(0.1);
+      const d = named(scene, 'hole-dark') as unknown as { scale: Vector3; material: { opacity: number } } | null;
+      if (d && !calls.length) { dark = Math.max(dark, d.material.opacity); expect(d.scale.x).toBeGreaterThan(40); }
+    }
+    expect(dark).toBeGreaterThan(0.3);
+    expect(calls).toEqual(['pulse 1']);
+    expect(named(scene, 'hole-dark')).toBeNull();
+  });
+});
+
 describe('Wrecking Charge leaves a speed wake (critic round 3: the rush showed nothing on screen)', () => {
   it('feeds a ribbon trail behind him while he rushes, and lets it go when the rush ends', () => {
     const trails: Array<{ id: string; on: boolean; ay: number; by: number }> = [];

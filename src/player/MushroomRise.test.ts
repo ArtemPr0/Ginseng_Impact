@@ -155,6 +155,25 @@ describe('fungusLayout: one slice of the wall is many tiny mushrooms grown on to
     expect(sd(f.map((m) => m.z - slice.z))).toBeGreaterThan(0.15);
     for (const m of f) expect(Math.hypot(m.x - slice.x, m.z - slice.z)).toBeLessThan(1.4);
   });
+  it('dense and thick enough to look like it holds her (playtest 2026-11-18, third round: "too big gaps"): from behind and from the side its caps cover the wall', () => {
+    // Each drawn mushroom covers about r either side of its foot and from its foot up to its cap (1.6 r h tall).
+    const covered = (u: (m: typeof f[0]) => number, lo: number, hi: number) => {
+      let hit = 0, all = 0;
+      for (let y = slice.ground + 0.3; y < slice.top - 0.2; y += 0.1) for (let w = lo; w <= hi; w += 0.05) {
+        all++;
+        if (f.some((m) => Math.abs(u(m) - w) < m.r * 0.9 && y >= m.y - 0.05 && y <= m.y + 1.6 * m.r * m.h)) hit++;
+      }
+      return hit / all;
+    };
+    const lat = (m: typeof f[0]) => (m.z - slice.z) * slice.dx - (m.x - slice.x) * slice.dz;
+    const along = (m: typeof f[0]) => (m.x - slice.x) * slice.dx + (m.z - slice.z) * slice.dz;
+    const mid = f.reduce((t, m) => t + lat(m), 0) / f.length;
+    expect(covered(lat, mid - 0.3, mid + 0.3)).toBeGreaterThan(0.9);
+    // (Side on: one slice spans its share of the path, 0.4 m.)
+    expect(covered(along, -0.2, 0.2)).toBeGreaterThan(0.9);
+    const avg = f.reduce((t, m) => t + m.r, 0) / f.length;
+    expect(avg).toBeGreaterThan(0.2);
+  });
   it('the same slice always grows the same way (no flicker when redrawn)', () => {
     expect(fungusLayout(slice)).toEqual(f);
   });

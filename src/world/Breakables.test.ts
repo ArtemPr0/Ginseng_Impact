@@ -464,7 +464,7 @@ describe('impact (playtest 2026-11-18, second round: "the thing that breaks is t
     mesh.position.y = 10;
     root.add(mesh);
     new Group().add(root);
-    return { id: 'crowned-head', object: root, footprints: [], size: 21 };
+    return { id: 'crowned-head', object: root, footprints: [], size: 21, solid: true };
   }
   it('a body thrown into a monolith (the crowned head) knocks a crater just where it struck and stops there', () => {
     const b = new Breakables(world());
@@ -490,6 +490,27 @@ describe('impact (playtest 2026-11-18, second round: "the thing that breaks is t
     b.register(target);
     expect(b.impact(10, 1.5, 10, 1)).toBe('through');
     expect(b.impact(500, 1.5, 500, 1)).toBe('none');
+  });
+  it('hit again after the crater (a spell, the body bursting): still only what is hit breaks, the head never comes down (playtest 2026-11-18, third round: "it shouldn\'t collapse the entire head")', () => {
+    const b = new Breakables(world());
+    b.register(head());
+    b.impact(-10, 1.5, 0, 1.1);
+    for (let i = 0; i < 6; i++) b.damageAt(-9.5, 1.5 + i * 0.3, 0, 1.6, 'skill');
+    b.damageAt(-9.5, 2, 0, 3, 'heavy');
+    const e = b.entries[0];
+    expect(e.state).not.toBe('rubble');
+    for (let i = 0; i < 300; i++) b.update(1 / 60, { x: -30, z: 0 });
+    const gone = e.chunks.filter((c) => !c.standing);
+    for (const c of gone) expect(Math.hypot(c.x + 9.5, c.y - 2, c.z), `chunk at ${c.x.toFixed(1)},${c.y.toFixed(1)},${c.z.toFixed(1)}`).toBeLessThan(3 + Math.min(c.r, 1) + 0.5);
+    expect(e.chunks.filter((c) => c.standing).length).toBeGreaterThan(e.chunks.length * 0.8);
+  });
+  it('a big building that is not solid stone (a castle) still drops what a hole leaves unheld', () => {
+    const b = new Breakables(world());
+    const t = head();
+    b.register({ ...t, id: 'castle', solid: undefined });
+    b.impact(-10, 1.5, 0, 1.1);
+    for (let i = 0; i < 40; i++) b.damageAt(-10 + (i % 20), 0.5 + Math.floor(i / 20) * 3.3, -10 + (i % 7) * 3, 3, 'heavy');
+    expect(b.entries[0].chunks.some((c) => c.fell)).toBe(true);
   });
   it('struck along a flight before it is cut, the blows wait as one: no tunnel of queued holes landing all at once', async () => {
     const { SyncFracturer } = await import('./FractureObject');

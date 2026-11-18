@@ -20,4 +20,8 @@ describe('breakKindOf: what a thing is made of when it breaks', () => {
   it('nothing solid is brief any more (rocks and barrels used to shrink away like leaves)', () => {
     for (const id of ['boulder', 'barrel', 'grave', 'gem', 'tavern-table', 'skull-pile']) expect(breakKindOf(id).brief).toBeUndefined();
   });
+  it('carved statues are solid stone (one piece with no inside: a hole never brings the rest down); buildings are not', () => {
+    for (const id of ['crowned-head', 'colossus-statue']) expect(breakKindOf(id).solid).toBe(true);
+    for (const id of ['castle', 'cathedral', 'village-house', 'round-tower', 'boulder']) expect(breakKindOf(id).solid).toBeUndefined();
+  });
 });

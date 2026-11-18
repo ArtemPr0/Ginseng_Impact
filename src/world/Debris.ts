@@ -498,6 +498,9 @@ export class DebrisSim {
       for (const q of b) {
         if (q === p || q.dead || q.y >= p.y) continue;
         if (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) >= (p.r + q.r) * 1.05) continue;
+        // Touching from below: its top up to p's bottom (the bounding spheres alone let a cloud of blocks with air
+        // between them hold each other up; playtest 2026-11-18, a thrown Stone Wall hung in the air in pieces).
+        if (q.y + this.reach(q) < p.y - this.reach(p) - 0.15) continue;
         const aq = this.across(q);
         if (Math.abs(p.x - q.x) < (ap.x + aq.x) * 0.8 && Math.abs(p.z - q.z) < (ap.z + aq.z) * 0.8) return true;
       }

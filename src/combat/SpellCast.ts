@@ -4,7 +4,7 @@
  * added: smashing what stands (Breakables), digging and scorching the ground (Craters), tearing limbs (Blood Moon), and
  * a rune circle where it is aimed. A shot flies from the hero's hand to the aim point and lands there.
  */
-import { Color, Group, Mesh, MeshStandardMaterial, OctahedronGeometry, Vector3, type Object3D } from 'three';
+import { BackSide, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, OctahedronGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
 import { ChainFx } from '../render/ChainFx';
 import { SpikeField } from '../render/SpikeField';
 import { WaterFx } from '../render/WaterFx';
@@ -18,7 +18,7 @@ import type { BlowKind } from '../world/Breakables';
 import { RuneCircles } from '../render/RuneCircle';
 import { Explosions } from '../render/Explosion';
 import { GroundFires } from '../render/GroundFire';
-import { BlackHoleFx, FireTornadoFx, StormTornadoFx } from '../render/VortexFx';
+import { BlackHoleFx, FireTornadoFx, HoleBurstFx, StormTornadoFx } from '../render/VortexFx';
 import { LEAP_RANGE, flightPoint, shotArc, tornadoStep, HOLE_LIFT } from './Aim';
 import { StoneWall, STAND, wallSource } from './StoneWall';
 import { Lightning } from '../render/Lightning';
@@ -59,6 +59,8 @@ export interface SpellHost {
   debris(): DebrisSim[];
   /** Blood Moon on for `seconds` (red sky, every blow severs, kills heal). */
   bloodMoon(seconds: number): void;
+  /** The grade's hit pulse, 0..1 (the black hole's burst). */
+  pulse?(strength: number): void;
   /** Rock Armor: the hero takes half damage for `seconds`. */
   armor?(seconds: number): void;
   announce(text: string): void;
@@ -76,7 +78,14 @@ export interface SpellHost {
 }
 
 interface Flight { mesh: Object3D; missile: SpellMissile; from: Vector3; to: Vector3; t: number; T: number; arc: number; spell: SpellDef; color: number }
-interface Hole { at: Vector3; cy: number; t: number; tick: number; tearAt: number; fx: BlackHoleFx; light?: { pos: Vector3; intensity: number; done: boolean }; lifted: Map<Enemy, { a: number; r: number }>; eaten: Set<Enemy> }
+interface Hole {
+  at: Vector3; cy: number; t: number; tick: number; tearAt: number; fx: BlackHoleFx; light?: { pos: Vector3; intensity: number; done: boolean };
+  lifted: Map<Enemy, { a: number; r: number }>; eaten: Set<Enemy>;
+  /** What reached its core, shrunk and held there (with its own scale) to be blasted out when it bursts. */
+  kept: Map<Piece, number>;
+  /** The dark violet dome over the view while it implodes. */
+  dark?: Mesh<SphereGeometry, MeshBasicMaterial>;
+}
 interface Tornado {
   kind: 'fire' | 'storm';
   at: Vector3; dir: { x: number; z: number }; t: number; tick: number; scorch: number; tearAt: number; boltAt: number;
@@ -97,6 +106,8 @@ const HOLE_UP = 10;
 const HOLE_SIZE = 2.4;
 /** A body this close to the core is eaten. */
 const HOLE_EAT = 1.6;
+/** How many pieces its core holds to blast out at the end (the rest are ground away). */
+const HOLE_KEEPS = 90;
 const TORNADO_S = 7;
 const TORNADO_RUN = 18;
 const STORM_S = 6;
@@ -104,6 +115,7 @@ const STORM_RUN = 6;
 const PLANT_LIFE = 20;
 
 const _v = new Vector3();
+const _v2 = new Vector3();
 const _w = new Vector3();
 const _c = new Color();
 const UP = new Vector3(0, 1, 0);
@@ -171,6 +183,7 @@ export class SpellCast {
   readonly reel: ReelMoves;
   private readonly flights: Flight[] = [];
   private readonly holes: Hole[] = [];
+  private readonly holeBursts: HoleBurstFx[] = [];
   private readonly tornados: Tornado[] = [];
   private readonly plants: Plant[] = [];
   private readonly rooted: Rooted[] = [];
@@ -269,7 +282,7 @@ export class SpellCast {
         h.scene.add(fx.group);
         const light = h.lights?.hold(s.color, 0, 34);
         light?.pos.copy(fx.group.position);
-        this.holes.push({ at: aim.clone(), cy, eaten: new Set(), t: 0, tick: 0, tearAt: 0.6, fx, light, lifted: new Map() });
+        this.holes.push({ at: aim.clone(), cy, eaten: new Set(), t: 0, tick: 0, tearAt: 0.6, fx, light, lifted: new Map(), kept: new Map() });
         // Space tears open: a flash and a ring, dust sucked toward it.
         h.lights?.flash(fx.group.position, 0xe8d8ff, 80, 40, 0.4);
         h.fx.shock(aim, s.color, 9, 0.6);
@@ -382,6 +395,7 @@ export class SpellCast {
     this.water.update(dt);
     if (this.charge) this.charging(dt);
     for (let i = this.holes.length - 1; i >= 0; i--) if (this.hole(this.holes[i], dt)) this.holes.splice(i, 1);
+    for (let i = this.holeBursts.length - 1; i >= 0; i--) if (this.holeBursts[i].update(dt)) this.holeBursts.splice(i, 1);
     for (let i = this.tornados.length - 1; i >= 0; i--) if (this.tornado(this.tornados[i], dt)) this.tornados.splice(i, 1);
     for (let i = this.rooted.length - 1; i >= 0; i--) {
       const r = this.rooted[i];
@@ -965,20 +979,31 @@ export class SpellCast {
       e.pos.x += (cx - e.pos.x) * Math.min(1, 6 * dt); e.pos.z += (cz - e.pos.z) * Math.min(1, 6 * dt);
       if (e.swallow < 0.05) { e.swallow = 0; e.object.visible = false; o.eaten.delete(e); }
     }
-    // Pieces spiral up into it and are ground away to nothing in the core.
+    // Pieces spiral up into it; at the core they are swallowed (shrunk and held there, to be blasted out when it
+    // bursts, as in the reel), or, past what it can hold, ground away to nothing.
+    for (const p of o.kept.keys()) {
+      p.x += (cx - p.x) * Math.min(1, 8 * dt); p.y += (cy - p.y) * Math.min(1, 8 * dt); p.z += (cz - p.z) * Math.min(1, 8 * dt);
+      p.vx = 0; p.vy = 0; p.vz = 0;
+    }
     for (const sim of h.debris()) {
       sim.push(cx, cz, R + 2, (p: Piece, dx: number, dz: number, d: number) => {
         sim.wake(p);
         const k = pull * dt;
         const inv = 1 / Math.max(0.5, d);
-        // Round (tangent), in, and up: lifted against gravity, faster the closer to the core.
-        p.vx += (-dz * inv * 9 - dx * inv * 4) * k;
-        p.vz += (dx * inv * 9 - dz * inv * 4) * k;
+        // Round (tangent), in, and up: lifted against gravity, faster the closer to the core; drawn in harder as it
+        // ages, so what it tore up is swallowed by the end (it orbited 5-7 m out for good, never eaten).
+        const late = Math.min(1, Math.max(0, (o.t - 1.5) / (HOLE_S - 2)));
+        const tan = 9 * (1 - 0.6 * late), inw = 4 + 22 * late;
+        p.vx += (-dz * inv * tan - dx * inv * inw) * k;
+        p.vz += (dx * inv * tan - dz * inv * inw) * k;
         p.vy += (9.81 + (cy - p.y) * 1.6) * k;
         const damp = Math.exp(-1.2 * dt);
         p.vx *= damp; p.vy *= damp; p.vz *= damp;
         const ob = p.obj as Object3D | undefined;
         if (Math.hypot(dx, p.y - cy, dz) < 2.2 && ob?.scale) {
+          const kept = o.kept.get(p);
+          if (kept !== undefined) { ob.scale.setScalar(Math.max(kept * 0.18, ob.scale.x * 0.9)); return; }
+          if (o.kept.size < HOLE_KEEPS) { o.kept.set(p, ob.scale.x); return; }
           ob.scale.multiplyScalar(0.88);
           if (ob.scale.x < 0.05) p.dead = true;
         }
@@ -994,13 +1019,51 @@ export class SpellCast {
       }
       h.fx.sparks(_v.set(cx, cy, cz), UP, 14, 0xe8d8ff, -6, 0.8);
     }
+    // Collapsing to a point: the screen darkens and warps round it.
+    // (A dome round the core, wide enough to hold the camera: the world behind it goes dark violet; the hole and its
+    // burst draw over it. The trip warp was tried: its colours swirled over the whole screen for seconds.)
+    if (!o.dark && o.t >= HOLE_S - 0.45) {
+      o.dark = new Mesh(new SphereGeometry(1, 24, 12), new MeshBasicMaterial({ color: 0x12052a, transparent: true, opacity: 0, side: BackSide, depthTest: false, depthWrite: false, fog: false }));
+      o.dark.name = 'hole-dark';
+      o.dark.renderOrder = 1;
+      o.dark.frustumCulled = false;
+      o.dark.scale.setScalar(80);
+      o.dark.position.set(cx, cy, cz);
+      h.scene.add(o.dark);
+      h.audio.spell('vortex');
+    }
+    if (o.dark) o.dark.material.opacity = Math.min(0.62, o.dark.material.opacity + dt * 1.6);
     if (o.t < HOLE_S) return false;
-    // It collapses to a point and bursts: everything it held is flung out and falls.
+    // It bursts (the reel, DfxdhxUEaDD 12.8-14.9 s): a white flash, a huge flat shockwave ring racing out across the
+    // sky, everything it swallowed blasted out wide to rain down, and dark smoke rolling where it was.
     o.fx.dispose();
     if (o.light) o.light.done = true;
     const top = new Vector3(cx, cy, cz);
-    h.lights?.flash(top, 0xc8a8ff, HOLE_BURST.flash, 60, 0.7);
+    h.pulse?.(1);
+    h.lights?.flash(top, 0xe8e0ff, HOLE_BURST.flash, 70, 0.9);
+    const ring = new HoleBurstFx(s.color, o.dark);
+    ring.group.position.copy(top);
+    h.scene.add(ring.group);
+    this.holeBursts.push(ring);
     this.explosions.burst(top, 6, { hot: HOLE_BURST.hot, smoke: 0.6 });
+    for (let k = 0; k < 7; k++) {
+      const a = (k / 7) * Math.PI * 2 + Math.random() * 0.5, r = 5 + Math.random() * 5;
+      h.smoke?.(_v.set(cx + Math.cos(a) * r, cy - 2 + Math.random() * 3, cz + Math.sin(a) * r), 4 + Math.random() * 3, 0x1c1226, 4.5);
+    }
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2;
+      h.fx.sparks(top, _v2.set(Math.cos(a), 0.15, Math.sin(a)), 18, 0xf0e4ff, 22, 1.4);
+    }
+    for (const [p, scale] of o.kept) {
+      const ob = p.obj as Object3D | undefined;
+      ob?.scale.setScalar(scale);
+      const a = Math.random() * Math.PI * 2, sp = 14 + Math.random() * 14;
+      p.x = cx + Math.cos(a) * 0.8; p.z = cz + Math.sin(a) * 0.8;
+      p.vx = Math.cos(a) * sp; p.vz = Math.sin(a) * sp; p.vy = 3 + Math.random() * 11;
+      p.wx = (Math.random() - 0.5) * 14; p.wy = (Math.random() - 0.5) * 14; p.wz = (Math.random() - 0.5) * 14;
+      for (const sim of h.debris()) if (sim.pieces.includes(p)) sim.wake(p);
+    }
+    o.kept.clear();
     h.fx.shock(o.at, 0xe8d8ff, 14, 0.8);
     for (const e of o.eaten) { e.swallow = 0; e.object.visible = false; e.object.scale.setScalar(0); }
     o.eaten.clear();
@@ -1014,7 +1077,7 @@ export class SpellCast {
     h.smash(cx, o.at.y + 1, cz, 4, 'spell');
     h.dig(cx, cz, 3.4, 1.4);
     for (const sim of h.debris()) sim.blast(cx, cy, cz, R + 4, 12);
-    h.shake(0.9);
+    h.shake(1.4);
     h.audio.spell('whoomph');
     return true;
   }

@@ -152,6 +152,8 @@ export interface BreakTarget {
   tree?: boolean;
   /** What its inside is (the cut faces, the rubble's weight and sound). Default stone. */
   material?: BreakKind;
+  /** A carved statue (the crowned head): one stone, no inside, so a hole in it never brings the rest down. */
+  solid?: boolean;
 }
 
 export interface ChunkState {
@@ -443,10 +445,13 @@ export class Breakables {
     }
     // (At least the chunk it hit; a punch through a hollow house's middle hits nothing.)
     if (!n && nearest && (!punch || nd <= radius + nearest.r)) { this.launch(b, nearest, lx, ly, lz, speed, radius); n = 1; }
-    // What is no longer held up falls under its own weight (but a monolith, the crowned head, holds over a tunnel).
-    if (!punch || b.target.size < MONOLITH) this.dropUnheld(b);
+    // What is no longer held up falls under its own weight; but a monolith (the crowned head: one carved stone) holds
+    // over any hole, whatever hits it (playtest 2026-11-18, third round: a crater at its foot, then a spell there,
+    // brought the whole head down).
+    const mono = !!b.target.solid || (punch && b.target.size >= MONOLITH);
+    if (!mono) this.dropUnheld(b);
     const left = b.chunks.filter((c) => c.standing).length;
-    if (!punch && left < b.chunks.length * LAST_STANDING) { this.collapse(b, x, y, z, radius, 1); return; }
+    if (!punch && !mono && left < b.chunks.length * LAST_STANDING) { this.collapse(b, x, y, z, radius, 1); return; }
     this.onBreak?.(b, x, y, z, n);
     this.trim(b);
   }

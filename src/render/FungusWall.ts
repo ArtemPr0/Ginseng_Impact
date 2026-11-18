@@ -4,8 +4,8 @@ import { patchGlowCap } from './Materials';
 import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
 import { type Fungus, type FungusSlice, fungusLayout } from '../player/MushroomRise';
 
-/** Most tiny mushrooms drawn at once (FUNGUS.maxSlices slices of a tall wall). */
-const CAP = 8000;
+/** Most tiny mushrooms drawn at once (the packed wall is ~13 a metre of height per slice; the newest are drawn first). */
+const CAP = 14000;
 /** Seconds a tiny mushroom takes to pop out. */
 const POP = 0.18;
 /** The drawn mushroom stands this many cap radii tall before its squat (h). */
@@ -86,7 +86,9 @@ export class FungusWall {
     if (!im) return;
     const arr = im.instanceMatrix.array as Float32Array;
     let n = 0;
-    for (const s of slices) {
+    // Newest first: past the cap, what goes undrawn is the oldest, already shrinking away, never the wall under her.
+    for (let j = slices.length - 1; j >= 0; j--) {
+      const s = slices[j];
       let d = this.drawn.get(s);
       if (!d) { d = this.layout(s); this.drawn.set(s, d); }
       const k0 = scale(s);

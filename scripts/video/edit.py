@@ -58,8 +58,21 @@ args, chains = ['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error'], []
 for i, (shot, dur, start, card, _) in enumerate(EDIT):
     args += ['-framerate', str(FPS), '-start_number', str(int(start * FPS)), '-i', str(raw / shot / '%05d.jpg')]
 crop = 'crop=ih*9/16:ih:(iw-ih*9/16)/2:0,scale=1080:1920:flags=lanczos,' if vertical else ''
+# Vertical cut: shots whose action spans the frame (playtest 2026-11-18, third round: "you can't see the fight, it's
+# too cropped", "I need to see both houses fully") show their whole width (zoomed by the factor, 1 = all of it) over
+# a blurred, darkened fill of themselves, instead of the centre crop.
+FIT = {'g1-limbs': 1.0, 'g10-knight-house': 1.0, 'g4-house': 1.0, 'g3-castle': 1.1, 'g12-snail': 1.1, 'g11-knight-head': 1.15}
 for i, (shot, dur, start, card, _) in enumerate(EDIT):
-    chains.append(f'[{i}:v]trim=duration={dur},setpts=PTS-STARTPTS,{crop}fps={FPS},format=yuv420p,setsar=1[v{i}]')
+    head = f'[{i}:v]trim=duration={dur},setpts=PTS-STARTPTS'
+    if vertical and shot in FIT:
+        z = FIT[shot]
+        fw = int(1080 * z) // 2 * 2
+        chains.append(f'{head},split[a{i}][b{i}]')
+        chains.append(f'[a{i}]scale=-2:1920,crop=1080:1920,boxblur=30:3,eq=brightness=-0.12:saturation=0.8[bg{i}]')
+        chains.append(f'[b{i}]scale={fw}:-2:flags=lanczos' + (',crop=1080:ih' if fw > 1080 else '') + f'[fg{i}]')
+        chains.append(f'[bg{i}][fg{i}]overlay=(W-w)/2:(H-h)/2-80,fps={FPS},format=yuv420p,setsar=1[v{i}]')
+    else:
+        chains.append(f'{head},{crop}fps={FPS},format=yuv420p,setsar=1[v{i}]')
 # Dissolves between shots (xfade offsets are on the joined timeline).
 cur, t = 'v0', EDIT[0][1]
 starts = [0.0]

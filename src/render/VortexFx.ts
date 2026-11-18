@@ -405,3 +405,96 @@ export class StormTornadoFx {
 
   dispose(): void { disposeTree(this.group); }
 }
+
+const SHOCK_F = /* glsl */ `
+uniform float uFade;
+uniform vec3 uColor;
+varying vec2 vUv;
+void main() {
+  // vUv.x runs round the ring, vUv.y across it (0 inner edge, 1 outer): a bright white front, violet behind it.
+  float y = vUv.y;
+  float band = smoothstep(0.0, 0.55, y) * (1.0 - smoothstep(0.85, 1.0, y));
+  vec3 c = mix(uColor, vec3(1.0, 0.97, 1.0), smoothstep(0.55, 0.95, y));
+  gl_FragColor = vec4(c * band * uFade * 1.6, 1.0);
+}`;
+const SHOCK_V = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  // RingGeometry's uv is planar; the radial coordinate is what the band needs.
+  vec2 p = position.xy;
+  vUv = vec2(atan(p.y, p.x), (length(p) - 0.72) / 0.28);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const FLASH_F = /* glsl */ `
+uniform float uFade;
+uniform vec3 uColor;
+varying vec2 vUv;
+void main() {
+  float d = length(vUv - 0.5) * 2.0;
+  float a = pow(max(0.0, 1.0 - d), 2.2);
+  gl_FragColor = vec4(mix(uColor, vec3(1.0), a) * a * uFade * 1.5, 1.0);
+}`;
+
+/** How long the black hole's burst rings and flash live. */
+export const HOLE_BURST_S = 1.8;
+
+/**
+ * The black hole's end, after the reel it was copied from (DfxdhxUEaDD @godofprompt, 12.8-14.9 s): it collapses to a
+ * point, a white flash, and a huge flat shockwave ring races out across the sky from that point (a second, faster
+ * one inside it) while everything it swallowed is blasted out.
+ */
+export class HoleBurstFx {
+  readonly group = new Group();
+  private readonly rings: Array<{ mesh: Mesh; mat: ShaderMaterial; reach: number; life: number }> = [];
+  private readonly flashMat: ShaderMaterial;
+  private readonly flash: Mesh;
+  private t = 0;
+
+  /** `dark`: the dome that darkened the view while it imploded; it lifts as the burst spreads, then goes. */
+  constructor(color: number, private readonly dark?: Mesh<SphereGeometry, MeshBasicMaterial>) {
+    const violet = new Color(color);
+    const ring = (name: string, reach: number, life: number, tilt: number) => {
+      const mat = additive(SHOCK_V, SHOCK_F, { uFade: { value: 1 }, uColor: { value: violet.clone().multiplyScalar(1.2) } });
+      const mesh = new Mesh(new RingGeometry(0.72, 1, 160, 1), mat);
+      mesh.name = name;
+      mesh.rotation.x = -Math.PI / 2 + tilt;
+      mesh.renderOrder = 5;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      this.rings.push({ mesh, mat, reach, life });
+    };
+    ring('hole-shock', 48, HOLE_BURST_S, 0);
+    ring('hole-shock-inner', 26, HOLE_BURST_S * 0.7, 0.12);
+    this.flashMat = additive(RING_V, FLASH_F, { uFade: { value: 1 }, uColor: { value: violet.clone().lerp(new Color(1, 1, 1), 0.5) } });
+    this.flash = new Mesh(new PlaneGeometry(1, 1), this.flashMat);
+    this.flash.name = 'hole-flash';
+    this.flash.renderOrder = 6;
+    this.flash.onBeforeRender = (_r, _s, cam) => { this.flash.quaternion.copy(cam.quaternion); };
+    this.group.add(this.flash);
+  }
+
+  /** Returns true when it is over (and has removed itself). */
+  update(dt: number): boolean {
+    this.t += dt;
+    for (const r of this.rings) {
+      const k = Math.min(1, this.t / r.life);
+      // Fast out, slowing: an ease-out cube.
+      r.mesh.scale.setScalar(0.5 + r.reach * (1 - (1 - k) ** 3));
+      r.mat.uniforms.uFade.value = (1 - k) ** 1.5;
+      r.mesh.visible = k < 1;
+    }
+    const f = Math.min(1, this.t / 0.45);
+    this.flash.scale.setScalar(4 + 26 * Math.sqrt(f));
+    this.flashMat.uniforms.uFade.value = (1 - f) ** 2;
+    this.flash.visible = f < 1;
+    if (this.dark) this.dark.material.opacity = 0.62 * Math.max(0, 1 - this.t / 0.7);
+    if (this.t < HOLE_BURST_S) return false;
+    this.dispose();
+    return true;
+  }
+
+  dispose(): void {
+    disposeTree(this.group);
+    if (this.dark) { this.dark.geometry.dispose(); this.dark.material.dispose(); this.dark.removeFromParent(); }
+  }
+}

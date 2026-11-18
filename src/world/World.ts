@@ -24,6 +24,7 @@ import { Grass } from './Grass';
 import type { Landmark } from './Landmarks';
 import { modelLandmark, type ModelLandmark, riverDrifter, walkerLandmark } from './ModelLandmark';
 import { breakKindOf } from './BreakKinds';
+import { placeSnail, snailSolid } from './SnailShape';
 import { Breakables, type BreakTarget } from './Breakables';
 import { Craters } from './Craters';
 import { Npc, NPC_DEFS } from './NPCs';
@@ -56,14 +57,14 @@ import { witchBridgeDeck, woodArch } from './Walkways';
 import { floatingLeaf, lilyPond, mudPool, river } from './Water';
 
 /**
- * The moon-shell snail (moon-shell-colossus.glb, 16.6 m long, head toward +z; measured): solid as it crawls (two
- * boxes that move with it: the shell and the head), and when the hero stands before its head, within 45° of straight
+ * The moon-shell snail (moon-shell-colossus.glb, 16.6 m long, head toward +z; measured): solid as it crawls (its
+ * own baked shape, moved with it), and when the hero stands before its head, within 45° of straight
  * ahead and 30 m, it shoots a pair of green rings from its two tentacle tips.
  */
 function snailBehaviour(root: Group, heights: HeightWorld, shoot: (from: Vector3, s: HostileShot) => void): { group: Group; update(dt: number): void } {
-  const shell: Footprint & { kind: 'box' } = { kind: 'box', x: 0, z: 0, hw: 4, hd: 5, top: 0 };
-  const head: Footprint & { kind: 'box' } = { kind: 'box', x: 0, z: 0, hw: 2.4, hd: 2.4, top: 0 };
-  heights.moving.push(shell, head);
+  // Solid in its own shape (its baked grid), not boxes over its dome: thrown blocks hung in the air on their corners.
+  const body = snailSolid();
+  if (body) heights.moving.push(body);
   const TIPS = [new Vector3(2.1, 4.8, 8.1), new Vector3(-2.1, 4.8, 8.1)];
   const RING: HostileShot = { speed: 14, color: PALETTE.witch, atk: 85, kind: 'ring', size: 1.4, radius: 0.9 };
   let wait = 1.5;
@@ -73,11 +74,7 @@ function snailBehaviour(root: Group, heights: HeightWorld, shoot: (from: Vector3
     group: new Group(),
     update: (dt) => {
       const th = root.rotation.y;
-      const at = (zc: number, f: { x: number; z: number; rotY?: number }) => { f.x = root.position.x + Math.sin(th) * zc; f.z = root.position.z + Math.cos(th) * zc; f.rotY = -th; };
-      at(-1.5, shell);
-      shell.top = root.position.y + 8.4;
-      at(5.6, head);
-      head.top = root.position.y + 4.6;
+      if (body) placeSnail(body, root.position.x, root.position.y, root.position.z, th);
       // Facing the hero? (`snailTarget` is the player's position, set by main through the hooks each frame.)
       if (!snailTarget) return;
       player.copy(snailTarget);

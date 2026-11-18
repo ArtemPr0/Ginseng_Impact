@@ -562,6 +562,7 @@ export class CombatSystem {
       announce: (text) => d.hud.announce(text),
       tip: (text) => d.hud.announce(text, { seconds: 1.2 }),
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
+      pulse: (strength) => d.onPulse?.(strength),
     });
     this.carry = new CarrySystem({
       enemies: () => self.enemies,

@@ -169,8 +169,8 @@ export interface Fungus { x: number; y: number; z: number; yaw: number; tilt: nu
 
 /**
  * A slice of wall as tiny mushrooms grown on top of each other, every which way: a few near-upright caps on top (what
- * she stands on), then down to the ground two or three a layer, out of either face of the wall at all angles, a little
- * bigger and sparser the deeper they are. Seeded by the slice: the same slice always grows the same way.
+ * she stands on), then down to the ground three or four a layer every ~0.2 m (either face and the middle), at all
+ * angles, a little bigger the deeper they are. Seeded by the slice: the same slice always grows the same way.
  */
 export function fungusLayout(s: { x: number; z: number; ground: number; top: number; dx: number; dz: number; seed: number }): Fungus[] {
   let seed = s.seed || 1;
@@ -188,14 +188,17 @@ export function fungusLayout(s: { x: number; z: number; ground: number; top: num
   const side = Math.atan2(nz, nx);
   // Never a neat wall: each slice sits a little off the line, thicker or thinner, and flares out toward its foot.
   const wobble = rand(-0.15, 0.15), width = rand(0.75, 1.3), tall = Math.max(0.5, s.top - s.ground);
-  for (let d = 0.5; s.top - d > s.ground - 0.05; d += Math.min(0.6, 0.28 + 0.04 * d)) {
-    const grow = 1 + d * 0.06;
+  // Packed close and thick (playtest 2026-11-18, third round: "too big gaps ... it wouldn't hold a person"): a layer
+  // every ~0.2 m, each a cap out of either face and one or two through the middle, fat enough to overlap.
+  for (let d = 0.45; s.top - d > s.ground - 0.05; d += Math.min(0.3, 0.19 + 0.012 * d)) {
+    const grow = 1 + d * 0.05;
     const flare = 1 + 0.6 * (d / tall) ** 2;
-    const n = rand(0, 1) < 0.3 ? 3 : 2;
+    const n = rand(0, 1) < 0.35 ? 4 : 3;
     for (let i = 0; i < n; i++) {
-      const face = i % 2 === 0 ? 1 : -1;
-      put(wobble + face * rand(0.12, 0.55) * width * flare, rand(-0.25, 0.25), s.top - d + rand(-0.06, 0.06), Math.min(0.5, rand(0.09, 0.22) * grow), rand(0.45, 1.35),
-        side + (face < 0 ? Math.PI : 0) + rand(-0.9, 0.9), rand(0, 0.1) + d * 0.012);
+      const face = i === 2 ? 0 : i % 2 === 0 ? 1 : -1;
+      const lat = face === 0 ? rand(-0.15, 0.15) : face * rand(0.1, 0.42) * width * flare;
+      const dir = face === 0 ? rand(0, Math.PI * 2) : side + (face < 0 ? Math.PI : 0) + rand(-0.9, 0.9);
+      put(wobble + lat, rand(-0.22, 0.22), s.top - d + rand(-0.05, 0.05), Math.min(0.5, rand(0.2, 0.34) * grow), rand(0.35, 1.2), dir, rand(0, 0.1) + d * 0.012);
     }
   }
   return out;
