@@ -67,6 +67,8 @@ export interface WorldQuery {
   onDeck?(x: number, z: number, y: number): boolean;
   /** Surface height under (x, z); with `y` (the asker's feet) overhangs they fit under are skipped. */
   heightAt(x: number, z: number, y?: number): number;
+  /** The bare terrain at (x, z), under every structure. */
+  groundAt?(x: number, z: number): number;
   /** Underside of the lowest overhang above feet at `y` (a bridge deck), or Infinity. */
   ceilingAt?(x: number, z: number, y: number): number;
   /** Height of the water surface at (x, z), or null where there is no water. */

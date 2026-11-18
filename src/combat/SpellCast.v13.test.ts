@@ -142,61 +142,38 @@ describe('Earthsplitter: he kneels and a fissure of spiky rocks runs to the cros
   });
 });
 
-describe('Stone Wall is an earth wall of jagged rock, not bricks (playtest 2026-11-17)', () => {
-  const rockModel = () => { const g = new Group(); g.add(new Mesh(new BoxGeometry(1, 3, 1), new MeshStandardMaterial())); return g; };
+describe('Stone Wall is a real wall of stone, not spikes (playtest 2026-11-18)', () => {
+  const rockModel = () => { const g = new Group(); g.add(new Mesh(new BoxGeometry(1, 3, 1, 4, 6, 4), new MeshStandardMaterial())); return g; };
   const host = () => {
     const wallModel = new Group();
     const wm = new Mesh(new BoxGeometry(2.6, 1.2, 0.5, 8, 4, 2), new MeshStandardMaterial());
     wm.position.y = 0.6;
     wallModel.add(wm);
-    return fakeHost({ model: (id) => (id === 'pinnacle' ? rockModel() : id === 'stone-wall' ? wallModel : null), solid: () => () => {} });
+    return fakeHost({ model: (id) => (id === 'spiky-rock' ? rockModel() : id === 'stone-wall' ? wallModel : null), solid: () => () => {} });
   };
-  it('jagged rocks burst up along it; its blocks are not shown while it stands', () => {
+  const blocksOf = (scene: Group) => { let b: Group | null = null; scene.traverse((o) => { if (o.name === 'stone-wall') b = o as Group; }); return b as Group | null; };
+  it('its stone blocks rise and show while it stands; no spikes come up', () => {
     const { host: h, scene } = host();
     const sc = new SpellCast(h);
     h.controller.yaw = 0;
     sc.cast('knight', 4, new Vector3(8, 0, 0));
     for (let i = 0; i < 5; i++) sc.update(0.1);
-    expect(sc.spikes.count).toBeGreaterThanOrEqual(10);
-    let blocks: Group | null = null;
-    scene.traverse((o) => { if (o.name === 'stone-wall') blocks = o as Group; });
-    expect(blocks).toBeTruthy();
-    expect((blocks as unknown as Group).visible).toBe(false);
+    expect(sc.spikes.count).toBe(0);
+    expect(blocksOf(scene)?.visible).toBe(true);
   });
-  it('kicked, the rocks sink and its stones fly', () => {
-    const { host: h, scene } = host();
+  it('kicked, its stones fly', () => {
+    const { host: h, sim } = host();
     const sc = new SpellCast(h);
     h.controller.yaw = 0;
     sc.cast('knight', 4, new Vector3(8, 0, 0));
     for (let i = 0; i < 5; i++) sc.update(0.1);
     sc.kickWall();
-    for (let i = 0; i < 8; i++) sc.update(0.1);
-    expect(sc.spikes.count).toBe(0);
-    let blocks: Group | null = null;
-    scene.traverse((o) => { if (o.name === 'stone-wall') blocks = o as Group; });
-    expect((blocks as unknown as Group).visible).toBe(true);
+    expect(sim.pieces.length).toBeGreaterThan(10);
   });
-});
-
-describe('Stone Wall never shows bricks (headless check: worn out, the dry-stone wall stood up again, then fell)', () => {
-  const rockModel = () => { const g = new Group(); g.add(new Mesh(new BoxGeometry(1, 3, 1, 4, 6, 4), new MeshStandardMaterial())); return g; };
-  it('its stones are cut from the rock, so it rises with only the rock model loaded', () => {
+  it('with only the rock model loaded it still rises (cut from the rock)', () => {
     const rock = rockModel();
-    const { host: h } = fakeHost({ model: (id) => (id === 'pinnacle' ? rock : null), solid: () => () => {} });
-    const sc = new SpellCast(h);
-    expect(sc.wallLoaded()).toBe(true);
-  });
-  it('worn out, the rocks sink and no block shows', () => {
-    const rock = rockModel();
-    const { host: h, scene } = fakeHost({ model: (id) => (id === 'pinnacle' ? rock : null), solid: () => () => {} });
-    const sc = new SpellCast(h);
-    h.controller.yaw = 0;
-    sc.cast('knight', 4, new Vector3(8, 0, 0));
-    for (let i = 0; i < 110; i++) sc.update(0.1);
-    expect(sc.wallUp()).toBe(false);
-    let blocks: Group | null = null;
-    scene.traverse((o) => { if (o.name === 'stone-wall') blocks = o as Group; });
-    expect(blocks === null || (blocks as unknown as Group).visible === false).toBe(true);
+    const { host: h } = fakeHost({ model: (id) => (id === 'spiky-rock' ? rock : null), solid: () => () => {} });
+    expect(new SpellCast(h).wallLoaded()).toBe(true);
   });
 });
 

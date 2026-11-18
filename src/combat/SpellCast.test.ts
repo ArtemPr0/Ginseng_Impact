@@ -12,15 +12,18 @@ const runes = (scene: Group) => {
   return out;
 };
 
-describe('SpellCast rune circles (v12)', () => {
-  it('every cast opens a circle at the hand; a fireball stacks circles over its target', () => {
-    const { host, scene } = fakeHost();
-    const sc = new SpellCast(host);
-    sc.cast('wizard', 0, new Vector3(0, 0, 12));
-    sc.update(0.3);
-    const r = runes(scene);
-    expect(r.length).toBeGreaterThanOrEqual(4);
-    expect(Math.max(...r.map((m) => m.position.y))).toBeGreaterThan(4);
+describe('No circles once a spell is cast (playtest 2026-11-18: circles only while placing it)', () => {
+  it('no rune circle shows at the hand, the target or the hero after any page-1 cast', () => {
+    for (const [hero, n] of [['wizard', 7], ['knight', 7], ['archer', 7]] as const) {
+      for (let i = 0; i < n; i++) {
+        const { host, scene } = fakeHost({ solid: () => () => {} });
+        const sc = new SpellCast(host);
+        sc.cast(hero, i, new Vector3(0, 0, 12));
+        let most = 0;
+        for (let k = 0; k < 10; k++) { sc.update(0.1); most = Math.max(most, runes(scene).length); }
+        expect(`${hero} ${i}: ${most}`).toBe(`${hero} ${i}: 0`);
+      }
+    }
   });
 });
 

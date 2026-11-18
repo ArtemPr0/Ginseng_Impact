@@ -117,7 +117,7 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   },
   // The cyclops at the end of the Alley of Graves (01.16.54), before the gothic tower: he throws the graves.
   'cyclops-lord': {
-    kind: 'cyclops-lord', stomp: true, name: 'The Grave Cyclops', title: 'Keeper of the Alley', maxHp: 10500, def: 95, atk: 175, speed: 3.0, element: 'stone', hover: 0, bodyRadius: 1.9, height: 7, boss: true,
+    kind: 'cyclops-lord', stomp: true, name: 'The Grave Cyclops', title: 'Keeper of the Alley', maxHp: 4400, def: 55, atk: 175, speed: 3.0, element: 'stone', hover: 0, bodyRadius: 1.9, height: 7, boss: true,
     throws: { model: 'boulder', size: 2.3, trail: 'fire', burst: 'crater', spin: 'tumble' },
     beamColor: 0xffd23a, glow: 1.0,
     brain: { aggroRange: 24, attackRange: 6, windup: 0.9, recover: 1.3, attackCooldown: 0.9 }, respawn: 300, leash: 22, shards: [260, 360],

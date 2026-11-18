@@ -195,11 +195,19 @@ export function buildVale(api: RealmApi, link: (at: Vector3, radius: number, hei
   // --- West: the river, the stone bridge between braziers, the crowned head on its hill ---
   {
     // It winds, and it runs: a ribbon over the sculpt's meandering bed, flowing south to the cliff.
+    // Its south end runs on to the land's edge and pours off it into the clouds (playtest 2026-11-18: "the river
+    // should flow out of the island so it's like a waterfall at the end"; the sculpt keeps its bed through the lip).
+    let edge = z1;
+    while (edge < z1 + 60 && api.h(riverX + valeMeander(edge), edge) > vy - 3) edge += 0.5;
+    const lip = edge - 1.5;
     const bed: Array<[number, number, number]> = [];
-    for (let z = z0 - 4; z <= z1 + 12; z += 3) bed.push([riverX + valeMeander(z), z, vy - 0.35]);
+    for (let z = z0 - 4; z < lip; z += 3) bed.push([riverX + valeMeander(z), z, vy - 0.35]);
+    bed.push([riverX + valeMeander(lip), lip, vy - 0.35]);
     api.place(waterRibbon(bed, 6.6, [0x041628, 0x1c5a8a, 0xa8d0ff], 1.7));
+    const fallTop = vy - 0.35, fallFoot = (CLOUD_LEVEL.vale ?? -30) + 2;
+    api.place(cascade({ x: riverX + valeMeander(lip), z: lip, top: fallTop, height: fallTop - fallFoot, width: 6.8, yaw: 0, curve: 9, foot: false }));
+    api.water?.(riverX - 5 - VALE_MEANDER_AMP, riverX + 5 + VALE_MEANDER_AMP, z0, lip, vy - 0.35);
   }
-  api.water?.(riverX - 5 - VALE_MEANDER_AMP, riverX + 5 + VALE_MEANDER_AMP, z0, z1, vy - 0.35);
   const bridgeZ = Z + 40;
   // The gnomes' ferry: two gnomes rowing a boat up and down the river below the bridge, past the landing (Pois pier),
   // turning round at each end (Ferry.ts). (It lay moored there doing nothing: the playtest of 2026-11-12.)

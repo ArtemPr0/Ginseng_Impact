@@ -5,7 +5,7 @@
 set -u
 cd "$(dirname "$0")/../.."
 OUT=$1; shift
-SHOTS=${*:-s1-vortex s2-falls s3-cathedral s4-village s5-lune g1-limbs g2-earth g3-castle g8-tornado g9-spider g4-house g5-ice g6-mushrooms g7-grab s6-outro}
+SHOTS=${*:-s1-vortex s2-falls s3-cathedral s4-village s5-lune g1-limbs g2-earth g3-castle g8-tornado g9-spider g4-house g10-knight-house g11-knight-head g12-snail g5-ice g6-mushrooms g7-grab s6-outro}
 for s in $SHOTS; do
   case $s in
     s5-lune|g2-*|g5-*|g6-*|g7-*) at=1000,-8 ;;
@@ -14,6 +14,9 @@ for s in $SHOTS; do
     g8-*) at=-2,-3 ;;
     g9-*) at=990,80 ;;
     g4-house) at=-30,62 ;;
+    g10-*) at=1030,941 ;;
+    g11-*) at=938,928 ;;
+    g12-*) at=95,-95 ;;
     *) at=-2,50 ;;
   esac
   rm -rf "$OUT/$s"

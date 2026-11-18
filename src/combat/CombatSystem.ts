@@ -36,6 +36,7 @@ import {
 import { chainTo, steer, type Homing, type NearestQuarry } from './Homing';
 import { LootField, rollDrops } from './Loot';
 import { dressLoot } from './LootLooks';
+import { starfallAt } from './Aim';
 import { BURST, COMBO, CYCLONE, SKILLS, type AttackDef, type BurstKind, type CrescentShape, type GroundEffectDef, type HitShape, type StarfallShape, type VolleyShape } from './Skills';
 import { comboTiming, cutSpan, heavyTiming, heroClipsOf, moveCut, skillTiming, spellCut } from '../characters/heroClips';
 import { atkMult, hpMult } from '../game/Progress';
@@ -1163,7 +1164,6 @@ export class CombatSystem {
         const color = ELEMENT_COLOR[this.elementOf(this.casting.def)];
         this.fx.flash(_v.copy(this.playerPos()).add(_w.set(0, 1.1, 0)), _col.set(color).multiplyScalar(0.7), 2);
         // A rune circle flares under the hero as the skill goes off; a blade's skill scorches the ground it cuts.
-        this.caster.runes.show(this.ahead(0.5), 2.4, color, 0.35);
         if (this.casting.def.weapon === 'greatsword' || this.casting.def.weapon === 'sword') {
           for (const k of [2, 3.6, 5.2]) { const at = this.ahead(k); this.d.dig?.(at.x, at.z, 1.1, 0, 'burnt'); }
           d.onShake?.(0.3);
@@ -1202,7 +1202,6 @@ export class CombatSystem {
       d.sky.setBloodMoon(true);
       d.hud.announce(BURST[me.id].name);
       // The burst opens on a great rune under the hero, and the ground shakes.
-      this.caster.runes.show(this.ahead(0), 5, ELEMENT_COLOR[this.elementOf(me)], BURST[me.id].time * 0.6);
       d.onShake?.(0.5);
     }
     if (this.burstCast) {
@@ -2735,10 +2734,13 @@ export class CombatSystem {
    */
   private starfall(me: CharacterDef, def: AttackDef, shape: StarfallShape): void {
     const c = this.d.controller;
-    const mark = this.markFor(shape.range);
-    const cx = mark ? mark.pos.x : c.pos.x + Math.cos(c.yaw) * shape.range * 0.5;
-    const cz = mark ? mark.pos.z : c.pos.z + Math.sin(c.yaw) * shape.range * 0.5;
-    const cy = mark ? mark.pos.y : c.pos.y;
+    // Where he aims (the crosshair, pulled in to its reach); without an aim, the marked foe or ahead of him.
+    const aimed = this.d.aim?.();
+    const mark = aimed ? null : this.markFor(shape.range);
+    const at = aimed ? starfallAt(aimed, c.pos, shape.range) : null;
+    const cx = at ? at.x : mark ? mark.pos.x : c.pos.x + Math.cos(c.yaw) * shape.range * 0.5;
+    const cz = at ? at.z : mark ? mark.pos.z : c.pos.z + Math.sin(c.yaw) * shape.range * 0.5;
+    const cy = at ? at.y : mark ? mark.pos.y : c.pos.y;
     const element: Element | null = def.element === 'own' ? this.elementOf(me) : null;
     const color = ELEMENT_COLOR[this.elementOf(me)];
     const atk = this.atkOf(me);

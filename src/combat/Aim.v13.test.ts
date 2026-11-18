@@ -113,3 +113,13 @@ describe('AimHold needs a fresh press (review: a held RMB carried from the knigh
     expect(a.aiming).toBe(true);
   });
 });
+
+describe('Starfall lands where Orlan aims (playtest 2026-11-18: "number 1 doesn\'t seem to be aimable")', () => {
+  it('centres on the crosshair point within its reach, pulled in to its range beyond it', async () => {
+    const { starfallAt } = await import('./Aim');
+    expect(starfallAt({ x: 5, y: 1, z: 8 }, { x: 0, z: 0 }, 16)).toEqual({ x: 5, y: 1, z: 8 });
+    const far = starfallAt({ x: 0, y: 2, z: 40 }, { x: 0, z: 0 }, 16);
+    expect(far.x).toBeCloseTo(0);
+    expect(far.z).toBeCloseTo(16);
+  });
+});

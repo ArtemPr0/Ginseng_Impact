@@ -83,6 +83,44 @@ const orbit = (c, r, h, from, to, lookUp = 1) => (k) => {
   cam.lookAt(p.x, p.y + lookUp, p.z);
 };
 
+/**
+ * Orlan (hero 3) lifts a vale-knight with Telekinesis and throws him at `to`: `plan()` (run once the place has loaded)
+ * gives where Orlan stands, where the knight is set down, where the throw lands and the camera.
+ */
+const throwThrough = (name, plan) => ({
+  name, dur: 5.5,
+  setup: async () => {
+    await hero_(2);
+    let P = plan();
+    await tp(P.from.x, P.from.z, undefined, P.tx, P.tz);
+    await waitFor(() => C.enemies.some((m) => m.def.kind === 'vale-knight' && m.model && m.alive), 20000);
+    P = plan();
+    window.__P = P;
+    foe = mob('vale-knight', P.knight.x, P.knight.z);
+    face(P.tx, P.tz);
+    const H = C.carry.h, aim0 = H.aimAt.bind(H), look0 = H.lookDir.bind(H);
+    window.__aim = new THREE_V(P.knight.x, gy(P.knight.x, P.knight.z), P.knight.z);
+    H.aimAt = () => window.__aim;
+    const L = Math.hypot(P.tx - P.from.x, P.tz - P.from.z);
+    H.lookDir = () => new THREE_V((P.tx - P.from.x) / L, 0, (P.tz - P.from.z) / L);
+    window.__unaim = () => { H.aimAt = aim0; H.lookDir = look0; };
+    await press('Digit7', 60);
+    G.renderer.gl.toneMappingExposure = 1.6;
+    await vsleep(700);
+  },
+  cam: (k) => window.__P.cam(k),
+  events: [
+    [0.2, () => mouseDown(2)],
+    [0.4, () => { if (!C.carry.mind) mouseUp(2); }],
+    [0.5, () => { if (!C.carry.mind) mouseDown(2); }],
+    [0.9, () => { pins = []; }],
+    [0.95, () => log.push({ lt: C.carry.liftTarget()?.kind, mind: !!C.carry.mind, slot: G.combat.barSlot, hero: G.party.active.id, foe: foe && [foe.def.kind, +foe.pos.x.toFixed(1), +foe.pos.z.toFixed(1), foe.held], aim: [window.__aim.x, window.__aim.z] })],
+    [1.7, async () => { const P = window.__P; window.__aim = new THREE_V(P.to.x, G.world.groundAt(P.to.x, P.to.z) + (P.aimY ?? 0), P.to.z); mouseDown(0); await frames(2); mouseUp(0); await vsleep(150); mouseUp(2); }],
+    [2.4, () => log.push({ shot: name, foe: foe && [+foe.pos.x.toFixed(1), +foe.pos.y.toFixed(1), +foe.pos.z.toFixed(1), !!foe.thrown, foe.through] })],
+    [5.3, () => window.__unaim()],
+  ],
+});
+
 const ARENA = { x: 1000, z: -8 };
 const GRAVE = { x: 0, z: -112 };
 let foe = null, crowd = [];
@@ -224,6 +262,43 @@ const SHOTS = [
       [6.3, () => window.__unaim()],
     ],
   },
+  // Orlan lifts a vale-knight with Telekinesis and throws him: he punches through a village house and out the far side.
+  throwThrough('g10-knight-house', () => {
+    const b = G.area.breakables.entries.filter((x) => x.state === 'intact' && /village-house/.test(x.target.id ?? '') && Math.hypot(x.x - 1018, x.z - 941) < 6)[0];
+    const y = G.world.groundAt(b.x, b.z);
+    return { tx: b.x, tz: b.z, from: { x: b.x + 15, z: b.z }, knight: { x: b.x + 8.5, z: b.z }, to: { x: b.x - 14, z: b.z }, aimY: -5,
+      cam: (k) => { cam.position.set(b.x + 1.5 - k * 3, y + 5.5, b.z + 12); cam.lookAt(b.x - k * 3, y + 2.4, b.z); } };
+  }),
+  // ...and into the giant crowned head in the Dragon's Vale.
+  throwThrough('g11-knight-head', () => ({ tx: 915, tz: 920, from: { x: 938, z: 927.7 }, knight: { x: 932.5, z: 925.8 }, to: { x: 915, z: 920 }, aimY: 5,
+    cam: (k) => { cam.position.set(935 - k * 1.5, 10, 938.5 - k * 1.5); cam.lookAt(922.5 - k, 9.5 + k * 1.5, 922); } })),
+  {
+    // Sir Aldric before the moon-shell snail in the Frost March: it fires its green rings, he rolls aside and splits
+    // the ground at it.
+    name: 'g12-snail', dur: 6.5,
+    setup: async () => {
+      await hero_(0);
+      let sn = null;
+      G.scene.traverse((o) => { if (o.name === 'lm:colossus') sn = o; });
+      window.__sn = sn;
+      const th = sn.rotation.y, dx = Math.sin(th), dz = Math.cos(th);
+      const px = sn.position.x + dx * 19, pz = sn.position.z + dz * 19;
+      await tp(px, pz, undefined, sn.position.x, sn.position.z);
+      face(sn.position.x, sn.position.z);
+      window.__snP = { x: px, z: pz, dx, dz };
+      await vsleep(1500);
+    },
+    cam: (k) => {
+      const P = window.__snP, h = hero(), sn = window.__sn.position;
+      const sx = -P.dz, sz = P.dx;
+      cam.position.set(h.x + sx * 6 + P.dx * (4 - k * 1.5), h.y + 2.2 + k * 0.6, h.z + sz * 6 + P.dz * (4 - k * 1.5));
+      cam.lookAt((h.x + sn.x) / 2, h.y + 3.5, (h.z + sn.z) / 2);
+    },
+    events: [
+      [1.9, () => { const P = window.__snP; face(hero().x - P.dz * 5, hero().z + P.dx * 5); press('KeyR', 60); }],
+      [3.4, () => { const sn = window.__sn.position; face(sn.x, sn.z); C.caster.cast('knight', 0, new THREE_V(sn.x, gy(sn.x, sn.z), sn.z)); }],
+    ],
+  },
   {
     // Wren: Moonbomb, then an ice wall rising.
     name: 'g5-ice', dur: 5.5,
@@ -241,10 +316,10 @@ const SHOTS = [
   },
   {
     // Wren grows mushrooms under her feet and rises.
-    name: 'g6-mushrooms', dur: 4.5,
-    setup: async () => { await tp(ARENA.x - 6, ARENA.z + 6); await vsleep(600); },
-    cam: orbit(() => hero(), 6, 0.4, -Math.PI * 0.6, -Math.PI * 0.4, 0.6),
-    events: [[0.2, () => keyDown('Space')], [0.35, () => keyUp('Space')], [0.5, () => keyDown('Space')], [4.3, () => keyUp('Space')]],
+    name: 'g6-mushrooms', dur: 5.5,
+    setup: async () => { await hero_(1); await tp(ARENA.x - 6, ARENA.z + 6, undefined, ARENA.x - 6, ARENA.z - 10); await vsleep(600); },
+    cam: orbit(() => hero(), 7, 0.8, -Math.PI * 0.45, -Math.PI * 0.15, -0.2),
+    events: [[0.3, () => keyDown('Space')], [2.8, () => keyDown('KeyW')], [5.3, () => { keyUp('Space'); keyUp('KeyW'); }]],
   },
   {
     // Sir Aldric grabs a mob in his sword hand, swings it, throws it.

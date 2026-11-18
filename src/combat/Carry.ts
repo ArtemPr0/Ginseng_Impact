@@ -76,6 +76,15 @@ export function flightStep(f: Flight, p: P, dt: number, groundAt: (x: number, z:
   return 0;
 }
 
+/**
+ * The ground a thrown body falls to: the world's `surface` under it, except while it is punching `through` a building
+ * (seconds left), when nothing built catches it (not the wall over its feet, not the floor or the rubble inside): it
+ * flies on through the hole it made, down to the bare ground at most.
+ */
+export function thrownGround(surface: number, terrain: number, _feet: number, through: number): number {
+  return through > 0 ? terrain : surface;
+}
+
 /** Damage share (of the thrower's attack) a landing or a collision does: nothing under 4 m/s. */
 export function impactDamage(mass: number, speed: number): number {
   if (speed < 4) return 0;

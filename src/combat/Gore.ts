@@ -116,14 +116,13 @@ export class Gore {
     e.lost.add(part);
     e.lostArms = armsLost(e.lost);
     e.severed.push(bone);
-    // The stump: a cap at the joint in the body's own skin (flesh) or its glow/dust colour, riding the parent bone (in
-    // its own scale: rigs are often 0.01-scaled).
-    const at = bone.getWorldPosition(new Vector3());
+    // The stump: flesh is closed in the body's own skin, riding the parent bone (in its own scale: rigs are often
+    // 0.01-scaled). Bone and the rest get nothing: the limb just comes off, with no coloured cap, drip or puff (the
+    // user's call of 2026-11-18: no white "blood" from skeletons, nothing that reads as blood anywhere).
     const parent = bone.parent;
-    if (parent) {
-      const skin = flesh ? (skinnedOf(m.root)[0]?.material as Material | undefined) : undefined;
-      const mat = skin ?? (look.glow ? new MeshStandardMaterial({ color: 0x14121a, emissive: look.color, emissiveIntensity: 0.35, roughness: 0.95 })
-        : new MeshStandardMaterial({ color: look.color, roughness: 0.9 }));
+    const skin = flesh ? (skinnedOf(m.root)[0]?.material as Material | undefined) : undefined;
+    if (parent && skin) {
+      const mat = skin;
       const stump = new Mesh(this.stumpGeo, mat);
       stump.position.copy(bone.position);
       // Flat across the limb (the bone runs along its own y), a disc, not a ball.
@@ -134,11 +133,7 @@ export class Gore {
       stump.name = 'gore:stump';
       parent.add(stump);
       e.stumps.push(stump);
-      this.drips.push({ at: stump, left: flesh ? 0.5 : 1.4, glow: look.glow, color: look.color, every: 0 });
     }
-    _d.set(kb.x, 0.8, kb.z).normalize();
-    // A pop: a ring of gold motes for flesh (a toy's limb out of its socket), the glow or the dust for the rest.
-    this.spray.spurt(at, _d, flesh ? 40 : 30, flesh ? 6 : 5, look.glow, look.color);
     return true;
   }
 
@@ -165,8 +160,6 @@ export class Gore {
     }
     if (!made) return false;
     m.root.visible = false;
-    const at = new Vector3(e.pos.x, e.pos.y + e.def.height * (e.def.scale ?? 1) * 0.5, e.pos.z);
-    this.spray.spurt(at, _d.set(0, 1, 0), 16, 3, false, 0xd9d2bf);
     return true;
   }
 

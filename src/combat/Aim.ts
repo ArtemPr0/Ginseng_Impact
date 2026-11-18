@@ -161,3 +161,10 @@ export function holeLift(wheel: number, onBuilding: boolean): number {
   const base = onBuilding ? HOLE_LIFT.inside : HOLE_LIFT.sky;
   return Math.max(HOLE_LIFT.min, Math.min(HOLE_LIFT.max, base + wheel));
 }
+
+/** Where Starfall's stars come down: the aimed point, pulled in to `range` of the caster (playtest 2026-11-18). */
+export function starfallAt(aim: P, me: { x: number; z: number }, range: number): P {
+  const dx = aim.x - me.x, dz = aim.z - me.z, d = Math.hypot(dx, dz);
+  if (d <= range) return { x: aim.x, y: aim.y, z: aim.z };
+  return { x: me.x + (dx / d) * range, y: aim.y, z: me.z + (dz / d) * range };
+}

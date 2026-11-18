@@ -429,6 +429,34 @@ describe('local breaking (playtest 2026-11-17: "only the part that was hit break
   });
 });
 
+describe('a punch (a thrown mob flying through, playtest 2026-11-18: "a hole roughly similar size to the mob")', () => {
+  /** A big stone head: a 20 m block in coarse chunks (the crowned head's are ~3 m). */
+  function head(): BreakTarget {
+    const root = new Group();
+    root.position.set(0, 0, 0);
+    const mesh = new Mesh(new BoxGeometry(20, 20, 20, 6, 6, 6), new MeshStandardMaterial());
+    mesh.position.y = 10;
+    root.add(mesh);
+    new Group().add(root);
+    return { id: 'crowned-head', object: root, footprints: [], size: 28 };
+  }
+  it('blow after blow along its flight line, it bores a tunnel through: what is off the line stays, the head stands', () => {
+    const h = world();
+    const b = new Breakables(h);
+    b.register(head());
+    for (let x = -11; x <= 11; x += 0.8) b.damageAt(x, 6, 0, 1.2, 'punch');
+    const e = b.entries[0];
+    expect(e.state).not.toBe('rubble');
+    const gone = e.chunks.filter((c) => !c.standing);
+    expect(gone.length).toBeGreaterThan(0);
+    expect(gone.length).toBeLessThan(e.chunks.length * 0.3);
+    // Solid stone that big holds over a tunnel: nothing falls from above it.
+    expect(gone.filter((c) => c.fell).length).toBe(0);
+    // Nothing more than a chunk's width off the line was knocked out by the blows themselves.
+    for (const c of gone) if (!c.fell) expect(Math.hypot(c.y - 6, c.z), `chunk at ${c.x.toFixed(1)},${c.y.toFixed(1)},${c.z.toFixed(1)}`).toBeLessThan(1.2 + c.r + 0.5);
+  });
+});
+
 describe('rubbleFootprint (walkable rubble, nothing floating on a too-big box)', () => {
   it('a level block: its top is the block\'s top', async () => {
     const { rubbleFootprint } = await import('./Breakables');

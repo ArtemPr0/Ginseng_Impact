@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
 import { CarrySystem, type CarryHost } from './CarrySystem';
+import { thrownGround, type Flight } from './Carry';
 import type { Enemy } from './Enemy';
 
 function mob(x: number, z: number, over: Record<string, unknown> = {}): Enemy {
@@ -245,5 +246,66 @@ describe('throwPreview (the arc to where a held thing will land)', () => {
       if (q.x >= aim.x) break;
     }
     expect(p.arc).toBeCloseTo(sag, 1);
+  });
+});
+
+describe('A mob thrown into a building punches a hole and flies on through (playtest 2026-11-18: "like in action marvel movies")', () => {
+  /** A wall 1 m thick at x 6..7, 5 m high, broken where struck when `breakable`. */
+  function run(breakable: boolean, depth = 1) {
+    const e = mob(3, 0);
+    (e as unknown as { id: number }).id = 1;
+    (e as unknown as { thrown: unknown }).thrown = null;
+    e.pos.y = 0.2;
+    let aim = new Vector3(3, 0, 0);
+    const holes: Array<{ x: number; y: number; z: number; r: number }> = [];
+    const wallAt = (x: number, z: number, y: number) => {
+      if (x < 6 || x > 6 + depth) return 0;
+      if (holes.some((h) => Math.abs(z - h.z) < h.r && y + 0.5 < h.y + h.r)) return 0;
+      return 5;
+    };
+    const h = {
+      ...host({ aim: null, enemies: [e] }), aimAt: () => aim,
+      groundAt: (x: number, z: number, y: number) => wallAt(x, z, y),
+      breakAt: (x: number, y: number, z: number, r: number) => { if (!breakable || x < 5.5 || x > 6.5 + depth) return 0; holes.push({ x, y, z, r }); return 1; },
+    };
+    const c = new CarrySystem(h);
+    for (let i = 0; i < 30; i++) c.update(0.016, { attack: false, heavyHeld: true, grab: false });
+    aim = new Vector3(18, 0, 0);
+    c.update(0.016, { attack: true, heavyHeld: true, grab: false });
+    const f = (e as unknown as { thrown: Flight }).thrown;
+    const p = e.pos;
+    let maxX = 0, landedY = -1, entryY = NaN, exitY = NaN;
+    for (let i = 0; i < 400; i++) {
+      c.update(1 / 60, { attack: false, heavyHeld: false, grab: false });
+      const through = (e as unknown as { through: number }).through ?? 0;
+      if (flightStep(f, p, 1 / 60, (x, z) => thrownGround(wallAt(x, z, p.y + 0.5), 0, p.y, through))) { landedY = p.y; break; }
+      (e as unknown as { through: number }).through = Math.max(0, through - 1 / 60);
+      maxX = Math.max(maxX, p.x);
+      if (Number.isNaN(entryY) && p.x >= 6) entryY = p.y;
+      if (Number.isNaN(exitY) && p.x >= 6 + depth) exitY = p.y;
+    }
+    return { maxX, landedY, holes, x: p.x, entryY, exitY };
+  }
+  it('breakable: a hole about its size where it hit, at its body\'s height, and it comes out the other side', () => {
+    const r = run(true);
+    expect(r.holes.length).toBeGreaterThan(0);
+    expect(r.holes[0].r).toBeGreaterThanOrEqual(0.8);
+    expect(r.holes[0].r).toBeLessThan(2);
+    expect(r.x).toBeGreaterThan(9);
+    expect(r.landedY).toBeLessThan(1);
+  });
+  it('it keeps its line through a house 6 m deep: it comes out no lower than a metre under where it went in', () => {
+    const r = run(true, 6);
+    expect(r.x).toBeGreaterThan(13);
+    expect(r.exitY).toBeGreaterThan(r.entryY - 1);
+  });
+  it('rubble or a floor inside does not catch it while it punches through', () => {
+    expect(thrownGround(1.2, 0, 1.0, 0.2)).toBe(0);
+    expect(thrownGround(1.2, 0, 1.0, 0)).toBe(1.2);
+  });
+  it('rock that cannot break: it stops against it, never lands on top of it', () => {
+    const r = run(false);
+    expect(r.x).toBeLessThan(6.2);
+    expect(r.landedY).toBeLessThan(1);
   });
 });

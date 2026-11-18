@@ -83,7 +83,7 @@ export interface LayerRect extends Shape {
  * bed over `bank` metres (default WATER_BANK; 0 = a channel cut straight down). `cut: false` leaves the ground under
  * the water to the pads (a walled channel whose bed is a pad with grid-exact walls inside the sheet: the lean moat).
  */
-export interface WaterRect { rect: Rect; level: number; bed: number; bank?: number; cut?: boolean; /** The channel winds: x shifts by this at z. */ meander?: (z: number) => number }
+export interface WaterRect { rect: Rect; level: number; bed: number; bank?: number; cut?: boolean; /** The channel winds: x shifts by this at z. */ meander?: (z: number) => number; /** It runs off the land: no lip dams it at the border (it pours over the cliff). */ spill?: boolean }
 
 /** A dome of extra relief: `height` at its centre, easing to 0 at `disc.r`; `falloff` 0..1 is the share of the radius the ease takes (1 = a full smoothstep dome). */
 export interface ExtraHill { disc: Disc; height: number; falloff: number }
@@ -477,7 +477,8 @@ export const valeMeander = (z: number): number => {
   const d = z - VALE_BRIDGE_Z;
   return -VALE_MEANDER_AMP * (0.68 * Math.sin(d * 0.031) + 0.32 * Math.sin(d * 0.067)) * smoothstep(5, 22, Math.abs(d));
 };
-export const VALE_RIVER: WaterRect = { rect: [VALE.x - 50, VALE.x - 40, VALE.z - 76, VALE.z + 125], meander: valeMeander, level: VY - 0.35, bed: VY - 2.2 };
+// (Its south end runs on past the land and pours off the cliff: playtest 2026-11-18, "like a waterfall at the end".)
+export const VALE_RIVER: WaterRect = { rect: [VALE.x - 50, VALE.x - 40, VALE.z - 76, VALE.z + 165], meander: valeMeander, level: VY - 0.35, bed: VY - 2.2, spill: true };
 /** The bridge's banks (Vale.ts: the braziers at riverX ± 6.5, bridgeZ ± 3; the slab deck spans the water on its own collider). */
 export const VALE_BANKS: readonly [Rect, Rect] = [[VALE.x - 55, VALE.x - 50, VALE.z + 35, VALE.z + 45], [VALE.x - 40, VALE.x - 35, VALE.z + 35, VALE.z + 45]];
 /**
@@ -746,6 +747,8 @@ interface Compiled {
   water: Float64Array;
   /** The winding channels water rects refer to (their stride's last slot, -1 for a straight one). */
   meanders: Array<(z: number) => number>;
+  /** Water rects (their W index) that run off the land over the cliff: no lip in their channel. */
+  spills: number[];
   /** Extra hills (domes): x, z, r, inner radius, height (5 each). */
   domes: Float64Array;
   /** Floaters: x, z, r, gap (4 each): the land keeps `gap` metres back from each disc. */
@@ -812,6 +815,8 @@ function compile(s: RealmSculpt): Compiled {
   }));
   const water: number[] = [];
   const meanders: Array<(z: number) => number> = [];
+  const spills: number[] = [];
+  (s.water ?? []).forEach((w, k) => { if (w.spill) spills.push(k * WATER_STRIDE); });
   for (const w of s.water ?? []) water.push((w.rect[0] + w.rect[1]) * 0.5, (w.rect[2] + w.rect[3]) * 0.5, (w.rect[1] - w.rect[0]) * 0.5, (w.rect[3] - w.rect[2]) * 0.5, w.level, w.bed, w.bank ?? WATER_BANK, w.cut === false ? 0 : 1, w.meander ? meanders.push(w.meander) - 1 : -1);
   const domes: number[] = [];
   for (const h of s.extraHills ?? []) domes.push(h.disc.x, h.disc.z, h.disc.r, h.disc.r * (1 - Math.min(1, Math.max(1e-3, h.falloff))), h.height);
@@ -839,7 +844,7 @@ function compile(s: RealmSculpt): Compiled {
   const c: Compiled = {
     kind: Uint8Array.from(kinds), part: Float64Array.from(nums), landParts, margin: Float64Array.from(margins), wobble: Float64Array.from(wobbles),
     disc: L.kind === 'disc' ? [L.disc.x, L.disc.z, L.disc.r, L.wobble ?? 0] : null,
-    pads, layers, water: Float64Array.from(water), meanders, domes: Float64Array.from(domes), clear: Float64Array.from(clear),
+    pads, layers, water: Float64Array.from(water), meanders, spills, domes: Float64Array.from(domes), clear: Float64Array.from(clear),
     amp: H.amp, invL: 1 / H.wavelength, ox: H.seed * 7.31, oz: -H.seed * 3.17, mask: H.mask ?? null,
     cliff, drop, width, lip, fall, reach,
     rimH: s.rim?.height ?? 0, rimInner: s.rim?.inner ?? 1, rimInvL: 1 / (s.rim?.wavelength ?? 1),
@@ -1024,7 +1029,10 @@ export function realmHeight(s: RealmSculpt, x: number, z: number, noise: Noise2D
   let h = pm.mask > 0 ? lerp(free, pm.y, pm.mask) : free;
   if (c.water.length) h = applyWater(c, x, z, h);
   if (c.cliff) {
-    h += c.lip * (1 - pm.mask) * smoothstep(-LIP_RISE, 0, e);
+    let lip = c.lip * (1 - pm.mask) * smoothstep(-LIP_RISE, 0, e);
+    // (A river that runs off the land keeps its bed through the lip: it pours over the edge.)
+    for (const i of c.spills) if (lip > 0) lip *= smoothstep(-1, 2, waterSd(c, i, x, z));
+    h += lip;
     if (e > 0) {
       const top = h;
       // Crags: the face eaten back by fbm (the cliff only ever falls sooner, so nothing floating comes nearer to it).

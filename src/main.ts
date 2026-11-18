@@ -1,4 +1,5 @@
 import { CameraBob } from './render/CameraBob';
+import { SKILLS } from './combat/Skills';
 import { aimPoint, AIM_RANGE, SpellBuffer, spellRange, AimHold, aimShape, holeLift } from './combat/Aim';
 import { AimPreview } from './render/AimPreview';
 import { SPELLS } from './combat/Spells';
@@ -32,7 +33,7 @@ import { Inventory } from './items/Inventory';
 import { riverAt, WORLD } from './world/Terrain';
 import { ITEMS } from './items/Items';
 import { CONTROLLER, createControllerState, haltController, startDash, stepController } from './player/CharacterController';
-import { MushroomRise, RISE, type Shroom } from './player/MushroomRise';
+import { MushroomRise, RISE, shroomFit, type Shroom } from './player/MushroomRise';
 import { Party } from './player/Party';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera';
 import { Atmosphere } from './render/Atmosphere';
@@ -163,7 +164,7 @@ const shroomRise = new MushroomRise();
 shroomRise.onAdd = (f) => world.add(f);
 shroomRise.onRemove = (f) => world.remove(f);
 const shroomMeshes = new Map<Shroom, Object3D>();
-let shroomBox: Vector3 | null = null;
+let shroomBox: { minY: number; size: Vector3 } | null = null;
 spellModel('giant-mushroom');
 /** Grows Wren's mushrooms while Space is held (before the step: she stands on what grew). */
 function growShrooms(dt: number): void {
@@ -172,15 +173,15 @@ function growShrooms(dt: number): void {
   // (The ground under the mushrooms: the terrain, not her own caps.)
   shroomRise.update(dt, can && input.isDown('Space'), p, (x, z) => area.ground.heightAt(x, z));
   const src = spellModel('giant-mushroom');
-  if (src && !shroomBox) shroomBox = new Box3().setFromObject(src).getSize(new Vector3());
+  if (src && !shroomBox) { const b = new Box3().setFromObject(src); shroomBox = { minY: b.min.y, size: b.getSize(new Vector3()) }; }
   for (const sh of shroomRise.shrooms) {
     let m = shroomMeshes.get(sh);
     if (!m && src && shroomBox) { m = src.clone(true); m.name = 'wren-mushroom'; scene.add(m); shroomMeshes.set(sh, m); }
     if (!m || !shroomBox) continue;
     const k = Math.max(0.001, shroomRise.scale(sh));
-    const wide = (RISE.r * 2.3) / Math.max(0.01, shroomBox.x, shroomBox.z);
-    m.scale.set(wide * (0.6 + 0.4 * k), (sh.height * k) / Math.max(0.01, shroomBox.y), wide * (0.6 + 0.4 * k));
-    m.position.set(sh.x, sh.ground, sh.z);
+    const f = shroomFit(shroomBox, sh, k);
+    m.scale.set(f.sx, f.sy, f.sx);
+    m.position.set(sh.x, f.y, sh.z);
   }
   for (const [sh, m] of shroomMeshes) if (!shroomRise.shrooms.includes(sh)) { m.removeFromParent(); shroomMeshes.delete(sh); }
 }
@@ -189,7 +190,7 @@ function standOnShrooms(): void {
   const p = controller.pos, v = controller.vel;
   for (const sh of shroomRise.shrooms) {
     const top = sh.collider.top;
-    if (Math.hypot(p.x - sh.x, p.z - sh.z) > RISE.r || p.y >= top || p.y < top - 1.6) continue;
+    if (Math.hypot(p.x - sh.x, p.z - sh.z) > sh.collider.r || p.y >= top || p.y < top - 1.6) continue;
     p.y = top;
     if (v.y < 0) v.y = 0;
     if (controller.mode === 'air' && v.y <= 0) controller.mode = 'ground';
@@ -1088,7 +1089,7 @@ game
       hoardGlints.update(dt);
       if (resumed) save.tick(dt, snapshot);
       if (input.locked) { audio.score.zone(placeZone()); ambience.zone(placeZone(), dt); }
-      controller.speedScale = (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK;
+      controller.speedScale = (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK * (shroomRise.rising ? RISE.run : 1);
       if (adventures.riding) { if (space) adventures.leaveBoat(); }
       // Driving the carriage: W/S and A/D take the reins, Space climbs down.
       else if (CARRIAGE.driving) {
@@ -1421,6 +1422,14 @@ function showAim(hero: string, picked: number, dt: number): void {
     return;
   }
   const act = BAR[hero][picked]?.action;
+  // Orlan's Starfall (key 1) is aimed too: the ring where its stars will fall.
+  const star = SKILLS[hero]?.attack.shape;
+  if (aimHold.aiming && act?.kind === 'skill' && star?.kind === 'starfall') {
+    const { at, far } = spellAim(star.range);
+    const c = controller;
+    aimPreview.show({ shape: aimShape('starfall', star.spread + star.radius), from: new Vector3(c.pos.x, c.pos.y, c.pos.z), to: at, dir: { x: Math.cos(c.yaw), z: Math.sin(c.yaw) }, color: 0xffd36a, far, yaw: c.yaw }, dt);
+    return;
+  }
   if (!aimHold.aiming || act?.kind !== 'spell') { aimPreview.hide(); holeWheel = 0; return; }
   const s = SPELLS[hero][act.slot];
   const { at, far } = spellAim(spellRange(s.id));

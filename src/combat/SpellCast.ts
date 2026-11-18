@@ -28,6 +28,8 @@ import type { Element } from './Elements';
 import type { Enemy } from './Enemy';
 
 /** Lights a spell holds or flashes (LightBudget). */
+/** Earthsplitter's fissure: how fast it runs (m/s), a burst of spikes every FISSURE_STEP m, each reaching this far. */
+const FISSURE_SPEED = 26, FISSURE_STEP = 0.75, FISSURE_REACH = 1.5;
 const _white = new Color(0xffffff);
 
 export interface SpellLights {
@@ -88,15 +90,6 @@ interface Slam { at: Vector3; t: number }
 interface Charge { left: number; dir: { x: number; z: number }; hit: Set<number>; tear?: number }
 
 /** The reel's stacked circles: how many over each spell's target, and how high the top one stands. */
-/** Earthsplitter's fissure: how fast it runs (m/s), a burst of spikes every FISSURE_STEP m, each reaching this far. */
-const FISSURE_SPEED = 26, FISSURE_STEP = 0.75, FISSURE_REACH = 1.5;
-const RUNE_STACK: Partial<Record<string, { stack: number; height: number }>> = {
-  fireball: { stack: 3, height: 7 }, moonbomb: { stack: 3, height: 6 }, 'storm-arrow': { stack: 2, height: 9 },
-  'frost-arrow': { stack: 2, height: 3 }, earthsplitter: { stack: 2, height: 3 }, 'black-hole': { stack: 4, height: 10 },
-  starfall: { stack: 3, height: 12 }, 'moon-volley': { stack: 2, height: 8 }, 'trip-volley': { stack: 2, height: 5 },
-  'stone-wall': { stack: 2, height: 3 }, 'storm-tornado': { stack: 3, height: 10 }, overgrowth: { stack: 2, height: 4 },
-};
-
 const HOLE_S = 5.5;
 /** The black hole opens this high over where it is aimed (the reel: in the sky, over the temple). */
 const HOLE_UP = 10;
@@ -221,7 +214,6 @@ export class SpellCast {
     // The cast itself: a flash at the hand in the spell's colour.
     h.fx.flash(hand, _c.set(s.color).multiplyScalar(0.8), 1.6);
     h.fx.sparks(hand, UP, 10, s.color, 4, 0.9);
-    this.runes.tip(hand, aim, s.color, 0.35);
     // The mobs under where it is aimed see the circle open: some jump clear (Enemy.dodge).
     if (s.aimed && s.radius > 0 && s.id !== 'telekinesis' && s.id !== 'stone-wall') {
       for (const e of h.enemies) if (e.alive && Math.hypot(e.pos.x - aim.x, e.pos.z - aim.z) < s.radius + 1) e.dodge?.(aim.x, aim.z, s.radius);
@@ -230,7 +222,6 @@ export class SpellCast {
       case 'moonbomb': case 'fireball': case 'frost-arrow': case 'storm-arrow': {
         const fast = s.id === 'frost-arrow' || s.id === 'storm-arrow' ? 46 : s.id === 'moonbomb' ? 34 : 24;
         const T = Math.max(0.15, hand.distanceTo(aim) / fast);
-        this.runes.cast(aim, s.color, { radius: s.radius, hold: T, ...RUNE_STACK[s.id] });
         this.fly(s, hand, aim, T, shotArc(s.id));
         h.audio.spell('whoosh');
         break;
@@ -245,7 +236,6 @@ export class SpellCast {
         const end = new Vector3(c.pos.x + dir.x * len, l <= LEAP_RANGE ? aim.y : c.pos.y, c.pos.z + dir.z * len);
         ground(end, h);
         this.fissure = { from: new Vector3(c.pos.x, c.pos.y, c.pos.z), end, dir, len, d: 0.8, next: 0.8, hit: new Set() };
-        this.runes.cast(end, s.color, { radius: s.radius, hold: len / FISSURE_SPEED, ...RUNE_STACK[s.id] });
         h.fx.dust(_v.set(c.pos.x + dir.x * 0.8, c.pos.y, c.pos.z + dir.z * 0.8), 1.4);
         h.shake(0.45);
         h.audio.spell('rumble');
@@ -272,7 +262,6 @@ export class SpellCast {
       case 'gale-shot': this.gale(s); break;
       case 'black-hole': {
         // The reel: the circles stack up off the ground to where it opens, high in the sky.
-        this.runes.cast(aim, s.color, { radius: 3.5, hold: HOLE_S, ...RUNE_STACK[s.id] });
         const fx = new BlackHoleFx(s.color, HOLE_S);
         const cy = aim.y + this.holeLift;
         this.holeLift = HOLE_UP;
@@ -309,7 +298,6 @@ export class SpellCast {
       }
       case 'storm-tornado': {
         // At the crosshair, under a storm cloud that spreads over the sky; it drifts away from Wren.
-        this.runes.cast(aim, s.color, { radius: s.radius, hold: 0.5, ...RUNE_STACK[s.id] });
         const dx = aim.x - c.pos.x, dz = aim.z - c.pos.z, l = Math.hypot(dx, dz) || 1;
         const fx = new StormTornadoFx();
         const at = aim.clone();
@@ -331,13 +319,13 @@ export class SpellCast {
         const at = ground(aim.clone(), h);
         const src = this.wallStone();
         if (src) {
+          // A real wall of stone blocks out of the cracking ground (playtest 2026-11-18: "an actual stone wall
+          // instead of spikes"; his other earth moves keep their spikes).
           this.wall = new StoneWall(src, at, c.yaw, (x, z) => h.heightAt(x, z, at.y + 3), h.solid);
-          // (Its stones stay hidden while it stands: what shows is the earth itself rising, below. Kicked or
-          // crumbled, they are what flies and lies about.)
-          this.wall.batch.group.visible = false;
           h.scene.add(this.wall.batch.group);
         }
-        this.earthWall(at, c.yaw);
+        const side = { x: -Math.sin(c.yaw), z: Math.cos(c.yaw) };
+        for (let k = -3; k <= 3; k++) if (Math.random() < 0.7) h.dig(at.x + side.x * k, at.z + side.z * k, 0.8, 0.15, 'burnt');
         h.fx.shock(at, s.color, 4, 0.5);
         for (let k = -2; k <= 2; k++) h.fx.dust(_v.set(at.x - Math.sin(c.yaw) * k * 1.4, at.y + 0.2, at.z + Math.cos(c.yaw) * k * 1.4), 1.3);
         h.smoke?.(at, 2.5, 0x3a3f52, 2.5);
@@ -449,27 +437,6 @@ export class SpellCast {
    * up out of cracked ground across his line of sight, from the middle out, tall and leaning every which way, a lower
    * row before and behind it. They stand as long as the wall and sink when it goes.
    */
-  private earthWall(at: Vector3, yaw: number): void {
-    const h = this.h;
-    const side = { x: -Math.sin(yaw), z: Math.cos(yaw) }, fwd = { x: Math.cos(yaw), z: Math.sin(yaw) };
-    for (let s = -3; s <= 3.001; s += 0.42) {
-      for (const [off, tall] of [[0, 2.3], [-0.45, 1.2], [0.45, 1.2]] as const) {
-        if (off !== 0 && Math.random() < 0.35) continue;
-        const j = (Math.random() - 0.5) * 0.25;
-        const p = new Vector3(at.x + side.x * (s + j) + fwd.x * off, 0, at.z + side.z * (s + j) + fwd.z * off);
-        p.y = Math.min(h.heightAt(p.x, p.z, at.y + 3), at.y + 0.25);
-        // Tallest in the middle, ragged along the top.
-        const k = 1 - Math.abs(s) / 3.6;
-        this.spikes.raise(p, {
-          height: tall * (0.75 + 0.35 * k) + Math.random() * 0.7, width: 0.55 + Math.random() * 0.35,
-          delay: Math.abs(s) * 0.05, life: STAND, tag: 'wall',
-          lean: { x: (Math.random() - 0.5) * 0.35 + fwd.z * off * 0.5, z: (Math.random() - 0.5) * 0.35 - fwd.x * off * 0.5 },
-        });
-      }
-      if (Math.random() < 0.5) h.dig(at.x + side.x * s, at.z + side.z * s, 0.8, 0.15, 'burnt');
-    }
-  }
-
   /** Ice crystals (Wren's ramp and wall): the reel's ice crystal, else the purple crystal turned to ice. */
   get ice(): SpikeField {
     // (As the spikes: the stand-in until the reel's own ice has loaded, then that, the crystals kept.)
@@ -834,7 +801,8 @@ export class SpellCast {
   private wallStone(): ReturnType<typeof wallSource> {
     // (Cut from the earth's own jagged rock, the spikes' model: kicked, rock flies, never the dry-stone wall's bricks.
     // Headless check 2026-11-17.)
-    const m = this.h.model?.('spiky-rock') ?? this.h.model?.('pinnacle');
+    // (The dry-stone wall's blocks: a wall of stone. Until it loads, the earth's rock cut into blocks.)
+    const m = this.h.model?.('stone-wall') ?? this.h.model?.('spiky-rock') ?? this.h.model?.('pinnacle');
     return m ? wallSource(m) : null;
   }
 
@@ -1116,7 +1084,6 @@ export class SpellCast {
 
   private overgrow(s: SpellDef, at: Vector3): void {
     const h = this.h;
-    this.runes.show(at, s.radius * 0.6, s.color, 2);
     h.audio.spell('grow');
     // The tree in the middle (a reel flower-tree, else a pod tree), growing in two seconds; flowers burst round it.
     const tree = h.sprout?.(['flower-tree', 'pod-tree']);

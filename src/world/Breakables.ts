@@ -18,9 +18,12 @@ import { breakMaterial, type BreakKind } from '../render/BreakMaterial';
 
 /** A building with less than this share of its blocks standing comes down (it used to be 35 %: whole walls went). */
 export const LAST_STANDING = 0.1;
+/** A breakable this big (the crowned head, a dragon statue) is solid stone: a thrown body tunnels through and it stands. */
+export const MONOLITH = 15;
 
 /** How hard a blow breaks things, by its kind. */
-export const POWER = { light: 0.5, heavy: 1, skill: 3, spell: 3, burst: 6, stomp: 2 } as const;
+/** (`punch`: a thrown body flying through: a hole where it passes, playtest 2026-11-18.) */
+export const POWER = { light: 0.5, heavy: 1, skill: 3, spell: 3, burst: 6, stomp: 2, punch: 3 } as const;
 export type BlowKind = keyof typeof POWER;
 
 /** Hit points of a thing `size` metres across: a prop one light blow, a house six heavies, a castle four bursts. */
@@ -210,7 +213,7 @@ function outerMaterial(m: Material): Material {
 }
 
 /** Throw speed (m/s) a blow gives chunks at its centre. */
-const THROW: Record<BlowKind, number> = { light: 3, heavy: 4.5, skill: 7, spell: 7, burst: 10, stomp: 5 };
+const THROW: Record<BlowKind, number> = { light: 3, heavy: 4.5, skill: 7, spell: 7, burst: 10, stomp: 5, punch: 6 };
 /** Rubble whose biggest half is under this fades after FADE_AFTER seconds at rest; over it, it becomes a collider. */
 const SMALL = 0.22;
 const FADE_AFTER = 90;
@@ -400,17 +403,24 @@ export class Breakables {
     // Knock out what the blow reaches (at least the chunk nearest it).
     let n = 0;
     let nearest: ChunkState | null = null, nd = Infinity;
+    // (A punch takes only the chunks the body passes through: their boxes, widened by half the hole; nothing else, and
+    // never the whole building: a thrown mob through the crowned head bores a tunnel, the head stands.)
+    const punch = kind === 'punch', w = radius * 0.5;
     for (const c of b.chunks) {
       if (!c.standing) continue;
+      if (punch) {
+        if (Math.abs(c.x - x) <= c.half.x + w && Math.abs(c.y - y) <= c.half.y + w && Math.abs(c.z - z) <= c.half.z + w) { this.launch(b, c, x, y, z, speed, radius); n++; }
+        continue;
+      }
       const d = Math.hypot(c.x - x, c.y - y, c.z - z);
       if (d < nd) { nd = d; nearest = c; }
       if (d <= radius + Math.min(c.r, 1)) { this.launch(b, c, x, y, z, speed, radius); n++; }
     }
     if (!n && nearest) { this.launch(b, nearest, x, y, z, speed, radius); n = 1; }
-    // What is no longer held up falls under its own weight.
-    this.dropUnheld(b);
+    // What is no longer held up falls under its own weight (but a monolith, the crowned head, holds over a tunnel).
+    if (!punch || b.target.size < MONOLITH) this.dropUnheld(b);
     const left = b.chunks.filter((c) => c.standing).length;
-    if (left < b.chunks.length * LAST_STANDING) { this.collapse(b, x, y, z, radius, 1); return; }
+    if (!punch && left < b.chunks.length * LAST_STANDING) { this.collapse(b, x, y, z, radius, 1); return; }
     this.onBreak?.(b, x, y, z, n);
     this.trim(b);
   }

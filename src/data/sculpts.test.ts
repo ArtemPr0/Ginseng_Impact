@@ -578,6 +578,20 @@ describe('realm sculpts: the land', () => {
     }
   });
 
+  it('the vale: the river runs on to the cliff and pours over it, no grass or lip damming its end (playtest 2026-11-18)', () => {
+    const v = REALM_SCULPTS.vale;
+    let edge = 0;
+    for (let z = 1022; z <= 1080; z += 0.5) {
+      const mid = 955 + valeMeander(z);
+      if (landMask(v, mid, z, noise) === 0) { edge = z; break; }
+      expect(h(v, mid, z), `channel at z ${z}`).toBeLessThanOrEqual(VALE_RIVER.bed + 0.05);
+    }
+    expect(edge).toBeGreaterThan(1035);
+    // Past the edge the water's way falls away: a waterfall, not a step.
+    const mid = 955 + valeMeander(edge + 6);
+    expect(h(v, mid, edge + 6)).toBeLessThan(VALE_RIVER.bed - 3);
+  });
+
   it('the alley of graves: the land reaches no further than |x| 42, the mounds only beyond the plots', () => {
     const g = REALM_SCULPTS.graveyard;
     for (let z = -1160; z <= -840; z += 4) {

@@ -11,7 +11,7 @@ import { Vector3 } from 'three';
 import type { Enemy } from './Enemy';
 import type { DebrisSim, Piece } from '../world/Debris';
 import type { BlowKind } from '../world/Breakables';
-import { aimedVelocity, canHandGrab, canLift, handHold, impactDamage, massOf, mindHold, steerTo, THROW_G } from './Carry';
+import { aimedVelocity, canHandGrab, canLift, handHold, impactDamage, massOf, mindHold, steerTo, THROW_G, type Flight } from './Carry';
 import { Dangle } from './Dangle';
 
 export interface CarryHost {
@@ -512,11 +512,42 @@ export class CarrySystem {
     this.h.sound.land(mass);
   }
 
+  /**
+   * A thrown body about to fly into a wall (playtest 2026-11-18, "like in action marvel movies"): it breaks a hole
+   * about its own size where it hits, at its body's height, and flies on through; rock that will not break stops it,
+   * and it drops at its foot (never onto the top of the wall).
+   */
+  private punch(e: Enemy, f: Flight): void {
+    const sp = Math.hypot(f.vx, f.vz);
+    if (sp < 6) return;
+    const sc = e.def.scale ?? 1;
+    const ux = f.vx / sp, uz = f.vz / sp;
+    const ahead = Math.max(0.6, sp * 0.06) + e.def.bodyRadius * sc;
+    const px = e.pos.x + ux * ahead, pz = e.pos.z + uz * ahead;
+    if (this.h.groundAt(px, pz, e.pos.y + 0.5) <= e.pos.y + 0.8) return;
+    const r = Math.min(1.9, Math.max(0.9, e.def.bodyRadius * sc * 1.8, e.def.height * sc * 0.45));
+    const mid = e.pos.y + e.def.height * sc * 0.5;
+    if (this.h.breakAt(px, mid, pz, r, 'punch') > 0) {
+      if (!(e.through > 0)) {
+        const at = _v.set(px, mid, pz);
+        this.h.fx.dust(at, 1.5 + r);
+        this.h.fx.sparks(at, _w.set(ux, 0.3, uz), 14, 0xc8c0b0, 6);
+        this.h.shake(0.35);
+        this.h.sound.land(2);
+      }
+      e.through = 0.25;
+      f.vx *= 0.94; f.vz *= 0.94;
+    } else if (!(e.through > 0)) {
+      f.vx *= -0.15; f.vz *= -0.15;
+    }
+  }
+
   /** Thrown bodies and pieces strike the mobs they fly into. */
   private collide(): void {
     const enemies = this.h.enemies();
     for (const [e, hit] of this.thrown) {
       if (!e.thrown || !e.alive) { this.thrown.delete(e); continue; }
+      this.punch(e, e.thrown);
       const speed = Math.hypot(e.thrown.vx, e.thrown.vy, e.thrown.vz);
       for (const o of enemies) {
         if (!o.alive || hit.has(o.id) || o.held) continue;

@@ -50,3 +50,20 @@ describe('Gore (award cut, 2026-11-18: no blood, limbs pop off)', () => {
     expect('blood' in gore).toBe(false);
   });
 });
+
+describe('Gore: no white "blood" (playtest 2026-11-18)', () => {
+  const live = (gore: Gore) => gore.spray.group.children.reduce((n, m) => n + ((m as unknown as { count: number }).count ?? 0), 0);
+  for (const kind of ['grave-skeleton', 'goblin']) {
+    it(`a ${kind}'s arm and head just come off: no cap on the stump, no dust or motes flying`, () => {
+      const gore = new Gore(() => 0);
+      const e = mob();
+      (e.def as { kind: string }).kind = kind;
+      expect(gore.sever(e, 'leftArm', { x: 1, z: 0 })).toBe(true);
+      expect(gore.sever(e, 'head', { x: 1, z: 0 })).toBe(true);
+      let most = 0;
+      for (let i = 0; i < 20; i++) { gore.update(0.05); most = Math.max(most, live(gore)); }
+      if (kind === 'grave-skeleton') expect(e.stumps).toEqual([]);
+      expect(most).toBe(0);
+    });
+  }
+});
