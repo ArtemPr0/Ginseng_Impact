@@ -457,6 +457,56 @@ describe('a punch (a thrown mob flying through, playtest 2026-11-18: "a hole rou
   });
 });
 
+describe('impact (playtest 2026-11-18, second round: "the thing that breaks is the thing that got hit on impact")', () => {
+  function head(): BreakTarget {
+    const root = new Group();
+    const mesh = new Mesh(new BoxGeometry(20, 20, 20, 6, 6, 6), new MeshStandardMaterial());
+    mesh.position.y = 10;
+    root.add(mesh);
+    new Group().add(root);
+    return { id: 'crowned-head', object: root, footprints: [], size: 21 };
+  }
+  it('a body thrown into a monolith (the crowned head) knocks a crater just where it struck and stops there', () => {
+    const b = new Breakables(world());
+    b.register(head());
+    expect(b.impact(-10, 6, 0, 1.1)).toBe('stop');
+    const e = b.entries[0];
+    expect(e.state).not.toBe('rubble');
+    const gone = e.chunks.filter((c) => !c.standing);
+    expect(gone.length).toBeGreaterThan(0);
+    expect(gone.filter((c) => c.fell).length).toBe(0);
+    for (const c of gone) expect(Math.hypot(c.x + 10, c.y - 6, c.z), `chunk at ${c.x.toFixed(1)},${c.y.toFixed(1)},${c.z.toFixed(1)}`).toBeLessThan(1.1 + Math.min(c.r, 0.8) + 0.4);
+  });
+  it('a monolith that size is cut finer than other buildings (a crater the size of a body, not a slab)', () => {
+    const b = new Breakables(world());
+    b.blockScale = 0.4;
+    b.register(head());
+    b.impact(-10, 6, 0, 1.1);
+    expect(b.entries[0].chunks.length).toBeGreaterThanOrEqual(blockCount(21, 1));
+  });
+  it('anything smaller lets it through (a house): it loses only what the body passes', () => {
+    const b = new Breakables(world());
+    const { target } = house();
+    b.register(target);
+    expect(b.impact(10, 1.5, 10, 1)).toBe('through');
+    expect(b.impact(500, 1.5, 500, 1)).toBe('none');
+  });
+  it('struck along a flight before it is cut, the blows wait as one: no tunnel of queued holes landing all at once', async () => {
+    const { SyncFracturer } = await import('./FractureObject');
+    const b = new Breakables(world());
+    const sync = new SyncFracturer();
+    let ready = false;
+    b.fracturer = { get: (...a) => (ready ? sync.get(...a) : null) };
+    b.register(head());
+    for (let x = -10; x <= -4; x += 0.4) expect(b.impact(x, 6, 0, 1.1)).toBe('stop');
+    ready = true;
+    b.update(0.016, { x: -30, z: 0 });
+    const gone = b.entries[0].chunks.filter((c) => !c.standing && !c.fell);
+    expect(gone.length).toBeGreaterThan(0);
+    for (const c of gone) expect(c.x).toBeLessThan(-10 + 1.1 + Math.min(c.r, 0.8) + 0.4);
+  });
+});
+
 describe('rubbleFootprint (walkable rubble, nothing floating on a too-big box)', () => {
   it('a level block: its top is the block\'s top', async () => {
     const { rubbleFootprint } = await import('./Breakables');

@@ -32,8 +32,9 @@ export class Ejecta {
   readonly sim: DebrisSim;
   private readonly life = new Map<Piece, number>();
 
-  constructor(groundAt: (x: number, z: number, y: number) => number) {
-    this.sim = new DebrisSim(groundAt, 80);
+  /** `groundAt(x, z, y, below)`: as DebrisSim's (with `below`, the highest surface no higher than that). */
+  constructor(groundAt: (x: number, z: number, y: number, below?: number) => number) {
+    this.sim = new DebrisSim((x, z, y, _p, below) => groundAt(x, z, y, below), 80);
     this.group.name = 'ejecta';
   }
 

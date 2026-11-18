@@ -812,20 +812,50 @@ export class SpellCast {
   /** A Stone Wall stands (casting it again kicks it). */
   wallUp(): boolean { return !!this.wall?.up; }
 
-  /** Sir Aldric kicks his wall apart: its blocks fly along his facing. */
-  kickWall(): void {
+  /**
+   * Sir Aldric throws his wall (playtest 2026-11-18: "once we defend against it, we should throw that wall into the
+   * snail"): it rips up out of the ground and flies whole at `aim` (the crosshair; else 14 m the way he faces), and
+   * shatters on the first thing it strikes, smashing the mobs there.
+   */
+  kickWall(aim?: Vector3): void {
     const w = this.wall;
     if (!w?.up) return;
     const h = this.h;
-    // Along the way he faces as he kicks (he may have walked round it since he raised it).
+    const c = h.controller;
+    const to = aim?.clone() ?? new Vector3(c.pos.x + Math.cos(c.yaw) * 14, c.pos.y, c.pos.z + Math.sin(c.yaw) * 14);
     w.batch.group.visible = true;
     this.spikeField?.drop('wall');
-    w.kick(this.wallSim(), 16, h.controller.yaw);
+    // Where it stood: the ground it is torn out of.
+    const at = new Vector3();
+    for (const b of w.blocks) at.add(b.proxy.position);
+    at.divideScalar(Math.max(1, w.blocks.length));
+    at.y = h.heightAt(at.x, at.z, at.y + 3);
+    w.hurl(to, (x, z, y) => h.heightAt(x, z, y));
     this.rubble.push(w);
     this.wall = null;
-    const c = h.controller;
-    h.fx.shock(_v.set(c.pos.x + Math.cos(c.yaw) * 2, c.pos.y, c.pos.z + Math.sin(c.yaw) * 2), 0xc9a27a, 4, 0.4);
-    h.shake(0.6);
+    h.fx.dust(at, 3.2);
+    h.smoke?.(at, 2.5, 0x3a3f52, 2);
+    h.fx.shock(at, 0xc9a27a, 4.5, 0.4);
+    h.shake(0.5);
+    h.audio.spell('rumble');
+  }
+
+  /** A thrown wall strikes: it shatters, and what stands there takes the blow. */
+  private wallStrikes(w: StoneWall): void {
+    const h = this.h;
+    const at = w.struck!;
+    const s = SPELLS.knight[4];
+    w.shatter(this.wallSim());
+    for (const e of h.enemies) {
+      if (!e.alive || Math.hypot(e.pos.x - at.x, e.pos.z - at.z) > 3.6 || Math.abs(e.pos.y + 1 - at.y) > 4 || !w.strike(e)) continue;
+      h.hit(e, s.mult * 1.8, 12, 0.12, at);
+    }
+    h.smash(at.x, at.y, at.z, 3, 'burst');
+    const g = _v.set(at.x, h.heightAt(at.x, at.z, at.y + 1), at.z);
+    h.fx.dust(g, 4);
+    h.smoke?.(g, 3.5, 0x3a3f52, 2.5);
+    h.fx.shock(g, 0xc9a27a, 6, 0.5);
+    h.shake(0.9);
     h.audio.spell('rumble');
   }
 
@@ -855,8 +885,18 @@ export class SpellCast {
     for (let i = this.rubble.length - 1; i >= 0; i--) {
       const w = this.rubble[i];
       w.update(dt);
+      // A thrown wall in the air stops on the first mob in its way; struck, it shatters.
+      if (w.flying) {
+        for (const e of h.enemies) {
+          const sc = (e.def as { scale?: number }).scale ?? 1;
+          if (!e.alive || !w.touches(e.pos.x, e.pos.y, e.pos.z, ((e.def as { bodyRadius?: number }).bodyRadius ?? 0.5) * sc, (e.def.height ?? 1.8) * sc)) continue;
+          w.strikeAt(_v.set(e.pos.x, e.pos.y + (e.def.height ?? 1.8) * sc * 0.5, e.pos.z));
+          break;
+        }
+      }
+      if (w.struck && !w.shattered) this.wallStrikes(w);
       // Kicked blocks still flying smash into the mobs they reach, and break what they hit.
-      for (const p of w.flying()) {
+      for (const p of w.loose()) {
         for (const e of h.enemies) {
           if (!e.alive || Math.hypot(e.pos.x - p.x, e.pos.y + 1 - p.y, e.pos.z - p.z) > p.r + 0.9 || !w.strike(e)) continue;
           h.hit(e, s.mult, 7, 0.08, _v.set(p.x, p.y, p.z));

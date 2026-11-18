@@ -1,105 +1,161 @@
 import { describe, expect, it } from 'vitest';
-import { MushroomRise, RISE, shroomFit } from './MushroomRise';
+import { FUNGUS, FungusWalk, fungusLayout, type FungusKeys } from './MushroomRise';
 import { CONTROLLER } from './CharacterController';
 
-/** Wren standing on what grows under her (the controller does this through the collider); `vx` walks her along x. */
-function run(m: MushroomRise, seconds: number, held: boolean, me: { x: number; y: number; z: number }, vx = 0, trace?: number[]) {
+const flat = (_x: number, _z: number) => 0;
+const none: FungusKeys = { up: false, down: false, letGo: false };
+const up: FungusKeys = { up: true, down: false, letGo: false };
+const down: FungusKeys = { up: false, down: true, letGo: false };
+
+/**
+ * Wren on what grows under her: `vx` walks her along x; she stands on the slice under her (the controller does it
+ * through the colliders). Steps `seconds` at 60 Hz.
+ */
+function run(w: FungusWalk, seconds: number, keys: FungusKeys, me: { x: number; y: number; z: number }, vx = 0, ground = flat, trace?: number[]) {
   for (let t = 0; t < seconds; t += 1 / 60) {
-    m.update(1 / 60, held, me, () => 0);
+    const on = me.y <= ground(me.x, me.z) + 0.01;
+    w.update(1 / 60, keys, me, on, ground);
     me.x += vx / 60;
-    let g = 0;
-    for (const s of m.shrooms) if (Math.hypot(me.x - s.x, me.z - s.z) < s.collider.r) g = Math.max(g, s.collider.top);
-    me.y = Math.max(me.y, g);
+    // Walking, she stands on its top (main.ts pins her to the level); after, on whatever is under her.
+    let g = ground(me.x, me.z);
+    for (const s of w.slices) if (Math.hypot(me.x - s.x, me.z - s.z) < s.collider.r) g = Math.max(g, s.collider.top);
+    me.y = w.walking ? w.level : g;
     trace?.push(me.y);
   }
 }
 
-describe('Wren rises on mushrooms while Space is held (playtest 2026-11-18: many small ones, smooth and fast)', () => {
-  it('holding: she goes up smoothly (no step over half a metre) and fast (over 4 m/s), on lots of small mushrooms', () => {
-    const m = new MushroomRise();
+/** A walk already started and `h` metres up. */
+function started(h = 0): { w: FungusWalk; me: { x: number; y: number; z: number } } {
+  const w = new FungusWalk();
+  const me = { x: 0, y: 0, z: 0 };
+  run(w, FUNGUS.hold + 0.05, up, me);
+  if (h > 0) { let n = 0; while (w.level < h && n++ < 600) run(w, 1 / 60, up, me); }
+  return { w, me };
+}
+
+describe('Wren\'s fungus walk (playtest 2026-11-18, second round: she steers it, a wall of tiny mushrooms grows under her)', () => {
+  it('Space held on the ground starts it; a tap does not (that is her jump)', () => {
+    const w = new FungusWalk();
     const me = { x: 0, y: 0, z: 0 };
+    run(w, 0.1, up, me);
+    run(w, 0.1, none, me);
+    expect(w.walking).toBe(false);
+    run(w, FUNGUS.hold + 0.05, up, me);
+    expect(w.walking).toBe(true);
+  });
+
+  it('she controls the climb: a short press is a small step up, a long hold climbs fast', () => {
+    const { w, me } = started();
+    const l0 = w.level;
+    run(w, 0.1, up, me);
+    expect(w.level - l0).toBeLessThan(0.5);
+    run(w, 0.1, none, me);
+    const l1 = w.level;
+    run(w, 1.5, up, me);
+    expect(w.level - l1).toBeGreaterThan(6);
+  });
+
+  it('let go of Space: she keeps her height and runs on along the top of the wall it grows', () => {
+    const { w, me } = started(6);
+    const h = w.level;
     const trace: number[] = [];
-    run(m, 2.2, true, me, 0, trace);
-    for (let i = 1; i < trace.length; i++) expect(trace[i] - trace[i - 1]).toBeLessThan(0.5);
-    expect(me.y / (2.2 - RISE.hold)).toBeGreaterThan(4);
-    expect(m.shrooms.length).toBeGreaterThan(15);
-  });
-  it('the mushrooms come in varied sizes, all small', () => {
-    const m = new MushroomRise();
-    run(m, 2, true, { x: 0, y: 0, z: 0 });
-    const r = m.shrooms.map((s) => s.collider.r);
-    expect(Math.max(...r)).toBeLessThanOrEqual(0.85);
-    expect(Math.max(...r) - Math.min(...r)).toBeGreaterThan(0.2);
-  });
-  it('she can hold it for longer and climb high (over 15 m), but not for ever', () => {
-    const m = new MushroomRise();
-    const me = { x: 0, y: 0, z: 0 };
-    run(m, 4.5, true, me);
-    expect(me.y).toBeGreaterThan(15);
-    const top = me.y;
-    run(m, 3, true, me);
-    expect(me.y).toBeLessThanOrEqual(RISE.height + 0.01);
-    expect(me.y - top).toBeLessThan(RISE.height);
-  });
-  it('rising, she runs faster than her sprint', () => {
-    const m = new MushroomRise();
-    const me = { x: 0, y: 0, z: 0 };
-    run(m, 1, true, me);
-    expect(m.rising).toBe(true);
-    expect(CONTROLLER.walkSpeed * RISE.run).toBeGreaterThan(CONTROLLER.sprintSpeed);
-    run(m, 0.5, false, me);
-    expect(m.rising).toBe(false);
-  });
-  it('running while she rises, the mushrooms keep coming under her: she climbs as she goes', () => {
-    const m = new MushroomRise();
-    const me = { x: 0, y: 0, z: 0 };
-    run(m, 2, true, me, CONTROLLER.sprintSpeed * 1.3);
+    run(w, 2, none, me, 9, flat, trace);
+    expect(w.level).toBeCloseTo(h, 5);
+    expect(Math.min(...trace.slice(5))).toBeGreaterThan(h - 0.05);
     expect(me.x).toBeGreaterThan(15);
-    expect(me.y).toBeGreaterThan(5);
   });
-  it('a tap does nothing (that is her jump)', () => {
-    const m = new MushroomRise();
-    run(m, 0.1, true, { x: 0, y: 0, z: 0 });
-    run(m, 1, false, { x: 0, y: 0, z: 0 });
-    expect(m.shrooms.length).toBe(0);
+
+  it('the wall runs unbroken along her path, from the ground to her feet', () => {
+    const { w, me } = started(5);
+    run(w, 1.5, none, me, 9, (x) => x * 0.1);
+    const path = w.slices.filter((s) => s.x > 1).sort((a, b) => a.x - b.x);
+    expect(path.length).toBeGreaterThan(10);
+    for (let i = 1; i < path.length; i++) expect(Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z)).toBeLessThanOrEqual(FUNGUS.spacing + 1e-6);
+    for (const s of path) { expect(s.ground).toBeCloseTo(s.x * 0.1, 5); expect(s.top).toBeCloseTo(w.level, 1); }
   });
-  it('they are solid while they stand, and leave (collider and all) when their time is up', () => {
-    const m = new MushroomRise();
-    const added: unknown[] = [];
-    m.onAdd = (f) => added.push(f);
-    m.onRemove = (f) => added.splice(added.indexOf(f), 1);
+
+  it('C takes her down a ramp; reaching the ground ends it', () => {
+    const { w, me } = started(4);
+    const trace: number[] = [];
+    run(w, 0.5, down, me, 6, flat, trace);
+    expect(w.level).toBeLessThan(4);
+    for (let i = 1; i < trace.length; i++) expect(trace[i] - trace[i - 1]).toBeLessThan(0.3);
+    run(w, 3, down, me, 6);
+    expect(w.walking).toBe(false);
+  });
+
+  it('X lets go: nothing more grows under her', () => {
+    const { w, me } = started(3);
+    run(w, 1 / 60, { ...none, letGo: true }, me);
+    expect(w.walking).toBe(false);
+    const n = w.slices.length;
+    run(w, 0.5, up, me, 8);
+    expect(w.slices.length).toBe(n);
+  });
+
+  it('it climbs no higher than FUNGUS.height over the ground, and does not last for ever', () => {
+    const { w, me } = started();
+    run(w, 6, up, me);
+    expect(w.level).toBeLessThanOrEqual(FUNGUS.height + 1e-6);
+    expect(w.level).toBeGreaterThan(15);
+    run(w, FUNGUS.walk + 1, none, me, 3);
+    expect(w.walking).toBe(false);
+  });
+
+  it('she runs faster than her sprint on it', () => {
+    const { w } = started(2);
+    expect(w.walking).toBe(true);
+    expect(CONTROLLER.walkSpeed * FUNGUS.run).toBeGreaterThan(CONTROLLER.sprintSpeed);
+  });
+
+  it('a long walk keeps at most FUNGUS.maxSlices standing (the oldest shrink away early)', () => {
+    const { w, me } = started(8);
+    run(w, 10, none, me, 9);
+    expect(w.slices.filter((s) => s.t < FUNGUS.life).length).toBeLessThanOrEqual(FUNGUS.maxSlices);
+  });
+
+  it('the wall is solid while it stands, then shrinks away and is gone (colliders and all)', () => {
+    const w = new FungusWalk();
+    const live = new Set<object>();
+    w.onAdd = (c) => live.add(c);
+    w.onRemove = (c) => live.delete(c);
     const me = { x: 0, y: 0, z: 0 };
-    run(m, 1, true, me);
-    expect(added.length).toBe(m.shrooms.length);
-    expect(added.length).toBeGreaterThan(0);
-    run(m, RISE.life + 2, false, me);
-    expect(m.shrooms.length).toBe(0);
-    expect(added.length).toBe(0);
-  });
-  it('letting go and holding again on top does not climb past the cap', () => {
-    const m = new MushroomRise();
-    const me = { x: 0, y: 0, z: 0 };
-    run(m, 6, true, me);
-    run(m, 0.5, false, me);
-    run(m, 2, true, me);
-    expect(me.y).toBeLessThanOrEqual(RISE.height + 0.01);
+    run(w, FUNGUS.hold + 0.5, up, me);
+    run(w, 1 / 60, { ...none, letGo: true }, me);
+    expect(live.size).toBeGreaterThan(0);
+    expect(live.size).toBe(w.slices.length);
+    run(w, FUNGUS.life + FUNGUS.fade + 0.2, none, me);
+    expect(w.slices.length).toBe(0);
+    expect(live.size).toBe(0);
   });
 });
 
-describe('shroomFit: the drawn mushroom stands on the ground, its cap at the collider top (no floating on air)', () => {
-  it('a model centred on its origin is lifted so its foot is on the ground and its top at the cap', () => {
-    const box = { minY: -0.95, size: { x: 1.24, y: 1.89, z: 1.26 } };
-    const sh = { ground: 24, height: 6, collider: { r: 0.6 } };
-    const f = shroomFit(box, sh, 1);
-    const foot = f.y + box.minY * f.sy, top = foot + box.size.y * f.sy;
-    expect(foot).toBeCloseTo(24, 5);
-    expect(top).toBeCloseTo(30, 5);
-    expect(f.sx * box.size.x).toBeCloseTo(0.6 * 2.3, 1);
+describe('fungusLayout: one slice of the wall is many tiny mushrooms grown on top of each other, every which way', () => {
+  const slice = { x: 3, z: -2, ground: 1, top: 9, dx: 1, dz: 0, seed: 7 };
+  const f = fungusLayout(slice);
+  it('tiny ones, filling the wall from the ground to her feet without gaps', () => {
+    expect(f.length).toBeGreaterThan(20);
+    for (const m of f) expect(m.r).toBeLessThan(0.55);
+    const ys = f.map((m) => m.y).sort((a, b) => a - b);
+    expect(ys[0]).toBeLessThan(slice.ground + 0.6);
+    expect(ys[ys.length - 1]).toBeGreaterThan(slice.top - 0.4);
+    for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBeLessThan(0.8);
   });
-  it('half grown: half as tall, still on the ground', () => {
-    const box = { minY: 0, size: { x: 2, y: 4, z: 2 } };
-    const f = shroomFit(box, { ground: 3, height: 8, collider: { r: 0.5 } }, 0.5);
-    expect(f.y).toBeCloseTo(3, 5);
-    expect(f.sy * 4).toBeCloseTo(4, 5);
+  it('smallest near her feet, a cluster of near-upright caps on top to stand on', () => {
+    const top = f.filter((m) => m.y > slice.top - 0.4);
+    expect(top.length).toBeGreaterThanOrEqual(3);
+    for (const m of top) expect(m.tilt).toBeLessThan(0.5);
+    const avg = (a: typeof f) => a.reduce((t, m) => t + m.r, 0) / a.length;
+    expect(avg(f.filter((m) => m.y > slice.top - 2))).toBeLessThan(avg(f.filter((m) => m.y < slice.ground + 2)));
+  });
+  it('facing different ways, sticking out of the wall at different angles, scattered (not a neat wall)', () => {
+    const sd = (a: number[]) => { const m = a.reduce((t, v) => t + v, 0) / a.length; return Math.sqrt(a.reduce((t, v) => t + (v - m) ** 2, 0) / a.length); };
+    expect(sd(f.map((m) => m.yaw))).toBeGreaterThan(1);
+    expect(sd(f.map((m) => m.tilt))).toBeGreaterThan(0.25);
+    expect(sd(f.map((m) => m.z - slice.z))).toBeGreaterThan(0.15);
+    for (const m of f) expect(Math.hypot(m.x - slice.x, m.z - slice.z)).toBeLessThan(1.4);
+  });
+  it('the same slice always grows the same way (no flicker when redrawn)', () => {
+    expect(fungusLayout(slice)).toEqual(f);
   });
 });

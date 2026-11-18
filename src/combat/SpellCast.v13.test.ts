@@ -168,6 +168,7 @@ describe('Stone Wall is a real wall of stone, not spikes (playtest 2026-11-18)',
     sc.cast('knight', 4, new Vector3(8, 0, 0));
     for (let i = 0; i < 5; i++) sc.update(0.1);
     sc.kickWall();
+    for (let i = 0; i < 50; i++) { sim.step(0.05); sc.update(0.05); }
     expect(sim.pieces.length).toBeGreaterThan(10);
   });
   it('with only the rock model loaded it still rises (cut from the rock)', () => {

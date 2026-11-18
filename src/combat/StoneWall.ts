@@ -21,6 +21,13 @@ const ACROSS = 2;
 const ROWS = 3;
 const WIDTH = 6;
 const RISE = 0.45;
+/** Thrown: it rips up out of the ground this high over this long, then flies (m/s across the ground; its fall, m/s²). */
+const LIFT_H = 1.1;
+const LIFT_T = 0.22;
+const HURL_SPEED = 26;
+const HURL_G = 20;
+/** It tips forward this fast in flight (rad/s): a slab falling onto what it was thrown at. */
+const HURL_TIP = 0.75;
 
 /** The model cut into blocks, in its own frame, with its size. */
 export interface WallSource {
@@ -65,6 +72,17 @@ export function wallSource(root: Object3D): WallSource | null {
   return s;
 }
 
+/** A thrown wall in the air: rigid, every block at its offset from the middle. */
+interface Flight {
+  from: Vector3; c: Vector3; v0: Vector3; v: Vector3; t: number;
+  dir: { x: number; z: number }; axis: Vector3;
+  offs: Vector3[]; q0: Quaternion[];
+  groundAt: (x: number, z: number, y: number) => number;
+}
+
+const _fq = new Quaternion();
+const _fp = new Vector3();
+
 interface Block { proxy: Object3D; x: number; y: number; z: number; ty: number; delay: number; half: { x: number; y: number; z: number }; piece: Piece | null }
 
 export class StoneWall {
@@ -80,6 +98,16 @@ export class StoneWall {
   private removers: Array<() => void> = [];
   private readonly hit = new Set<unknown>();
   private readonly rise: number;
+  private flight: Flight | null = null;
+  /** Where a thrown wall struck (set as it hits; SpellCast shatters it there). */
+  struck: Vector3 | null = null;
+  /** What it struck: the ground, a mob, or something solid that stops it dead. */
+  struckWhat: 'ground' | 'body' | 'solid' = 'ground';
+  /** Struck and shattered into the sim. */
+  shattered = false;
+  /** Its height and half its thickness (m), for what it strikes in flight. */
+  private readonly tall: number;
+  private readonly thick: number;
 
   /**
    * A wall across `yaw` at `at`; or, with `ring`, Earthsplitter's slabs: `ring.count` blocks jutting up round `at`
@@ -130,6 +158,10 @@ export class StoneWall {
     this.batch = new ChunkBatch(picked.map((p) => p.c), breakMaterial('stone') as Material, cool);
     this.batch.group.name = ring ? 'stone-slabs' : 'stone-wall';
     const height = src.height * (WIDTH / ACROSS / Math.max(1e-3, src.length)) * ROWS;
+    this.tall = height;
+    let th = 0;
+    for (const p of picked) th = Math.max(th, Math.abs((p.pos.x - at.x) * this.dir.x + (p.pos.z - at.z) * this.dir.z) + 0.3);
+    this.thick = Math.min(1.5, th);
     picked.forEach((p, i) => {
       const proxy = this.batch.proxies[i];
       const sink = (ring ? 2.4 : height) + 0.4;
@@ -156,6 +188,7 @@ export class StoneWall {
 
   update(dt: number): void {
     this.t += dt;
+    if (this.flight) { this.fly(this.flight, dt); this.batch.update(); return; }
     if (this.up) {
       for (const b of this.blocks) {
         const k = Math.max(0, Math.min(1, (this.t - b.delay) / this.rise));
@@ -183,6 +216,113 @@ export class StoneWall {
     }
   }
 
+  /**
+   * Thrown (playtest 2026-11-18: "throw that wall into the snail"): it rips up out of the ground and flies whole, on an
+   * arc, at `to` (its middle at body height over it), tipping forward as it comes down. It strikes the first thing in
+   * its way: the ground or anything solid (`groundAt` over any of its blocks' feet), or a mob (SpellCast, `touches`).
+   * Then `struck` is set and SpellCast shatters it there.
+   */
+  hurl(to: Vector3, groundAt: (x: number, z: number, y: number) => number): void {
+    if (!this.up) return;
+    this.release();
+    const c = new Vector3();
+    for (const b of this.blocks) c.add(b.proxy.position);
+    c.divideScalar(Math.max(1, this.blocks.length));
+    const from = c.clone().add(_fp.set(0, LIFT_H, 0));
+    let dx = to.x - from.x, dz = to.z - from.z;
+    const D = Math.hypot(dx, dz);
+    if (D < 0.5) { dx = this.dir.x; dz = this.dir.z; } else { dx /= D; dz /= D; }
+    const ft = Math.max(0.3, D / HURL_SPEED);
+    const ty = to.y + 1.6;
+    const v0 = new Vector3(dx * D / ft, (ty - from.y) / ft + 0.5 * HURL_G * ft, dz * D / ft);
+    this.flight = {
+      from, c: c.clone(), v0, v: v0.clone(), t: 0, dir: { x: dx, z: dz },
+      // Tipping forward: the top toward where it flies (about up × its way).
+      axis: new Vector3(0, 1, 0).cross(_fp.set(dx, 0, dz)).normalize(),
+      offs: this.blocks.map((b) => b.proxy.position.clone().sub(c)),
+      q0: this.blocks.map((b) => b.proxy.quaternion.clone()),
+      groundAt,
+    };
+  }
+
+  /** A thrown wall still in the air (not yet struck anything). */
+  get flying(): boolean { return !!this.flight && !this.struck; }
+
+  /** Does the flying wall touch a body standing at (x, y, z), `r` round and `h` tall? */
+  touches(x: number, y: number, z: number, r: number, h: number): boolean {
+    const f = this.flight;
+    if (!f || this.struck) return false;
+    const ox = x - f.c.x, oz = z - f.c.z;
+    const along = ox * f.dir.x + oz * f.dir.z, across = -ox * f.dir.z + oz * f.dir.x;
+    return Math.abs(along) < this.thick + r && Math.abs(across) < WIDTH / 2 + r && y < f.c.y + this.tall / 2 && y + h > f.c.y - this.tall / 2;
+  }
+
+  /** It strikes something at `at` (a mob SpellCast found in its way). */
+  strikeAt(at: Vector3, what: 'body' | 'solid' = 'body'): void {
+    if (!this.flight || this.struck) return;
+    this.struck = at.clone();
+    this.struckWhat = what;
+  }
+
+  /**
+   * It shatters where it struck: every block flies on with what is left of the throw (a body hardly slows it, ground
+   * skids it on, a solid stops it dead and the stones drop back off it), spraying out of the point of impact.
+   */
+  shatter(sim: DebrisSim): void {
+    const f = this.flight;
+    if (!f || !this.struck) return;
+    this.shattered = true;
+    const at = this.struck;
+    const carry = this.struckWhat === 'solid' ? -0.12 : this.struckWhat === 'body' ? 0.2 : 0.22;
+    for (const b of this.blocks) {
+      const p = b.proxy.position;
+      let ox = p.x - at.x, oy = p.y - at.y, oz = p.z - at.z;
+      const l = Math.hypot(ox, oy, oz) || 1;
+      ox /= l; oy /= l; oz /= l;
+      const burst = 2 + Math.random() * 3;
+      b.piece = this.add(sim, b,
+        f.v.x * carry + ox * burst + (Math.random() - 0.5), Math.max(0, f.v.y * 0.1) + Math.max(0, oy) * burst + 1 + Math.random() * 2.5, f.v.z * carry + oz * burst + (Math.random() - 0.5), 7);
+    }
+    this.flight = null;
+    this.gone = 0;
+  }
+
+  private fly(f: Flight, dt: number): void {
+    if (this.struck) return;
+    f.t += dt;
+    const c = f.c;
+    let angle = 0;
+    if (f.t < LIFT_T) {
+      // Ripped up out of the ground, shuddering.
+      const k = f.t / LIFT_T;
+      c.set(f.from.x + (Math.random() - 0.5) * 0.08, f.from.y - LIFT_H * (1 - k) * (1 - k), f.from.z + (Math.random() - 0.5) * 0.08);
+      f.v.set(0, 0, 0);
+    } else {
+      const tau = f.t - LIFT_T;
+      c.set(f.from.x + f.v0.x * tau, f.from.y + f.v0.y * tau - 0.5 * HURL_G * tau * tau, f.from.z + f.v0.z * tau);
+      f.v.set(f.v0.x, f.v0.y - HURL_G * tau, f.v0.z);
+      angle = HURL_TIP * tau;
+    }
+    _fq.setFromAxisAngle(f.axis, angle);
+    for (let i = 0; i < this.blocks.length; i++) {
+      const b = this.blocks[i];
+      b.proxy.position.copy(_fp.copy(f.offs[i]).applyQuaternion(_fq).add(c));
+      b.proxy.quaternion.copy(_fq).multiply(f.q0[i]);
+    }
+    if (f.t < LIFT_T) return;
+    // The first block whose foot meets the ground or something solid: it strikes there.
+    let hit: Block | null = null, what: 'ground' | 'solid' = 'ground', low = Infinity;
+    for (const b of this.blocks) {
+      const p = b.proxy.position;
+      const foot = p.y - Math.max(b.half.x, b.half.y, b.half.z) * 0.6;
+      const g = f.groundAt(p.x, p.z, p.y + 2);
+      if (g < foot) continue;
+      if (foot < low) { low = foot; hit = b; what = g - foot > 1.2 ? 'solid' : 'ground'; }
+    }
+    if (hit) { this.struck = hit.proxy.position.clone(); this.struckWhat = what; }
+    else if (f.t > 4) { this.struck = c.clone(); this.struckWhat = 'ground'; }
+  }
+
   /** It crumbles where it stands. */
   crumble(sim: DebrisSim): void {
     if (!this.up) return;
@@ -190,8 +330,8 @@ export class StoneWall {
     for (const b of this.blocks) b.piece = this.add(sim, b, (Math.random() - 0.5) * 1.5, 0, (Math.random() - 0.5) * 1.5, 1.5);
   }
 
-  /** Kicked blocks still flying fast, for their hits. */
-  *flying(): Generator<Piece> {
+  /** Kicked or shattered blocks still flying fast, for their hits. */
+  *loose(): Generator<Piece> {
     for (const b of this.blocks) if (b.piece && !b.piece.dead && Math.hypot(b.piece.vx, b.piece.vz) > 4) yield b.piece;
   }
 
@@ -203,7 +343,7 @@ export class StoneWall {
   }
 
   /** Done: everything faded. */
-  get finished(): boolean { return !this.up && this.gone > 9.5; }
+  get finished(): boolean { return !this.up && !this.flight && this.gone > 9.5; }
 
   dispose(sim: DebrisSim): void {
     this.release();

@@ -251,7 +251,7 @@ describe('throwPreview (the arc to where a held thing will land)', () => {
 
 describe('A mob thrown into a building punches a hole and flies on through (playtest 2026-11-18: "like in action marvel movies")', () => {
   /** A wall 1 m thick at x 6..7, 5 m high, broken where struck when `breakable`. */
-  function run(breakable: boolean, depth = 1) {
+  function run(breakable: boolean, depth = 1, mode?: 'stop' | 'through') {
     const e = mob(3, 0);
     (e as unknown as { id: number }).id = 1;
     (e as unknown as { thrown: unknown }).thrown = null;
@@ -267,6 +267,7 @@ describe('A mob thrown into a building punches a hole and flies on through (play
       ...host({ aim: null, enemies: [e] }), aimAt: () => aim,
       groundAt: (x: number, z: number, y: number) => wallAt(x, z, y),
       breakAt: (x: number, y: number, z: number, r: number) => { if (!breakable || x < 5.5 || x > 6.5 + depth) return 0; holes.push({ x, y, z, r }); return 1; },
+      ...(mode ? { impact: (x: number, y: number, z: number, r: number) => { if (x < 5.5 || x > 6.5 + depth) return 'none' as const; holes.push({ x, y, z, r }); return mode; } } : {}),
     };
     const c = new CarrySystem(h);
     for (let i = 0; i < 30; i++) c.update(0.016, { attack: false, heavyHeld: true, grab: false });
@@ -302,6 +303,12 @@ describe('A mob thrown into a building punches a hole and flies on through (play
   it('rubble or a floor inside does not catch it while it punches through', () => {
     expect(thrownGround(1.2, 0, 1.0, 0.2)).toBe(0);
     expect(thrownGround(1.2, 0, 1.0, 0)).toBe(1.2);
+  });
+  it('a monolith (the crowned head) stops it in a crater where it struck: one hole, it never comes out the far side', () => {
+    const r = run(true, 6, 'stop');
+    expect(r.holes.length).toBe(1);
+    expect(r.x).toBeLessThan(6.3);
+    expect(r.landedY).toBeLessThan(1);
   });
   it('rock that cannot break: it stops against it, never lands on top of it', () => {
     const r = run(false);

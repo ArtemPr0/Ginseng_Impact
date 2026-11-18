@@ -76,6 +76,18 @@ describe('baked model colliders', () => {
   });
 });
 
+describe('heightAt below (a piece of rubble knocked loose inside a building falls to the floor under it)', () => {
+  it('surfaces higher than `below` are passed over: the house\'s roof is not the floor of a piece inside it', () => {
+    const w = new HeightWorld(flat);
+    w.add(gridFootprint('village-house', 10, 0, 10, 0, 1)!);
+    w.add({ kind: 'box', x: 30, z: 0, hw: 2, hd: 2, rotY: 0, top: 4 });
+    expect(w.heightAt(10, 10, 2)).toBeGreaterThan(2);
+    expect(w.heightAt(10, 10, 2, undefined, 2)).toBeLessThanOrEqual(2);
+    expect(w.heightAt(30, 0, 2, undefined, 2)).toBe(0);
+    expect(w.heightAt(30, 0, 5, undefined, 5)).toBe(4);
+  });
+});
+
 describe('trunkFootprint — a tree is solid only at its trunk', () => {
   it('never makes a trunk wider than a tenth of the tree, whatever fraction a caller passes (realm scatter passed 0.5)', () => {
     for (const id of ['dead-forest-tree', 'pine', 'gnarled-tree', 'flower-tree']) {

@@ -37,3 +37,47 @@ describe('StoneWall from the Meshy wall model', () => {
     expect(low).toBeLessThan(0.3);
   });
 });
+
+describe('StoneWall as a shield and a missile (playtest 2026-11-18: "that solid wall should protect us ... then throw that wall into the snail")', () => {
+  function src() {
+    const root = new Group();
+    const m = new Mesh(new BoxGeometry(2.6, 1.2, 0.5, 8, 4, 2), new MeshStandardMaterial());
+    m.position.y = 0.6;
+    root.add(m);
+    return wallSource(root)!;
+  }
+  it('solid from the ground to over his head, end to end: no gap a ring or an orb slips through', () => {
+    const cols: Array<{ x: number; z: number; r: number; top: number }> = [];
+    new StoneWall(src(), new Vector3(0, 0, 0), 0, () => 0, (x, z, r, top) => { cols.push({ x, z, r, top }); return () => {}; });
+    // Across +x the wall runs along z.
+    for (let z = -2.6; z <= 2.6; z += 0.05) expect(cols.some((c) => Math.hypot(c.x, c.z - z) < c.r), `z ${z.toFixed(2)}`).toBe(true);
+    for (const c of cols) expect(c.top).toBeGreaterThan(2.8);
+  });
+  it('hurled, it flies whole: every block keeps its place in the wall while it flies', () => {
+    const w = new StoneWall(src(), new Vector3(0, 0, 0), 0, () => 0);
+    for (let i = 0; i < 20; i++) w.update(0.1);
+    const a = w.blocks[0].proxy.position, b = w.blocks[w.blocks.length - 1].proxy.position;
+    const d0 = a.distanceTo(b);
+    const y0 = a.y;
+    w.hurl(new Vector3(20, 0, 0), () => 0);
+    for (let i = 0; i < 6; i++) w.update(1 / 30);
+    expect(w.flying).toBe(true);
+    expect(a.y).toBeGreaterThan(y0 + 0.3);
+    expect(a.distanceTo(b)).toBeCloseTo(d0, 4);
+  });
+  it('it comes down where it was thrown, and strikes the first thing in its way', () => {
+    const open = new StoneWall(src(), new Vector3(0, 0, 0), 0, () => 0);
+    for (let i = 0; i < 20; i++) open.update(0.1);
+    open.hurl(new Vector3(20, 0, 0), () => 0);
+    for (let i = 0; i < 120 && !open.struck; i++) open.update(1 / 60);
+    expect(open.struck).not.toBeNull();
+    expect(open.struck!.x).toBeGreaterThan(15);
+    expect(open.struck!.x).toBeLessThan(24);
+    const shell = (x: number) => (x > 11 ? 8 : 0);
+    const blocked = new StoneWall(src(), new Vector3(0, 0, 0), 0, () => 0);
+    for (let i = 0; i < 20; i++) blocked.update(0.1);
+    blocked.hurl(new Vector3(20, 0, 0), shell);
+    for (let i = 0; i < 120 && !blocked.struck; i++) blocked.update(1 / 60);
+    expect(blocked.struck!.x).toBeLessThan(12.5);
+  });
+});

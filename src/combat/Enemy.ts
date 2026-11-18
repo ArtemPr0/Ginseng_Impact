@@ -21,6 +21,7 @@ import type { BossAttack, BossAttackKind } from '../data/enemies';
 import { ELEMENT_COLOR, tickAura, type Aura, type Element } from './Elements';
 import { KNOCK_DECAY, lungePush, lungeRoom } from './Warnings';
 import { limp, weakness } from './Sever';
+import { CRAWL, crawlArm, crawlPitch, gaitOf, HOP, hopLift, hopRate } from './Stance';
 import { flightStep, thrownGround, type Flight } from './Carry';
 
 export type EnemyAction = { kind: 'melee' } | { kind: 'boss'; attack: BossAttackKind } | null;
@@ -144,6 +145,15 @@ const _fwd = new Vector3();
 const _hq = new Quaternion();
 /** A Mixamo spine's side axis (its local x): turning about it bends the body forward. */
 const _hx = new Vector3(1, 0, 0);
+const _sa = new Vector3();
+const _sb = new Vector3();
+const _st = new Vector3();
+const _sq = new Quaternion();
+const _sw = new Quaternion();
+const _sp = new Quaternion();
+const _ident = new Quaternion();
+/** The bones a stance aims (Stance.ts), found once per model. */
+interface StanceBones { arm: [Object3D | null, Object3D | null]; fore: [Object3D | null, Object3D | null]; hand: [Object3D | null, Object3D | null]; up: [Object3D | null, Object3D | null]; leg: [Object3D | null, Object3D | null]; foot: [Object3D | null, Object3D | null]; head: Object3D | null; top: Object3D | null }
 
 /** Turns `bone` about a world axis from its pose now, returning the local rotation that results (not applied). */
 function turnedAbout(bone: Object3D, axis: Vector3, angle: number, out = new Quaternion()): Quaternion {
@@ -210,6 +220,15 @@ export class Enemy {
   /** Health share the last wear check was made at (Sever.wearCrossed). */
   wearFrom = 1;
   private hunched: { bone: Object3D; q: Quaternion } | null = null;
+  /** Legs lost (Stance): the hop's phase (limbPhase), seconds since it fell onto its front (-1 standing), its lift this frame. */
+  private limbPhase = 0;
+  private crawlT = -1;
+  private stanceLift = 0;
+  private stanceRoot = false;
+  private stanceBones: StanceBones | null = null;
+  /** Bones the stance aimed this frame, put back before the mixer runs (it only rewrites values that change). */
+  private readonly posed: Array<{ bone: Object3D; q: Quaternion }> = [];
+  private posedN = 0;
   /** The red caps where parts came off (Gore removes them when it mends the body). */
   readonly stumps: Object3D[] = [];
   /** Called as it respawns (Gore.mend). */
@@ -911,6 +930,11 @@ export class Enemy {
     // The bones were posed by hand: put them back before the clips take over (the mixer only rewrites changes).
     if (this.heap) for (const x of this.heap.bones) x.b.quaternion.copy(x.from);
     this.heap = null;
+    this.unpose();
+    this.crawlT = -1;
+    this.stanceLift = 0;
+    this.stanceRoot = false;
+    this.brain.p.attackRange = this.def.brain.attackRange;
     this.toppleT = -1;
     this.downT = -1;
     this.yeet = null;
@@ -982,7 +1006,7 @@ export class Enemy {
     }
     // Out of the grave: up through the ground fast at first, slowing as the feet come out.
     const sink = this.graveRise > 0 ? -1.9 * Math.pow(this.graveRise / this.graveRiseLen, 1.6) : 0;
-    this.object.position.set(this.pos.x, this.pos.y + this.hopLift + sink, this.pos.z);
+    this.object.position.set(this.pos.x, this.pos.y + this.hopLift + sink + (this.alive ? this.stanceLift : 0), this.pos.z);
     this.flashLeft = Math.max(0, this.flashLeft - dt);
     if (this.bubble) { this.animateBubble(dt); return; }
     if (this.model) {
@@ -1076,13 +1100,16 @@ export class Enemy {
     else {
       // Dazed: swaying on its feet.
       const daze = this.status.stun > 0 ? Math.sin(this.time * 5) * 0.09 : 0;
-      m.root.rotation.z += (daze - m.root.rotation.z) * Math.min(1, dt * 8);
+      // On one leg it leans over the one it stands on (its left is the model's +x: a roll the other way).
+      const lean = this.alive && gaitOf(this.lost) === 'hop' ? (this.lost.has('leftLeg') ? HOP.lean : -HOP.lean) : 0;
+      m.root.rotation.z += (daze + lean - m.root.rotation.z) * Math.min(1, dt * 8);
     }
     if (!far) this.flapWings(m, dt);
     // (Far bodies still tick about once a second, so they hold a real clip pose, never the bind pose: a body whose
     // clips stand lower than its bind pose would float there.)
     // Worn out under 30 %: bent over at the spine (restored before the mixer, so it never piles up).
     if (this.hunched) { this.hunched.bone.quaternion.copy(this.hunched.q); this.hunched = null; }
+    this.unpose();
     if (!far) m.update(dt * this.pace);
     else if ((this.farAnim += dt) > 1) { m.update(this.farAnim * this.pace); this.farAnim = 0; }
     // A torn-off part stays gone whatever the clip does (set, not turned: nothing piles up across frames).
@@ -1097,9 +1124,104 @@ export class Enemy {
         spine.quaternion.multiply(_hq);
       }
     }
+    if (!far) this.stance(m, dt, st);
     this.lunge = Math.max(0, this.lunge - dt * 2.8);
     this.flinch = Math.max(0, this.flinch - dt * 4);
     this.animateHalo(m.height);
+  }
+
+  /** Puts back the bones the stance aimed last frame. */
+  private unpose(): void {
+    for (let i = this.posedN - 1; i >= 0; i--) this.posed[i].bone.quaternion.copy(this.posed[i].q);
+    this.posedN = 0;
+  }
+
+  /**
+   * Turns `bone` so it points from itself to `child` along (f, u, l): forward, up and its left in the body's frame (the
+   * way it faces, world up). Axis-free, so it works on any rig; recorded for unpose.
+   */
+  private aimBone(bone: Object3D | null, child: Object3D | null, d: readonly [number, number, number], w = 1): void {
+    if (!bone || !child || !bone.parent) return;
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
+    _st.set(c * d[0] + s * d[2], d[1], s * d[0] - c * d[2]).normalize();
+    bone.getWorldPosition(_sa);
+    child.getWorldPosition(_sb);
+    _sb.sub(_sa);
+    if (_sb.lengthSq() < 1e-10) return;
+    _sb.normalize();
+    let rec = this.posed[this.posedN];
+    if (!rec) { rec = { bone, q: new Quaternion() }; this.posed.push(rec); }
+    rec.bone = bone;
+    rec.q.copy(bone.quaternion);
+    this.posedN++;
+    _sq.setFromUnitVectors(_sb, _st);
+    if (w < 1) _sq.slerp(_ident, 1 - w);
+    bone.getWorldQuaternion(_sw);
+    _sq.multiply(_sw);
+    bone.parent.getWorldQuaternion(_sp).invert();
+    bone.quaternion.copy(_sp.multiply(_sq));
+    bone.updateMatrixWorld(true);
+  }
+
+  /**
+   * Getting about on the legs it has left (Stance.ts): on one it hops along, leaning over it, the stump's thigh lifted;
+   * on none it falls onto its front and drags itself with its arms, rearing up to strike with one. Rigged bodies only.
+   */
+  private stance(m: ModelRig, dt: number, st: EnemyState): void {
+    const gait = this.alive && !this.held && !this.thrown && this.downT < 0 && !this.def.flying ? gaitOf(this.lost) : 'walk';
+    if (gait !== 'crawl') {
+      if (this.stanceRoot) { m.root.rotation.x = 0; m.root.position.z = 0; m.root.position.y = this.eyePivot ? -this.eyePivot.position.y : 0; this.stanceRoot = false; }
+      if (this.alive) this.crawlT = -1;
+      this.brain.p.attackRange = this.def.brain.attackRange;
+    }
+    if (gait === 'walk') { this.stanceLift = 0; return; }
+    const b = this.stanceBones ??= {
+      arm: [m.bone(/leftarm$/i), m.bone(/rightarm$/i)], fore: [m.bone(/leftforearm$/i), m.bone(/rightforearm$/i)], hand: [m.bone(/lefthand$/i), m.bone(/righthand$/i)],
+      up: [m.bone(/leftupleg$/i), m.bone(/rightupleg$/i)], leg: [m.bone(/leftleg$/i), m.bone(/rightleg$/i)], foot: [m.bone(/leftfoot$/i), m.bone(/rightfoot$/i)],
+      head: m.bone(/head$/i), top: m.bone(/headtop/i),
+    };
+    const sides = [1, -1] as const;
+    if (gait === 'hop') {
+      this.limbPhase += dt * hopRate(this.groundSpeed);
+      this.stanceLift = hopLift(this.limbPhase, this.groundSpeed);
+      sides.forEach((sd, i) => {
+        const lost = this.lost.has(i === 0 ? 'leftLeg' : 'rightLeg');
+        // The leg it stands on straight under it; the stump's thigh lifted forward.
+        if (lost) this.aimBone(b.up[i], b.leg[i], [0.55, -0.8, 0.12 * sd]);
+        else { this.aimBone(b.up[i], b.leg[i], [0.06, -1, 0.07 * sd]); this.aimBone(b.leg[i], b.foot[i], [0.04, -1, 0]); }
+      });
+      return;
+    }
+    // Crawling. It falls first (onto its knees, then its front), with a clatter as it lands.
+    const was = this.crawlT;
+    this.crawlT = was < 0 ? 0 : was + dt;
+    if (was < CRAWL.fall && this.crawlT >= CRAWL.fall) this.onCollapse?.(this.pos.x, this.pos.y, this.pos.z);
+    this.brain.p.attackRange = Math.min(this.def.brain.attackRange, CRAWL.reach);
+    const strike = st === 'windup' ? 'windup' : st === 'attack' ? 'attack' : null;
+    const k = strike === 'windup' ? Math.min(1, this.stateClock / 0.35) : strike === 'attack' ? Math.min(1, this.stateClock / 0.12) : 0;
+    const pitch = crawlPitch(this.crawlT) - (strike ? CRAWL.rear * (strike === 'windup' ? k : 1 - k) : 0);
+    const fr = Math.min(1, pitch / CRAWL.pitch);
+    const hipH = m.height * 0.53, shin = m.height * 0.26;
+    const drop = shin * Math.min(1, (this.crawlT / 0.12) ** 2);
+    m.root.rotation.x = pitch;
+    m.root.position.y = (this.eyePivot ? -this.eyePivot.position.y : 0) - drop * (1 - fr) + (0.2 - hipH * Math.cos(pitch)) * fr;
+    m.root.position.z = -hipH * Math.sin(pitch) * 0.7;
+    this.stanceRoot = true;
+    this.stanceLift = 0;
+    this.object.updateMatrixWorld(true);
+    // Each pull of an arm drags it half a stride; still, the arms rest reached out.
+    this.limbPhase += dt * Math.PI * this.groundSpeed / CRAWL.stride;
+    const striker = !this.lost.has('rightArm') ? 1 : 0;
+    sides.forEach((sd, i) => {
+      if (this.lost.has(i === 0 ? 'leftArm' : 'rightArm')) return;
+      const a = crawlArm(this.limbPhase + (i ? Math.PI : 0), sd, i === striker ? strike : null, k);
+      this.aimBone(b.arm[i], b.fore[i], a.upper);
+      this.aimBone(b.fore[i], b.hand[i], a.fore);
+      // The thighs drag behind.
+      this.aimBone(b.up[i], b.leg[i], [-0.95, -0.15, 0.3 * sd]);
+    });
+    // Its head up, watching what it crawls at.
+    this.aimBone(b.head, b.top, [0.75, 0.66, 0], 0.8);
   }
 
   /**

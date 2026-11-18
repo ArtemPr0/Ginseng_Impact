@@ -152,23 +152,46 @@ describe('SpellCast Stone Wall (v12: Sir Aldric pulls a wall of stone out of the
     expect(solids).toBeGreaterThanOrEqual(4);
     expect(sc.wallUp()).toBe(true);
   });
-  it('kicked, its blocks fly along his facing and smash into mobs behind it', () => {
+  /** Raised at z 8 facing +z, then thrown at `to`; steps `seconds`. */
+  function thrown(to: Vector3, over: Partial<SpellHost> = {}, seconds = 2.5) {
     let solids = 0;
-    const e = mob(0, 13);
     const hits: unknown[] = [];
-    const { host, sim } = fakeHost({ enemies: [e as never], solid: () => { solids++; return () => { solids--; }; }, hit: (x) => hits.push(x) });
+    const smashed: number[] = [];
+    const { host, sim } = fakeHost({ solid: () => { solids++; return () => { solids--; }; }, hit: (x) => hits.push(x), smash: (_x, _y, z) => smashed.push(z), ...over });
     host.controller.yaw = Math.PI / 2;
     const sc = new SpellCast(host);
     sc.cast('knight', 4, new Vector3(0, 0, 8));
     for (let i = 0; i < 10; i++) sc.update(0.1);
-    sc.kickWall();
-    expect(sc.wallUp()).toBe(false);
-    expect(solids).toBe(0);
-    const vz = sim.pieces.reduce((a, p) => a + p.vz, 0) / sim.pieces.length;
-    expect(sim.pieces.length).toBeGreaterThanOrEqual(30);
-    expect(vz).toBeGreaterThan(8);
-    for (let i = 0; i < 10; i++) { sim.step(0.05); sc.update(0.05); }
-    expect(hits).toContain(e);
+    sc.kickWall(to);
+    const whole = { up: sc.wallUp(), solids, pieces: sim.pieces.length };
+    for (let i = 0; i < 4; i++) { sim.step(0.05); sc.update(0.05); }
+    const early = sim.pieces.length;
+    for (let t = 0.2; t < seconds; t += 0.05) { sim.step(0.05); sc.update(0.05); }
+    const z = sim.pieces.length ? sim.pieces.reduce((a, p) => a + p.z, 0) / sim.pieces.length : NaN;
+    return { whole, early, hits, smashed, z, pieces: sim.pieces.length };
+  }
+  it('thrown (playtest 2026-11-18: "throw that wall into the snail"): it flies whole to the crosshair 20 m off and shatters there on what it hits', () => {
+    const e = mob(0, 20);
+    const r = thrown(new Vector3(0, 0, 20), { enemies: [e as never] });
+    expect(r.whole).toEqual({ up: false, solids: 0, pieces: 0 });
+    // In flight it is still one wall, not blocks.
+    expect(r.early).toBe(0);
+    expect(r.hits).toContain(e);
+    expect(r.pieces).toBeGreaterThanOrEqual(30);
+    expect(r.z).toBeGreaterThan(15);
+    expect(r.smashed.length).toBeGreaterThan(0);
+  });
+  it('a mob in its way stops it: it smashes into that mob, not past it', () => {
+    const e = mob(0, 14);
+    const r = thrown(new Vector3(0, 0, 26), { enemies: [e as never] });
+    expect(r.hits).toContain(e);
+    expect(r.z).toBeLessThan(19);
+  });
+  it('it breaks against something solid in its way (the snail\'s shell), never through it', () => {
+    const r = thrown(new Vector3(0, 0, 26), { heightAt: (_x, z) => (z > 15 && z < 30 ? 9 : 0) });
+    expect(r.pieces).toBeGreaterThanOrEqual(30);
+    expect(r.z).toBeLessThan(16.5);
+    expect(Math.min(...r.smashed)).toBeLessThan(16.5);
   });
   it('left standing, it crumbles after about ten seconds', () => {
     let solids = 0;
@@ -376,19 +399,18 @@ describe('review 2026-11-16 fixes', () => {
     expect(burns).toBeGreaterThanOrEqual(4);
     expect(hits).toBe(0);
   });
-  it('the wall is kicked along the way he faces when he kicks, not when he raised it', () => {
+  it('the wall is thrown where he aims when he throws, not the way he faced when he raised it', () => {
     const { host, sim } = fakeHost();
     const sc = new SpellCast(host);
     host.controller.yaw = Math.PI / 2;
     sc.cast('knight', 4, new Vector3(0, 0, 6));
     for (let i = 0; i < 10; i++) sc.update(0.1);
-    // He walks round it and kicks back the other way (-z).
+    // He walks round it and throws it back the other way (-z).
     host.controller.yaw = -Math.PI / 2;
-    sc.kickWall();
-    let vz = 0, n = 0;
-    for (const p of sim.pieces) { vz += p.vz; n++; }
-    expect(n).toBeGreaterThan(10);
-    expect(vz / n).toBeLessThan(-8);
+    sc.kickWall(new Vector3(0, 0, -10));
+    for (let i = 0; i < 50; i++) { sim.step(0.05); sc.update(0.05); }
+    expect(sim.pieces.length).toBeGreaterThan(10);
+    expect(sim.pieces.reduce((a, p) => a + p.z, 0) / sim.pieces.length).toBeLessThan(-4);
   });
 });
 

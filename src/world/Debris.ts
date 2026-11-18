@@ -29,6 +29,8 @@ const SLOP = 0.012;
 const NEIGHBOURS = 6;
 /** Longest physics sub-step. */
 const SUB = 1 / 120;
+/** A surface more than this above a piece's bottom is one it is inside (m), not one it landed on. */
+const INSIDE = 0.3;
 
 /** Something the sim moves (a three Object3D fits). */
 export interface Body {
@@ -170,7 +172,22 @@ export class DebrisSim {
   onWake?: (p: Piece) => void;
 
   /** `groundAt` gets the piece asking when a resting one checks its support, so a host can leave out its own collider. */
-  constructor(private readonly groundAt: (x: number, z: number, y: number, p?: Piece) => number, public maxActive = MAX_ACTIVE) {}
+  /**
+   * `groundAt(x, z, y, p, below)`: the ground under a piece; with `below`, the highest surface no higher than that (a
+   * piece knocked loose inside a building stands on the floor under it, not the roof its footprint tops out at).
+   */
+  constructor(private readonly groundAt: (x: number, z: number, y: number, p?: Piece, below?: number) => number, public maxActive = MAX_ACTIVE) {}
+
+  /**
+   * The ground under a point of p at height `at` (its bottom, or a corner). A surface far above it is a solid p is
+   * inside, not one it fell onto (no fall gets that deep in a sub-step): it falls on to the floor under that (playtest
+   * 2026-11-18: a block knocked out of a wall was popped up onto the roof, then dropped).
+   */
+  private floor(p: Piece, x: number, z: number, at: number): number {
+    const g = this.groundAt(x, z, p.y + p.r, p);
+    if (g - at <= INSIDE + Math.max(0, -p.vy) * SUB * 2) return g;
+    return Math.min(g, this.groundAt(x, z, p.y + p.r, p, at + INSIDE));
+  }
 
   /** Pieces awake with full contacts. */
   get active(): number {
@@ -330,7 +347,7 @@ export class DebrisSim {
   private ground(p: Piece): void {
     p.grounded = false;
     if (!p.box) {
-      const g = this.groundAt(p.x, p.z, p.y + p.r);
+      const g = this.floor(p, p.x, p.z, p.y - p.r);
       if (p.y - p.r > g) return;
       p.y = g + p.r;
       const speed = -p.vy;
@@ -347,12 +364,12 @@ export class DebrisSim {
     // Corners under the ground.
     const cs: number[] = [];
     let deepest = 0;
-    const g0 = this.groundAt(p.x, p.z, p.y + p.r);
+    const g0 = this.floor(p, p.x, p.z, p.y - this.reach(p));
     if (p.y - p.r > g0 + 0.05) return;
     for (let i = 0; i < 8; i++) {
       const lx = i & 1 ? p.hx : -p.hx, ly = i & 2 ? p.hy : -p.hy, lz = i & 4 ? p.hz : -p.hz;
       const rx = R[0] * lx + R[1] * ly + R[2] * lz, ry = R[3] * lx + R[4] * ly + R[5] * lz, rz = R[6] * lx + R[7] * ly + R[8] * lz;
-      const g = this.groundAt(p.x + rx, p.z + rz, p.y + p.r);
+      const g = this.floor(p, p.x + rx, p.z + rz, p.y + ry);
       const pen = g - (p.y + ry);
       if (pen > 0) { cs.push(rx, ry, rz); deepest = Math.max(deepest, pen); }
     }

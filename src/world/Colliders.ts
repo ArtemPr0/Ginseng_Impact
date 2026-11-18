@@ -157,6 +157,24 @@ function surfaceOf(f: Footprint, x: number, z: number, y: number | undefined): n
   return f.top;
 }
 
+/**
+ * The highest surface of `f` at (x, z) no higher than `below` (a grid cell's top, else its floor under an overhang), or
+ * -Infinity: what a piece of rubble knocked loose inside a building stands on (heightAt's `below`).
+ */
+function floorOf(f: Footprint, x: number, z: number, below: number): number {
+  if (f.kind === 'grid') {
+    const c = gridCell(f, x, z);
+    if (c < 0) return -Infinity;
+    const top = f.data[c * 3 + 2];
+    if (top === 0) return -Infinity;
+    if (f.base + top * f.unit <= below) return f.base + top * f.unit;
+    const low = f.data[c * 3];
+    return low > 0 && f.base + low * f.unit <= below ? f.base + low * f.unit : -Infinity;
+  }
+  if (!footprintContains(f, x, z) || f.top > below) return -Infinity;
+  return f.top;
+}
+
 /** Terrain height combined with landmark footprints: the single height field the controller and camera use. */
 export class HeightWorld implements WorldQuery {
   readonly footprints: Footprint[] = [];
@@ -244,19 +262,19 @@ export class HeightWorld implements WorldQuery {
    * Height of the surface under (x, z). With `y` (the feet of whoever asks) overhead shapes they fit under are
    * ignored: a character walks under an arch or a bridge, and stands on it once up there.
    */
-  heightAt(x: number, z: number, y?: number, skip?: Footprint | GridFootprint): number {
+  heightAt(x: number, z: number, y?: number, skip?: Footprint | GridFootprint, below?: number): number {
     let h = this.terrain.heightAt(x, z);
     const list = this.grid.get(HeightWorld.key(Math.floor(x / HeightWorld.CELL), Math.floor(z / HeightWorld.CELL)));
     if (list) for (let i = 0; i < list.length; i++) {
       const f = list[i];
       if (f.top <= h || f === skip) continue;
-      const s = surfaceOf(f, x, z, y);
+      const s = below === undefined ? surfaceOf(f, x, z, y) : floorOf(f, x, z, below);
       if (s > h) h = s;
     }
     for (let i = 0; i < this.moving.length; i++) {
       const f = this.moving[i];
       if (f.top <= h) continue;
-      const s = surfaceOf(f, x, z, y);
+      const s = below === undefined ? surfaceOf(f, x, z, y) : floorOf(f, x, z, below);
       if (s > h) h = s;
     }
     return h;

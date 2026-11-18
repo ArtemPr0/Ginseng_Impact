@@ -6,7 +6,7 @@ import { SPELLS } from './combat/Spells';
 import { BAR, barActs, barKey, chargeMove, LmbGesture, SpellBar } from './combat/SpellBar';
 import { LiftGlow } from './render/LiftGlow';
 import { MindBeam } from './render/MindBeam';
-import { Box3, Color, DirectionalLight, FogExp2, Frustum, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
+import { Color, DirectionalLight, FogExp2, Frustum, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
 import { HarvestLedger, harvestOf } from './world/Harvest';
 import { Ejecta } from './render/Ejecta';
 import { Billow } from './render/Billow';
@@ -33,7 +33,8 @@ import { Inventory } from './items/Inventory';
 import { riverAt, WORLD } from './world/Terrain';
 import { ITEMS } from './items/Items';
 import { CONTROLLER, createControllerState, haltController, startDash, stepController } from './player/CharacterController';
-import { MushroomRise, RISE, shroomFit, type Shroom } from './player/MushroomRise';
+import { FUNGUS, FungusWalk } from './player/MushroomRise';
+import { FungusWall } from './render/FungusWall';
 import { Party } from './player/Party';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera';
 import { Atmosphere } from './render/Atmosphere';
@@ -158,43 +159,36 @@ const mindBeam = new MindBeam();
 scene.add(mindBeam.group);
 const handAt = new Vector3();
 /** Clods of earth thrown out of fresh craters (Ejecta). */
-const ejecta = new Ejecta((x, z, y) => world.heightAt(x, z, y));
-/** Wren's mushroom rise (hold Space): the mushrooms, their colliders, their models. */
-const shroomRise = new MushroomRise();
-shroomRise.onAdd = (f) => world.add(f);
-shroomRise.onRemove = (f) => world.remove(f);
-const shroomMeshes = new Map<Shroom, Object3D>();
-let shroomBox: { minY: number; size: Vector3 } | null = null;
+const ejecta = new Ejecta((x, z, y, below) => world.heightAt(x, z, y, undefined, below));
+/** Wren's fungus walk (hold Space; Space climbs, C down, X lets go): the wall's slices, their colliders, the tiny mushrooms drawn. */
+const fungus = new FungusWalk();
+fungus.onAdd = (f) => world.add(f);
+fungus.onRemove = (f) => world.remove(f);
+const fungusWall = new FungusWall();
+scene.add(fungusWall.group);
 spellModel('giant-mushroom');
-/** Grows Wren's mushrooms while Space is held (before the step: she stands on what grew). */
+/** Grows Wren's fungus wall under her (before the step). */
 function growShrooms(dt: number): void {
   const p = controller.pos;
-  const can = party.active.id === 'archer' && input.locked && !combat.busy && (controller.mode === 'ground' || controller.mode === 'air');
-  // (The ground under the mushrooms: the terrain, not her own caps.)
-  shroomRise.update(dt, can && input.isDown('Space'), p, (x, z) => area.ground.heightAt(x, z));
+  const wren = party.active.id === 'archer';
+  const can = wren && input.locked && !combat.busy && (controller.mode === 'ground' || controller.mode === 'air');
+  // (The ground under the wall: the terrain, not the wall itself.)
+  fungus.update(dt, {
+    up: can && input.isDown('Space'),
+    down: can && input.isDown('KeyC'),
+    letGo: (input.locked && input.justPressed('KeyX')) || (fungus.walking && !wren),
+  }, p, controller.mode === 'ground', (x, z) => area.ground.heightAt(x, z));
   const src = spellModel('giant-mushroom');
-  if (src && !shroomBox) { const b = new Box3().setFromObject(src); shroomBox = { minY: b.min.y, size: b.getSize(new Vector3()) }; }
-  for (const sh of shroomRise.shrooms) {
-    let m = shroomMeshes.get(sh);
-    if (!m && src && shroomBox) { m = src.clone(true); m.name = 'wren-mushroom'; scene.add(m); shroomMeshes.set(sh, m); }
-    if (!m || !shroomBox) continue;
-    const k = Math.max(0.001, shroomRise.scale(sh));
-    const f = shroomFit(shroomBox, sh, k);
-    m.scale.set(f.sx, f.sy, f.sx);
-    m.position.set(sh.x, f.y, sh.z);
-  }
-  for (const [sh, m] of shroomMeshes) if (!shroomRise.shrooms.includes(sh)) { m.removeFromParent(); shroomMeshes.delete(sh); }
+  if (src) fungusWall.setModel(src);
+  fungusWall.update(fungus.slices, (s) => fungus.scale(s));
 }
-/** A cap that grew past her feet lifts her onto it (after the step). */
+/** On the walk she stands on the top it grows to (after the step). */
 function standOnShrooms(): void {
+  if (!fungus.walking) return;
   const p = controller.pos, v = controller.vel;
-  for (const sh of shroomRise.shrooms) {
-    const top = sh.collider.top;
-    if (Math.hypot(p.x - sh.x, p.z - sh.z) > sh.collider.r || p.y >= top || p.y < top - 1.6) continue;
-    p.y = top;
-    if (v.y < 0) v.y = 0;
-    if (controller.mode === 'air' && v.y <= 0) controller.mode = 'ground';
-  }
+  p.y = fungus.level;
+  if (v.y < 0) v.y = 0;
+  controller.mode = 'ground';
 }
 scene.add(ejecta.group);
 /** Billowing dust and smoke that lingers (collapses, blasts). */
@@ -431,6 +425,7 @@ const combat = new CombatSystem({
   onTrip: (strength, seconds) => renderer.trip(strength, seconds),
   onInk: () => inkSplat.splash(),
   breakAt: (x, y, z, radius, kind) => area.breakables.damageAt(x, y, z, radius, kind),
+  impact: (x, y, z, radius, dx, dz) => area.breakables.impact(x, y, z, radius, dx, dz),
   tear: (x, z, radius, count) => area.breakables.tear(x, z, radius, count),
   dig: (x, z, r, depth, scorch) => {
     if (depth > 0 && area.craters.crater(x, z, r, depth)) ejecta.spawn(x, world.heightAt(x, z), z, r, depth);
@@ -1089,7 +1084,7 @@ game
       hoardGlints.update(dt);
       if (resumed) save.tick(dt, snapshot);
       if (input.locked) { audio.score.zone(placeZone()); ambience.zone(placeZone(), dt); }
-      controller.speedScale = (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK * (shroomRise.rising ? RISE.run : 1);
+      controller.speedScale = (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK * (fungus.walking ? FUNGUS.run : 1);
       if (adventures.riding) { if (space) adventures.leaveBoat(); }
       // Driving the carriage: W/S and A/D take the reins, Space climbs down.
       else if (CARRIAGE.driving) {
@@ -1104,12 +1099,13 @@ game
       stepController(controller, {
         move,
         sprint: input.isDown('ShiftLeft') || input.isDown('ShiftRight'),
-        jump: space && !combat.busy,
-        jumpHeld: input.isDown('Space'),
+        // (On the fungus walk Space, C and X steer the wall instead.)
+        jump: space && !combat.busy && !fungus.walking,
+        jumpHeld: input.isDown('Space') && !fungus.walking,
         // Space again in the air takes off; hold Space to climb, C to dive, X to let go (Ctrl+W would close the tab).
-        fly: space,
-        ascend: input.isDown('Space'),
-        descend: input.isDown('KeyC'),
+        fly: space && !fungus.walking,
+        ascend: input.isDown('Space') && !fungus.walking,
+        descend: input.isDown('KeyC') && !fungus.walking,
         stopFly: input.locked && input.justPressed('KeyX'),
         hold: combat.busy || combat.charging > 0,
       }, world, dt);

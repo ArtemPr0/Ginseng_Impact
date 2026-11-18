@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Bone, BoxGeometry, Float32BufferAttribute, Group, MeshStandardMaterial, Skeleton, SkinnedMesh, Uint16BufferAttribute, type Material, type Object3D } from 'three';
-import { Gore } from './Gore';
+import { Gore, collapseKick } from './Gore';
 import type { Enemy } from './Enemy';
 
 /** A 2 m box mob skinned to hips → spine → head (top) and spine → left forearm (x > 0.3). */
@@ -66,4 +66,27 @@ describe('Gore: no white "blood" (playtest 2026-11-18)', () => {
       expect(most).toBe(0);
     });
   }
+});
+
+describe('collapseKick: a skeleton killed drops into a heap, strings cut (playtest 2026-11-18)', () => {
+  const kb = { x: 1, z: 0 };
+  it('its pieces drop more than fly: slow sideways, barely up', () => {
+    for (let g = 0; g < 10; g++) {
+      const v = collapseKick(g, 0, kb, 1);
+      expect(Math.hypot(v.x, v.z)).toBeLessThan(2.2);
+      expect(v.y).toBeLessThan(2);
+    }
+  });
+  it('the skull pops up and rolls on along the blow; the ribs fall straight down', () => {
+    const skull = collapseKick(0, 0, kb, 1), ribs = collapseKick(1, 0, kb, 1);
+    expect(skull.y).toBeGreaterThan(ribs.y + 0.8);
+    expect(skull.x).toBeGreaterThan(ribs.x);
+  });
+  it('arms fall out to their own sides (facing +x, its left is -z)', () => {
+    expect(collapseKick(2, 0, { x: 0, z: 0 }, 1).z).toBeLessThan(-0.3);
+    expect(collapseKick(4, 0, { x: 0, z: 0 }, 1).z).toBeGreaterThan(0.3);
+  });
+  it('a heavy blow throws it further along the blow', () => {
+    expect(collapseKick(1, 0, kb, 1.3).x).toBeGreaterThan(collapseKick(1, 0, kb, 1).x);
+  });
 });

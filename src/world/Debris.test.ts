@@ -232,3 +232,34 @@ describe('nothing floats (playtest 2026-11-17: blocks hanging in the air over a 
     expect(q.y).toBeLessThan(1.0);
   });
 });
+
+describe('falling through a building\'s column (playtest 2026-11-18: pieces "teleport to their previous position a bit, then drop")', () => {
+  /** A solid column 5 m tall over |x| < 2 (a wall or roof still standing above), the ground at 0; `below` asks for surfaces under it. */
+  const column = (x: number, _z: number, _y: number, _p?: unknown, below?: number) => {
+    const col = Math.abs(x) < 2 ? 5 : 0;
+    return below !== undefined && col > below ? 0 : col;
+  };
+  it('a block knocked loose inside it falls on down, never popped up onto its top', () => {
+    const sim = new DebrisSim(column);
+    const p = sim.add({ x: 0.5, y: 3, z: 0, r: 0.45, box: { x: 0.3, y: 0.25, z: 0.3 } });
+    let prev = p.y, worst = 0;
+    for (let i = 0; i < 240; i++) { sim.step(1 / 60); worst = Math.max(worst, p.y - prev); prev = p.y; }
+    expect(worst).toBeLessThan(0.1);
+    expect(p.y).toBeLessThan(0.6);
+  });
+  it('a ball inside it too', () => {
+    const sim = new DebrisSim(column);
+    const p = sim.add({ x: -0.5, y: 2.5, z: 0, r: 0.3 });
+    let prev = p.y, worst = 0;
+    for (let i = 0; i < 240; i++) { sim.step(1 / 60); worst = Math.max(worst, p.y - prev); prev = p.y; }
+    expect(worst).toBeLessThan(0.1);
+    expect(p.y).toBeLessThan(0.5);
+  });
+  it('one dropped onto it from above still lands on its top', () => {
+    const sim = new DebrisSim(column);
+    const p = sim.add({ x: 0, y: 8, z: 0, r: 0.45, box: { x: 0.3, y: 0.25, z: 0.3 } });
+    for (let i = 0; i < 240; i++) sim.step(1 / 60);
+    expect(p.y).toBeGreaterThan(5);
+    expect(p.y).toBeLessThan(5.6);
+  });
+});

@@ -1,135 +1,202 @@
 /**
- * Wren's mushroom rise (playtest 2026-11-17, after the reel's ice ramp; reworked 2026-11-18: "a lot of small mushrooms
- * so he goes up smoothly, varied sizes, hold for longer, faster than running"): hold Space and small mushrooms of
- * mixed sizes sprout under her every RISE.every seconds, each lifting her RISE.step higher, with smaller ones round
- * the stack, up to RISE.height over the ground. Each is solid (a cylinder collider) and stands for RISE.life seconds,
- * then sinks away. While she rises she runs RISE.run times her pace. Letting go stops the growing; she can jump off.
- * Pure: the caller adds and removes the colliders (onAdd, onRemove) and draws the mushrooms.
+ * Wren's fungus walk (playtest 2026-11-18, second round, after the reel's ice ramp: "I should be able to control if
+ * I'm going up quickly as I'm playing so that I can manoeuvre around quickly with them ... tiny little mushrooms that
+ * grow into each other, creating a more solid shaped wall ... entirely made out of tiny mushrooms that grew on top of
+ * each other ... facing different directions ... not a perfect wall").
+ *
+ * Hold Space on the ground and a wall of tiny mushrooms grows under her wherever she goes, from the ground up to her
+ * feet. She steers it like flight: Space climbs (a short press a small step, a long hold fast), C takes her down a
+ * ramp, X lets go; otherwise she keeps her height and runs along its top, faster than her sprint. It lasts
+ * FUNGUS.walk seconds; each slice of wall stands FUNGUS.life seconds, then shrinks away.
+ * Pure: the caller adds and removes the colliders (onAdd, onRemove), pins her to `level` while `walking`, and draws
+ * each slice's mushrooms (fungusLayout).
  */
-export const RISE = {
-  /** Metres each new mushroom lifts her over the last (small steps: a smooth climb). */
-  step: 0.42,
-  /** Seconds between mushrooms while Space is held (step / every: about 5 m/s up). */
-  every: 0.08,
-  /** The highest she rises over the real ground (m). */
-  height: 20,
-  life: 8,
-  /** Seconds a mushroom takes to push her its step higher (and to grow, drawn), and to sink at the end. */
-  grow: 0.12,
-  sink: 0.5,
-  /** Space held this long before the first one (a tap is her jump). */
+export const FUNGUS = {
+  /** Space held this long on the ground starts it (a tap is her jump). */
   hold: 0.2,
-  /** Cap radii (m) of the one under her feet, and of the little ones round the stack. */
-  r: [0.42, 0.8] as const,
-  filler: [0.22, 0.45] as const,
-  /** Her run speed while rising, times her pace (faster than her sprint). */
-  run: 2.4,
-};
+  /** Top climbing speed (m/s), reached after `ramp` seconds of holding Space (so a short press is a small step). */
+  climb: 7,
+  ramp: 0.35,
+  /** Down speed holding C (m/s). */
+  sink: 6,
+  /** The highest it grows over the ground (m). */
+  height: 20,
+  /** A slice of wall every this many metres of her path; each slice's collider radius (half the wall's width). */
+  spacing: 0.4,
+  r: 0.7,
+  /** Climbing in place, a new slice grows on top of the last every this many metres. */
+  stack: 0.5,
+  /** Seconds a slice stands, then shrinks away over `fade`. */
+  life: 8,
+  fade: 0.6,
+  /** Seconds one walk can grow for. */
+  walk: 14,
+  /** Her run on it, times her walk pace (faster than her sprint). */
+  run: 2,
+  /** At most this many slices stand at once (the oldest shrink away early): the drawn mushrooms' budget. */
+  maxSlices: 140,
+} as const;
 
-export interface Shroom {
+export interface FungusKeys { up: boolean; down: boolean; letGo: boolean }
+
+export interface FungusSlice {
   x: number; z: number;
-  /** The ground under it, and how high its cap stands at full height. */
-  ground: number; height: number;
+  /** What it grows from (the ground, or the top of the slice under it) and the top she stands on. */
+  ground: number; top: number;
+  /** The way her path ran through it (unit, for the wall's two faces), and its own seed (its mushrooms' layout). */
+  dx: number; dz: number; seed: number;
   t: number;
-  /** One she stands on (her lift), or a little one round the stack (drawn, solid, never lifts her past the top). */
-  main: boolean;
   collider: { kind: 'cyl'; x: number; z: number; r: number; top: number };
 }
 
-export class MushroomRise {
-  readonly shrooms: Shroom[] = [];
-  onAdd?: (f: Shroom['collider']) => void;
-  onRemove?: (f: Shroom['collider']) => void;
-  /** She is rising now (Space held and the mushrooms still coming): the caller speeds her run. */
-  rising = false;
+export class FungusWalk {
+  readonly slices: FungusSlice[] = [];
+  onAdd?: (c: FungusSlice['collider']) => void;
+  onRemove?: (c: FungusSlice['collider']) => void;
+  /** Growing under her now: the caller pins her to `level` and speeds her run. */
+  walking = false;
+  /** The height she walks at (world y). */
+  level = 0;
   private held = 0;
-  private since = 0;
-  /** The top of the last mushroom this hold. */
-  private last = -Infinity;
+  private fromGround = false;
+  /** A walk ended with Space still down: no new one until it is let go. */
+  private spent = false;
+  private climbV = 0;
+  private left = 0;
+  private last: FungusSlice | null = null;
   private seed = 12345;
+  private dirX = 1;
+  private dirZ = 0;
 
-  private rand(a: number, b: number): number {
-    this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
-    return a + (b - a) * (this.seed / 0x7fffffff);
-  }
-
-  /** One step: `held` Space is down (and she may rise: Wren, on her feet or on her mushrooms). */
-  update(dt: number, held: boolean, me: { x: number; y: number; z: number }, groundAt: (x: number, z: number) => number): void {
-    this.rising = false;
-    if (held) {
-      if (this.held === 0) { this.last = -Infinity; this.since = RISE.every; }
-      this.held += dt;
-      this.since += dt;
-      const ground = groundAt(me.x, me.z);
-      const cap = ground + RISE.height;
-      if (this.held >= RISE.hold && me.y < cap - 0.05) {
-        this.rising = true;
-        if (this.since >= RISE.every) {
-          this.since = 0;
-          const top = Math.min(cap, Math.max(me.y, this.last) + RISE.step);
-          this.last = top;
-          this.sprout(me.x, me.z, ground, top - ground, this.rand(RISE.r[0], RISE.r[1]), true);
-          // Little ones round the stack, lower down: the cluster the reel's ramp grows from.
-          if (this.rand(0, 1) < 0.6) {
-            const a = this.rand(0, Math.PI * 2), d = this.rand(0.6, 1.1);
-            const x = me.x + Math.cos(a) * d, z = me.z + Math.sin(a) * d;
-            const g = groundAt(x, z);
-            this.sprout(x, z, g, Math.max(0.3, (top - g) * this.rand(0.25, 0.8)), this.rand(RISE.filler[0], RISE.filler[1]), false);
-          }
-        }
-      }
-    } else this.held = 0;
-    for (let i = this.shrooms.length - 1; i >= 0; i--) {
-      const s = this.shrooms[i];
+  update(dt: number, k: FungusKeys, me: { x: number; y: number; z: number }, grounded: boolean, groundAt: (x: number, z: number) => number): void {
+    if (!this.walking) {
+      if (k.up) {
+        if (this.held === 0) this.fromGround = grounded;
+        this.held += dt;
+        if (this.held >= FUNGUS.hold && this.fromGround && !this.spent) this.start(me, groundAt);
+      } else { this.held = 0; this.spent = false; }
+    } else if (k.letGo || this.left <= 0) this.stop(k.up);
+    else this.walk(dt, k, me, groundAt);
+    for (let i = this.slices.length - 1; i >= 0; i--) {
+      const s = this.slices[i];
       s.t += dt;
-      if (s.t >= RISE.life + RISE.sink) {
-        this.shrooms.splice(i, 1);
-        this.onRemove?.(s.collider);
-        continue;
-      }
-      s.collider.top = this.top(s);
+      if (s.t >= FUNGUS.life + FUNGUS.fade) { this.slices.splice(i, 1); if (this.last === s) this.last = null; this.onRemove?.(s.collider); continue; }
+      s.collider.top = s.ground + (s.top - s.ground) * this.scale(s);
     }
   }
 
-  private sprout(x: number, z: number, ground: number, height: number, r: number, main: boolean): void {
-    const collider = { kind: 'cyl' as const, x, z, r, top: ground };
-    const s: Shroom = { x, z, ground, height, t: 0, main, collider };
-    collider.top = this.top(s);
-    this.shrooms.push(s);
-    this.onAdd?.(collider);
+  private start(me: { x: number; y: number; z: number }, groundAt: (x: number, z: number) => number): void {
+    this.walking = true;
+    this.level = Math.max(me.y, groundAt(me.x, me.z));
+    this.climbV = 0;
+    this.left = FUNGUS.walk;
+    this.last = null;
   }
 
-  /** Its solid top now: growing, it pushes up its last step in a straight line (a smooth lift), then stands, then sinks. */
-  private top(s: Shroom): number {
-    const full = s.ground + s.height;
-    if (s.t < RISE.grow) return full - Math.min(s.height, RISE.step) * (1 - s.t / RISE.grow);
-    return s.ground + s.height * this.scale(s);
-  }
-
-  /** How grown a mushroom is now (0 to 1), as drawn: growing, standing, sinking. */
-  scale(s: Shroom): number {
-    if (s.t < RISE.grow) { const k = s.t / RISE.grow; return 1 - (1 - k) * (1 - k); }
-    if (s.t > RISE.life) return Math.max(0, 1 - (s.t - RISE.life) / RISE.sink);
-    return 1;
-  }
-
-  /** Takes every mushroom away at once (she switched hero, left the area). */
-  clear(): void {
-    for (const s of this.shrooms) this.onRemove?.(s.collider);
-    this.shrooms.length = 0;
+  private stop(stillHeld: boolean): void {
+    this.walking = false;
+    this.spent = stillHeld;
     this.held = 0;
-    this.rising = false;
+    this.climbV = 0;
+    this.last = null;
+  }
+
+  private walk(dt: number, k: FungusKeys, me: { x: number; y: number; z: number }, groundAt: (x: number, z: number) => number): void {
+    this.left -= dt;
+    this.climbV = k.up ? Math.min(FUNGUS.climb, this.climbV + (FUNGUS.climb / FUNGUS.ramp) * dt) : 0;
+    this.level += this.climbV * dt - (k.down ? FUNGUS.sink * dt : 0);
+    const g = groundAt(me.x, me.z);
+    this.level = Math.min(Math.max(this.level, g), g + FUNGUS.height);
+    // Down on the ground again: she steps off.
+    if (k.down && this.level <= g + 0.15) { this.stop(false); return; }
+    // Coming down in place: the slices under her sink with her (what stood above her feet goes).
+    if (k.down) {
+      for (const s of this.slices) {
+        if (s.t >= FUNGUS.life || Math.hypot(me.x - s.x, me.z - s.z) > FUNGUS.r || s.top <= this.level) continue;
+        s.top = Math.max(s.ground, this.level);
+        if (s.top <= s.ground + 0.05) s.t = Math.max(s.t, FUNGUS.life);
+      }
+    }
+    const last = this.last;
+    if (!last) { this.add(me.x, me.z, g, this.level); return; }
+    const dx = me.x - last.x, dz = me.z - last.z;
+    const d = Math.hypot(dx, dz);
+    if (d >= FUNGUS.spacing) {
+      this.dirX = dx / d; this.dirZ = dz / d;
+      const n = Math.floor(d / FUNGUS.spacing);
+      const from = last.top;
+      for (let i = 1; i <= n; i++) {
+        const f = (i * FUNGUS.spacing) / d;
+        const x = last.x + dx * f, z = last.z + dz * f;
+        this.add(x, z, groundAt(x, z), from + (this.level - from) * f);
+      }
+    } else if (this.level >= last.top + FUNGUS.stack) {
+      // Climbing in place: the next grows on top of the last.
+      this.add(me.x, me.z, last.top, this.level);
+    }
+  }
+
+  private add(x: number, z: number, ground: number, top: number): void {
+    this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
+    const collider = { kind: 'cyl' as const, x, z, r: FUNGUS.r, top };
+    const s: FungusSlice = { x, z, ground: Math.min(ground, top), top, dx: this.dirX, dz: this.dirZ, seed: this.seed, t: 0, collider };
+    this.slices.push(s);
+    this.last = s;
+    this.onAdd?.(collider);
+    // Over budget: the oldest standing one starts to shrink away.
+    let standing = 0;
+    for (const o of this.slices) if (o.t < FUNGUS.life) standing++;
+    for (const o of this.slices) { if (standing <= FUNGUS.maxSlices) break; if (o.t < FUNGUS.life) { o.t = FUNGUS.life; standing--; } }
+  }
+
+  /** How much of a slice stands (1 until its time is up, shrinking to 0 over FUNGUS.fade). */
+  scale(s: FungusSlice): number {
+    return s.t <= FUNGUS.life ? 1 : Math.max(0, 1 - (s.t - FUNGUS.life) / FUNGUS.fade);
+  }
+
+  /** Takes it all away at once (she switched hero, left the area). */
+  clear(): void {
+    for (const s of this.slices) this.onRemove?.(s.collider);
+    this.slices.length = 0;
+    this.last = null;
+    this.walking = false;
+    this.held = 0;
   }
 }
 
+/** One tiny mushroom of the wall: its foot (x, y, z), its spin, its tilt (rad) toward (tx, tz), cap radius, squat, when it pops. */
+export interface Fungus { x: number; y: number; z: number; yaw: number; tilt: number; tx: number; tz: number; r: number; h: number; delay: number }
+
 /**
- * How to draw a mushroom model over a Shroom: its box (`minY`, the foot below the model's origin, and its size) is
- * scaled to the collider's width (2.3 radii across) and to the grown height (`k` 0..1 of `sh.height`), and lifted so its
- * foot stands on the ground and its top is where she stands (a centred model would sink half into the ground).
+ * A slice of wall as tiny mushrooms grown on top of each other, every which way: a few near-upright caps on top (what
+ * she stands on), then down to the ground two or three a layer, out of either face of the wall at all angles, a little
+ * bigger and sparser the deeper they are. Seeded by the slice: the same slice always grows the same way.
  */
-export function shroomFit(box: { minY: number; size: { x: number; y: number; z: number } }, sh: { ground: number; height: number; collider: { r: number } }, k: number): { sx: number; sy: number; y: number } {
-  const wide = (sh.collider.r * 2.3) / Math.max(0.01, box.size.x, box.size.z);
-  const sx = wide * (0.6 + 0.4 * k);
-  const sy = (sh.height * k) / Math.max(0.01, box.size.y);
-  return { sx, sy, y: sh.ground - box.minY * sy };
+export function fungusLayout(s: { x: number; z: number; ground: number; top: number; dx: number; dz: number; seed: number }): Fungus[] {
+  let seed = s.seed || 1;
+  const rand = (a: number, b: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return a + (b - a) * (seed / 0x7fffffff); };
+  const nx = -s.dz, nz = s.dx;
+  const out: Fungus[] = [];
+  const put = (lat: number, along: number, y: number, r: number, tilt: number, dirA: number, delay: number) => {
+    out.push({ x: s.x + nx * lat + s.dx * along, y, z: s.z + nz * lat + s.dz * along, yaw: rand(0, Math.PI * 2), tilt, tx: Math.cos(dirA), tz: Math.sin(dirA), r, h: rand(0.55, 0.95), delay });
+  };
+  const top = 3 + (rand(0, 1) < 0.5 ? 1 : 0);
+  for (let i = 0; i < top; i++) {
+    const r = rand(0.16, 0.3);
+    put(rand(-0.45, 0.45), rand(-0.22, 0.22), s.top - r * 1.2, r, rand(0, 0.4), rand(0, Math.PI * 2), rand(0, 0.05));
+  }
+  const side = Math.atan2(nz, nx);
+  // Never a neat wall: each slice sits a little off the line, thicker or thinner, and flares out toward its foot.
+  const wobble = rand(-0.15, 0.15), width = rand(0.75, 1.3), tall = Math.max(0.5, s.top - s.ground);
+  for (let d = 0.5; s.top - d > s.ground - 0.05; d += Math.min(0.6, 0.28 + 0.04 * d)) {
+    const grow = 1 + d * 0.06;
+    const flare = 1 + 0.6 * (d / tall) ** 2;
+    const n = rand(0, 1) < 0.3 ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const face = i % 2 === 0 ? 1 : -1;
+      put(wobble + face * rand(0.12, 0.55) * width * flare, rand(-0.25, 0.25), s.top - d + rand(-0.06, 0.06), Math.min(0.5, rand(0.09, 0.22) * grow), rand(0.45, 1.35),
+        side + (face < 0 ? Math.PI : 0) + rand(-0.9, 0.9), rand(0, 0.1) + d * 0.012);
+    }
+  }
+  return out;
 }

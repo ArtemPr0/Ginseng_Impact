@@ -231,6 +231,8 @@ export interface CombatDeps {
   allies?: () => ReadonlyArray<CombatAlly>;
   /** A blow breaks the world there (World.breakables): returns how many things it broke. */
   breakAt?: (x: number, y: number, z: number, radius: number, kind: BlowKind) => number;
+  /** A thrown body into what stands there (Breakables.impact). */
+  impact?: (x: number, y: number, z: number, radius: number, dx: number, dz: number) => 'none' | 'through' | 'stop';
   /** A vortex tears up to `count` standing blocks loose within `radius` of (x, z) (Breakables.tear). */
   tear?: (x: number, z: number, radius: number, count: number) => number;
   /** A blow digs the ground (World.craters): a bowl `r` metres across, `depth` deep, burnt or frozen around it. */
@@ -537,7 +539,7 @@ export class CombatSystem {
 
   constructor(private readonly d: CombatDeps) {
     this.fx = d.fx;
-    this.gore = new Gore((x, z, y) => d.world.heightAt(x, z, y), {
+    this.gore = new Gore((x, z, y, below) => d.world.heightAt(x, z, y, undefined, below), {
       onLand: (x, _y, z, bone) => { if (Math.hypot(x - d.controller.pos.x, z - d.controller.pos.z) < 30) { if (bone) d.audio.clatter(); else d.audio.thud(); } },
     });
     d.scene.add(this.gore.group);
@@ -571,6 +573,7 @@ export class CombatSystem {
       lookDir: () => d.camera.getWorldDirection(new Vector3()),
       debris: () => [self.gore.sim, ...(d.debris?.() ?? [])],
       breakAt: (x, y, z, r, kind) => self.smash(x, y, z, r, kind),
+      impact: d.impact ? (x, y, z, r, dx, dz) => d.impact!(x, y, z, r, dx, dz) : undefined,
       building: (x, z) => d.building?.(x, z) ?? null,
       takeBuilding: d.takeBuilding,
       fist: d.fist,
@@ -1128,8 +1131,9 @@ export class CombatSystem {
       this.fx.sparks(new Vector3(p.x + Math.cos(a) * 0.6, p.y + 0.3 + Math.random() * 1.6, p.z + Math.sin(a) * 0.6), new Vector3(0, 1, 0), 2, 0xd0102a, 1.5, 0.8);
     }
     if (press === 'kick' && !this.busy) {
-      // Sir Aldric kicks his standing Stone Wall apart.
-      this.caster.kickWall();
+      // Sir Aldric throws his standing Stone Wall at the crosshair (locked on, at the target).
+      const lock = this.lockPoint(new Vector3());
+      this.caster.kickWall(lock ? new Vector3(lock.x, d.world.heightAt(lock.x, lock.z, lock.y + 1), lock.z) : d.aim?.() ?? undefined);
       this.spellsCast++;
       this.feel.punch = true;
       this.sfx.effort(me.id);

@@ -191,7 +191,8 @@ export interface Breakable {
   /** Rubble colliders by piece. */
   rubble: Map<Piece, Footprint>;
   /** Blows that landed while its fracture was still being cut (the worker): applied when it is ready. */
-  pending: Array<[number, number, number, number, BlowKind]>;
+  /** Blows that came before the cut: x, y, z, radius, kind, and where a crater's chunks are thrown from. */
+  pending: Array<[number, number, number, number, BlowKind, { x: number; y: number; z: number }?]>;
   /** Which of its three ways to break it takes this time. */
   variant: number;
 }
@@ -200,7 +201,7 @@ export interface HeightsLike {
   add(...f: Footprint[]): void;
   remove(...f: Footprint[]): void;
   /** `skip`: a collider to leave out (a resting piece asking for the ground under its own). */
-  heightAt(x: number, z: number, y?: number, skip?: Footprint): number;
+  heightAt(x: number, z: number, y?: number, skip?: Footprint, below?: number): number;
 }
 
 const outers = new Map<Material, Material>();
@@ -268,9 +269,9 @@ export class Breakables {
 
   constructor(private readonly heights: HeightsLike) {
     // A resting piece's own rubble collider is not its ground (it would hold itself up after the wall under it broke).
-    this.sim = new DebrisSim((x, z, y, p) => {
+    this.sim = new DebrisSim((x, z, y, p, below) => {
       const foot = p && this.owner.get(p)?.b.rubble.get(p);
-      return heights.heightAt(x, z, y, foot || undefined);
+      return heights.heightAt(x, z, y, foot || undefined, below);
     });
     // A piece knocked awake lets go of its collider before it moves (no pop up off itself).
     this.sim.onWake = (p) => {
@@ -368,6 +369,32 @@ export class Breakables {
   }
 
   /**
+   * A thrown body flying into whatever stands at (x, y, z), heading (dx, dz) (playtest 2026-11-18, second round: "the
+   * thing that breaks is the thing that got hit on impact"): a monolith (the crowned head: solid stone) takes a crater
+   * just where it was struck, its chunks thrown back out of it, and stops the body ('stop'); anything smaller lets it
+   * through, losing only what it passes ('through'); 'none' when nothing breakable stands there. Struck before it is
+   * cut, the blow waits: one per hole, one crater per monolith (a flight's worth of queued blows landing at once bored a
+   * slot across the head's face).
+   */
+  impact(x: number, y: number, z: number, radius: number, dx = 0, dz = 0): 'none' | 'through' | 'stop' {
+    let out = 'none' as 'none' | 'through' | 'stop';
+    for (const b of this.near(x, z, radius)) {
+      if (!canBreak(b.target.size, 'punch')) continue;
+      const stop = b.target.size >= MONOLITH;
+      const from = stop ? { x: x + dx * 2, y, z: z + dz * 2 } : undefined;
+      if (!this.shatter(b)) {
+        if (this.cut.get(b)?.chunks.length === 0) continue;
+        if (!(b.target.object.parent ?? b.target.parent)) continue;
+        const dup = b.pending.some((p) => p[4] === 'punch' && (stop || Math.hypot(p[0] - x, p[1] - y, p[2] - z) < radius));
+        if (!dup) b.pending.push([x, y, z, radius, 'punch', from]);
+      } else this.strike(b, x, y, z, radius, 'punch', from);
+      out = stop || out === 'stop' ? 'stop' : 'through';
+    }
+    if (out !== 'none') this.sim.blast(x, y, z, radius + 1, THROW.punch * 0.45);
+    return out;
+  }
+
+  /**
    * A vortex over (x, z) tears up to `count` standing blocks loose from what stands within `radius` (v12, the reel's
    * black hole lifting a temple block by block): the highest go first, let go with no throw (the vortex's own pull
    * carries them). A building torn down to its last third comes down. Only big things (heavy blows' size) are torn.
@@ -394,7 +421,8 @@ export class Breakables {
     return torn;
   }
 
-  private strike(b: Breakable, x: number, y: number, z: number, radius: number, kind: BlowKind): void {
+  /** `from`: where the knocked-out chunks are thrown from (a crater's come back out of it), else the blow itself. */
+  private strike(b: Breakable, x: number, y: number, z: number, radius: number, kind: BlowKind, from?: { x: number; y: number; z: number }): void {
     b.hp -= POWER[kind];
     const speed = THROW[kind];
     // A prop goes in one blow; a building only loses what the blow reaches (playtest 2026-11-17: "only the part that
@@ -403,20 +431,18 @@ export class Breakables {
     // Knock out what the blow reaches (at least the chunk nearest it).
     let n = 0;
     let nearest: ChunkState | null = null, nd = Infinity;
-    // (A punch takes only the chunks the body passes through: their boxes, widened by half the hole; nothing else, and
-    // never the whole building: a thrown mob through the crowned head bores a tunnel, the head stands.)
-    const punch = kind === 'punch', w = radius * 0.5;
+    // (A punch takes only the chunks the body itself strikes: those whose middles are within its hole, never the whole
+    // building, and nothing a chunk's width away: a long block's box reached far past the body, holes at once.)
+    const punch = kind === 'punch';
+    const lx = from?.x ?? x, ly = from?.y ?? y, lz = from?.z ?? z;
     for (const c of b.chunks) {
       if (!c.standing) continue;
-      if (punch) {
-        if (Math.abs(c.x - x) <= c.half.x + w && Math.abs(c.y - y) <= c.half.y + w && Math.abs(c.z - z) <= c.half.z + w) { this.launch(b, c, x, y, z, speed, radius); n++; }
-        continue;
-      }
       const d = Math.hypot(c.x - x, c.y - y, c.z - z);
       if (d < nd) { nd = d; nearest = c; }
-      if (d <= radius + Math.min(c.r, 1)) { this.launch(b, c, x, y, z, speed, radius); n++; }
+      if (d <= (punch ? radius * 0.7 + Math.min(c.r, 0.8) : radius + Math.min(c.r, 1))) { this.launch(b, c, lx, ly, lz, speed, radius); n++; }
     }
-    if (!n && nearest) { this.launch(b, nearest, x, y, z, speed, radius); n = 1; }
+    // (At least the chunk it hit; a punch through a hollow house's middle hits nothing.)
+    if (!n && nearest && (!punch || nd <= radius + nearest.r)) { this.launch(b, nearest, lx, ly, lz, speed, radius); n = 1; }
     // What is no longer held up falls under its own weight (but a monolith, the crowned head, holds over a tunnel).
     if (!punch || b.target.size < MONOLITH) this.dropUnheld(b);
     const left = b.chunks.filter((c) => c.standing).length;
@@ -437,9 +463,9 @@ export class Breakables {
       if (!b.pending.length || b.state !== 'intact') continue;
       if (!this.shatter(b)) continue;
       const blows = b.pending.splice(0);
-      for (const [x, y, z, r, k] of blows) {
+      for (const [x, y, z, r, k, from] of blows) {
         if ((b.state as Breakable['state']) === 'rubble') break;
-        this.strike(b, x, y, z, r, k);
+        this.strike(b, x, y, z, r, k, from);
       }
     }
     // The collapse wave: chunks giving way on time.
@@ -508,7 +534,10 @@ export class Breakables {
     const kind = t.material ?? 'stone';
     // Buildings and big things come apart block by block (v12, the reel); props, trees and leaves in Voronoi chunks.
     // (Metal and glass have no block shape: they shatter in chunkCount's few pieces.)
-    const blocks = t.tree || t.brief || !hasBlocks(kind) ? 0 : blockCount(t.size, this.blockScale);
+    // (A monolith, the crowned head, is cut finer whatever the quality: a body thrown into it knocks out a crater its own
+    // size, not a slab three metres long. The great buildings past 30 m keep the quality's count.)
+    const mono = t.size >= MONOLITH && t.size <= 30;
+    const blocks = t.tree || t.brief || !hasBlocks(kind) ? 0 : blockCount(t.size, mono ? Math.max(1, this.blockScale) * 1.6 : this.blockScale);
     const n = blocks || chunkCount(t.size);
     const s = t.object.getWorldScale(new Vector3()).x || 1;
     const f = this.fracturer.get(`${t.id}:${n}:${b.variant}${blocks ? ':b' : ''}`, t.object, n, 1 + b.variant * 977, thicknessOf(kind, t.size) / s, blocks ? kind : undefined);

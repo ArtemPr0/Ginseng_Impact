@@ -40,6 +40,19 @@ const BONE_GROUPS: RegExp[][] = [
 
 interface Bit { mesh: Mesh; piece: Piece; life: number; scale: number; own: boolean }
 
+/**
+ * How each bone group (BONE_GROUPS order: skull, spine and ribs, left arm, forearm, right arm, forearm, left thigh,
+ * shin, right thigh, shin) leaves a skeleton killed (playtest 2026-11-18, "how the bones collapse after skeletons
+ * death in a cool way"): strings cut, not blown up. The frame drops into a heap where it stood, the arms fall out to
+ * their sides, the legs splay, and the skull pops up and rolls on along the killing blow. `yaw` is the way it faced
+ * (atan2(z, x)); its left is (sin yaw, -cos yaw). m/s, and a spin (rad/s).
+ */
+export function collapseKick(group: number, yaw: number, kb: { x: number; z: number }, strength: number): { x: number; y: number; z: number; spin: number } {
+  const lx = Math.sin(yaw), lz = -Math.cos(yaw);
+  const [along, up, side, spin] = group === 0 ? [1.1, 1.7, 0, 5] : group === 1 ? [0.45, 0, 0, 2] : group <= 5 ? [0.5, 0.4, group <= 3 ? 0.7 : -0.7, 3] : [0.25, 0, group <= 7 ? 0.35 : -0.35, 2.5];
+  return { x: kb.x * along * strength + lx * side, y: up, z: kb.z * along * strength + lz * side, spin };
+}
+
 const _v = new Vector3();
 const _d = new Vector3();
 
@@ -74,8 +87,9 @@ export class Gore {
   private landAt = 0;
   private clock = 0;
 
-  constructor(groundAt: (x: number, z: number, y: number) => number, private readonly hooks: GoreHooks = {}) {
-    this.sim = new DebrisSim(groundAt, 160);
+  /** `groundAt(x, z, y, below)`: as DebrisSim's (with `below`, the highest surface no higher than that). */
+  constructor(groundAt: (x: number, z: number, y: number, below?: number) => number, private readonly hooks: GoreHooks = {}) {
+    this.sim = new DebrisSim((x, z, y, _p, below) => groundAt(x, z, y, below), 160);
     this.spray = new Spray(groundAt);
     this.group.add(this.spray.group);
   }
@@ -154,7 +168,7 @@ export class Gore {
         const tris = partTriangles(mesh, set);
         if (tris.length < 3) continue;
         const b = bakeTriangles(mesh, tris);
-        this.throwPiece(b.geometry, mesh.material as Material, b.pivot, b.radius, kb, (3 + Math.random() * 3) * strength, true, true);
+        this.throwPiece(b.geometry, mesh.material as Material, b.pivot, b.radius, kb, 1, true, true, 1, undefined, collapseKick(g, e.yaw, kb, strength));
         made++;
       }
     }
@@ -234,7 +248,7 @@ export class Gore {
     }
   }
 
-  private throwPiece(geometry: Mesh['geometry'], material: Material | Material[], at: Vector3, r: number, kb: { x: number; z: number }, speed: number, own: boolean, bone = false, scale = 1, rot?: Euler): Mesh {
+  private throwPiece(geometry: Mesh['geometry'], material: Material | Material[], at: Vector3, r: number, kb: { x: number; z: number }, speed: number, own: boolean, bone = false, scale = 1, rot?: Euler, kick?: { x: number; y: number; z: number; spin: number }): Mesh {
     const mesh = new Mesh(geometry, material);
     mesh.scale.setScalar(scale);
     mesh.castShadow = true;
@@ -242,10 +256,14 @@ export class Gore {
     this.group.add(mesh);
     const out = Math.random() * Math.PI * 2;
     const spread = bone ? 0.9 : 0.35;
-    const spin = () => (Math.random() - 0.5) * 2 * (4 + speed) / Math.max(0.4, r * 3);
+    const spin = () => (Math.random() - 0.5) * 2 * (kick ? kick.spin : (4 + speed) / Math.max(0.4, r * 3));
+    // (A kick, as given, with a little scatter so a heap is never a neat pile.)
+    const j = kick ? 0.25 : 0;
     const piece = this.sim.add({
       x: at.x, y: at.y, z: at.z, r: Math.max(0.08, Math.min(r, 0.6)),
-      vx: kb.x * speed + Math.cos(out) * speed * spread, vy: 2.5 + Math.random() * speed * 0.7, vz: kb.z * speed + Math.sin(out) * speed * spread,
+      vx: kick ? kick.x + Math.cos(out) * j : kb.x * speed + Math.cos(out) * speed * spread,
+      vy: kick ? kick.y + Math.random() * 0.3 : 2.5 + Math.random() * speed * 0.7,
+      vz: kick ? kick.z + Math.sin(out) * j : kb.z * speed + Math.sin(out) * speed * spread,
       wx: spin(), wy: spin(), wz: spin(), rx: rot?.x ?? 0, ry: rot?.y ?? 0, rz: rot?.z ?? 0, obj: mesh,
       onLand: (p, v) => {
         if (this.clock - this.landAt < 0.05 || v < 4) return;

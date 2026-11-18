@@ -24,6 +24,8 @@ export interface CarryHost {
   lookDir(): Vector3;
   debris(): DebrisSim[];
   breakAt(x: number, y: number, z: number, r: number, kind: BlowKind): number;
+  /** A thrown body flying into what stands there (Breakables.impact): through it, stopped in a crater, or nothing. */
+  impact?(x: number, y: number, z: number, r: number, dx: number, dz: number): 'none' | 'through' | 'stop';
   /** Is there something breakable and small enough to tear up at (x, z)? Its centre and reach. */
   building(x: number, z: number): { x: number; y: number; z: number; r: number } | null;
   /** Hurts `e` for `share` of the hero's attack, knocked along (kx, kz). */
@@ -527,7 +529,18 @@ export class CarrySystem {
     if (this.h.groundAt(px, pz, e.pos.y + 0.5) <= e.pos.y + 0.8) return;
     const r = Math.min(1.9, Math.max(0.9, e.def.bodyRadius * sc * 1.8, e.def.height * sc * 0.45));
     const mid = e.pos.y + e.def.height * sc * 0.5;
-    if (this.h.breakAt(px, mid, pz, r, 'punch') > 0) {
+    const res = this.h.impact ? this.h.impact(px, mid, pz, r, ux, uz) : this.h.breakAt(px, mid, pz, r, 'punch') > 0 ? 'through' : 'none';
+    if (res === 'stop') {
+      // Solid stone: a crater where it struck, and it drops out of it (nothing else on the head breaks).
+      const at = _v.set(px, mid, pz);
+      this.h.fx.dust(at, 2.5 + r);
+      this.h.fx.sparks(at, _w.set(-ux, 0.5, -uz), 22, 0xc8c0b0, 7);
+      this.h.shake(0.6);
+      this.h.sound.land(3);
+      e.through = 0;
+      f.vx *= -0.12; f.vz *= -0.12;
+      if (f.vy > 0) f.vy = 0;
+    } else if (res === 'through') {
       if (!(e.through > 0)) {
         const at = _v.set(px, mid, pz);
         this.h.fx.dust(at, 1.5 + r);
