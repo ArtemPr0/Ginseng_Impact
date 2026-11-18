@@ -176,11 +176,11 @@ describe('wear (mobs coming apart as their health drops, 2026-11-16)', () => {
     expect(wearPart('head', 'left', new Set())).toBe('head');
     expect(wearPart('head', 'left', new Set(['head']))).toBe(null);
   });
-  it('a mob on one leg hobbles at 60 % of its pace; on none it drags itself at 35 %', async () => {
+  it('on one leg its hop sets how fast it travels (Stance.hopSpeed), so it is barely slowed otherwise; on none it drags itself at 35 %', async () => {
     const { limp } = await import('./Sever');
     expect(limp(new Set())).toBe(1);
     expect(limp(new Set(['leftArm']))).toBe(1);
-    expect(limp(new Set(['rightLeg']))).toBeCloseTo(0.6);
+    expect(limp(new Set(['rightLeg']))).toBeCloseTo(0.9);
     expect(limp(new Set(['rightLeg', 'leftLeg']))).toBeCloseTo(0.35);
   });
   it('weakened under 30 %: slower, and bent over more the lower it gets', async () => {

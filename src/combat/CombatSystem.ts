@@ -53,7 +53,8 @@ import { blowKindOf, breaksThings, coneSmash } from './Smash';
 import { Gore } from './Gore';
 import type { DebrisSim } from '../world/Debris';
 import type { SpellLights } from './SpellCast';
-import { maimMult, pickPart, boneSnap, severRoll, wearCrossed, wearPart } from './Sever';
+import { pickPart, boneSnap, severRoll, wearCrossed, wearPart } from './Sever';
+import { blowMult } from './Stance';
 import { StuckArrows, entryPoint } from './StuckArrows';
 import { CarrySystem, type CarryHost } from './CarrySystem';
 import { SpellBook, SPELLS } from './Spells';
@@ -1248,7 +1249,9 @@ export class CombatSystem {
       this.trample(e, dt);
       // Its wind-up's warning on the ground, filling with the wind-up (gone with a blow that will not come).
       this.warnWindup(e, foe !== null);
-      const boss = !!e.def.boss && e.aggro && e.alive;
+      // (The moon-shell snail never turns on you: its bar shows once it is wounded and you are near it.)
+      const wounded = e.def.body === 'proxy' && e.hp < e.def.maxHp * e.hpScale && Math.hypot(e.pos.x - this.d.controller.pos.x, e.pos.z - this.d.controller.pos.z) < 40;
+      const boss = !!e.def.boss && (e.aggro || wounded) && e.alive;
       bossFight ||= boss;
       // The first sight of a boss is an event: its name, its roar, the ground shaking. Not again for two minutes.
       if (boss && this.time - (this.bossMet.get(e.id) ?? -Infinity) > 120) {
@@ -1838,8 +1841,9 @@ export class CombatSystem {
   private strike(e: Enemy, mult: number, inside: (x: number, z: number, y: number, hero: boolean) => boolean): number {
     const c = this.d.controller;
     let n = 0;
-    // (Missing an arm or two it hits softer: Sever.maimMult.)
-    const maim = maimMult(e.lostArms);
+    // (What it strikes with, for the limbs it has left: an arm short hits softer, a kick nearly full, a bite or a butt
+    // well; Stance.blowMult.)
+    const maim = blowMult(e.lost);
     if (inside(c.pos.x, c.pos.z, c.pos.y, true)) { this.damagePlayer(e.def.atk * mult * maim, e.def.element, e.def.kind); n++; }
     for (const a of this.allies) if (a.hp > 0 && inside(a.pos.x, a.pos.z, a.pos.y, false)) { this.hurtAlly(a, e.def.atk * mult * maim); n++; }
     return n;

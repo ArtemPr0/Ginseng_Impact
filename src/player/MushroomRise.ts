@@ -21,6 +21,9 @@ export const FUNGUS = {
   sink: 6,
   /** The highest it grows over the ground (m). */
   height: 20,
+  /** How deep it hangs under her feet (m): a branch of mushrooms, not a wall to the ground (playtest 2026-11-18,
+   *  third round); lower than this over the ground, it stands on the ground. */
+  depth: 3,
   /** A slice of wall every this many metres of her path; each slice's collider radius (half the wall's width). */
   spacing: 0.4,
   r: 0.7,
@@ -138,7 +141,9 @@ export class FungusWalk {
 
   private add(x: number, z: number, ground: number, top: number): void {
     this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
-    const collider = { kind: 'cyl' as const, x, z, r: FUNGUS.r, top };
+    // (Its underside: what walks below a branch high over the ground passes under it.)
+    const collider: { kind: 'cyl'; x: number; z: number; r: number; top: number; bottom?: number } = { kind: 'cyl', x, z, r: FUNGUS.r, top };
+    if (top - ground > FUNGUS.depth) collider.bottom = top - FUNGUS.depth;
     const s: FungusSlice = { x, z, ground: Math.min(ground, top), top, dx: this.dirX, dz: this.dirZ, seed: this.seed, t: 0, collider };
     this.slices.push(s);
     this.last = s;
@@ -169,8 +174,8 @@ export interface Fungus { x: number; y: number; z: number; yaw: number; tilt: nu
 
 /**
  * A slice of wall as tiny mushrooms grown on top of each other, every which way: a few near-upright caps on top (what
- * she stands on), then down to the ground three or four a layer every ~0.2 m (either face and the middle), at all
- * angles, a little bigger the deeper they are. Seeded by the slice: the same slice always grows the same way.
+ * she stands on), then down three or four a layer every ~0.2 m (either face and the middle), at all angles, a
+ * little bigger the deeper they are: a branch FUNGUS.depth deep, or down to the ground when that is nearer. Seeded by the slice: the same slice always grows the same way.
  */
 export function fungusLayout(s: { x: number; z: number; ground: number; top: number; dx: number; dz: number; seed: number }): Fungus[] {
   let seed = s.seed || 1;
@@ -186,19 +191,26 @@ export function fungusLayout(s: { x: number; z: number; ground: number; top: num
     put(rand(-0.45, 0.45), rand(-0.22, 0.22), s.top - r * 1.2, r, rand(0, 0.4), rand(0, Math.PI * 2), rand(0, 0.05));
   }
   const side = Math.atan2(nz, nx);
-  // Never a neat wall: each slice sits a little off the line, thicker or thinner, and flares out toward its foot.
-  const wobble = rand(-0.15, 0.15), width = rand(0.75, 1.3), tall = Math.max(0.5, s.top - s.ground);
+  // Never neat: each slice sits a little off the line, thicker or thinner. It hangs FUNGUS.depth under her feet (a
+  // little more or less each slice, so its underside is ragged), widest at the top and rounding in underneath like a
+  // branch; low over the ground it reaches down to it.
+  const wobble = rand(-0.15, 0.15), width = rand(0.75, 1.3);
+  const hang = Math.min(Math.max(0.5, s.top - s.ground), FUNGUS.depth * rand(0.85, 1.12));
+  const toGround = s.top - s.ground <= FUNGUS.depth;
   // Packed close and thick (playtest 2026-11-18, third round: "too big gaps ... it wouldn't hold a person"): a layer
   // every ~0.2 m, each a cap out of either face and one or two through the middle, fat enough to overlap.
-  for (let d = 0.45; s.top - d > s.ground - 0.05; d += Math.min(0.3, 0.19 + 0.012 * d)) {
-    const grow = 1 + d * 0.05;
-    const flare = 1 + 0.6 * (d / tall) ** 2;
+  for (let d = 0.45; d < hang + 0.05; d += 0.2) {
+    const k = d / hang;
+    // On the ground it flares at its foot; hanging, it rounds in toward its underside.
+    const shape = toGround ? 1 + 0.6 * k * k : Math.max(0.35, Math.sqrt(Math.max(0, 1 - k * k * 0.85)));
     const n = rand(0, 1) < 0.35 ? 4 : 3;
     for (let i = 0; i < n; i++) {
       const face = i === 2 ? 0 : i % 2 === 0 ? 1 : -1;
-      const lat = face === 0 ? rand(-0.15, 0.15) : face * rand(0.1, 0.42) * width * flare;
+      const lat = face === 0 ? rand(-0.15, 0.15) : face * rand(0.1, 0.42) * width * shape;
+      // Underneath, the caps turn down (a branch's underside), not out.
+      const under = !toGround && k > 0.75;
       const dir = face === 0 ? rand(0, Math.PI * 2) : side + (face < 0 ? Math.PI : 0) + rand(-0.9, 0.9);
-      put(wobble + lat, rand(-0.22, 0.22), s.top - d + rand(-0.05, 0.05), Math.min(0.5, rand(0.2, 0.34) * grow), rand(0.35, 1.2), dir, rand(0, 0.1) + d * 0.012);
+      put(wobble + lat, rand(-0.22, 0.22), s.top - d + rand(-0.05, 0.05), Math.min(0.5, rand(0.2, 0.34) * (1 + d * 0.05)), under ? rand(1.4, 2.4) : rand(0.35, 1.2), dir, rand(0, 0.1) + d * 0.012);
     }
   }
   return out;

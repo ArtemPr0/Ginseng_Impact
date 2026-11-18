@@ -23,7 +23,7 @@ import { landableIsland } from './Islands';
 import type { ModelRig } from '../models/ModelRig';
 import type { RealmApi } from './Realms';
 import { EYE, RIVER_LEVEL, WORLD } from './Terrain';
-import { archBridge, woodArch } from './Walkways';
+import { archBridge, stoneArch } from './Walkways';
 import { eyePool, poolWater, waterRibbon } from './Water';
 
 /** The floating island's rock top (where its waterfalls spill and things stand), as a fraction of its height. */
@@ -171,13 +171,13 @@ export function buildHeart(api: HeartApi): { eye: ReturnType<typeof eyePool>; bo
   // Over the cliff at the mouth, down into the cloud sea.
   const mouthY = h(G.x, G.zMouth - 4) + 0.3;
   api.place(cascade({ x: G.x, z: G.zMouth - 5, top: mouthY, height: mouthY - LAYOUT.cloudSea.y + 4, width: 5, yaw: Math.PI, curve: 2, foot: false }));
-  // The eye's wooden arched footbridge across it, crest to crest (a stone arch until the playtest of 2026-11-14: "put
-  // this kind of bridge in here instead of that big wide bridge"); the lower rim climbs to it by treads.
+  // The witches' stone arch across it, scaled to the gorge's full width, crest to crest (wooden for a few days after
+  // the playtest of 2026-11-14; the playtest of 2026-11-18, round 4: "there used to be another type of bridge here
+  // near the waterfall, bring it back"); the lower rim climbs to it by treads.
   const GB = LAYOUT.gorgeBridge;
-  const deck = woodArch(GB.x, GB.z, GB.length, 'x', h, MODELS['chasm-bridge'].height, { steps: true });
+  const deck = stoneArch(GB.x, GB.z, GB.length, 'x', h, { steps: true });
   api.place(deck);
-  api.flora('chasm-bridge', deck.tiles);
-  dressBridge(api, deck.posts, rnd);
+  api.place(modelLandmark('witch-bridge', GB.x, GB.z, deck.baseY, { scale: deck.scale, collider: 'none', onLoad: () => { deck.object.visible = false; deck.object.userData.hidden = true; } }));
   // Pines on both rims, dead trees leaning over the edges; the walls stay bare.
   const rims: Placement[] = [];
   const dead: Placement[] = [];

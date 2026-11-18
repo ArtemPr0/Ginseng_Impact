@@ -184,13 +184,20 @@ describe('dying while knocked down (review 2026-11-16)', () => {
 });
 
 describe('legs off (award cut, 2026-11-18)', () => {
-  it('a mob that lost a leg moves at 60 % of its pace, both legs 35 %', async () => {
+  it('a mob that lost a leg hops along at the hop\'s own slow pace, travelling only in the air; both legs gone, 35 %', async () => {
     const { Enemy } = await import('./Enemy');
     const { ENEMY_DEFS } = await import('../data/enemies');
+    const { hopSpeed } = await import('./Stance');
     const e = new Enemy(ENEMY_DEFS.beast, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
     const p0 = e.pace;
     e.lost.add('leftLeg');
-    expect(e.pace).toBeCloseTo(p0 * 0.6);
+    expect(e.pace).toBeCloseTo(p0 * 0.9);
+    const travel = (e as unknown as { legTravel(dt: number, moving: boolean): number }).legTravel.bind(e);
+    let d = 0, still = 0;
+    for (let i = 0; i < 240; i++) { const k = travel(1 / 60, true); d += ENEMY_DEFS.beast.speed * k / 60; if (k === 0) still++; }
+    expect(d).toBeGreaterThan(hopSpeed() * 4 * 0.8);
+    expect(d).toBeLessThan(hopSpeed() * 4 * 1.2);
+    expect(still / 240).toBeGreaterThan(0.5);
     e.lost.add('rightLeg');
     expect(e.pace).toBeCloseTo(p0 * 0.35);
   });

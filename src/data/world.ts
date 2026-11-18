@@ -254,6 +254,8 @@ export interface RealmDef {
   y: number;
   /** Half extent of the realm, for "is the player inside". */
   radius: number;
+  /** A wall the hero is held inside (m from the centre), whatever throws or carries them past it. */
+  bound?: number;
   fog: { color: number; density: number };
   /** Bubbles and murk (the sunken city). */
   underwater?: boolean;
@@ -348,7 +350,7 @@ export const SUNKEN: RealmDef = { id: 'sunken', name: 'The Sunken City', x: -100
 /** (Its own sky: the trunk is open at the top, and above the room there is only the dark of the hollow, no moon.) */
 export const TREEHOUSE_ROOM: RealmDef = { id: 'treehouse', name: 'Inside the Tree House', x: -1000, z: 700, y: 0, radius: 30, fog: { color: 0x120a26, density: 0.02 }, ownSky: true };
 /** The Frog King's dream: two minutes you cannot leave (licking a DMT frog). */
-export const DREAM: RealmDef = { id: 'dream', name: "The Frog King's Dream", x: 0, z: 2600, y: 0, radius: 170, fog: { color: 0x3a0f6b, density: 0.0035 }, cycle: true, ownSky: true };
+export const DREAM: RealmDef = { id: 'dream', name: "The Frog King's Dream", x: 0, z: 2600, y: 0, radius: 170, bound: 148, fog: { color: 0x3a0f6b, density: 0.0035 }, cycle: true, ownSky: true };
 /**
  * The Alley of Graves behind the demon church's door (01.16.54): purple fog, amber storm clouds (the island sky's
  * 'graveyard' preset, so not its own dome), the cyclops at the far end.
@@ -383,6 +385,26 @@ export const CRYPT_ROOM: RealmDef = { id: 'crypt-room', name: 'The Crypt Bar', x
  */
 export const CASTLE_HALL: RealmDef = { id: 'castle-hall', name: 'The Moon Throne Hall', x: -1000, z: 1600, y: 0, radius: 40, fog: { color: 0x070a1e, density: 0.028 }, ownSky: true, indoors: true };
 export const REALMS: readonly RealmDef[] = [GALAXY, SUNKEN, TREEHOUSE_ROOM, DREAM, GRAVEYARD, VALE, TAVERN_ROOM, CRYPT_ROOM, CASTLE_HALL];
+
+/** How far past its radius a realm still holds you once you are in it (a throw, a dash or a blink past the edge must
+ *  not switch the whole place off and leave the frame empty fog: the playtest of 2026-11-18, round 4). */
+export const REALM_HOLD = 40;
+
+/** The realm at (x, z), or none: `prev` (the one you are in) keeps you until REALM_HOLD m past its edge. */
+export function realmAt(x: number, z: number, prev: string | null): RealmDef | undefined {
+  const was = prev ? REALMS.find((r) => r.id === prev) : undefined;
+  if (was && Math.hypot(x - was.x, z - was.z) < was.radius + REALM_HOLD) return was;
+  return REALMS.find((r) => Math.hypot(x - r.x, z - r.z) < r.radius);
+}
+
+/** Holds a point inside its realm's wall (RealmDef.bound), if it has one. */
+export function keepInRealm(p: { x: number; z: number }, realm: RealmDef | undefined): void {
+  if (!realm?.bound) return;
+  const dx = p.x - realm.x, dz = p.z - realm.z, d = Math.hypot(dx, dz);
+  if (d <= realm.bound) return;
+  p.x = realm.x + (dx / d) * realm.bound;
+  p.z = realm.z + (dz / d) * realm.bound;
+}
 
 /**
  * The cloud sea's top layer in each place (world y; CloudSea lays its other two layers 9 and 22 m under it), or null

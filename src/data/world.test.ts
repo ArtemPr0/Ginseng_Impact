@@ -65,3 +65,22 @@ describe('Yung Lune\'s kingdom closed in (the playtest of 2026-11-14: "make the 
     for (const k of keys) expect(far(now[k]), k).toBeGreaterThan(50);
   });
 });
+
+describe('staying in a realm (playtest 2026-11-18, round 4: the dream went dark navy "sometimes for a while")', async () => {
+  const { realmAt, keepInRealm, DREAM, REALMS: ALL } = await import('./world');
+  it('a step past the edge does not switch the world off: it stays in the realm until well outside', () => {
+    expect(realmAt(DREAM.x, DREAM.z + DREAM.radius - 1, null)?.id).toBe('dream');
+    expect(realmAt(DREAM.x, DREAM.z + DREAM.radius + 20, 'dream')?.id).toBe('dream');
+    expect(realmAt(DREAM.x, DREAM.z + DREAM.radius + 20, null)).toBeUndefined();
+    expect(realmAt(0, 0, 'dream')).toBeUndefined();
+    expect(ALL.length).toBeGreaterThan(3);
+  });
+  it('the dream holds the hero inside its wall, whatever threw or carried them', () => {
+    const p = { x: DREAM.x, z: DREAM.z + 190 };
+    keepInRealm(p, DREAM);
+    expect(Math.hypot(p.x - DREAM.x, p.z - DREAM.z)).toBeLessThanOrEqual(DREAM.bound! + 1e-6);
+    const q = { x: DREAM.x + 10, z: DREAM.z };
+    keepInRealm(q, DREAM);
+    expect(q.x).toBe(DREAM.x + 10);
+  });
+});

@@ -59,3 +59,31 @@ describe('the Sunken City\'s water boss (the playtest of 2026-11-13: "some sort 
     expect(summonKind('rift-king')).toBe('styro-ghoul');
   });
 });
+
+describe('armed guards (playtest 2026-11-18, round 4: "swinging nothing", "need weapons, not empty hands")', async () => {
+  const { MODELS } = await import('./models');
+  it('the Crystal Sentry, the chain-mail knight and the Castle Fishguard hold a pole weapon, seated for a hand bone', () => {
+    for (const id of ['crystalsentry', 'mail-knight', 'fish-guard']) {
+      const held = MODELS[id].held;
+      expect(held, id).toBeDefined();
+      // A Mixamo hand's +Y runs along the fingers: the shaft must be turned across the fist, not out of it.
+      expect(Math.abs(held!.grip?.rx ?? 0), id).toBeGreaterThan(1);
+    }
+  });
+});
+
+describe('the moon-shell snail can be fought (playtest 2026-11-18, round 4: "should be attackable and have health")', async () => {
+  const { ENEMY_DEFS, ENEMY_SPAWNS } = await import('./enemies');
+  const { LAYOUT } = await import('./world');
+  it('is a boss with health whose body is the walking snail (a proxy: no model of its own), never lifted, never blocking', () => {
+    const d = ENEMY_DEFS.moonsnail;
+    expect(d.boss).toBe(true);
+    expect(d.maxHp).toBeGreaterThan(5000);
+    expect(d.body).toBe('proxy');
+    expect(d.passive).toBe(true);
+    expect(d.speed).toBe(0);
+    const sp = ENEMY_SPAWNS.filter((s) => s.kind === 'moonsnail');
+    expect(sp.length).toBe(1);
+    expect([sp[0].x, sp[0].z]).toEqual(LAYOUT.colossusPath[0]);
+  });
+});

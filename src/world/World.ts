@@ -3,7 +3,7 @@ import { blunt } from '../render/Blunt';
 import { PipeSmoke } from '../render/Smoke';
 import { REALM_SCULPTS } from '../data/sculpts';
 import { FOLK } from '../data/folk';
-import { ANCHORS, CARRIAGE_STAND, CRYPT_ROOM, GALAXY, ISLAND_PORTALS, LANDMARKS, LAYOUT, REALMS, SINK, SKY_EYES, SUNKEN, TAVERN_ROOM, TREEHOUSE_ROOM, VILLAGE } from '../data/world';
+import { ANCHORS, CARRIAGE_STAND, CRYPT_ROOM, GALAXY, ISLAND_PORTALS, LANDMARKS, LAYOUT, realmAt, REALMS, SINK, SKY_EYES, SUNKEN, TAVERN_ROOM, TREEHOUSE_ROOM, VILLAGE } from '../data/world';
 import { ENEMY_DEFS, ENEMY_SPAWNS } from '../data/enemies';
 import type { Events, Zone } from '../game/Events';
 import { PALETTE } from '../render/palette';
@@ -61,7 +61,10 @@ import { floatingLeaf, lilyPond, mudPool, river } from './Water';
  * own baked shape, moved with it), and when the hero stands before its head, within 45° of straight
  * ahead and 30 m, it shoots a pair of green rings from its two tentacle tips.
  */
-function snailBehaviour(root: Group, heights: HeightWorld, shoot: (from: Vector3, s: HostileShot) => void): { group: Group; update(dt: number): void } {
+/** The snail's health (its combat proxy, data/enemies 'moonsnail'), found through World.hooks.snailBody. */
+export interface SnailBody { pos: { x: number; y: number; z: number }; alive: boolean; hp: number }
+
+function snailBehaviour(root: Group, heights: HeightWorld, shoot: (from: Vector3, s: HostileShot) => void, proxy: () => SnailBody | undefined): { group: Group; update(dt: number): void; alive(): boolean } {
   // Solid in its own shape (its baked grid), not boxes over its dome: thrown blocks hung in the air on their corners.
   const body = snailSolid();
   if (body) heights.moving.push(body);
@@ -70,10 +73,35 @@ function snailBehaviour(root: Group, heights: HeightWorld, shoot: (from: Vector3
   let wait = 1.5;
   const tip = new Vector3();
   const player = new Vector3();
+  // Its hit flash (the materials it glows with when struck) and how long it has lain dead.
+  let lastHp = Infinity, flash = 0, deadFor = 0;
+  const glow: Array<{ m: MeshStandardMaterial; base: Color }> = [];
   return {
     group: new Group(),
+    alive: () => proxy()?.alive ?? true,
     update: (dt) => {
       const th = root.rotation.y;
+      // Its health rides on its shell (the proxy is what swords, spells and arrows strike).
+      const hp = proxy();
+      if (hp) {
+        hp.pos.x = root.position.x - Math.sin(th) * 1.5;
+        hp.pos.z = root.position.z - Math.cos(th) * 1.5;
+        hp.pos.y = root.position.y + 0.5;
+        if (hp.hp < lastHp - 0.5 && lastHp !== Infinity) flash = 0.18;
+        lastHp = hp.hp;
+        if (!glow.length) root.traverse((o) => {
+          const mm = (o as Mesh).material;
+          for (const m of (Array.isArray(mm) ? mm : mm ? [mm] : []) as MeshStandardMaterial[]) if (m.emissive) glow.push({ m, base: m.emissive.clone() });
+        });
+        const was = flash;
+        flash = Math.max(0, flash - dt);
+        if (was > 0) for (const g of glow) g.m.emissive.copy(g.base).add(_flash.setRGB(flash * 3, flash * 3.4, flash * 4));
+        // Dead: it sinks into its shell and the ground; it comes back up when it rises again.
+        deadFor = hp.alive ? 0 : deadFor + dt;
+        root.position.y -= Math.min(3.2, deadFor * 0.8) - (root.userData.sunk ?? 0);
+        root.userData.sunk = Math.min(3.2, deadFor * 0.8);
+        if (!hp.alive) return;
+      }
       if (body) placeSnail(body, root.position.x, root.position.y, root.position.z, th);
       // Facing the hero? (`snailTarget` is the player's position, set by main through the hooks each frame.)
       if (!snailTarget) return;
@@ -93,6 +121,7 @@ function snailBehaviour(root: Group, heights: HeightWorld, shoot: (from: Vector3
     },
   };
 }
+const _flash = new Color();
 /** The hero's position for things that aim at it (set every frame in World.update). */
 let snailTarget: Vector3 | null = null;
 
@@ -328,6 +357,8 @@ export class World {
     trip?: (strength: number, seconds: number) => void;
     /** The game's event bus: zone changes and the world's own feats (a fountain sip) are announced on it. */
     events?: Events;
+    /** The moon-shell snail's health (its combat proxy). */
+    snailBody?: () => SnailBody | undefined;
   } = {};
   /** The river boats with their two rowers each. */
   readonly boats: Boat[] = [];
@@ -355,6 +386,8 @@ export class World {
   private readonly waterZones: Array<{ x0: number; x1: number; z0: number; z1: number; level: number }> = [];
   private readonly zoneOf = new Map<object, string | null>();
   private here: string | null | undefined = undefined;
+  /** The realm the hero is in (null on the island). */
+  get realm(): string | null { return this.here ?? null; }
   private readonly extras: Array<{ update: (dt: number) => void }> = [];
   /** Flora sets by model id, for spells that grow a copy of one (Overgrowth). */
   private readonly floraById = new Map<string, FloraSet>();
@@ -621,8 +654,12 @@ export class World {
     ANCHORS.frogking = { ...ANCHORS.frogking, x: LAYOUT.frog.x, z: LAYOUT.frog.z, y: frogY };
     // Walkers follow the ground itself (never trunks or roofs); their routes are kept clear of trees (plantable).
     const snail = walkerLandmark('colossus', LAYOUT.colossusPath, 0.9, h, { lift: -0.5, clip: 'idle', trail: true });
+    const shell = snailBehaviour(snail.root, this.heights, (from, s) => this.hooks.shoot?.(from, s), () => this.hooks.snailBody?.());
+    // Killed, it stops crawling (and its body stops being solid where it lay) until it rises again.
+    const crawl = snail.update!;
+    snail.update = (dt, player) => { if (shell.alive()) crawl(dt, player); };
     this.place(snail);
-    vfx(snailBehaviour(snail.root, this.heights, (from, s) => this.hooks.shoot?.(from, s)));
+    vfx(shell);
     // (The log giant is an enemy now: he walks his road and fights back when hit; see data/enemies.)
     // (The spider chapel is a boss now: it stalks the kingdom's snowfield and fights; see data/enemies.)
     const rider = walkerLandmark('horse-rider', [...LAYOUT.riderPath], 3.2, h);
@@ -1179,7 +1216,7 @@ export class World {
 
   update(dt: number, cameraPos: Vector3, playerPos: Vector3, talkingNpc: Npc | null): void {
     snailTarget = playerPos;
-    const here = REALMS.find((r) => Math.hypot(playerPos.x - r.x, playerPos.z - r.z) < r.radius)?.id ?? null;
+    const here = realmAt(playerPos.x, playerPos.z, this.here ?? null)?.id ?? null;
     if (here !== this.here) this.showZone(here);
     this.realmGround.update(cameraPos);
     // Only the place you are in is updated; elsewhere nothing moves until you get there.

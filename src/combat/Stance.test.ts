@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CRAWL, HOP, crawlArm, crawlPitch, gaitOf, hopLift, hopRate } from './Stance';
+import { CRAWL, HOP, attackOf, blowMult, biteHead, crawlArm, crawlPitch, gaitOf, hopPose, hopSpeed, kickLeg, wriggle } from './Stance';
 
 const len = (v: readonly number[]) => Math.hypot(v[0], v[1], v[2]);
 
@@ -13,17 +13,85 @@ describe('gaitOf: how a mob gets about on the legs it has left (playtest 2026-11
   });
 });
 
-describe('hop: bouncing along on one leg', () => {
-  it('leaves the ground between landings and touches it at each landing', () => {
-    expect(hopLift(0, 2)).toBeCloseTo(0, 5);
-    expect(hopLift(Math.PI / 2, 2)).toBeCloseTo(HOP.height, 2);
-    expect(hopLift(Math.PI, 2)).toBeCloseTo(0, 5);
+describe('hop: a real one-legged hop (playtest 2026-11-18, third round: "way too fast ... as if he actually only had one leg")', () => {
+  const at = (n: number) => Array.from({ length: n }, (_, i) => hopPose(i / n));
+  it('slow: most of a second a hop, under a metre a second along the ground', () => {
+    expect(HOP.cycle).toBeGreaterThanOrEqual(0.7);
+    expect(hopSpeed()).toBeLessThan(1.1);
+    expect(hopSpeed()).toBeGreaterThan(0.6);
   });
-  it('still bounces in place (small hops), higher when it travels', () => {
-    expect(hopLift(Math.PI / 2, 0)).toBeGreaterThan(0.05);
-    expect(hopLift(Math.PI / 2, 0)).toBeLessThan(hopLift(Math.PI / 2, 2.5));
-    expect(hopRate(0)).toBeGreaterThan(0);
-    expect(hopRate(2)).toBeGreaterThan(hopRate(0));
+  it('crouches on its one leg (knee bent, body low, leaning in, arms back) before it pushes off', () => {
+    const c = hopPose(0.3);
+    expect(c.knee).toBeGreaterThan(0.6);
+    expect(c.lift).toBeLessThan(-0.05);
+    expect(c.pitch).toBeGreaterThan(0.15);
+    expect(c.arms).toBeLessThan(-0.5);
+  });
+  it('flies only part of the cycle, a hand or so off the ground, arms thrown forward', () => {
+    const p = at(200);
+    const air = p.filter((x) => x.lift > 0.01).length / p.length;
+    expect(air).toBeGreaterThan(0.25);
+    expect(air).toBeLessThan(0.5);
+    const top = Math.max(...p.map((x) => x.lift));
+    expect(top).toBeGreaterThan(0.14);
+    expect(top).toBeLessThan(0.32);
+    expect(hopPose(0.5).arms).toBeGreaterThan(0.5);
+  });
+  it('travels only while in the air (its foot never slides on the ground), a stride a hop on average', () => {
+    const p = at(400);
+    for (const x of p) if (x.lift <= 0) expect(x.travel).toBe(0);
+    const mean = p.reduce((t, x) => t + x.travel, 0) / p.length;
+    expect(mean).toBeCloseTo(1, 1);
+  });
+  it('lands soft: the knee gives and comes back, the body dips, no snap', () => {
+    const l = hopPose(0.9);
+    expect(l.knee).toBeGreaterThan(0.3);
+    expect(l.lift).toBeLessThan(0);
+    for (let u = 0; u < 1; u += 0.01) expect(Math.abs(hopPose(u + 0.01).lift - hopPose(u).lift)).toBeLessThan(0.05);
+  });
+});
+
+describe('what it strikes with, for the limbs it has left (playtest 2026-11-18, third round)', () => {
+  it('arms: a blow; no arms: a kick; no arms and no legs: a bite; one arm lying down still claws', () => {
+    expect(attackOf(new Set())).toBe('arm');
+    expect(attackOf(new Set(['leftArm']))).toBe('arm');
+    expect(attackOf(new Set(['leftArm', 'rightArm']))).toBe('kick');
+    expect(attackOf(new Set(['leftHand', 'rightArm']))).toBe('kick');
+    expect(attackOf(new Set(['leftArm', 'rightArm', 'leftLeg']))).toBe('butt');
+    expect(attackOf(new Set(['leftArm', 'rightArm', 'leftLeg', 'rightLeg']))).toBe('bite');
+    expect(attackOf(new Set(['leftLeg', 'rightLeg']))).toBe('arm');
+  });
+  it('a kick lands nearly as hard as a blow; a bite or a butt hurts too (an armless mob is still worth fearing)', () => {
+    expect(blowMult(new Set())).toBe(1);
+    expect(blowMult(new Set(['leftArm']))).toBeCloseTo(0.65);
+    expect(blowMult(new Set(['leftArm', 'rightArm']))).toBeCloseTo(0.85);
+    expect(blowMult(new Set(['leftArm', 'rightArm', 'leftLeg']))).toBeCloseTo(0.6);
+    expect(blowMult(new Set(['leftArm', 'rightArm', 'leftLeg', 'rightLeg']))).toBeCloseTo(0.6);
+  });
+  it('a kick chambers the knee high, then snaps the shin out at the hero', () => {
+    const w = kickLeg('windup', 1), a = kickLeg('attack', 1);
+    // Chambered: the thigh up in front, the shin folded back under it.
+    expect(w.thigh[0]).toBeGreaterThan(0.5);
+    expect(w.thigh[1]).toBeGreaterThan(-0.6);
+    expect(w.shin[0]).toBeLessThan(0.2);
+    // Out: the whole leg straight forward.
+    expect(a.shin[0]).toBeGreaterThan(0.85);
+    expect(a.thigh[0]).toBeGreaterThan(0.75);
+    // The body leans back to balance it.
+    expect(w.lean).toBeLessThan(0);
+  });
+  it('a bite rears the head back, then darts it forward and down', () => {
+    const w = biteHead('windup', 1), a = biteHead('attack', 1);
+    expect(w[1]).toBeGreaterThan(a[1]);
+    expect(a[0]).toBeGreaterThan(w[0]);
+  });
+  it('with no arms or legs it worms along: the chest lifts and drops, it slides forward only as it lunges', () => {
+    const p = Array.from({ length: 200 }, (_, i) => wriggle((i / 200) * Math.PI * 2));
+    const mean = p.reduce((t, x) => t + x.travel, 0) / p.length;
+    expect(mean).toBeCloseTo(1, 1);
+    expect(Math.min(...p.map((x) => x.travel))).toBe(0);
+    expect(Math.max(...p.map((x) => x.rear)) - Math.min(...p.map((x) => x.rear))).toBeGreaterThan(0.2);
+    expect(Math.max(...p.map((x) => Math.abs(x.roll)))).toBeGreaterThan(0.08);
   });
 });
 

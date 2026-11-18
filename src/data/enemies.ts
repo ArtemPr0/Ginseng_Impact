@@ -1,7 +1,7 @@
 import type { BrainParams } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
 
-export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'koi' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'necromancer' | 'grave-witch';
+export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'koi' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'necromancer' | 'grave-witch' | 'moonsnail';
 
 /** What can circle a mob, and the projectile each flies as when thrown. */
 /** How a thrown thing trails, bursts and turns in the air (combat/Throws). */
@@ -65,8 +65,9 @@ export interface EnemyDef {
   wings?: { right: string; left: string; amp: number; rate: number };
   /** Flying: never lower than this height above the ground under it (or above the hero, if higher), metres. */
   flyAbove?: number;
-  /** A body that is not a model: a living bubble of lean (render/LeanBubble), `bodyRadius` across. */
-  body?: 'bubble';
+  /** A body that is not a model: a living bubble of lean (render/LeanBubble), `bodyRadius` across; or a `proxy`, the
+   *  hit body of something the world draws and moves itself (the moon-shell snail, World.snailBehaviour). */
+  body?: 'bubble' | 'proxy';
   /** You can stand on it (combat/Solid): a cylinder `r` metres wide whose top is `top` metres over its feet. */
   solid?: { r: number; top: number };
   /** A seated giant's sweep, metres from its feet (arms and weapon at full swing): trees and landmarks keep beyond it (World.ts). */
@@ -253,6 +254,14 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     drops: [{ itemId: 'moon-dew', chance: 0.4 }], glow: 0.35,
   },
   // The giant who hauls logs on his back: leave him be and he walks his road; hit him and he throws the logs.
+  // The moon-shell snail (playtest 2026-11-18, round 4: "should be attackable and have health"): the walking landmark
+  // keeps its crawl, its rings and its solid shell; this is its health, carried along over its shell.
+  moonsnail: {
+    kind: 'moonsnail', name: 'The Moon-Shell Colossus', title: 'Who Crawls the Frost', maxHp: 9000, def: 120, atk: 0, speed: 0, element: 'lunar', hover: 0, bodyRadius: 5, height: 9, boss: true,
+    passive: true, body: 'proxy',
+    brain: { aggroRange: 0, attackRange: 0, windup: 1, recover: 1, attackCooldown: 9 }, respawn: 240, shards: [160, 240],
+    drops: [{ itemId: 'moon-dew', chance: 1 }, { itemId: 'rune-shard', chance: 1 }],
+  },
   loggiant: {
     kind: 'loggiant', stomp: true, name: 'The Log Giant', title: 'Who Carries the Forest', maxHp: 5400, def: 80, atk: 135, speed: 2.1, element: 'stone', hover: 0, bodyRadius: 1.2, height: 4.2, boss: true,
     brain: { aggroRange: 24, attackRange: 4, windup: 0.8, recover: 1.2, attackCooldown: 0.9 }, respawn: 180, leash: 34, shards: [120, 180], neutral: true,
@@ -450,6 +459,7 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   { kind: 'hollowking', x: 36, z: -146 },   // seated on the north shore, east of the head
   { kind: 'emberrider', x: 16, z: -122 },   // the dead wood east of the causeway's end
   // The log giant walks the old haul road by the skeleton camp, minding his own business until someone hits him.
+  { kind: 'moonsnail', x: 84, z: -90, exact: true },
   { kind: 'loggiant', x: -38, z: 32, patrol: [[-38, 32], [-46, 30], [-52, 36], [-46, 30]] },
   // Round 5: the cyclops wading at the eye pool's east tip (#28), the Blood Eye over the chasm (01.32.26), the grave
   // cyclops at the end of the Alley of Graves (01.16.54) and its skeleton guards, the Prism Wizard in the dream.

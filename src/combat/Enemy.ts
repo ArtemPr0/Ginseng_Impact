@@ -21,7 +21,7 @@ import type { BossAttack, BossAttackKind } from '../data/enemies';
 import { ELEMENT_COLOR, tickAura, type Aura, type Element } from './Elements';
 import { KNOCK_DECAY, lungePush, lungeRoom } from './Warnings';
 import { limp, weakness } from './Sever';
-import { CRAWL, crawlArm, crawlPitch, gaitOf, HOP, hopLift, hopRate } from './Stance';
+import { attackOf, biteHead, CRAWL, crawlArm, crawlPitch, gaitOf, HOP, hopPose, hopSpeed, kickLeg, wriggle } from './Stance';
 import { flightStep, thrownGround, type Flight } from './Carry';
 
 export type EnemyAction = { kind: 'melee' } | { kind: 'boss'; attack: BossAttackKind } | null;
@@ -222,6 +222,9 @@ export class Enemy {
   private hunched: { bone: Object3D; q: Quaternion } | null = null;
   /** Legs lost (Stance): the hop's phase (limbPhase), seconds since it fell onto its front (-1 standing), its lift this frame. */
   private limbPhase = 0;
+  /** One leg: where it is in its hop (0..1, 0 standing), and seconds standing since its last balancing hop. */
+  private hopU = 0;
+  private hopIdle = 0;
   private crawlT = -1;
   private stanceLift = 0;
   private stanceRoot = false;
@@ -322,6 +325,8 @@ export class Enemy {
     if (def.seated && spawn.sitY !== undefined) this.pos.y = spawn.sitY;
     if (def.scale) this.object.scale.setScalar(def.scale);
     this.object.position.set(this.pos.x, this.pos.y, this.pos.z);
+    // A proxy is the hit body of something the world draws itself (the moon-shell snail): nothing to show.
+    if (def.body === 'proxy') return;
     if (def.body === 'bubble') { this.bubble = new LeanBubble(def.bodyRadius); this.object.add(this.bubble.group); return; }
     void loadModelOrWarn(def.kind, def.name).then((g) => { if (g) this.useModel(def.kind, g); else this.showPlaceholder(); });
   }
@@ -485,7 +490,7 @@ export class Enemy {
       if (held.glow && m.map) { m.emissiveMap = m.map; m.emissive.set(held.tint ?? 0xffffff); m.emissiveIntensity = held.glow; }
       m.needsUpdate = true;
     }
-    const grip = MODELS[held.model]?.grip ?? { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, slide: 0 };
+    const grip = held.grip ?? MODELS[held.model]?.grip ?? { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, slide: 0 };
     const pivot = new Group();
     pivot.position.set(grip.x, grip.y, grip.z);
     pivot.rotation.set(grip.rx, grip.ry, grip.rz);
@@ -809,6 +814,14 @@ export class Enemy {
 
   /** Moves to (nx, nz) unless a wall or a drop is in the way (ground walkers never climb onto roofs), then settles. */
   private stepTo(nx: number, nz: number, dt: number, flyAt: number | null): void {
+    // On the legs it has left (one: only in the air of each hop; none and no arms: only as it lunges), whichever way
+    // it is going: chasing, patrolling or walking home. A knock still carries it.
+    {
+      const mdx = nx - this.pos.x, mdz = nz - this.pos.z;
+      const moving = Math.hypot(mdx, mdz) > 1e-4 * Math.max(1, dt * 60);
+      const k = this.legTravel(dt, moving);
+      if (k !== 1 && Math.hypot(this.knock.x, this.knock.z) < 0.5) { nx = this.pos.x + mdx * k; nz = this.pos.z + mdz * k; }
+    }
     const feet = this.pos.y - this.def.hover;
     const gNow = this.world.heightAt(this.pos.x, this.pos.z, feet);
     const ok = (x: number, z: number) => this.walkable(x, z, feet, gNow);
@@ -1164,6 +1177,26 @@ export class Enemy {
   }
 
   /**
+   * How much of its pace it travels this moment on the legs it has left: on one, only while in the air of a hop (and at
+   * the hop's own pace); worming along with no arms or legs, only as it lunges. Advances the hop.
+   */
+  private legTravel(dt: number, moving: boolean): number {
+    if (!this.alive || this.held || this.thrown || this.def.flying) return 1;
+    const gait = gaitOf(this.lost);
+    if (gait === 'hop') {
+      // Standing, it balances, with a small hop now and then to stay up.
+      if (!moving && this.hopU === 0 && (this.hopIdle += dt) > HOP.balance) { this.hopIdle = 0; this.hopU = 1e-3; }
+      if (moving || this.hopU > 0) {
+        this.hopU += dt / HOP.cycle;
+        if (this.hopU >= 1) this.hopU = moving ? this.hopU - 1 : 0;
+      }
+      return moving ? Math.min(1, hopSpeed() / Math.max(0.1, this.def.speed)) * hopPose(this.hopU).travel : 0;
+    }
+    if (gait === 'crawl' && attackOf(this.lost) === 'bite') return wriggle(this.limbPhase).travel;
+    return 1;
+  }
+
+  /**
    * Getting about on the legs it has left (Stance.ts): on one it hops along, leaning over it, the stump's thigh lifted;
    * on none it falls onto its front and drags itself with its arms, rearing up to strike with one. Rigged bodies only.
    */
@@ -1174,21 +1207,52 @@ export class Enemy {
       if (this.alive) this.crawlT = -1;
       this.brain.p.attackRange = this.def.brain.attackRange;
     }
-    if (gait === 'walk') { this.stanceLift = 0; return; }
+    const strikeSt = st === 'windup' ? 'windup' : st === 'attack' ? 'attack' : null;
+    const strikeK = strikeSt === 'windup' ? Math.min(1, this.stateClock / 0.35) : strikeSt === 'attack' ? Math.min(1, this.stateClock / 0.12) : 0;
+    const attack = this.alive ? attackOf(this.lost) : 'arm';
+    if (gait === 'walk' && !(attack === 'kick' && strikeSt)) {
+      if (this.stanceRoot) { m.root.rotation.x = 0; this.stanceRoot = false; }
+      this.stanceLift = 0;
+      return;
+    }
     const b = this.stanceBones ??= {
       arm: [m.bone(/leftarm$/i), m.bone(/rightarm$/i)], fore: [m.bone(/leftforearm$/i), m.bone(/rightforearm$/i)], hand: [m.bone(/lefthand$/i), m.bone(/righthand$/i)],
       up: [m.bone(/leftupleg$/i), m.bone(/rightupleg$/i)], leg: [m.bone(/leftleg$/i), m.bone(/rightleg$/i)], foot: [m.bone(/leftfoot$/i), m.bone(/rightfoot$/i)],
       head: m.bone(/head$/i), top: m.bone(/headtop/i),
     };
     const sides = [1, -1] as const;
+    if (gait === 'walk') {
+      // No arms: it kicks, its right leg chambered high and snapped out at the hero, leaning back to balance it.
+      const kick = kickLeg(strikeSt!, strikeK);
+      const i = this.lost.has('rightLeg') ? 0 : 1;
+      this.aimBone(b.up[i], b.leg[i], [kick.thigh[0], kick.thigh[1], kick.thigh[2] * sides[i]]);
+      this.aimBone(b.leg[i], b.foot[i], kick.shin);
+      m.root.rotation.x = kick.lean;
+      this.stanceRoot = true;
+      this.stanceLift = 0;
+      return;
+    }
     if (gait === 'hop') {
-      this.limbPhase += dt * hopRate(this.groundSpeed);
-      this.stanceLift = hopLift(this.limbPhase, this.groundSpeed);
+      // A real one-legged hop (Stance.hopPose): sink, drive up, a short flight, a landing that gives at the knee.
+      const pose = hopPose(this.hopU);
+      this.stanceLift = pose.lift;
+      // An armless one rears back and butts with its head and chest instead of swinging.
+      const butt = attack === 'butt' && strikeSt ? (strikeSt === 'windup' ? -0.25 * strikeK : -0.25 + 0.85 * strikeK) : 0;
+      m.root.rotation.x = pose.pitch * 0.6 + butt;
+      this.stanceRoot = true;
       sides.forEach((sd, i) => {
         const lost = this.lost.has(i === 0 ? 'leftLeg' : 'rightLeg');
-        // The leg it stands on straight under it; the stump's thigh lifted forward.
-        if (lost) this.aimBone(b.up[i], b.leg[i], [0.55, -0.8, 0.12 * sd]);
-        else { this.aimBone(b.up[i], b.leg[i], [0.06, -1, 0.07 * sd]); this.aimBone(b.leg[i], b.foot[i], [0.04, -1, 0]); }
+        // The stump's thigh lifted forward, swinging a little with the hop; the leg it stands on bends at the knee.
+        if (lost) this.aimBone(b.up[i], b.leg[i], [0.55 + 0.15 * pose.arms, -0.8, 0.12 * sd]);
+        else {
+          this.aimBone(b.up[i], b.leg[i], [0.06 + 0.5 * pose.knee, -1, 0.07 * sd]);
+          this.aimBone(b.leg[i], b.foot[i], [0.04 - 0.6 * pose.knee, -1, 0]);
+        }
+        // The arms swing for balance (back as it sinks, forward and up as it drives off), unless striking.
+        if (strikeSt || this.lost.has(i === 0 ? 'leftArm' : 'rightArm')) return;
+        const a = pose.arms;
+        this.aimBone(b.arm[i], b.fore[i], [0.15 + 0.55 * a, -0.85 + 0.45 * Math.max(0, a), 0.38 * sd]);
+        this.aimBone(b.fore[i], b.hand[i], [0.3 + 0.6 * a, -0.7 + 0.5 * Math.max(0, a), 0.2 * sd]);
       });
       return;
     }
@@ -1197,9 +1261,11 @@ export class Enemy {
     this.crawlT = was < 0 ? 0 : was + dt;
     if (was < CRAWL.fall && this.crawlT >= CRAWL.fall) this.onCollapse?.(this.pos.x, this.pos.y, this.pos.z);
     this.brain.p.attackRange = Math.min(this.def.brain.attackRange, CRAWL.reach);
-    const strike = st === 'windup' ? 'windup' : st === 'attack' ? 'attack' : null;
-    const k = strike === 'windup' ? Math.min(1, this.stateClock / 0.35) : strike === 'attack' ? Math.min(1, this.stateClock / 0.12) : 0;
-    const pitch = crawlPitch(this.crawlT) - (strike ? CRAWL.rear * (strike === 'windup' ? k : 1 - k) : 0);
+    const strike = strikeSt;
+    const k = strikeK;
+    // No arms either: it worms along on its ribs, heaving its chest up and throwing itself forward (Stance.wriggle).
+    const worm = attack === 'bite' ? wriggle(this.limbPhase) : null;
+    const pitch = crawlPitch(this.crawlT) - (strike ? CRAWL.rear * (strike === 'windup' ? k : 1 - k) : 0) - (worm && !strike ? worm.rear : 0);
     const fr = Math.min(1, pitch / CRAWL.pitch);
     const hipH = m.height * 0.53, shin = m.height * 0.26;
     const drop = shin * Math.min(1, (this.crawlT / 0.12) ** 2);
@@ -1209,8 +1275,9 @@ export class Enemy {
     this.stanceRoot = true;
     this.stanceLift = 0;
     this.object.updateMatrixWorld(true);
-    // Each pull of an arm drags it half a stride; still, the arms rest reached out.
-    this.limbPhase += dt * Math.PI * this.groundSpeed / CRAWL.stride;
+    // Each pull of an arm drags it half a stride; still, the arms rest reached out. (Worming: about a heave a second
+    // while it moves, a slow breath when it lies still.)
+    this.limbPhase += worm ? dt * (this.groundSpeed > 0.05 || this.brain.state === 'chase' ? 5.5 : 1.2) : dt * Math.PI * this.groundSpeed / CRAWL.stride;
     const striker = !this.lost.has('rightArm') ? 1 : 0;
     sides.forEach((sd, i) => {
       if (this.lost.has(i === 0 ? 'leftArm' : 'rightArm')) return;
@@ -1220,8 +1287,9 @@ export class Enemy {
       // The thighs drag behind.
       this.aimBone(b.up[i], b.leg[i], [-0.95, -0.15, 0.3 * sd]);
     });
-    // Its head up, watching what it crawls at.
-    this.aimBone(b.head, b.top, [0.75, 0.66, 0], 0.8);
+    // Its head up, watching what it crawls at; with nothing else left it bites: the head rears back, then snaps down.
+    if (worm && strike) this.aimBone(b.head, b.top, biteHead(strike, k), 1);
+    else this.aimBone(b.head, b.top, [0.75, 0.66, 0], 0.8);
   }
 
   /**

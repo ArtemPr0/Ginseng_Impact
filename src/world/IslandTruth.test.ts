@@ -13,7 +13,7 @@ import { MODELS } from '../data/models';
 import { footprintContains, gridFootprint, type GridFootprint } from './Colliders';
 import { Noise2D } from './noise';
 import { inStreamTail, lowestBed, STREAM_WATER, streamCentre, terrainHeight, waterLevelAt } from './Terrain';
-import { woodArch } from './Walkways';
+import { stoneArch, woodArch } from './Walkways';
 
 const noise = new Noise2D(1337);
 const h = (x: number, z: number) => terrainHeight(x, z, noise);
@@ -187,8 +187,9 @@ describe('the wooden arches (the playtest of 2026-11-14: the eye\'s footbridge o
   });
   it('the gorge bridge reaches both rims: the ground meets each end, no gap under it and the deck not buried', () => {
     const b = LAYOUT.gorgeBridge;
-    const a = woodArch(b.x, b.z, b.length, 'x', h, TILE, { steps: true });
-    const deck = deckOf(a).filter((f) => Math.abs(f.z - b.z) < 0.01).sort((p, q) => p.x - q.x);
+    // (The witches' stone arch again, the playtest of 2026-11-18 round 4.)
+    const a = stoneArch(b.x, b.z, b.length, 'x', h, { steps: true });
+    const deck = a.footprints.filter((f) => f.kind === 'box' && f.top - (f.bottom ?? -Infinity) < 1).filter((f) => Math.abs(f.z - b.z) < 0.01).sort((p, q) => p.x - q.x);
     for (const end of [deck[0], deck.at(-1)!]) {
       const g = h(end.x, b.z);
       expect(end.top - g, `deck end at x ${end.x.toFixed(1)} over ground ${g.toFixed(2)}`).toBeLessThan(1.2);

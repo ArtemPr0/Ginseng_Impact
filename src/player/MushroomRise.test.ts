@@ -74,6 +74,22 @@ describe('Wren\'s fungus walk (playtest 2026-11-18, second round: she steers it,
     for (const s of path) { expect(s.ground).toBeCloseTo(s.x * 0.1, 5); expect(s.top).toBeCloseTo(w.level, 1); }
   });
 
+  it('high up it is a branch a few metres deep, not a wall down to the ground (playtest 2026-11-18, third round): its collider has an underside you walk under', () => {
+    const { w, me } = started(12);
+    run(w, 1, none, me, 9);
+    const s = w.slices[w.slices.length - 1];
+    expect(s.top - s.ground).toBeGreaterThan(10);
+    const c = s.collider as { bottom?: number; top: number };
+    expect(c.bottom).toBeDefined();
+    expect(c.top - c.bottom!).toBeLessThanOrEqual(FUNGUS.depth + 1e-6);
+    expect(c.top - c.bottom!).toBeGreaterThan(1.5);
+    // Low down it still stands on the ground (no gap under a step she climbs).
+    const low = started(1.5);
+    run(low.w, 0.3, none, low.me, 9);
+    const l = low.w.slices[low.w.slices.length - 1].collider as { bottom?: number };
+    expect(l.bottom).toBeUndefined();
+  });
+
   it('C takes her down a ramp; reaching the ground ends it', () => {
     const { w, me } = started(4);
     const trace: number[] = [];
@@ -133,11 +149,15 @@ describe('Wren\'s fungus walk (playtest 2026-11-18, second round: she steers it,
 describe('fungusLayout: one slice of the wall is many tiny mushrooms grown on top of each other, every which way', () => {
   const slice = { x: 3, z: -2, ground: 1, top: 9, dx: 1, dz: 0, seed: 7 };
   const f = fungusLayout(slice);
-  it('tiny ones, filling the wall from the ground to her feet without gaps', () => {
+  it('tiny ones, filling the branch from its underside to her feet without gaps; never down to ground far below', () => {
     expect(f.length).toBeGreaterThan(20);
     for (const m of f) expect(m.r).toBeLessThan(0.55);
     const ys = f.map((m) => m.y).sort((a, b) => a - b);
-    expect(ys[0]).toBeLessThan(slice.ground + 0.6);
+    expect(ys[0]).toBeGreaterThan(slice.top - FUNGUS.depth - 0.6);
+    expect(ys[0]).toBeLessThan(slice.top - FUNGUS.depth * 0.6);
+    // Low over the ground it reaches the ground.
+    const low = fungusLayout({ ...slice, top: slice.ground + 1.6 }).map((m) => m.y);
+    expect(Math.min(...low)).toBeLessThan(slice.ground + 0.5);
     expect(ys[ys.length - 1]).toBeGreaterThan(slice.top - 0.4);
     for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBeLessThan(0.8);
   });
@@ -146,7 +166,7 @@ describe('fungusLayout: one slice of the wall is many tiny mushrooms grown on to
     expect(top.length).toBeGreaterThanOrEqual(3);
     for (const m of top) expect(m.tilt).toBeLessThan(0.5);
     const avg = (a: typeof f) => a.reduce((t, m) => t + m.r, 0) / a.length;
-    expect(avg(f.filter((m) => m.y > slice.top - 2))).toBeLessThan(avg(f.filter((m) => m.y < slice.ground + 2)));
+    expect(avg(f.filter((m) => m.y > slice.top - 0.8))).toBeLessThan(avg(f.filter((m) => m.y < slice.top - 1.6)));
   });
   it('facing different ways, sticking out of the wall at different angles, scattered (not a neat wall)', () => {
     const sd = (a: number[]) => { const m = a.reduce((t, v) => t + v, 0) / a.length; return Math.sqrt(a.reduce((t, v) => t + (v - m) ** 2, 0) / a.length); };
@@ -159,7 +179,7 @@ describe('fungusLayout: one slice of the wall is many tiny mushrooms grown on to
     // Each drawn mushroom covers about r either side of its foot and from its foot up to its cap (1.6 r h tall).
     const covered = (u: (m: typeof f[0]) => number, lo: number, hi: number) => {
       let hit = 0, all = 0;
-      for (let y = slice.ground + 0.3; y < slice.top - 0.2; y += 0.1) for (let w = lo; w <= hi; w += 0.05) {
+      for (let y = slice.top - FUNGUS.depth * 0.6; y < slice.top - 0.2; y += 0.1) for (let w = lo; w <= hi; w += 0.05) {
         all++;
         if (f.some((m) => Math.abs(u(m) - w) < m.r * 0.9 && y >= m.y - 0.05 && y <= m.y + 1.6 * m.r * m.h)) hit++;
       }

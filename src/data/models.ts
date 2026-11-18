@@ -64,9 +64,10 @@ export interface ModelDef {
   grip?: { x: number; y: number; z: number; rx: number; ry: number; rz: number; slide: number };
   /**
    * A weapon a mob holds in its right hand (its mesh came without one): the model by id (seated with that model's
-   * `grip`), re-coloured `tint`, its texture glowing `glow`.
+   * `grip`, or its own `grip` for a hand bone the hero's seat does not suit), re-coloured `tint`, its texture glowing
+   * `glow`.
    */
-  held?: { model: string; tint?: number; glow?: number };
+  held?: { model: string; tint?: number; glow?: number; grip?: NonNullable<ModelDef['grip']> };
 }
 
 /**
@@ -89,6 +90,9 @@ const BOSS_CLIPS: Partial<Record<ClipName, string>> = {
   idle: 'combat_stance|stance|idle', walk: 'walking|walk', run: 'running|run', attack: 'charged_ground_slam|slam|attack|punch|smash|charged_spell|spell|cast',
   heavy: 'attack|punch|slam|spell|cast', throw: 'over_shoulder_throw|throw', roar: 'shouting|scream|roar|taunt', hit: 'hit_reaction|hit', death: 'dying|death|dead|fall',
 };
+
+/** A pole weapon (spear, trident shaft) in a mob's Mixamo hand: the shaft across the fist, a third of it behind. */
+const SPEAR_GRIP = { x: 0, y: 0.06, z: 0.02, rx: -Math.PI / 2, ry: 0, rz: 0, slide: -0.6 };
 
 export const MODELS: Record<string, ModelDef> = {
   // Party
@@ -268,7 +272,7 @@ export const MODELS: Record<string, ModelDef> = {
   'void-monk': { file: 'void-monk.glb', height: 1.85, label: 'hooded monk whose face is a galaxy (DdyN2PNyIxb)', clips: NPC_CLIPS('idle') },
   bucket: { file: 'bucket-mimic.glb', height: 1.0, label: 'tooth-grinning bucket mimic on skeletal legs (DeaqHWJBBPw)', clips: BOSS_CLIPS },
   // The sunken city under the lake (DeVj-Z8POjl)
-  'fish-guard': { file: 'fish-guard.glb', height: 2.0, label: 'fish-headed guard in barnacled bronze armour with a trident (the Sunken City)', clips: BOSS_CLIPS },
+  'fish-guard': { file: 'fish-guard.glb', height: 2.0, label: 'fish-headed guard in barnacled bronze armour with a trident (the Sunken City)', held: { model: 'staff', tint: 0x3f8f86, glow: 0.2, grip: SPEAR_GRIP }, clips: BOSS_CLIPS },
   angler: { file: 'angler.glb', height: 1.9, label: 'anglerfish man with a needle-toothed underbite and a lure (the Sunken City)', clips: BOSS_CLIPS },
   'sea-castle': stat('sea-castle.glb', 22, 'coral-crusted stone castle round an open courtyard, corner towers and an arched gate, kelp and anemones (the Sunken City)'),
   'sunken-tavern': stat('sunken-tavern.glb', 9, 'underwater tavern with jellyfish windows and bottle shelves (DeVj-Z8POjl)'),
@@ -288,7 +292,7 @@ export const MODELS: Record<string, ModelDef> = {
   'grave-cross': { ...stat('grave-cross.glb', 1.8, 'celtic cross gravestone (shot-011654)'), tint: 0x5f6472 },
   'robed-priest': { file: 'robed-priest.glb', height: 1.9, label: 'robed figure raising its arms to the world tree (Ddn0A49tnW7)', clips: NPC_CLIPS('idle') },
   'spire-city': stat('spire-city.glb', 90, 'city of spires and aqueduct bridges beyond the cliffs (DdwXCyeSsXn)'),
-  crystalsentry: { file: 'mail-knight.glb', height: 1.95, faceForward: 0.3, label: 'crystal sentry: knight in faceted blue chain mail and a gold chain with a crystal spear (DeaqHWJBBPw)', held: { model: 'staff', tint: 0x9fd4ff, glow: 0.35 }, clips: BOSS_CLIPS },
+  crystalsentry: { file: 'mail-knight.glb', height: 1.95, faceForward: 0.3, label: 'crystal sentry: knight in faceted blue chain mail and a gold chain with a crystal spear (DeaqHWJBBPw)', held: { model: 'staff', tint: 0x9fd4ff, glow: 0.35, grip: SPEAR_GRIP }, clips: BOSS_CLIPS },
   emberrider: { file: 'ember-rider.glb', height: 2.7, label: 'red-eyed rider on a black horse with a burning mane (Ddn0A49tnW7)', clips: BOSS_CLIPS },
   // Round 5 (2026-10-16): the user's reference images (docs/reference/frames/shot-*.jpg, world-look-28.png).
   cyclops: { file: 'cyclops.glb', height: 9, faceForward: 0.25, armDamp: 0.7, label: 'huge blue one-eyed horned cyclops with claws (shot-011654, world-look-28)', clips: BOSS_CLIPS },
@@ -305,7 +309,7 @@ export const MODELS: Record<string, ModelDef> = {
   // Round 6 (2026-10-18): the @returndark reels. Characters carry their cup, tankard or book in the mesh.
   // Yung Lune's kingdom, the Lune Quarter.
   'galaxy-knight': { file: 'galaxy-knight.glb', height: 2.2, faceForward: 0.3, label: 'knight in galaxy-patterned plate with a spiked helm and a galaxy-swirl greatsword (DeOemU1BOZF)', held: { model: 'greatsword', tint: 0x6a4dff, glow: 0.55 }, clips: BOSS_CLIPS },
-  'mail-knight': { file: 'mail-knight.glb', height: 1.95, faceForward: 0.3, label: 'knight in faceted blue chain mail and a gold chain with a crystal spear (DeaqHWJBBPw)', held: { model: 'staff', tint: 0x9fd4ff, glow: 0.35 }, clips: BOSS_CLIPS },
+  'mail-knight': { file: 'mail-knight.glb', height: 1.95, faceForward: 0.3, label: 'knight in faceted blue chain mail and a gold chain with a crystal spear (DeaqHWJBBPw)', held: { model: 'staff', tint: 0x9fd4ff, glow: 0.35, grip: SPEAR_GRIP }, clips: BOSS_CLIPS },
   'skeleton-red': { file: 'skeleton-red.glb', height: 1.85, label: 'green-eyed skeleton with gold grills in a red fur coat sipping a double cup (DeldocTvFiB)', clips: NPC_CLIPS('drink'), emoteHead: false },
   'skeleton-witch': { file: 'skeleton-witch.glb', height: 2.1, label: 'skeleton in a tall black witch hat and gold chain sipping a double cup (DeldocTvFiB)', clips: NPC_CLIPS('drink'), emoteHead: false },
   'gold-knight': { file: 'gold-knight.glb', height: 2.0, label: 'dark blue knight with gold trim and a skull medallion raising a glowing cup (DeldocTvFiB)', clips: NPC_CLIPS('drink') },

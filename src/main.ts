@@ -27,7 +27,7 @@ import { ROSTER } from './characters/roster';
 import { CombatSystem } from './combat/CombatSystem';
 import { Game } from './core/Game';
 import { Input } from './core/Input';
-import { CLOUD_LEVEL, DISTRICT_AIR, GALAXY, LAYOUT, leanDistrict, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
+import { CLOUD_LEVEL, DISTRICT_AIR, GALAXY, LAYOUT, leanDistrict, keepInRealm, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
 import { kingdomNight, kingdomSkyColors } from './world/Kingdom';
 import { Inventory } from './items/Inventory';
 import { riverAt, WORLD } from './world/Terrain';
@@ -497,6 +497,7 @@ const adventures = new Adventures({
   fight: { spawnBoss: (kind, x, z, yaw) => combat.spawnBoss(kind, x, z, yaw), despawn: (e) => combat.despawn(e) },
 });
 area.hooks.events = events;
+area.hooks.snailBody = () => combat.enemies.find((e) => e.def.kind === 'moonsnail');
 area.hooks.soundWanted = () => adventures.quests.stage('sound') === 'active';
 area.hooks.foundSound = () => adventures.foundSound();
 area.hooks.teleport = teleport;
@@ -1113,6 +1114,9 @@ game
       }
       // Bodies on foot stand their ground (CombatSystem.blockHero), after the step so no frame shows the hero inside one.
       if (!adventures.riding && !CARRIAGE.driving) combat.blockHero();
+      // A walled realm (the dream) holds the hero inside its wall: a throw, a dash or a carry past it used to leave the
+      // whole realm hidden and the frame an empty navy fog (the playtest of 2026-11-18, round 4).
+      keepInRealm(controller.pos, REALMS.find((r) => r.id === area.realm));
       // Off the edge of the world: nothing stops you walking off a cliff; the fog sets you back where you last stood.
       if (input.locked && !CARRIAGE.driving) {
         const p = controller.pos;
@@ -1294,7 +1298,7 @@ game
       area.update(dt, camera.position, playerPos, talking);
       atmosphere.update(dt, playerPos, camera.position);
       // Realm fog and the sunken city's bubbles.
-      const realm = REALMS.find((r) => Math.hypot(playerPos.x - r.x, playerPos.z - r.z) < r.radius);
+      const realm = REALMS.find((r) => r.id === area.realm);
       // The kingdom's quarters are moonlit night (the @returndark reels); its plaza and cups stay vaporwave.
       const district = realm?.id === 'galaxy' ? leanDistrict(playerPos.x, playerPos.z) : null;
       const air = district ? DISTRICT_AIR[district] : null;

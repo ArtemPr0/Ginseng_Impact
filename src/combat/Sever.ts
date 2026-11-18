@@ -243,7 +243,8 @@ export function weakness(hpShare: number): { pace: number; hunch: number } {
 /** A mob's pace for the legs it has left: hobbling on one, dragging itself on none. */
 export function limp(lost: Set<string>): number {
   const n = (lost.has('leftLeg') ? 1 : 0) + (lost.has('rightLeg') ? 1 : 0);
-  return n === 0 ? 1 : n === 1 ? 0.6 : 0.35;
+  // (On one leg the hop itself sets its travel, Stance.hopSpeed: this only slows its swings a little.)
+  return n === 0 ? 1 : n === 1 ? 0.9 : 0.35;
 }
 
 /** Sides of the body that have lost a hand or an arm (for maimMult). */
