@@ -987,7 +987,7 @@ export class Enemy {
     if (this.bubble) { this.animateBubble(dt); return; }
     if (this.model) {
       for (const m of this.model.materials) {
-        if (this.flashLeft > 0) { m.emissive.set(PALETTE.moon); m.emissiveIntensity = 1.4; }
+        if (this.flashLeft > 0) { m.emissive.set(PALETTE.moon); m.emissiveIntensity = hitFlash(m.color); }
         else { m.emissive.set(m.userData.baseEmissive as number); m.emissiveIntensity = m.userData.baseIntensity as number; }
       }
     }
@@ -1561,4 +1561,14 @@ export function applyHeldTilt(r: { order: string; x: number; z: number }, tiltX:
   r.order = 'ZXY';
   r.x = tiltX;
   r.z = tiltZ;
+}
+
+/**
+ * How bright a hit flashes a material of base colour `c`: fully on a dark body, softly on a pale one (bone white
+ * bloomed into a white blot, playtest 2026-11-18).
+ */
+export function hitFlash(c: { r: number; g: number; b: number }): number {
+  const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  const t = Math.min(1, Math.max(0, (lum - 0.15) / 0.55));
+  return 1.4 - t * t * (3 - 2 * t) * 1.05;
 }

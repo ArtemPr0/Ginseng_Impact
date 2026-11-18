@@ -143,7 +143,7 @@ const SHOTS = [
       foe = mob('grave-skeleton', GRAVE.x + 2.4, GRAVE.z);
       crowd = [mob('grave-skeleton', GRAVE.x + 3.4, GRAVE.z + 2.2), mob('grave-skeleton', GRAVE.x + 3.6, GRAVE.z - 2)].filter(Boolean);
       face(foe.pos.x, foe.pos.z);
-      G.renderer.gl.toneMappingExposure = 1.7;
+      G.renderer.gl.toneMappingExposure = 1.35;
       await vsleep(1500);
     },
     cam: orbit(() => ({ x: GRAVE.x + 1.6, y: hero().y, z: GRAVE.z }), 3.8, 1.3, -Math.PI * 0.58, -Math.PI * 0.4, 1.0),
