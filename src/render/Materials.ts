@@ -315,7 +315,7 @@ export function patchWhiteBloom(mat: MeshStandardMaterial): void {
 
 /**
  * Lit windows: the warm bright texels of a house's texture (its painted windows) glow as if candles burn inside, in
- * `glow` (warm candlelight by default; the Lean Quarter's castle burns purple).
+ * `glow` (warm candlelight by default; the Lune Quarter's castle burns purple).
  */
 /** All lit windows' strength (the ending flares them, then they stay a little brighter). */
 export const WINDOWS = { value: 1 };

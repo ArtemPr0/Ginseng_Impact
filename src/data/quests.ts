@@ -31,7 +31,7 @@
  *  - The voices that are picked up (the Lost Sound, the Drowned Bell) are not given here: the pickup puts the item in
  *    the bag and is what moves the quest ('item' trigger on its 'loot' event), so 'found' pays nothing.
  *  - lean none→active gives no 'lean-cup' (realms names one): it is a model, not an item, no line checks for it, and
- *    the kingdom book has Yung Lean sign through the sound quest ('signed-cup' on sound 'done').
+ *    the kingdom book has Yung Lune sign through the sound quest ('signed-cup' on sound 'done').
  *  - bride walking→done is the game's step when she reaches the shore, with `requires` bell 'found'; a 'stages'
  *    trigger would end her walk the moment it starts, since the book offers 'follow' only once the bell is done.
  */
@@ -231,11 +231,11 @@ export const QUEST_GRAPH: Record<QuestId, QuestNode> = {
     id: 'sound', title: 'The Lost Sound', kind: 'main',
     order: ['none', 'active', 'found', 'done'],
     stages: {
-      none: { objective: 'Yung Lean says the kingdom is going quiet. He sits on a porcelain throne.', marker: AT.yungLean },
+      none: { objective: 'Yung Lune says the kingdom is going quiet. He sits on a porcelain throne.', marker: AT.yungLean },
       active: { objective: "Follow the blade's hum into the mist over the far cup, east of the plaza.", marker: AT.farCup, reward: { give: ['mist-blade'] } },
-      found: { objective: 'Bring the lost sound back to Yung Lean.', marker: AT.yungLean },
+      found: { objective: 'Bring the lost sound back to Yung Lune.', marker: AT.yungLean },
       // The hero keeps the sound ("A sound kept is a sound shared"): nothing is taken.
-      done: { objective: 'The snow is singing again. Yung Lean let you keep the sound.', terminal: true, reward: { shards: 800, give: ['signed-cup'] } },
+      done: { objective: 'The snow is singing again. Yung Lune let you keep the sound.', terminal: true, reward: { shards: 800, give: ['signed-cup'] } },
     },
     triggers: [{ on: 'item', item: 'lost-sound', from: 'active', to: 'found' }],
     voice: voiceOf('sound'),
@@ -270,21 +270,21 @@ export const QUEST_GRAPH: Record<QuestId, QuestNode> = {
     id: 'crown', title: 'Challenge the King', kind: 'side',
     order: ['none', 'done'],
     stages: {
-      none: { objective: 'Yung Lean will get up off his throne if you ask him twice.', marker: AT.yungLean },
+      none: { objective: 'Yung Lune will get up off his throne if you ask him twice.', marker: AT.yungLean },
       // The purse is for the first win; the 'challenge' choice stays open and later wins pay nothing.
-      done: { objective: 'Yung Lean beaten. He sat back down. The purse was for the first time.', terminal: true, reward: { shards: 600 } },
+      done: { objective: 'Yung Lune beaten. He sat back down. The purse was for the first time.', terminal: true, reward: { shards: 600 } },
     },
     // He fights as the 'rift-king' boss, spawned only by the challenge.
     triggers: [{ on: 'kill', enemy: 'rift-king', from: 'none', to: 'done' }],
   },
   lean: {
-    id: 'lean', title: 'Find Yung Lean', kind: 'side',
+    id: 'lean', title: 'Find Yung Lune', kind: 'side',
     order: ['none', 'active', 'signed', 'done'],
     stages: {
       none: { objective: 'Glintgrin, in the tree house, wants something for his brother.', marker: AT.glintgrin },
-      active: { objective: 'Find Yung Lean beyond the galaxy portal and get a cup signed.', marker: AT.yungLean },
+      active: { objective: 'Find Yung Lune beyond the galaxy portal and get a cup signed.', marker: AT.yungLean },
       signed: { objective: 'Bring the signed cup to Glintgrin in the tree house.', marker: AT.glintgrin },
-      done: { objective: 'Glintgrin has his cup. Goldgrin still asks where Young Lean is.', terminal: true, reward: { shards: 1000, take: ['signed-cup'] } },
+      done: { objective: 'Glintgrin has his cup. Goldgrin still asks where Young Lune is.', terminal: true, reward: { shards: 1000, take: ['signed-cup'] } },
     },
     triggers: [],
     // Glintgrin takes the signed cup at 'active' too, when the hero walks in with it ('Hand over the cup').

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { inkBlots } from './InkSplat';
 
-// Big Gerald's ink (the playtest of 2026-11-14: boss attacks "fun like the npcs that throw lean cups"): a jet that catches
+// Big Gerald's ink (the playtest of 2026-11-14: boss attacks "fun like the npcs that throw moonsap cups"): a jet that catches
 // you splats the screen with ink for a moment.
 const seeded = (s: number) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 

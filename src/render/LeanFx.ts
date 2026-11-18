@@ -1,5 +1,5 @@
 /**
- * The Lean Quarter's effects (the @returndark reels): diamond glints that pop on grills, chains and cups, low purple
+ * The Lune Quarter's effects (the @returndark reels): diamond glints that pop on grills, chains and cups, low purple
  * mist over the floors, meteors streaking the sky, and a ringed planet in a pink nebula. All sprites and shaders.
  */
 import {

@@ -64,7 +64,7 @@ export const FOLK: Folk[] = [
     ['Have you seen a hen? Not any hen. A particular hen.', 'The hamlet is small but it has opinions.', 'Up the steps, past the torch. That is the whole tour.']),
   // ----- The kingdom -----
   // (Their rounds closed in with the kingdom on 2026-11-14: data/world.ts LEAN_QUARTER.)
-  // Round the plaza before Yung Lean's hall door, between the braziers.
+  // Round the plaza before Yung Lune's hall door, between the braziers.
   person('folk-k-a', 'Sir Clatter', 'Courtier', 'skeleton', { x: 994, z: -18 }, walk([[994, -18], [1006, -18], [1006, -7], [994, -7]], 1.1),
     ['I have been waiting on an audience for four hundred years.', 'Lovely plaza. I walk it for my bones. All of them.', 'The king will see you. The king sees everyone. He has the sockets for it.']),
   // The plaza's east floor by the lean waves, round the lamp.
@@ -91,7 +91,7 @@ export const FOLK: Folk[] = [
   person('folk-k-i', 'Rib', 'Who Is Telling A Story', 'skeleton', { x: 1028.8, z: -8.6 }, { kind: 'stand', pose: 'shrug', yaw: 1.72 },
     ['...and then the cup was empty. Again. Every time.', 'He laughs at all my jokes. He has no choice. No lungs.']),
   person('folk-k-j', 'Old Gristle', 'Who Has Heard It Before', 'skeleton-wizard', { x: 1028.4, z: -6 }, stand(-1.42),
-    ['He has told that one four hundred times. It gets better.', 'I came for the lean. I stayed for the lean.']),
+    ['He has told that one four hundred times. It gets better.', 'I came for the moonsap. I stayed for the moonsap.']),
   // ----- The sunken city -----
   person('folk-s-a', 'Bubbles', 'Fishguard, Off Duty', 'fish-guard', { x: -996, z: 20 }, walk([[-997, 20], [-1001, 20], [-1001, -30], [-997, -30]], 1),
     ['Off duty. I am still wet.', 'The king says more guards. There are no more guards. I am two of them.', 'Lovely currents today. It is always today.']),

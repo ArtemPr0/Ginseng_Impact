@@ -1,5 +1,5 @@
 /**
- * The ending's concert: Yung Lean at the door of his hall, every soul in the kingdom on the plaza facing him, the mobs
+ * The ending's concert: Yung Lune at the door of his hall, every soul in the kingdom on the plaza facing him, the mobs
  * sent home, fireworks over the roof. Two camera shots: the crowd from behind, then down to the stage. It stays as the
  * after-party until the hero leaves the realm; `disperse` puts everyone back exactly where they were.
  */
@@ -12,7 +12,7 @@ import { GALAXY, REALMS } from '../data/world';
 import type { Npc, NpcBehaviour } from './NPCs';
 import type { World } from './World';
 
-/** Before Yung Lean's hall door (Realms.ts: the hall at (1000, -38.55), its door at z -25.15). */
+/** Before Yung Lune's hall door (Realms.ts: the hall at (1000, -38.55), its door at z -25.15). */
 const STAGE = { x: 1000, z: -20.05 };
 const FIREWORKS = [PALETTE.rune, PALETTE.dusk, PALETTE.moon, PALETTE.electric, 0xff6ec7];
 const UP = new Vector3(0, 1, 0);

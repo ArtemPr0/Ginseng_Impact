@@ -77,7 +77,7 @@ export const ISLAND_A: DialogueBook = {
         { label: 'The Antlered King has his throne.', to: 'stone-head.topic.v-throne', when: { quest: ['throne', 'done'] } },
         { label: 'The Frog King has his son.', to: 'stone-head.topic.v-croak', when: { quest: ['croak', 'done'], flag: 'licked' } },
         { label: 'The Frog King has his son.', to: 'stone-head.topic.v-croak-dry', when: { quest: ['croak', 'done'], notFlag: 'licked' } },
-        { label: 'Yung Lean has his sound.', to: 'stone-head.topic.v-sound', when: { quest: ['sound', 'done'] } },
+        { label: 'Yung Lune has his sound.', to: 'stone-head.topic.v-sound', when: { quest: ['sound', 'done'] } },
         { label: 'The Fish King has his bell.', to: 'stone-head.topic.v-bell', when: { quest: ['bell', 'done'] } },
         { label: 'The Grave Cyclops is dead.', to: 'stone-head.topic.v-grave', when: { quest: ['grave', 'done'] } },
         { label: 'Which kings are left?', to: 'stone-head.topic.five' },
@@ -86,7 +86,7 @@ export const ISLAND_A: DialogueBook = {
       { id: 'stone-head.topic.v-throne', slot: 'topic', ask: 'Did you hear the Antlered King?', text: 'I heard him laugh. Not a good laugh, but a loud one, and loud is what I asked for.', when: { quest: ['throne', 'done'] }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
       { id: 'stone-head.topic.v-croak', slot: 'topic', ask: 'Did you hear the Frog King?', text: 'I heard the sack open. Then the licking. Nobody has to lick him. Everybody does.', when: { quest: ['croak', 'done'], flag: 'licked' }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
       { id: 'stone-head.topic.v-croak-dry', slot: 'topic', ask: 'Did you hear the Frog King?', text: 'I heard the sack open, and no licking. Everyone licks. You did not. It was quieter.', when: { quest: ['croak', 'done'], notFlag: 'licked' }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
-      { id: 'stone-head.topic.v-sound', slot: 'topic', ask: "Did you hear Yung Lean's sound?", text: 'The sad one gave you a blade for nothing and called it even. He is wiser than his coat.', when: { quest: ['sound', 'done'] }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
+      { id: 'stone-head.topic.v-sound', slot: 'topic', ask: "Did you hear Yung Lune's sound?", text: 'The sad one gave you a blade for nothing and called it even. He is wiser than his coat.', when: { quest: ['sound', 'done'] }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
       { id: 'stone-head.topic.v-bell', slot: 'topic', ask: 'Did you hear the bell ring?', text: 'Under the lake, yes. Stone hears through water like you hear through a wall: late, but all of it.', when: { quest: ['bell', 'done'] }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
       { id: 'stone-head.topic.v-grave', slot: 'topic', ask: 'What of the Grave Crown?', text: 'The counter of coins let you keep the crown. A skeleton giving something away: that is his voice.', when: { quest: ['grave', 'done'] }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
       { id: 'stone-head.topic.open', slot: 'topic', ask: 'I have all five voices.', text: 'I hear them in you. The shore, my left, your right: a giant with a castle in his ribs. Wake him.', when: { quest: ['silence', 'five'] }, weight: 4, choices: [
@@ -255,7 +255,7 @@ export const ISLAND_A: DialogueBook = {
       { id: 'croak.react.sip', slot: 'react', text: 'You sipped. In front of a monk. The monk sells tea. Think about the order of things.', when: feat('sip', { hero: 'knight' }) },
       { id: 'croak.react.float', slot: 'react', text: 'Stop floating. The king can see over the wall when you float, and then he can see me.', when: { hero: 'wizard', metMin: 2 } },
       { id: 'croak.react.god', slot: 'react', text: 'You killed the Frog God in my father\'s dream, I hear. He is going to wake up so loud.', when: kill('dmt-entity') },
-      { id: 'croak.react.bubble', slot: 'react', text: 'Lean bubbles popped in the dream, they say. Not mine. Nothing in there is mine. Or out here.', when: kill('lean-bubble') },
+      { id: 'croak.react.bubble', slot: 'react', text: 'Moonsap bubbles popped in the dream, they say. Not mine. Nothing in there is mine. Or out here.', when: kill('lean-bubble') },
       { id: 'croak.react.ghoul', slot: 'react', text: 'You popped a styro-ghoul, I hear. Their cups are purple. Mine is tea. For the record.', when: kill('styro-ghoul') },
       { id: 'croak.react.boss', slot: 'react', text: '{lastBoss}, dead. Tea afterwards. Thirty coins. The price is the same; the need is not.', when: BOSS },
 
@@ -481,7 +481,7 @@ export const ISLAND_A: DialogueBook = {
       { id: 'priest.react.archer', slot: 'react', text: 'Wren. Mushrooms, as you walk. The roots eat the dead. Everyone eats something; you chose better.', when: { hero: 'archer', metMin: 1 } },
       { id: 'priest.react.sip', slot: 'react', text: 'Sip. The tree sips light the same way: slowly, and with the eyes closed.', when: feat('sip', { hero: 'knight' }) },
       { id: 'priest.react.gravelord', slot: 'react', text: 'The Grave Cyclops is dead, they say. I will keep its name here; the alley can keep the bones.', when: kill('cyclops-lord') },
-      { id: 'priest.react.fountain', slot: 'react', text: "You drank from the sad king's lean fountain. Here it would pour upward. Into the nose, mostly.", when: feat('fountain') },
+      { id: 'priest.react.fountain', slot: 'react', text: "You drank from the sad king's moonsap fountain. Here it would pour upward. Into the nose, mostly.", when: feat('fountain') },
       { id: 'priest.react.boss', slot: 'react', text: '{lastBoss}. Gone. A name for the stones. I will carve it below yours. Yours is not ready.', when: BOSS },
 
       { id: 'priest.topic.tree', slot: 'topic', ask: 'The world tree', text: "That light is the kingdom's old voice, climbing since the giant sat down. Almost at the leaves.", choices: [{ label: 'Leave', action: 'close' }] },

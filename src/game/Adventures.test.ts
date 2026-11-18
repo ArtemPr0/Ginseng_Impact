@@ -17,7 +17,7 @@ function npc(id: string, x: number, z: number, talkRange = 4.2): Npc {
   return { def: { id, name: id }, pos: new Vector3(x, 0, z), yaw: 0, hidden: false, talkRange, object: new Group() } as unknown as Npc;
 }
 
-/** Yung Lean off his throne, as the fight hands him back: alive until the test says otherwise. */
+/** Yung Lune off his throne, as the fight hands him back: alive until the test says otherwise. */
 interface FakeBoss { alive: boolean; returning: boolean; riseFromGrave: (s: number) => void }
 
 /** The hero at the origin, among `npcs` and doors (`range` 3 m) in their zones. */
@@ -165,7 +165,7 @@ describe('The quests the adventures move', () => {
     events.on('loot', (e) => loot.push(e.item));
     const { a, bag: items } = setup([], [], events);
     a.foundSound();
-    expect(items).toEqual([]); // not before Yung Lean asked
+    expect(items).toEqual([]); // not before Yung Lune asked
     a.quests.step('sound', 'active', a.wallet);
     a.foundSound();
     expect(a.quests.stage('sound')).toBe('found');
@@ -173,7 +173,7 @@ describe('The quests the adventures move', () => {
     expect(loot).toEqual(['lost-sound']);
   });
 
-  it("pays Yung Lean's purse once, whether his death or the fight's end comes first", () => {
+  it("pays Yung Lune's purse once, whether his death or the fight's end comes first", () => {
     const { a, inventory, boss, fight } = setup([npc('yunglean', 1000, -74)]);
     a.dw.challengeKing();
     expect(fight.spawnBoss).toHaveBeenCalledTimes(1);

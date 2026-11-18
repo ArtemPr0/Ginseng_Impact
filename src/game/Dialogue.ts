@@ -24,7 +24,7 @@ export interface DialogueWorld {
   lick(): void;
   /** The rowers' beer: stamina drains slower for a while. */
   drinkAle(): void;
-  /** Yung Lean gets up from his throne to fight. */
+  /** Yung Lune gets up from his throne to fight. */
   challengeKing(): void;
   announce(text: string): void;
 }

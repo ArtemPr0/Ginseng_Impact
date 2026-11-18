@@ -110,13 +110,12 @@ describe('maimMult', () => {
 });
 
 describe('woundOf', () => {
-  it("red blood for flesh (the user's call of 2026-11-17, overturning 11-16's no blood); ghosts their glow, bone and stone their dust", () => {
+  it("no blood (award cut, 2026-11-18: the user's call, \"remove the blood, make it more fun\"): flesh comes off clean like a toy's limb, never red; ghosts their glow, bone and stone their dust", () => {
     const f = woundOf('flesh', 0x37f5ff);
-    expect(f.blood).toBe(true);
+    expect(f.blood).toBe(false);
     const r = (f.color >> 16) & 255, g = (f.color >> 8) & 255, b = f.color & 255;
-    expect(r > g * 1.8 && r > b * 1.8).toBe(true);
+    expect(r > g * 1.4 && r > b * 1.4).toBe(false);
     expect(woundOf('ghost', 0x37f5ff)).toEqual({ blood: false, glow: true, color: 0x37f5ff });
-    expect(woundOf('bone', 0x37f5ff).glow).toBe(false);
     expect(woundOf('bone', 0x37f5ff).blood).toBe(false);
     expect(woundOf('stone', 0x37f5ff).blood).toBe(false);
   });
@@ -151,27 +150,38 @@ function openEdges(g: BufferGeometry): number {
 }
 
 describe('wear (mobs coming apart as their health drops, 2026-11-16)', () => {
-  it('a blow crossing 70 % takes a hand, 45 % an arm; under 30 % nothing more but it is weakened', async () => {
+  it('mobs: a blow crossing 75 % takes an arm, 50 % a leg, 15 % (almost dead) the head', async () => {
     const { wearCrossed } = await import('./Sever');
     expect(wearCrossed(1, 0.8, false)).toEqual([]);
-    expect(wearCrossed(0.8, 0.65, false)).toEqual(['hand']);
-    expect(wearCrossed(0.65, 0.4, false)).toEqual(['arm']);
-    expect(wearCrossed(1, 0.3, false)).toEqual(['hand', 'arm']);
-    expect(wearCrossed(0.4, 0.1, false)).toEqual([]);
+    expect(wearCrossed(0.8, 0.7, false)).toEqual(['arm']);
+    expect(wearCrossed(0.7, 0.45, false)).toEqual(['leg']);
+    expect(wearCrossed(0.45, 0.1, false)).toEqual(['head']);
+    expect(wearCrossed(1, 0.1, false)).toEqual(['arm', 'leg', 'head']);
+    expect(wearCrossed(0.1, 0.05, false)).toEqual([]);
   });
-  it('bosses wear only at 50 % and 25 %', async () => {
+  it('bosses keep their legs and head while alive: a hand at 50 %, an arm at 25 %', async () => {
     const { wearCrossed } = await import('./Sever');
     expect(wearCrossed(1, 0.6, true)).toEqual([]);
     expect(wearCrossed(0.6, 0.45, true)).toEqual(['hand']);
-    expect(wearCrossed(0.45, 0.2, true)).toEqual(['arm']);
+    expect(wearCrossed(0.45, 0.05, true)).toEqual(['arm']);
   });
-  it('the part worn is on the side hit, falling back to the other side, never a hand on an arm already gone', async () => {
+  it('the part worn is on the side hit, falling back to the other side; legs and the head too', async () => {
     const { wearPart } = await import('./Sever');
     expect(wearPart('hand', 'left', new Set())).toBe('leftHand');
-    expect(wearPart('hand', 'left', new Set(['leftHand']))).toBe('rightHand');
     expect(wearPart('hand', 'left', new Set(['leftArm']))).toBe('rightHand');
     expect(wearPart('arm', 'right', new Set(['rightHand']))).toBe('rightArm');
     expect(wearPart('arm', 'right', new Set(['rightArm', 'leftArm']))).toBe(null);
+    expect(wearPart('leg', 'left', new Set())).toBe('leftLeg');
+    expect(wearPart('leg', 'left', new Set(['leftLeg']))).toBe('rightLeg');
+    expect(wearPart('head', 'left', new Set())).toBe('head');
+    expect(wearPart('head', 'left', new Set(['head']))).toBe(null);
+  });
+  it('a mob on one leg hobbles at 60 % of its pace; on none it drags itself at 35 %', async () => {
+    const { limp } = await import('./Sever');
+    expect(limp(new Set())).toBe(1);
+    expect(limp(new Set(['leftArm']))).toBe(1);
+    expect(limp(new Set(['rightLeg']))).toBeCloseTo(0.6);
+    expect(limp(new Set(['rightLeg', 'leftLeg']))).toBeCloseTo(0.35);
   });
   it('weakened under 30 %: slower, and bent over more the lower it gets', async () => {
     const { weakness } = await import('./Sever');

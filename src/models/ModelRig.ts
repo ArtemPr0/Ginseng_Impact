@@ -366,7 +366,7 @@ export class ModelRig {
         if (!m || !('emissive' in m)) continue;
         // A file without a material gets glTF's default (fully metallic → near black at night): make it matte clay.
         if (!m.map) { m.metalness = 0; if (def.tint !== undefined) m.color.setHex(def.tint); }
-        // A textured body shared with another id (the Lean-Chucker wears the ghouls' file) is tinted on its own copy.
+        // A textured body shared with another id (the Sap-Chucker wears the ghouls' file) is tinted on its own copy.
         else if (def.tint !== undefined && opts.cloneMaterials) m.color.setHex(def.tint);
         if (m.emissive.getHex() === 0) { m.emissive.setHex(0x16224e); m.emissiveIntensity = 0.42; }
         m.roughness = Math.max(m.roughness ?? 1, 0.6);

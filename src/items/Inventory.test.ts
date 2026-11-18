@@ -70,7 +70,7 @@ describe('Inventory', () => {
     expect(WEAPON_ACCEPTS.bow).toEqual(['bow']);
     expect(WEAPON_ACCEPTS.staff).toEqual(['staff']);
     const inv = new Inventory();
-    const blade = inv.add('mist-blade'); // Yung Lean's reward: a sword
+    const blade = inv.add('mist-blade'); // Yung Lune's reward: a sword
     const maul = inv.add('glacier-maul'); // a greatsword
     const bow = inv.add('hunters-bow');
     expect(inv.equip(blade, 'knight', 'greatsword')).toBe(true);

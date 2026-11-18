@@ -20,7 +20,7 @@ import { type AttackTokens, EnemyBrain, type EnemyState } from './EnemyBrain';
 import type { BossAttack, BossAttackKind } from '../data/enemies';
 import { ELEMENT_COLOR, tickAura, type Aura, type Element } from './Elements';
 import { KNOCK_DECAY, lungePush, lungeRoom } from './Warnings';
-import { weakness } from './Sever';
+import { limp, weakness } from './Sever';
 import { flightStep, type Flight } from './Carry';
 
 export type EnemyAction = { kind: 'melee' } | { kind: 'boss'; attack: BossAttackKind } | null;
@@ -248,7 +248,7 @@ export class Enemy {
   brawlTarget: Enemy | null = null;
   private wanderYaw = 0;
   private wanderIn = 0;
-  /** A body that is not a model (a living lean bubble), and its hop: seconds into the current leap. */
+  /** A body that is not a model (a living moonsap bubble), and its hop: seconds into the current leap. */
   private bubble: LeanBubble | null = null;
   private hopT = -1;
   private bob = Math.random() * 6;
@@ -500,7 +500,7 @@ export class Enemy {
   /** Pace of everything it does: 1, or the slow's fraction while slowed. */
   get pace(): number {
     const worn = this.alive ? weakness(this.hp / (this.def.maxHp * this.hpScale)).pace : 1;
-    return (this.status.slow > 0 ? this.status.slowBy : 1) * worn;
+    return (this.status.slow > 0 ? this.status.slowBy : 1) * worn * limp(this.lost);
   }
 
   get state(): EnemyState {
@@ -1140,7 +1140,7 @@ export class Enemy {
     return this.dissolve?.on ? this.dissolve.k : 0;
   }
 
-  /** A lean bubble: bobs in place, bounces along as it moves, stretches in a leap and squashes as it lands. */
+  /** A moonsap bubble: bobs in place, bounces along as it moves, stretches in a leap and squashes as it lands. */
   private animateBubble(dt: number): void {
     const b = this.bubble!;
     this.object.rotation.y = yawToRotation(this.yaw);

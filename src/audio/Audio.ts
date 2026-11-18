@@ -298,8 +298,8 @@ export class Audio {
   }
 
   /**
-   * Yung Lean's kingdom: arriving, everything is muffled as if underwater and clears, and its song plays on repeat
-   * (the licensed `kingdom` slot). With no song, a distant autotuned hum drifts in and the Lean Quarter's beat
+   * Yung Lune's kingdom: arriving, everything is muffled as if underwater and clears, and its song plays on repeat
+   * (the licensed `kingdom` slot). With no song, a distant autotuned hum drifts in and the Lune Quarter's beat
    * (the Score's `lean`: 70 BPM, kick and 808, a half-time snare, hats with rolls, a dreamy pad over Am–F–C–G)
    * fades in under it. `false` fades it all away. The Score's zone() calls this on the way in and out, so the
    * arrival plays whichever way the kingdom's music is driven.
@@ -344,7 +344,7 @@ export class Audio {
   }
 
   /**
-   * The kingdom's synthesised music from `t0`: the arrival hum, with the Lean Quarter's song fading in under it
+   * The kingdom's synthesised music from `t0`: the arrival hum, with the Lune Quarter's song fading in under it
    * over eight seconds. The beat itself now lives in the Score (songs.ts, `lean`); the name stays for its callers.
    */
   kingdomBeat(t0 = this.now): void {

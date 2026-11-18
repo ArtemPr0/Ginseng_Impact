@@ -4,7 +4,7 @@ import { SPELLS } from './Spells';
 
 describe('BAR (the user calls of 2026-11-16: keys 1-7 pick, right click casts)', () => {
   it('every hero has seven slots in the order the user approved', () => {
-    expect(BAR.knight.slice(0, 7).map((s) => s.name)).toEqual(['Crimson Cleave', 'Lean Cyclone', 'Earthsplitter', 'Wrecking Charge', 'Chain Hook', 'Blood Moon', 'Stone Wall']);
+    expect(BAR.knight.slice(0, 7).map((s) => s.name)).toEqual(['Crimson Cleave', 'Moonsap Cyclone', 'Earthsplitter', 'Wrecking Charge', 'Chain Hook', 'Blood Moon', 'Stone Wall']);
     expect(BAR.archer.slice(0, 7).map((s) => s.name)).toEqual(['Moon Volley', 'Trip Volley', 'Moonbomb Arrow', 'Frost Arrow', 'Storm Arrow', 'Gale Shot', 'Storm Tornado']);
     expect(BAR.wizard.slice(0, 7).map((s) => s.name)).toEqual(['Starfall', 'Pipe Dream', 'Fireball', 'Black Hole', 'Fire Tornado', 'Overgrowth', 'Telekinesis']);
   });

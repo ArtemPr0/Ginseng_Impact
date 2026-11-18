@@ -45,7 +45,7 @@ export class Quests {
   events: Events | null = null;
   /**
    * What pays the steps nobody hands a wallet to: `kill`, `start`, and `onEvent` called without one. Adventures sets
-   * it to its own (the inventory), so a kill's reward (the Third Eye, the Grave Crown, Yung Lean's purse) is paid.
+   * it to its own (the inventory), so a kill's reward (the Third Eye, the Grave Crown, Yung Lune's purse) is paid.
    */
   wallet: QuestWallet | null = null;
   /** How many different bosses have been slain, for the chains a step sets off (the Story reads the world state). */

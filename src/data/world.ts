@@ -196,7 +196,7 @@ export const ANCHORS: Record<string, { x: number; z: number; dy?: number; y?: nu
   sentry: { x: -40, z: -90, dy: 0.02 },
   standard: { x: -54, z: -93 },
   'rose-knight': { x: 16, z: 34 }, maiden: { x: 18.2, z: 33 },
-  // Dunmar guards the door of Yung Lean's hall; Sel watches the head of Bucket Street (both in the kingdom).
+  // Dunmar guards the door of Yung Lune's hall; Sel watches the head of Bucket Street (both in the kingdom).
   'watcher-knight': { x: 1000, z: -24.35 }, 'watcher-mage': { x: 984, z: 7.65 },
   'cup-gnome': { x: 6.5, z: 64 },
   // Fifth batch of reels.
@@ -204,7 +204,7 @@ export const ANCHORS: Record<string, { x: number; z: number; dy?: number; y?: nu
   grumble: { x: -40, z: -22 },
   priest: { x: 36, z: -96 },
   'lantern-witch': { x: -106, z: 14 },
-  // The Lean Quarter (round 6, see LEAN_QUARTER): the Skeleton Court, Bucket Street, the snow chapel, the sky dock.
+  // The Lune Quarter (round 6, see LEAN_QUARTER): the Skeleton Court, Bucket Street, the snow chapel, the sky dock.
   // On the dragon throne's seat (ray-probed: 25.38), hips 0.12 over it, 0.3 in from its front edge (1 m in front of
   // the throne at (1000, -95.25)).
   'skeleton-king': { x: 1000, z: -94.25, y: 24.76 },
@@ -266,12 +266,12 @@ export interface RealmDef {
 }
 
 /** The galaxy city beyond the portal (DeOemU1BOZF, DeaqHWJBBPw, DeXn5rSPxR8, DeQ-NnpvqF6, Dd0wR9Jh2lH, DdyN2PNyIxb, DdnJDwBMUoj). */
-/** Beyond the portal: Yung Lean's kingdom (it was the galaxy city; the id stays). */
-export const GALAXY: RealmDef = { id: 'galaxy', name: "Yung Lean's Kingdom", x: 1000, z: 0, y: 24, radius: 300, fog: { color: 0x3a1a52, density: 0.0055 }, ownSky: true };
+/** Beyond the portal: Yung Lune's kingdom (it was the galaxy city; the id stays). */
+export const GALAXY: RealmDef = { id: 'galaxy', name: "Yung Lune's Kingdom", x: 1000, z: 0, y: 24, radius: 300, fog: { color: 0x3a1a52, density: 0.0055 }, ownSky: true };
 
 /**
  * The kingdom's checkered road (DeOemU1BOZF, Realms.ts) from the ring portals at the plaza's south end north to the
- * concert spot before Yung Lean's hall door (z -25.15): [z0, z1] along x.
+ * concert spot before Yung Lune's hall door (z -25.15): [z0, z1] along x.
  */
 export const KINGDOM_ROAD = { x: GALAXY.x, z0: GALAXY.z - 21, z1: GALAXY.z + 37.35, half: 5 } as const;
 
@@ -283,7 +283,7 @@ export const KINGDOM_ROAD = { x: GALAXY.x, z0: GALAXY.z - 21, z1: GALAXY.z + 37.
  * (Compacted on 2026-11-14, the playtest: "make the yung lean world smaller ... compact everything on the land to a
  * smaller land size", about half the walking: every spot east of the castle's moat closed in on the plaza's middle,
  * x by 76/139 about x 1000 out to x 1060 and 0.6 past it, z by 0.55 about z -5, the court 5 m further north to clear
- * Yung Lean's hall; the castle, its moat and its yard moved whole, 67.5 m east, Bucket Street's houses 9 m apart;
+ * Yung Lune's hall; the castle, its moat and its yard moved whole, 67.5 m east, Bucket Street's houses 9 m apart;
  * buildings kept their size.)
  */
 export const LEAN_QUARTER = {

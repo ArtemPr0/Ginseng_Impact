@@ -221,15 +221,15 @@ export const MODELS: Record<string, ModelDef> = {
   'cup-gnome': { file: 'cup-gnome.glb', clipFiles: { sit: 'npc-sit.glb' }, height: 1.25, label: 'gnome with a gold grill, gold chain and a purple cup (frames/cup-gnome.png)', clips: { idle: 'stand_and_drink|idle_03|idle_02', drink: 'stand_and_drink', talk: 'talk_with_hands_open', walk: 'walking', run: 'running', sit: 'chair_sit|sit' } },
 
   // --- Round 3 (2026-10-15): the user's own images and descriptions ---
-  // Yung Lean, king of the realm beyond the portal (frames/rift-king.png): sits on the throne, stands to fight.
-  'rift-king': { file: 'rift-king.glb', height: 1.85, faceForward: 0.3, label: 'Yung Lean in a white puffer coat with an ice crown (frames/rift-king.png)', clips: { idle: 'idle_03|idle', sit: 'chair_sit|sit', stand: 'sit_to_stand|stand', talk: 'talk_with_hands_open|talk', walk: 'walking|walk', run: 'running|run', attack: 'attack', heavy: 'charged_spell_cast|spell', cast: 'mage_s|charged_spell|cast', hit: 'hit_reaction|hit', death: 'dying|death' } },
+  // Yung Lune, king of the realm beyond the portal (frames/rift-king.png): sits on the throne, stands to fight.
+  'rift-king': { file: 'rift-king.glb', height: 1.85, faceForward: 0.3, label: 'Yung Lune in a white puffer coat with an ice crown (frames/rift-king.png)', clips: { idle: 'idle_03|idle', sit: 'chair_sit|sit', stand: 'sit_to_stand|stand', talk: 'talk_with_hands_open|talk', walk: 'walking|walk', run: 'running|run', attack: 'attack', heavy: 'charged_spell_cast|spell', cast: 'mage_s|charged_spell|cast', hit: 'hit_reaction|hit', death: 'dying|death' } },
   // Styro-Ghouls, the lean-chucking imps of his kingdom (the user's description); the boss is the same body, larger.
   'styro-ghoul': { file: 'styro-ghoul.glb', height: 1.25, faceForward: 0.3, label: 'purple imp in baggy streetwear with a double-cup backpack', clips: { idle: 'combat_stance|idle_03|idle', walk: 'walking|walk', run: 'running|run', attack: 'over_shoulder_throw|throw', heavy: 'crouch_pull_and_throw|throw', throw: 'over_shoulder_throw|throw', sit: 'chair_sit|sit', stand: 'sit_to_stand|stand', hit: 'hit_reaction|hit', death: 'dying|death' } },
-  'lean-chucker': { file: 'styro-ghoul.glb', height: 1.9, faceForward: 0.3, tint: 0xd7b7ff, label: 'the Lean-Chucker, boss of the Styro-Ghouls', clips: { idle: 'combat_stance|idle_03|idle', walk: 'walking|walk', run: 'running|run', attack: 'over_shoulder_throw|throw', heavy: 'crouch_pull_and_throw|throw', throw: 'over_shoulder_throw|throw', sit: 'chair_sit|sit', stand: 'sit_to_stand|stand', hit: 'hit_reaction|hit', death: 'dying|death' } },
+  'lean-chucker': { file: 'styro-ghoul.glb', height: 1.9, faceForward: 0.3, tint: 0xd7b7ff, label: 'the Sap-Chucker, boss of the Styro-Ghouls', clips: { idle: 'combat_stance|idle_03|idle', walk: 'walking|walk', run: 'running|run', attack: 'over_shoulder_throw|throw', heavy: 'crouch_pull_and_throw|throw', throw: 'over_shoulder_throw|throw', sit: 'chair_sit|sit', stand: 'sit_to_stand|stand', hit: 'hit_reaction|hit', death: 'dying|death' } },
   // A double cup of lean (frames/lean-cup.png): the knight's cup, thrown cups, the giant cup islands, the signed cup.
   tankard: stat('tankard.glb', 0.21, 'wooden beer tankard with iron bands, full of foam'),
-  'lean-cup': stat('lean-cup.glb', 0.17, 'double white styrofoam cup of glowing purple lean (frames/lean-cup.png)'),
-  'lean-cup-island': stat('lean-cup.glb', 22, 'giant double cup of lean, an island of the kingdom'),
+  'lean-cup': stat('lean-cup.glb', 0.17, 'double white styrofoam cup of glowing purple moonsap (frames/lean-cup.png)'),
+  'lean-cup-island': stat('lean-cup.glb', 22, 'giant double cup of moonsap, an island of the kingdom'),
   // Goldgrin's brother in the tree house: diamond grills, a job for the player.
   'gnome-brother': { file: 'gnome-brother.glb', clipFiles: { sit: 'npc-sit.glb' }, height: 1.2, label: "Goldgrin's diamond-grilled brother", clips: { idle: 'idle_03|idle', talk: 'talk_with_hands_open|talk', offer: 'scheming_hand_rub|hand_rub', walk: 'walking|walk', run: 'running|run', sit: 'chair_sit|sit' } },
   'croak-bag': stat('croak-bag.glb', 1.1, 'burlap sack with Brother Croak inside'),
@@ -303,7 +303,7 @@ export const MODELS: Record<string, ModelDef> = {
   whale: { ...stat('whale.glb', 3.6, 'humpback whale flying over the white flowers (DeSEl9PvPG_)'), tint: 0x2c3a58 },
   'giant-skull': { ...stat('giant-skull.glb', 7, 'giant ancient skull with a snake coiled round it (DefYcvutTow)'), tint: 0xcfc4a8 },
   // Round 6 (2026-10-18): the @returndark reels. Characters carry their cup, tankard or book in the mesh.
-  // Yung Lean's kingdom, the Lean Quarter.
+  // Yung Lune's kingdom, the Lune Quarter.
   'galaxy-knight': { file: 'galaxy-knight.glb', height: 2.2, faceForward: 0.3, label: 'knight in galaxy-patterned plate with a spiked helm and a galaxy-swirl greatsword (DeOemU1BOZF)', held: { model: 'greatsword', tint: 0x6a4dff, glow: 0.55 }, clips: BOSS_CLIPS },
   'mail-knight': { file: 'mail-knight.glb', height: 1.95, faceForward: 0.3, label: 'knight in faceted blue chain mail and a gold chain with a crystal spear (DeaqHWJBBPw)', held: { model: 'staff', tint: 0x9fd4ff, glow: 0.35 }, clips: BOSS_CLIPS },
   'skeleton-red': { file: 'skeleton-red.glb', height: 1.85, label: 'green-eyed skeleton with gold grills in a red fur coat sipping a double cup (DeldocTvFiB)', clips: NPC_CLIPS('drink'), emoteHead: false },

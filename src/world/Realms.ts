@@ -173,7 +173,7 @@ export function buildRealms(api: RealmApi): PortalLink[] {
   // ===== The galaxy city =====
   api.realm(G.id);
   const gy = G.y;
-  // (The floor, the sky, the streams and the cup islands are Yung Lean's kingdom: see Kingdom.ts.)
+  // (The floor, the sky, the streams and the cup islands are Yung Lune's kingdom: see Kingdom.ts.)
   // Checkered causeway with towers either side (DeOemU1BOZF).
   const road: Placement[] = [];
   for (let z = KINGDOM_ROAD.z1 - 3; z > KINGDOM_ROAD.z0; z -= 6) road.push({ x: KINGDOM_ROAD.x, y: gy + 0.02, z, yaw: 0, scale: 1 });
@@ -204,8 +204,8 @@ export function buildRealms(api: RealmApi): PortalLink[] {
   // The river hall of the galaxy king (Dd0wR9Jh2lH).
   api.place(modelLandmark('galaxy-hall', G.x, G.z - 38.55, gy, { yaw: face(Math.PI / 2) }));
   api.place(modelLandmark('marble-throne', G.x, G.z - 47.55, gy, { yaw: face(Math.PI / 2), footprints: [{ kind: 'box', x: G.x, z: G.z - 48.15, hw: 1.8, hd: 1.2, top: gy + 0.8 }] }));
-  // (The treasury, Bucket Street and the rest of the Lean Quarter: LeanQuarter.ts.)
-  // The Lean-Chucker's pavilion, east (DeXn5rSPxR8's dome; the skeleton lord has his own in the court).
+  // (The treasury, Bucket Street and the rest of the Lune Quarter: LeanQuarter.ts.)
+  // The Sap-Chucker's pavilion, east (DeXn5rSPxR8's dome; the skeleton lord has his own in the court).
   api.place(modelLandmark('gothic-pavilion', 1019.14, G.z - 32.5, gy, { yaw: face(Math.PI) }));
   // Dragon riders circling the city (DeYtKbMh76x): wings beating (the mesh has no bones: a vertex flap), and purple
   // fire for anyone who flies up close.

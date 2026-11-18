@@ -1,5 +1,5 @@
 /**
- * Big Gerald's ink on the screen (the playtest of 2026-11-14: boss attacks "fun like the npcs that throw lean cups"):
+ * Big Gerald's ink on the screen (the playtest of 2026-11-14: boss attacks "fun like the npcs that throw moonsap cups"):
  * when his jet catches you, a handful of violet-black blots splat over the view, drip a little and fade.
  */
 

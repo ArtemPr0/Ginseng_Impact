@@ -1,5 +1,5 @@
 /**
- * The realm sculpts: pure data and pure functions that give every realm beyond the island (Yung Lean's kingdom, the
+ * The realm sculpts: pure data and pure functions that give every realm beyond the island (Yung Lune's kingdom, the
  * Dragon's Vale, the Sunken City, the Alley of Graves) real ground instead of flat slabs. Nothing here touches
  * three.js or the DOM: `sculptFor` adapts a realm to render/Ground.ts's `Sculpt`, and the mesh and collision wiring
  * (RealmGround, GroundQuery, World) consumes that.
@@ -252,7 +252,7 @@ function smoothstepInverse(v: number): number {
 
 const Q = LEAN_QUARTER;
 const GY = GALAXY.y;
-/** The plaza (Kingdom.ts: the porcelain floor, from Bucket Street's head to the lean waves, Yung Lean's hall to the ring portals). */
+/** The plaza (Kingdom.ts: the porcelain floor, from Bucket Street's head to the moonsap waves, Yung Lune's hall to the ring portals). */
 export const PLAZA: Rect = [982, 1032.8, -49, 39];
 /** The lean moat's water and bed (LeanQuarter.ts: the sheet and `api.water` at gy − 0.35 over Q.moat, the channel's floor box at gy − 2.2). */
 export const MOAT_LEVEL = GY - 0.35;

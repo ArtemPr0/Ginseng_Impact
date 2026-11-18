@@ -297,7 +297,7 @@ describe('expand', () => {
 
     state.record({ kind: 'zone', zone: 'galaxy', from: 'island' });
     state.record({ kind: 'hero', hero: 'wizard' });
-    expect(expand('{district} {hero}', 'brannoc', ctx)).toBe("Yung Lean's Kingdom Orlan");
+    expect(expand('{district} {hero}', 'brannoc', ctx)).toBe("Yung Lune's Kingdom Orlan");
   });
 
   it('names only the kills the NPC knows of, and falls back to the last boss ever', () => {

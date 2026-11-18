@@ -255,7 +255,7 @@ const EMISSIVE_FRAGMENT = /* glsl */ `
   }
   if (gMarble > 0.02 && gDetail > 0.001) {
     vec2 p = vW.xz;
-    // Ginseng ore: neon-blue veins that pulse slowly (porcelainFloor's, at half its strength).
+    // Cobalt ore: neon-blue veins that pulse slowly (porcelainFloor's, at half its strength).
     float ore = smoothstep(0.08, 0.0, voronoiEdge(p * 0.06 + 3.7)) * smoothstep(0.3, 0.6, fbm(p * 0.05 + 9.0));
     float pulse = 0.7 + 0.3 * sin(uTime * 1.3 + p.x * 0.05);
     totalEmissiveRadiance += vec3(0.08, 0.42, 1.0) * ore * pulse * ORE_STRENGTH * gMarble * gDetail;

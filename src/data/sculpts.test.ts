@@ -261,14 +261,14 @@ describe('realm sculpts: pads keep their height', () => {
     const spots: Record<RealmSculpt['id'], Array<[number, number, number, string]>> = {
       galaxy: [
         [1000, -95.25, gy, 'dragon throne'], [992.5, -89.25, gy, 'throne brazier'], [979.22, -60.05, gy, 'dragon fountain'], [1020.78, -76.55, gy, 'dragon fountain'],
-        [990.16, -69.95, gy, 'lean fountain'], [1009.84, -69.95, gy, 'lean fountain'], [989, -86.45, gy, 'court torch'], [1011, -53.45, gy, 'court torch'],
+        [990.16, -69.95, gy, 'moonsap fountain'], [1009.84, -69.95, gy, 'moonsap fountain'], [989, -86.45, gy, 'court torch'], [1011, -53.45, gy, 'court torch'],
         [975.94, -97.45, gy, 'stone throne'], [972.66, -93.05, gy, 'coin block'], [1023.51, -88.65, gy, 'pavilion'], [1016.4, -74.35, gy, 'bottle table'],
         [1019.68, -83.15, gy, 'court barrel'], [976.49, -3.35, gy, 'purple house'], [940.49, 18.65, gy, 'purple house'], [971.99, 1.25, gy, 'stall'],
         [953.99, 14.05, gy, 'stall'], [948.06, -16.55, gy, 'round tower'], [900.5, 7.65, gy, 'castle'], [929.9, 3.65, gy, 'moat torch'],
         [929.9, 11.65, gy, 'moat torch'], [915.3, 3.65, gy, 'moat torch'], [915.3, 11.65, gy, 'moat torch'], [883.5, -23.15, gy, 'yard crystal'],
         [913.5, 31.85, gy, 'yard crystal'], [1000, 35.7, gy, 'checker road'], [989, 26.35, gy, 'causeway tower'], [1011, -10.05, gy, 'causeway tower'],
         [1000, 37.35, gy, 'ring portal'], [988, 36.25, gy, 'ring portal'], [1000, -38.55, gy, 'galaxy hall'], [1000, -47.55, gy, 'marble throne'],
-        [1019.14, -32.5, gy, 'lean-chucker pavilion'], [1018.5, 34.05, gy, 'tea stream end'], [1031.2, 3.25, gy, 'first lean wave'],
+        [1019.14, -32.5, gy, 'lean-chucker pavilion'], [1018.5, 34.05, gy, 'tea stream end'], [1031.2, 3.25, gy, 'first moonsap wave'],
         [987.21, 45.05, gy, 'snow gate pillar'], [994.21, 45.05, gy, 'snow gate pillar'], [996.31, 46.85, gy, 'broken gate'],
       ],
       vale: [
@@ -326,7 +326,7 @@ describe('realm sculpts: the land', () => {
       if (s.id !== 'graveyard') expect(n).toBeGreaterThan(0);
     });
 
-    it(`${s.id}: every enemy spawn in the realm is on land (exact ones on a pad), but for the lean bubbles in the floating cups`, () => {
+    it(`${s.id}: every enemy spawn in the realm is on land (exact ones on a pad), but for the moonsap bubbles in the floating cups`, () => {
       const R = realmDef(s);
       const bad: string[] = [];
       for (const sp of ENEMY_SPAWNS) {
@@ -376,7 +376,7 @@ describe('realm sculpts: the land', () => {
     });
   }
 
-  it('the kingdom: the lean waves to the cups and the dock arch clear of the ground', () => {
+  it('the kingdom: the moonsap waves to the cups and the dock arch clear of the ground', () => {
     // Kingdom.ts leanWave: from the plaza's edge into the first cup, cup to cup, the last cup to the dock; each end comes
     // down WAVE_INSIDE inside a rim; the deck rises sin(πs) × 4.2 over gy, 3.8 m wide.
     const g = REALM_SCULPTS.galaxy, gy = GALAXY.y, inside = 2.6;

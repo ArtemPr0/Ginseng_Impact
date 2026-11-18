@@ -184,7 +184,7 @@ function typed(line: string): string {
   return [...line].map((ch, i) => `<span class="dlg-ch" style="animation-delay:${(i / BABBLE_CPS).toFixed(3)}s">${ESC[ch] ?? ch}</span>`).join('');
 }
 
-/** DOM HUD: Genshin layout, dark-fantasy skin. Panels (talk, shop, inventory) take the pointer. */
+/** DOM HUD: action-RPG layout, dark-fantasy skin. Panels (talk, shop, inventory) take the pointer. */
 export class Hud {
   private readonly root: HTMLElement;
   private readonly q = <T extends HTMLElement>(sel: string): T => this.root.querySelector(sel) as T;
@@ -235,7 +235,7 @@ export class Hud {
   constructor(container: HTMLElement) {
     this.root = container;
     container.innerHTML = `
-      <div class="hud-prompt" id="hud-prompt"><div class="hud-subtitle">A SILENT KINGDOM BEYOND THE FOG</div><div class="hud-wordmark">GINSENG IMPACT</div><div class="hud-press" id="hud-press">CLICK TO ENTER THE FOG</div><button type="button" class="hud-new-game" id="hud-new-game" style="display:none">NEW GAME</button><button type="button" class="hud-new-game hud-quality" id="hud-quality">QUALITY: AUTO</button>
+      <div class="hud-prompt" id="hud-prompt"><div class="hud-subtitle">A SILENT KINGDOM BEYOND THE FOG</div><div class="hud-wordmark">COBALT REVERIE</div><div class="hud-press" id="hud-press">CLICK TO ENTER THE FOG</div><button type="button" class="hud-new-game" id="hud-new-game" style="display:none">NEW GAME</button><button type="button" class="hud-new-game hud-quality" id="hud-quality">QUALITY: AUTO</button>
         <div class="hud-controls">WASD move · SHIFT sprint · SPACE jump, again to fly (hold to rise) · Wren: hold SPACE to grow mushrooms under her · C dive · X land · LMB attack (hold to charge a heavy) · 1-7 pick a spell (SHIFT+1-7: the second page, the reel moves) · hold RMB to aim it (release casts, ESC cancels) · Orlan's Telekinesis (7): hold RMB on something glowing to lift it (a house too, whole), LMB throws it at the crosshair, release sets it down · G (Sir Aldric) grab a mob in his sword hand, LMB swing it, G throw it · R dodge · TAB lock on · E / F talk / loot · I inventory · F1 F2 F3 switch hero · ESC pause</div></div>
       <div class="hud-boss panel" id="hud-boss"><div class="hud-boss-name" id="hud-boss-name"></div><div class="hud-boss-title" id="hud-boss-title"></div><div class="hud-boss-bar"><div class="hud-boss-fill" id="hud-boss-fill"></div></div></div>
       <div class="hud-shards panel" id="hud-shards"><span class="hud-shard-glyph hud-coin">●</span><span id="hud-shards-n">0</span><span class="hud-shards-pop" id="hud-shards-pop"></span></div>

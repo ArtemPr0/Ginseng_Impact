@@ -37,7 +37,7 @@ own song).
 |---|---|
 | `title-intro` | Once, when the game opens (the title screen) |
 | `title-loop` | Straight after the intro, on repeat until you click into the game |
-| `kingdom` | On repeat while you are in Yung Lean's kingdom (without it, the score's Lean Quarter song plays) |
+| `kingdom` | On repeat while you are in Yung Lune's kingdom (without it, the score's Lune Quarter song plays) |
 
 - Silence at either end of a file is trimmed when it loads, so the intro runs into the loop with no gap and the loops
   repeat cleanly.

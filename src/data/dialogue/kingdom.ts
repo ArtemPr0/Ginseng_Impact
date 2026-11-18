@@ -1,8 +1,8 @@
 /**
- * The kingdom (Yung Lean's realm: the plaza, the Skeleton Court, Bucket Street and the lean castle, the snow
+ * The kingdom (Yung Lune's realm: the plaza, the Skeleton Court, Bucket Street and the lean castle, the snow
  * chapel, the sky dock). Fifteen NPCs: personas and lines for the Mind (src/game/Mind.ts). Pure data.
  *
- * Quest flows carried here: 'sound' (Yung Lean: the Bittersweet Blade, the Lost Sound kept, the Signed Cup + 800),
+ * Quest flows carried here: 'sound' (Yung Lune: the Bittersweet Blade, the Lost Sound kept, the Signed Cup + 800),
  * 'lean' signed (he signs Glintgrin's cup), the challenge fight ('crown'), 'grave' (the Skeleton King: the Grave
  * Cyclops at the end of the Alley of Graves, 900 shards; the Grave Crown stays with the hero).
  *
@@ -11,20 +11,20 @@
  */
 // QUEST GRAPH EXPECTATIONS (data/quests.ts pays these; lines only move stages):
 // grave: none→active (talk: Skeleton King, "I'll take his head" / "Fine. I'll do it") ; active→slain (kill cyclops-lord; the Grave Crown 'grave-crown' drops from it and stays with the hero) ; slain→done (talk: "Take the coins"): +900 shards
-// sound: none→active (talk: Yung Lean, "I'll bring it back"): give mist-blade ; active→found (pick up lost-sound on the far cup; the hero keeps it) ; found→done (talk: "Take the signed cup"): give signed-cup, +800 shards (the line after, sound-keep, names the 800 and is 'once'; it pays nothing)
-// lean: active→signed (talk: Yung Lean, "Glintgrin will want this cup" / "I'll take it to him", only once the hero carries signed-cup): nothing to pay or give ; signed→done is Glintgrin's (realms): take signed-cup, +1000
+// sound: none→active (talk: Yung Lune, "I'll bring it back"): give mist-blade ; active→found (pick up lost-sound on the far cup; the hero keeps it) ; found→done (talk: "Take the signed cup"): give signed-cup, +800 shards (the line after, sound-keep, names the 800 and is 'once'; it pays nothing)
+// lean: active→signed (talk: Yung Lune, "Glintgrin will want this cup" / "I'll take it to him", only once the hero carries signed-cup): nothing to pay or give ; signed→done is Glintgrin's (realms): take signed-cup, +1000
 // crown: none→done (the game, on the first win of the 'challenge' fight): +600 shards ; later wins pay nothing ; the 'challenge' choice stays repeatable by design (gated bossAlive/bossSlain 'rift-king', never on a stage)
 // silence, bell, books, rose, penny, trip: read only here (reacts and gates); other books move them.
 import type { DialogueBook } from './types';
 
 export const KINGDOM: DialogueBook = {
   // ---------------------------------------------------------------------------------------------------------------
-  // Dunmar, the guard at the door of Yung Lean's hall. He stepped aside once, and has never recovered from it.
+  // Dunmar, the guard at the door of Yung Lune's hall. He stepped aside once, and has never recovered from it.
   'watcher-knight': {
     persona: {
       id: 'watcher-knight', district: 'galaxy', knows: ['island'], rumourDelay: 120, tone: 'dry',
       gag: "Whatever the hero does, he didn't know they were chill like that; by the end it is his whole vocabulary.",
-      about: "The chain-mail guard at the door of Yung Lean's porcelain hall; he keeps the snow out and steps aside for anyone chill enough.",
+      about: "The chain-mail guard at the door of Yung Lune's porcelain hall; he keeps the snow out and steps aside for anyone chill enough.",
     },
     lines: [
       { id: 'watcher-knight.greet.first', slot: 'greet', text: "I stepped aside. I didn't know you were chill like that. I'm still not sure. The step's done.", when: { metMax: 0 } },
@@ -172,7 +172,7 @@ export const KINGDOM: DialogueBook = {
       { id: 'skeleton-king.topic.ended', slot: 'topic', ask: 'Can you hear the coins now?', text: "Every coin rings now. I'd forgotten they rang. The court is loud and I'm counting again, by ear.", when: { quest: ['silence', 'ended'] }, weight: 3 },
 
       { id: 'skeleton-king.bye.spend', slot: 'bye', text: "Go. Spend. Come back." },
-      { id: 'skeleton-king.bye.mist', slot: 'bye', text: "The mist on the floor is lean. It's mine. Walk through it; don't drink it." },
+      { id: 'skeleton-king.bye.mist', slot: 'bye', text: "The mist on the floor is moonsap. It's mine. Walk through it; don't drink it." },
       { id: 'skeleton-king.bye.fool', slot: 'bye', text: "Tell the antlered fool I said nothing. He'll know what it means." },
 
       { id: 'skeleton-king.bark.counted', slot: 'bark', text: "Counted." },
@@ -230,7 +230,7 @@ export const KINGDOM: DialogueBook = {
   },
 
   // ---------------------------------------------------------------------------------------------------------------
-  // Yung Lean on the porcelain throne: the 'sound' quest (the Bittersweet Blade, the Lost Sound kept, the Signed
+  // Yung Lune on the porcelain throne: the 'sound' quest (the Bittersweet Blade, the Lost Sound kept, the Signed
   // Cup and 800), the signing for Glintgrin's 'lean', and the challenge fight ('crown' marks the first win).
   yunglean: {
     persona: {
@@ -379,7 +379,7 @@ export const KINGDOM: DialogueBook = {
       { id: 'market-a.greet.again', slot: 'greet', text: "The ball said you'd be back. It also said Tuesday. It's Tuesday somewhere.", when: { metMin: 1, metMax: 2 } },
       { id: 'market-a.greet.regular', slot: 'greet', text: "The ball has stopped bothering to predict you. You're a fixture. Fixtures get no discount.", when: { metMin: 3 } },
       { id: 'market-a.greet.archer', slot: 'greet', text: "Mushrooms? I don't sell mushrooms. I sell what you need after mushrooms. Moon Dew, thirty-two.", when: { hero: 'archer' } },
-      { id: 'market-a.greet.knight', slot: 'greet', text: "A knight with a cup. I don't sell lean. I sell what you'll need after the cup. It's the same shelf.", when: { hero: 'knight', metMin: 1 } },
+      { id: 'market-a.greet.knight', slot: 'greet', text: "A knight with a cup. I don't sell moonsap. I sell what you need after the cup. Same shelf.", when: { hero: 'knight', metMin: 1 } },
 
       { id: 'market-a.react.bucket', slot: 'react', text: "That mimic grinned at my stall for weeks. It ate a customer once. The customer's fine. Probably.", when: { event: 'kill', enemy: 'bucket' } },
       { id: 'market-a.react.mail', slot: 'react', text: "A mail knight dead outside my stall. He was a regular. He never paid. Now you're the regular.", when: { event: 'kill', enemy: 'mail-knight' } },
@@ -397,7 +397,7 @@ export const KINGDOM: DialogueBook = {
       { id: 'market-a.react.levelup', slot: 'react', text: "Grown customers pay grown prices. The ball saw it coming. Tuesday.", when: { event: 'feat', feat: 'levelup' } },
 
       { id: 'market-a.topic.porcelain', slot: 'topic', ask: 'Everything is porcelain here?', text: "Everything here is porcelain. Prices too: they crack. Drop one and I'll sell you the pieces." },
-      { id: 'market-a.topic.waves', slot: 'topic', ask: 'About the lean waves', text: "The lean waves between the cups have opinions. Mostly about swimmers. I sell a salve for opinions." },
+      { id: 'market-a.topic.waves', slot: 'topic', ask: 'About the moonsap waves', text: "The moonsap waves between the cups have opinions. Mostly about swimmers. I sell a salve for those." },
       { id: 'market-a.topic.tuesday', slot: 'topic', ask: 'The ball shows Tuesday?', text: "The ball shows next Tuesday because next Tuesday is when I restock. Buy now; Tuesday is expensive." },
       { id: 'market-a.topic.trade', slot: 'topic', ask: 'What are you selling?', text: "Moon Dew, thirty-two. Rot Salve, twenty-eight. Pricey? Grizzle sells lanterns to people who glow." },
       { id: 'market-a.topic.silence', slot: 'topic', ask: 'Have you heard about the voices?', text: "The head blames a king for the quiet. Business was quiet too. I blamed myself. Turns out, a king.", when: { quest: ['silence', ['told', 'five', 'open']] }, weight: 2 },
@@ -446,7 +446,7 @@ export const KINGDOM: DialogueBook = {
       { id: 'market-b.topic.ended', slot: 'topic', ask: 'They can hear you now?', text: "I was shouting the whole time! Nobody heard! Now they hear! They've asked me to stop!", when: { quest: ['silence', 'ended'] }, weight: 3 },
 
       { id: 'market-b.bye.friends', slot: 'bye', text: "Come back! Bring friends! Bring Snaggle's friends!" },
-      { id: 'market-b.bye.waves', slot: 'bye', text: "Mind the lean waves! They don't remember anything!" },
+      { id: 'market-b.bye.waves', slot: 'bye', text: "Mind the moonsap waves! They don't remember anything!" },
 
       { id: 'market-b.bark.lanterns', slot: 'bark', text: "Lanterns!" },
       { id: 'market-b.bark.cheaper', slot: 'bark', text: "Cheaper than Snaggle!" },
@@ -566,7 +566,7 @@ export const KINGDOM: DialogueBook = {
       { id: 'potion-brewer.react.down', slot: 'react', text: "You went down in the court. The fountains kept pouring. They don't stop for anyone. I've asked.", when: { event: 'down' } },
       { id: 'potion-brewer.react.fountain', slot: 'react', text: "You sipped the fountains and spun. I told you. I'll keep telling you; it's cheaper than a sign.", when: { event: 'feat', feat: 'fountain' } },
       { id: 'potion-brewer.react.chest', slot: 'react', text: "A chest. Was there a bottle? There's always a bottle. Bring it; I'll tell you what sky it is.", when: { event: 'feat', feat: 'chest' } },
-      { id: 'potion-brewer.react.knight', slot: 'react', text: "The knight with the cup. Foam, lean, a sword. You're a cocktail with a cape.", when: { hero: 'knight' } },
+      { id: 'potion-brewer.react.knight', slot: 'react', text: "The knight with the cup. Foam, moonsap, a sword. You're a cocktail with a cape.", when: { hero: 'knight' } },
       { id: 'potion-brewer.react.archer', slot: 'react', text: "The mushroom archer. There's a bottle for mushrooms. It's blue. Everything is blue.", when: { hero: 'archer' } },
       { id: 'potion-brewer.react.prism', slot: 'react', text: "The Prism Wizard's dead, they say. I have a bottle that colour. I don't open it.", when: { event: 'kill', enemy: 'trip-wizard' } },
       { id: 'potion-brewer.react.lick', slot: 'react', text: "You licked the Frog King on the island, I hear. There's a bottle for that too. Same bottle, really.", when: { event: 'feat', feat: 'lick' } },
@@ -575,7 +575,7 @@ export const KINGDOM: DialogueBook = {
       { id: 'potion-brewer.react.levelup', slot: 'react', text: "Heavier. Heavy things pour slower. I'm not sure that's true. It sounds it.", when: { event: 'feat', feat: 'levelup' } },
 
       { id: 'potion-brewer.topic.planet', slot: 'topic', ask: 'The potion with the planet?', text: "Do not drink the planet one. A hundred years, nobody has drunk it. That's the only proof I have." },
-      { id: 'potion-brewer.topic.fountains', slot: 'topic', ask: 'About the lean fountains', text: "Sip the basins if you're brave; the world spins. Spin it twice and you're back where you started." },
+      { id: 'potion-brewer.topic.fountains', slot: 'topic', ask: 'About the moonsap fountains', text: "Sip the basins if you're brave; the world spins. Spin it twice and you're back where you started." },
       { id: 'potion-brewer.topic.stars', slot: 'topic', ask: 'Stars in the bottles?', text: "Shake one long enough and the stars spell something. Don't read it. Nothing good is spelt by stars." },
       { id: 'potion-brewer.topic.trade', slot: 'topic', ask: 'What do you pour?', text: "Lotus tea, thirty. The star chart, two hundred and ten: where the great ones sleep. Pim drew it." },
       { id: 'potion-brewer.topic.silence', slot: 'topic', ask: 'Have you heard about the five voices?', text: "I bottled a hum once, in the blue bottle. It went quiet. Swallowed, they say. Or I drank it.", when: { quest: ['silence', ['told', 'five', 'open']] }, weight: 2 },
@@ -597,7 +597,7 @@ export const KINGDOM: DialogueBook = {
     persona: {
       id: 'bartender', district: 'galaxy', knows: ['island', 'sunken'], rumourDelay: 160, tone: 'dry',
       gag: "The dragon drinks on credit and the tab is kept on his tail; the edge of the dock has a regular who is still falling.",
-      about: "The skeleton in fur who tends the sky bar hung on chains at the sky dock, serving lean with ice, a straw and a slice of orange, and keeping the dragon's tab.",
+      about: "The skeleton in fur who tends the sky bar hung on chains at the sky dock, serving moonsap with ice, a straw and a slice of orange, and keeping the dragon's tab.",
     },
     lines: [
       { id: 'bartender.greet.first', slot: 'greet', text: "Ice, straw, a slice of orange. House style. Any other way, and it isn't the house's.", when: { metMax: 0 } },
@@ -612,7 +612,7 @@ export const KINGDOM: DialogueBook = {
       { id: 'bartender.react.hurt', slot: 'react', text: "Sit. You're the wrong colour for the house style. I'll ice it; ice stops most things, slowly.", when: { event: 'hurt' } },
       { id: 'bartender.react.down', slot: 'react', text: "You went down up here. Up here is a long way down. You landed somewhere. Good instincts.", when: { event: 'down' } },
       { id: 'bartender.react.fly', slot: 'react', text: "You flew up to the bar. Most people take the waves. Flyers tip better; they're already giddy.", when: { event: 'feat', feat: 'fly' } },
-      { id: 'bartender.react.swim', slot: 'react', text: "You swam the lean waves to get here. Wet customers. The dragon licks the floor after. Everyone wins.", when: { event: 'feat', feat: 'swim' } },
+      { id: 'bartender.react.swim', slot: 'react', text: "You swam the moonsap waves here. Wet customers. The dragon licks the floor after. Everyone wins.", when: { event: 'feat', feat: 'swim' } },
       { id: 'bartender.react.crit', slot: 'react', text: "That last hit. Grillmaw opened one eye. He doesn't do that for me.", when: { event: 'feat', feat: 'crit' } },
       { id: 'bartender.react.wizard', slot: 'react', text: "A floating wizard at a floating bar. Past the edge there's nothing to float over. We've checked.", when: { hero: 'wizard' } },
       { id: 'bartender.react.knight', slot: 'react', text: "The knight who glides on his cape. Glide off the edge once and the cape is a story.", when: { hero: 'knight' } },
@@ -651,13 +651,13 @@ export const KINGDOM: DialogueBook = {
       { id: 'dock-knight.greet.regular', slot: 'greet', text: "Grillmaw saves you a slice of orange now. He eats it when you don't come. He has eaten four.", when: { metMin: 3 } },
       { id: 'dock-knight.greet.archer', slot: 'greet', text: "You fly on a bow. He flies on wings. I sit. We all have our method.", when: { hero: 'archer' } },
 
-      { id: 'dock-knight.react.bubble', slot: 'react', text: "A bubble popped in the cups below. Grillmaw sneezed. He doesn't like it when the lean fights back.", when: { event: 'kill', enemy: 'lean-bubble' } },
+      { id: 'dock-knight.react.bubble', slot: 'react', text: "A bubble popped in the cups below. Grillmaw sneezed. He hates it when the moonsap fights back.", when: { event: 'kill', enemy: 'lean-bubble' } },
       { id: 'dock-knight.react.ghoul', slot: 'react', text: "A ghoul down. Grillmaw says he'd have eaten it. He says that about everything. He ate the slice.", when: { event: 'kill', enemy: 'styro-ghoul' } },
       { id: 'dock-knight.react.chucker', slot: 'react', text: "The chucker's dead. Grillmaw wanted to fly over and roar. One more cup first, I said. Yesterday.", when: { event: 'kill', enemy: 'lean-chucker' } },
       { id: 'dock-knight.react.hurt', slot: 'react', text: "Grillmaw is licking his lips at you. That's concern. Probably. Sit on the far side till it passes.", when: { event: 'hurt' } },
       { id: 'dock-knight.react.down', slot: 'react', text: "You went down. Grillmaw looked over the edge for a while. Then he had a cup. He grieves fast.", when: { event: 'down' } },
       { id: 'dock-knight.react.fly', slot: 'react', text: "You flew up here. Grillmaw sat up. First time in a month. Then he lay down. But he saw you.", when: { event: 'feat', feat: 'fly' } },
-      { id: 'dock-knight.react.swim', slot: 'react', text: "You swam the lean waves to the dock. Grillmaw drinks from those. He says it tastes of you now.", when: { event: 'feat', feat: 'swim' } },
+      { id: 'dock-knight.react.swim', slot: 'react', text: "You swam the moonsap waves to the dock. Grillmaw drinks from those. He says it tastes of you now.", when: { event: 'feat', feat: 'swim' } },
       { id: 'dock-knight.react.sip', slot: 'react', text: "You drank. Grillmaw drank. I drank. That's a round. You're buying the next one.", when: { event: 'feat', feat: 'sip' } },
       { id: 'dock-knight.react.wizard', slot: 'react', text: "A floating wizard. Grillmaw floats too, when he can be bothered. He's rarely bothered.", when: { hero: 'wizard' } },
       { id: 'dock-knight.react.knight', slot: 'react', text: "A cape for gliding. Grillmaw says a cape is a wing that gave up. Rude, but he's a dragon.", when: { hero: 'knight' } },
@@ -734,7 +734,7 @@ export const KINGDOM: DialogueBook = {
     persona: {
       id: 'carriage-count', district: 'galaxy', knows: ['island', 'vale'], rumourDelay: 240, tone: 'warm',
       gag: "The road goes round the castle twice and back; the carriage never arrives, and the horses left years ago without it noticing.",
-      about: "The skeleton count in the black-and-gold carriage before the lean castle's bridge, who offers a smoke, a drink and the reins to anyone who climbs up.",
+      about: "The skeleton count in the black-and-gold carriage before the moonsap castle's bridge, who offers a smoke, a drink and the reins to anyone who climbs up.",
     },
     lines: [
       { id: 'carriage-count.greet.first', slot: 'greet', text: "Climb up! Smoke? It's purple, free and terrible for you. The road goes round the castle twice.", when: { metMax: 0 } },
@@ -751,7 +751,7 @@ export const KINGDOM: DialogueBook = {
       { id: 'carriage-count.react.ghoul', slot: 'react', text: "A ghoul fewer by the castle. Their cups go under the wheels. The road is sticky all the way round.", when: { event: 'kill', enemy: 'styro-ghoul' } },
       { id: 'carriage-count.react.hurt', slot: 'react', text: "Oh, you're hurt! Sit, sit; the velvet has seen worse. Smoke? No. A drink, then. Slowly.", when: { event: 'hurt' } },
       { id: 'carriage-count.react.down', slot: 'react', text: "You went down by the moat. The road doesn't go there, so we went round twice. Worried.", when: { event: 'down' } },
-      { id: 'carriage-count.react.swim', slot: 'react', text: "You swam the moat. Lean, two metres deep; the castle is generous. Towel? No towel.", when: { event: 'feat', feat: 'swim' } },
+      { id: 'carriage-count.react.swim', slot: 'react', text: "You swam the moat. Moonsap, two metres deep; the castle is generous. Towel? No towel.", when: { event: 'feat', feat: 'swim' } },
       { id: 'carriage-count.react.wizard', slot: 'react', text: "A floating passenger. You don't need the bench. Take it anyway; the view is better from the bench.", when: { hero: 'wizard' } },
       { id: 'carriage-count.react.archer', slot: 'react', text: "The girl who flies on her bow. You could outpace the carriage. Don't. It's rude to the carriage.", when: { hero: 'archer' } },
       { id: 'carriage-count.react.rider', slot: 'react', text: "You stopped a rider on a burning horse in the island's dead wood, I hear. A horse. Showing off.", when: { event: 'kill', enemy: 'emberrider' } },

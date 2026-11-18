@@ -3,7 +3,7 @@
  *  - the vale tavern's taproom (Dd5Bqt7vQ5T's toast): warm and close, the candle-headed man and the dwarves raising
  *    candle-lit tankards by a fireplace, a chandelier of melting candles over them, stone walls, barrels stacked high,
  *    a purple-lit window behind; built from Meshy models made for other places;
- *  - the crypt bar under the Lean Quarter's snow chapel (DeldocTvFiB): a stone vault (its own model) where
+ *  - the crypt bar under the Lune Quarter's snow chapel (DeldocTvFiB): a stone vault (its own model) where
  *    green-eyed skeletons sip at the counters among skulls and melting candles.
  * The floors, fire and dark are procedural.
  */
@@ -129,7 +129,7 @@ export function buildTavernRoom(api: RealmApi, teleport: Teleport): Interactable
 }
 
 /**
- * The snow chapel's door in the Lean Quarter: snow-chapel.glb at LEAN_QUARTER.chapel faces the gate (SNOW_GATE); its
+ * The snow chapel's door in the Lune Quarter: snow-chapel.glb at LEAN_QUARTER.chapel faces the gate (SNOW_GATE); its
  * front stands about 5 m out along that way (2.6 m east and 5.5 m north of the chapel's middle).
  */
 export const CHAPEL_DOOR = { x: 966, z: 75.85 };

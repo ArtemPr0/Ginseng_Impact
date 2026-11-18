@@ -376,7 +376,7 @@ function switchTo(i: number): boolean {
 }
 
 Npc.sound = { voice: (url, gain, channel) => audio.voice(url, gain, channel), slurp: (gain) => audio.slurp(gain), babble };
-// (Rig.sound.slurp is Sir Aldric's own cup of lean: the hero's sip is a feat.)
+// (Rig.sound.slurp is Sir Aldric's own cup of moonsap: the hero's sip is a feat.)
 Rig.sound = { slurp: (gain) => { audio.slurp(gain); events.emit({ kind: 'feat', what: 'sip' }); }, rustle: () => audio.rustle(), munch: () => audio.munch() };
 const lightBudget = new LightBudget(scene, 6);
 // Quality (core/Quality): Auto / High / Low from the pause screen, ?quality= in the URL, kept in localStorage.

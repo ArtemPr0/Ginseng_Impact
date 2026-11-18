@@ -7,7 +7,7 @@ export interface DamageInput {
   reaction?: ReactionId | null;
 }
 
-/** Genshin-shaped formula: atk × mult × 100/(100+def) × reaction. Integer, at least 1. */
+/** Damage formula: atk × mult × 100/(100+def) × reaction. Integer, at least 1. */
 export function computeDamage(d: DamageInput): number {
   const reactionMult = d.reaction ? REACTIONS[d.reaction].damageMult : 1;
   const raw = d.atk * d.multiplier * (100 / (100 + Math.max(0, d.defense))) * reactionMult;

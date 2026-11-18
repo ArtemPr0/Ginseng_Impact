@@ -99,7 +99,7 @@ describe('the wire computers', () => {
   });
 });
 
-describe('props on the Lean Quarter tables', () => {
+describe('props on the Lune Quarter tables', () => {
   it('stand on the table top (tavern-table.glb: 2.0 m long, 1.75 m wide), not beside it', async () => {
     const { TABLE_TOP, BOTTLE_TABLE, DOCK_TABLE } = await import('./LeanQuarter');
     for (const dx of BOTTLE_TABLE.bottles) expect(Math.abs(dx) + 0.12, `bottle at ${dx}`).toBeLessThanOrEqual(TABLE_TOP.hx);

@@ -5,7 +5,7 @@
  *  1. awaken (8 s): the camera rides from the hero to the Stone Head, whose eyes turn rune-cyan; every lit window
  *     brightens (×3.5 for six seconds), the face moon un-crescents and warms, the aurora goes full; the score plays
  *     'ending'.
- *  2. concert (16 s): a curtain, then the Lean Quarter: every NPC in the crowd in Yung Lean's hall and spilling out of
+ *  2. concert (16 s): a curtain, then the Lune Quarter: every NPC in the crowd in Yung Lune's hall and spilling out of
  *     its door onto the plaza, fireworks over the roof, the whale looping low; then down the nave to the throne,
  *     Goldgrin's "There he is.", and the song's title card (the game's own song).
  *  3. credits (a stepped scroll on a navy panel), then "Continue — New Game+": the mobs ×1.5, the bosses come back,
@@ -26,8 +26,8 @@ export const BUBBLE_AT = 7;
 export const CARD_AT = 9;
 export const CARD_SECONDS = 6;
 
-/** The song Yung Lean plays (the Score's 'ending'): the game's own, never a real song's title. */
-export const SONG = { artist: 'Yung Lean', title: 'Five Voices Home' };
+/** The song Yung Lune plays (the Score's 'ending'): the game's own, never a real song's title. */
+export const SONG = { artist: 'Yung Lune', title: 'Five Voices Home' };
 /** What Goldgrin says when the king of the sad side of the world comes on. */
 export const GOLDGRIN_LINE = 'There he is.';
 
@@ -36,12 +36,12 @@ export const PLUS = { hp: 1.5, atk: 1.5 } as const;
 
 /** The credits, top to bottom. */
 export const CREDITS: readonly string[] = [
-  'GINSENG IMPACT',
+  'COBALT REVERIE',
   'The Silent Kingdom',
   '',
   'The five voices came home.',
   'The Stone Head opened its eyes.',
-  'Yung Lean sang. The plaza heard him.',
+  'Yung Lune sang. The plaza heard him.',
   'Goldgrin found him.',
   '',
   'Sir Aldric · The Weary Sentinel',

@@ -55,7 +55,7 @@ export const CHESTS: ChestDef[] = [
   // A hoard half-buried in the dunes south of the desert's crystal sentries: the bucket under the gold.
   { id: 'desert-mimic', zone: 'island', x: 56, z: 48, kind: 'mimic', respawn: CHEST_RESPAWN, shards: [40, 100],
     table: [{ itemId: 'sentinel-core', chance: 0.35 }, { itemId: 'croc-hide', chance: 0.5 }, { itemId: 'rot-salve', chance: 0.3 }, { itemId: 'witch-staff', chance: 0.06 }] },
-  // ----- Yung Lean's kingdom -----
+  // ----- Yung Lune's kingdom -----
   // At the threshold of the Skeleton Court's treasury (its west wing: the stone throne, the coin blocks, the galaxy
   // knights 11 m north), 2.2 m south of the crystals seeded over x 969.9..985.2, z -99.65..-79.85 (LeanQuarter.ts, a
   // scatter no test can reproduce) and 5.5 m west of the south-west dragon fountain (979.22, -76.55).

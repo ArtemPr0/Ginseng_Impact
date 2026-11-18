@@ -46,7 +46,7 @@ export const PARTS: readonly Part[] = ['kick', 'snare', 'hats', 'bass', 'pad', '
 export const MELODIC: ReadonlySet<Part> = new Set<Part>(['bass', 'pad', 'pluck', 'bells', 'choir', 'drone']);
 /** Each part's default register, in semitones from the chord as written. */
 export const REGISTER: Record<Part, number> = { kick: 0, snare: 0, hats: 0, bass: -24, pad: 0, pluck: 12, bells: 12, choir: 0, drone: -12, riser: 0 };
-/** Which song each zone plays (every quarter of the kingdom shares the Lean Quarter's beat; the tree house keeps the island's). */
+/** Which song each zone plays (every quarter of the kingdom shares the Lune Quarter's beat; the tree house keeps the island's). */
 export const SONG_FOR_ZONE: Record<Zone, SongId> = {
   island: 'island', galaxy: 'lean', sunken: 'sunken', vale: 'vale', graveyard: 'graveyard', dream: 'dream',
   treehouse: 'island', 'tavern-room': 'tavern', 'crypt-room': 'tavern', 'castle-hall': 'island',
@@ -126,7 +126,7 @@ const island: Song = {
   },
 };
 
-/** The Lean Quarter: the kingdom's cloud-rap beat as it was (70 BPM, kick and 808 on 1, the and of 2 and 3, a half-time snare, hats with a roll every fourth bar, a dreamy pad over Am F C G). */
+/** The Lune Quarter: the kingdom's cloud-rap beat as it was (70 BPM, kick and 808 on 1, the and of 2 and 3, a half-time snare, hats with a roll every fourth bar, a dreamy pad over Am F C G). */
 const lean: Song = {
   id: 'lean', bpm: 70, root: 57, scale: [...SCALES.minor], bars: 4, gain: 0.9,
   chords: [[0, 2, 4], [-2, 0, 2], [2, 4, 6], [-1, 1, 3]],

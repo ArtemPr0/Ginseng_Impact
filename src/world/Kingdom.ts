@@ -1,5 +1,5 @@
 /**
- * Yung Lean's kingdom (the realm beyond the portal): a vaporwave ink-wash sky with wireframe computers and a grid on
+ * Yung Lune's kingdom (the realm beyond the portal): a vaporwave ink-wash sky with wireframe computers and a grid on
  * the horizon, a pale crescent and a spinning holographic CD-ROM for moons, slow pixel snow that dissolves before it
  * reaches you, low pink blossom fog, a floor of cracked polished porcelain and marble laid like a chessboard (it
  * reflects) with neon-blue ore veins, tea streams with stone lotus drifting down them, and giant lean cups for islands
@@ -609,7 +609,7 @@ export interface Kingdom {
 
 /**
  * Builds the kingdom's sky, air, floor, streams and cup islands into the realm. `foundSound` is called when the hero
- * picks up the lost sound on the far cup (Yung Lean's quest); `soundWanted` says whether it is there to find.
+ * picks up the lost sound on the far cup (Yung Lune's quest); `soundWanted` says whether it is there to find.
  */
 export function buildKingdom(api: RealmApi, hooks: { soundWanted(): boolean; foundSound(): void }): Kingdom {
   const R = GALAXY;
@@ -713,7 +713,7 @@ export function buildKingdom(api: RealmApi, hooks: { soundWanted(): boolean; fou
   // The plaza stands on the kingdom sculpt (marble in the ground layers). Its walls are LeanQuarter's.
   // Two tea streams down the length of the plaza, either side of the road.
   // (Each 2 m outside the towers either side of the road: the west one from the head of Bucket Street, clear of its
-  // first house, to Yung Lean's hall; the east one from south of the Lean-Chucker's pavilion to the ring portals.)
+  // first house, to Yung Lune's hall; the east one from south of the Sap-Chucker's pavilion to the ring portals.)
   teaStream(api, [[R.x - 17.5, R.z - 8], [R.x - 19, R.z - 16], [R.x - 17.5, R.z - 27]], gy);
   teaStream(api, [[R.x + 18.5, R.z - 26.5], [R.x + 20.5, R.z - 13.25], [R.x + 18.5, R.z + 3.25], [R.x + 20.5, R.z + 19.75], [R.x + 18.5, R.z + 34.05]], gy);
   // The cup islands east of the plaza, joined by waves of lean (they used to be blocks with rope bridges).
@@ -735,7 +735,7 @@ export function buildKingdom(api: RealmApi, hooks: { soundWanted(): boolean; fou
     const d = Math.hypot(ax - D.x, az - D.z);
     leanWave(api, ax, az, D.x + ((ax - D.x) / d) * (D.r - 2), D.z + ((az - D.z) / d) * (D.r - 2), gy);
   }
-  // The lost sound, humming in the mist on the far cup (Yung Lean's quest).
+  // The lost sound, humming in the mist on the far cup (Yung Lune's quest).
   const soundAt = new Vector3(CUPS[2][0], gy + 1.6, CUPS[2][1]);
   const sound = new Group();
   const core = glowSprite(PALETTE.rune, 1.2, 0.9, true);

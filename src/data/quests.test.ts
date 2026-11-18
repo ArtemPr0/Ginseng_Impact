@@ -382,9 +382,9 @@ describe('the main story', () => {
     g.talk('croak', 'done');                // 'No, you must be sick or something'
     g.talk('trip', 'done');                 // licked anyway ('Changed your mind?'), and woke
     g.emit(kill('dmt-entity'));             // the Frog God, on the second trip
-    g.talk('sound', 'active');              // Yung Lean: the Bittersweet Blade
+    g.talk('sound', 'active');              // Yung Lune: the Bittersweet Blade
     g.emit(loot('lost-sound'));
-    g.talk('sound', 'done');                // Yung Lean: 'Take the signed cup.'
+    g.talk('sound', 'done');                // Yung Lune: 'Take the signed cup.'
     g.talk('bell', 'active');               // the Fish King
     g.emit(loot('drowned-bell'));
     g.talk('bell', 'done');                 // the Fish King: 'Keep it?'

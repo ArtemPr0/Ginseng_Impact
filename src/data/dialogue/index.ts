@@ -1,5 +1,5 @@
 /**
- * Every NPC's dialogue book in one place: the island (two books), Yung Lean's kingdom and the realms (the tree
+ * Every NPC's dialogue book in one place: the island (two books), Yung Lune's kingdom and the realms (the tree
  * house, the Crypt Bar, the Candle Tavern and the Vale, the Sunken City). Pure data for the Mind (src/game/Mind.ts).
  */
 import type { DialogueBook } from './types';

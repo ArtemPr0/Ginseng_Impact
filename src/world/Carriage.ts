@@ -1,5 +1,5 @@
 /**
- * The black-and-gold carriage of the Lean Quarter (DeXn5rSPxR8): Count Rattlewheel rides inside, smoking, and offers
+ * The black-and-gold carriage of the Lune Quarter (DeXn5rSPxR8): Count Rattlewheel rides inside, smoking, and offers
  * you a smoke and a drink; take the reins and it is yours to drive about the quarters, faster than you can run.
  * W/S drive (up to 9 m/s, a crawl backwards), A/D steer, Space or F climbs down. It stops at walls and drops, and keeps
  * to the kingdom's floors.

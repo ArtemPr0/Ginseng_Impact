@@ -10,7 +10,7 @@ describe('voices', () => {
   });
 
   it("Goldgrin's line is a managed voice, with its caption", () => {
-    expect(VOICES['where-is-young-lean']?.text).toBe('Where is Young Lean?');
+    expect(VOICES['where-is-young-lean']?.text).toBe('Where is Young Lune?');
   });
 
   it('every line is rendered, and every rendered file is a line the voices script knows', () => {

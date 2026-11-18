@@ -1,6 +1,6 @@
 import { PALETTE } from '../render/palette';
 
-/** Ginseng elements (Genshin reskin): Lunar=Cryo, Blood=Pyro, Astral=Electro, Fog=Anemo, Stone=Geo, Rot=Dendro, Tide=Hydro. */
+/** Elements: Lunar=Cryo, Blood=Pyro, Astral=Electro, Fog=Anemo, Stone=Geo, Rot=Dendro, Tide=Hydro. */
 export type Element = 'lunar' | 'blood' | 'astral' | 'fog' | 'stone' | 'rot' | 'tide';
 
 export const ELEMENT_COLOR: Record<Element, number> = {

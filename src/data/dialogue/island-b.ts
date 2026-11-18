@@ -257,24 +257,24 @@ const VRAK: NpcDialogue = {
   ],
 };
 
-// Goldgrin: asks after Young Lean and gets the name slightly wrong every time; at the end he finally says "There he is."
+// Goldgrin: asks after Young Lune and gets the name slightly wrong every time; at the end he finally says "There he is."
 const GOLDGRIN: NpcDialogue = {
   persona: {
     id: 'cup-gnome', district: 'island', knows: ['galaxy', 'treehouse'], rumourDelay: 60, tone: 'warm',
-    gag: 'Where is Young Lean? The name slips a little further each visit (met 1, 3, 6); at the ending: "There he is."',
-    about: 'A gnome on the flagstone road where the heroes wake, with a gold grill, a gold chain and two purple cups: one for him, one for when Young Lean shows up.',
+    gag: 'Where is Young Lune? The name slips a little further each visit (met 1, 3, 6); at the ending: "There he is."',
+    about: 'A gnome on the flagstone road where the heroes wake, with a gold grill, a gold chain and two purple cups: one for him, one for when Young Lune shows up.',
   },
   lines: [
-    { id: 'cup-gnome.greet.first', slot: 'greet', text: 'Where is Young Lean? Tall fella. Sad songs. Big coat. You seen him?', when: { metMax: 0 }, once: true },
-    { id: 'cup-gnome.greet.lane', slot: 'greet', text: 'You again. Seen Yung Lane yet? Lane. Lean. The sad one, with the coat.', when: { metMin: 1, metMax: 2 } },
-    { id: 'cup-gnome.greet.glean', slot: 'greet', text: 'Any word on Yon Glean? I asked a knight; the knight asked me back. We are both still here.', when: { metMin: 3, metMax: 5 } },
-    { id: 'cup-gnome.greet.lien', slot: 'greet', text: 'Jung Lien. No. Yung Leen. No. The one with the throne. You know the one. Where.', when: { metMin: 6 } },
+    { id: 'cup-gnome.greet.first', slot: 'greet', text: 'Where is Young Lune? Tall fella. Sad songs. Big coat. You seen him?', when: { metMax: 0 }, once: true },
+    { id: 'cup-gnome.greet.lane', slot: 'greet', text: 'You again. Seen Yung Loon yet? Loon. Lune. The sad one, with the coat.', when: { metMin: 1, metMax: 2 } },
+    { id: 'cup-gnome.greet.glean', slot: 'greet', text: 'Any word on Yon Dune? I asked a knight; the knight asked me back. We are both still here.', when: { metMin: 3, metMax: 5 } },
+    { id: 'cup-gnome.greet.lien', slot: 'greet', text: 'Jung Lyon. No. Yung Loony. No. The one with the throne. You know the one. Where.', when: { metMin: 6 } },
     { id: 'cup-gnome.greet.there', slot: 'greet', text: 'There he is.', when: { quest: ['silence', 'ended'] }, weight: 20 },
 
-    { id: 'cup-gnome.react.skeleton', slot: 'react', text: 'You put out the campfire boys. They never knew where Young Lean was either, but they listened.', when: { event: 'kill', enemy: 'skeleton' } },
-    { id: 'cup-gnome.react.cyclops', slot: 'react', text: 'The big eye in the pond, dead. Yung Lane did not walk out from behind it. I keep checking.', when: { event: 'kill', enemy: 'cyclops' } },
+    { id: 'cup-gnome.react.skeleton', slot: 'react', text: 'You put out the campfire boys. They never knew where Young Lune was either, but they listened.', when: { event: 'kill', enemy: 'skeleton' } },
+    { id: 'cup-gnome.react.cyclops', slot: 'react', text: 'The big eye in the pond, dead. Yung Loon did not walk out from behind it. I keep checking.', when: { event: 'kill', enemy: 'cyclops' } },
     { id: 'cup-gnome.react.lurker', slot: 'react', text: 'The thing in the lily pond, gone. If he was under there, he can come up now. He was not. I hoped.', when: { event: 'kill', enemy: 'lurker' } },
-    { id: 'cup-gnome.react.boss', slot: 'react', text: '{lastBoss}. A big one. Was Yon Glean watching? He likes big sad things. He would have liked that.', when: { event: 'kill', boss: true } },
+    { id: 'cup-gnome.react.boss', slot: 'react', text: '{lastBoss}. A big one. Was Yon Dune watching? He likes big sad things. He would have liked that.', when: { event: 'kill', boss: true } },
     { id: 'cup-gnome.react.hurt', slot: 'react', text: 'You are bleeding. Have a sip. Not that cup, that cup is his. This one. No. Also his.', when: { event: 'hurt' } },
     { id: 'cup-gnome.react.down', slot: 'react', text: 'You fell out there. I stood up, and both cups stood up with me. We sat when you got up.', when: { event: 'down' } },
     { id: 'cup-gnome.react.sip', slot: 'react', text: 'You sip like him. Slow, looking at nothing. Are you him? No. He is taller. You are close, though.', when: { event: 'feat', feat: 'sip', hero: 'knight' } },
@@ -290,14 +290,14 @@ const GOLDGRIN: NpcDialogue = {
 
     { id: 'cup-gnome.topic.cups', slot: 'topic', ask: 'About your two cups', text: 'One for me, one for when he shows up. His has been full three winters. It does not go off. I check.' },
     { id: 'cup-gnome.topic.brother', slot: 'topic', ask: 'About your brother Glintgrin', text: 'Glintgrin. Tree house, round door, diamond grill. He wants a signed cup. I just want the man.' },
-    { id: 'cup-gnome.topic.who', slot: 'topic', ask: 'Who is Young Lean?', text: 'Tall. Sad songs. Big coat. Sits on a white throne past the portal. It cracks. That is all I know.' },
+    { id: 'cup-gnome.topic.who', slot: 'topic', ask: 'Who is Young Lune?', text: 'Tall. Sad songs. Big coat. Sits on a white throne past the portal. It cracks. That is all I know.' },
     { id: 'cup-gnome.topic.signed', slot: 'topic', ask: 'About this signed cup', text: 'His name, in purple. He touched that cup. Hold it up. Higher. Thank you. You can go now.', when: { item: 'signed-cup' }, weight: 4 },
 
     { id: 'cup-gnome.bye.say', slot: 'bye', text: 'If you see him, say Goldgrin. He will not know it. Say it anyway.' },
     { id: 'cup-gnome.bye.here', slot: 'bye', text: 'Go on. I will be here. I am very good at being here.' },
-    { id: 'cup-gnome.bye.word', slot: 'bye', text: 'Young... Lean. Lean. I have said it so often it has stopped being a word. Go. Find the word.', when: { metMin: 10 }, weight: 2 },
+    { id: 'cup-gnome.bye.word', slot: 'bye', text: 'Young... Lune. Lune. I have said it so often it has stopped being a word. Go. Find the word.', when: { metMin: 10 }, weight: 2 },
 
-    { id: 'cup-gnome.bark.where', slot: 'bark', text: 'Where is Young Lean?' },
+    { id: 'cup-gnome.bark.where', slot: 'bark', text: 'Where is Young Lune?' },
     { id: 'cup-gnome.bark.cups', slot: 'bark', text: 'Two cups. One is his.' },
     { id: 'cup-gnome.bark.tall', slot: 'bark', text: 'Tall fella. Sad songs.' },
     { id: 'cup-gnome.bark.coat', slot: 'bark', text: 'Big coat. See one from up there?', when: { event: 'feat', feat: 'fly' } },

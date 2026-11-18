@@ -8,7 +8,7 @@
 import { BufferAttribute, BufferGeometry, Vector3, type Object3D, type SkinnedMesh } from 'three';
 import type { HitMaterial } from '../audio/CombatSfx';
 
-export type Part = 'head' | 'leftArm' | 'rightArm' | 'leftHand' | 'rightHand';
+export type Part = 'head' | 'leftArm' | 'rightArm' | 'leftHand' | 'rightHand' | 'leftLeg' | 'rightLeg';
 
 /** The bone each part hangs from (Mixamo names, as Meshy rigs use them). */
 export const PART_BONE: Record<Part, RegExp> = {
@@ -17,6 +17,9 @@ export const PART_BONE: Record<Part, RegExp> = {
   rightArm: /rightforearm$/i,
   leftHand: /lefthand$/i,
   rightHand: /righthand$/i,
+  // Below the knee (the shin and the foot).
+  leftLeg: /leftleg$/i,
+  rightLeg: /rightleg$/i,
 };
 
 /** Skeleton indices of `bone` and every bone under it in `mesh`'s skeleton. */
@@ -127,18 +130,18 @@ export function maimMult(lostArms: number): number {
   return lostArms <= 0 ? 1 : lostArms === 1 ? 0.65 : 0.4;
 }
 
-/** The red of blood (drops, stains, the wound inside a cut). */
-export const BLOOD_RED = 0x6a0a10;
+/** Where a fleshy part pops off: a pale gold puff, like a toy's limb popping out of its socket. */
+export const POP_GOLD = 0xffe3a0;
 
 /**
- * What comes out where a part comes off. Since 2026-11-17 (the user's call, overturning 11-16's "no blood"): flesh
- * bleeds red; ghosts puff their element's glow; bone its dust, stone its grit.
+ * What comes out where a part comes off. Award cut (the user's call of 2026-11-18, "remove the blood, make it more fun"):
+ * no blood anywhere; flesh pops off clean with a gold puff; ghosts puff their element's glow; bone its dust, stone its grit.
  */
 export function woundOf(material: HitMaterial, element: number): { blood: boolean; glow: boolean; color: number } {
   if (material === 'bone') return { blood: false, glow: false, color: 0xd9d2bf };
   if (material === 'stone') return { blood: false, glow: false, color: 0x8a8fa6 };
   if (material === 'ghost') return { blood: false, glow: true, color: element };
-  return { blood: true, glow: false, color: BLOOD_RED };
+  return { blood: false, glow: true, color: POP_GOLD };
 }
 
 /**
@@ -203,19 +206,24 @@ export function capCut(g: BufferGeometry): BufferGeometry {
 /**
  * Wear: a mob comes apart as its health drops (the user's call of 2026-11-16, "after a few hits the mob should start
  * losing some parts of the body based on % of health remaining so he looks weakened"). A blow that takes its health
- * past 70 % takes a hand, past 45 % an arm; bosses only at 50 % and 25 %. (The Mixamo rigs have no ear or horn bones,
+ * past 75 % takes an arm, past 50 % a leg, past 15 % (almost dead) the head (award cut, 2026-11-18); bosses a hand at 50 % and an arm at 25 %. (The Mixamo rigs have no ear or horn bones,
  * so there is no smaller chip stage.)
  */
-export type Wear = 'hand' | 'arm';
+export type Wear = 'hand' | 'arm' | 'leg' | 'head';
 
 export function wearCrossed(before: number, after: number, boss: boolean): Wear[] {
-  const marks: Array<[number, Wear]> = boss ? [[0.5, 'hand'], [0.25, 'arm']] : [[0.7, 'hand'], [0.45, 'arm']];
+  const marks: Array<[number, Wear]> = boss ? [[0.5, 'hand'], [0.25, 'arm']] : [[0.75, 'arm'], [0.5, 'leg'], [0.15, 'head']];
   return marks.filter(([m]) => before > m && after <= m).map(([, w]) => w);
 }
 
 /** The part `wear` takes from a mob hit on `side`, missing `lost` (the other side when this one is gone). */
 export function wearPart(wear: Wear, side: 'left' | 'right', lost: Set<string>): Part | null {
+  if (wear === 'head') return lost.has('head') ? null : 'head';
   const other = side === 'left' ? 'right' : 'left';
+  if (wear === 'leg') {
+    for (const s of [side, other]) if (!lost.has(`${s}Leg`)) return `${s}Leg` as Part;
+    return null;
+  }
   for (const s of [side, other]) {
     const arm = `${s}Arm` as Part, hand = `${s}Hand` as Part;
     if (lost.has(arm)) continue;
@@ -230,6 +238,12 @@ export function weakness(hpShare: number): { pace: number; hunch: number } {
   if (hpShare >= 0.3) return { pace: 1, hunch: 0 };
   const f = 1 - Math.max(0, hpShare) / 0.3;
   return { pace: 0.85 - 0.15 * f, hunch: 0.2 + 0.3 * f };
+}
+
+/** A mob's pace for the legs it has left: hobbling on one, dragging itself on none. */
+export function limp(lost: Set<string>): number {
+  const n = (lost.has('leftLeg') ? 1 : 0) + (lost.has('rightLeg') ? 1 : 0);
+  return n === 0 ? 1 : n === 1 ? 0.6 : 0.35;
 }
 
 /** Sides of the body that have lost a hand or an arm (for maimMult). */

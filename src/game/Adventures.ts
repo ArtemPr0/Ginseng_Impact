@@ -1,6 +1,6 @@
 /**
  * The side adventures around the quests: carrying Croak in a sack, the Frog King's dream, riding a river boat with the
- * rowers and their beer, Yung Lean's challenge. Owns the quest state, the wallet the quest graph pays through, and what
+ * rowers and their beer, Yung Lune's challenge. Owns the quest state, the wallet the quest graph pays through, and what
  * F does before the usual targets (loot, talk). The conversations come from the Story once main.ts attaches one.
  */
 import { Group, Vector3 } from 'three';
@@ -48,7 +48,7 @@ export interface AdventureDeps {
   debuffs(): Array<{ name: string; left: number }>;
   /** The world swirls (Renderer.trip). */
   trip?: (strength: number, seconds: number) => void;
-  /** Bosses outside the spawn list (Yung Lean off his throne). */
+  /** Bosses outside the spawn list (Yung Lune off his throne). */
   fight: { spawnBoss(kind: EnemyKind, x: number, z: number, yaw: number): Enemy; despawn(e: Enemy): void };
   /** The game's event bus: the feats here (the lick, the ale) and every quest step are announced on it. */
   events?: Events;
@@ -80,7 +80,7 @@ export class Adventures {
       give: (id) => { d.inventory.add(id, 1); d.audio.loot(itemDef(id)?.rarity ?? 4); d.hud.announce(itemDef(id)?.name ?? id); },
       pay: (n) => { d.inventory.shards += n; d.audio.coins(6); d.hud.announce(`+${n} Gold Coins`); },
     };
-    // A kill's reward (the Third Eye, the Grave Crown, Yung Lean's purse) is paid into the same purse.
+    // A kill's reward (the Third Eye, the Grave Crown, Yung Lune's purse) is paid into the same purse.
     this.quests.wallet = this.wallet;
     this.sack.visible = false;
     void loadModelOrWarn('croak-bag', MODELS['croak-bag']?.label).then((g) => {
@@ -195,7 +195,7 @@ export class Adventures {
     this.d.teleport(x, this.d.world.heights.heightAt(x, z), z, Math.PI, 'You wake beside the Frog King');
   }
 
-  /** Picks up the lost sound on the far cup (Yung Lean's quest): into the bag, and on the bus as a pickup. */
+  /** Picks up the lost sound on the far cup (Yung Lune's quest): into the bag, and on the bus as a pickup. */
   foundSound(): void {
     if (this.quests.stage('sound') !== 'active') return;
     this.d.inventory.add('lost-sound', 1);
@@ -205,7 +205,7 @@ export class Adventures {
     this.d.hud.announce('The Lost Sound');
   }
 
-  /** Yung Lean off his throne: the seated king gives way to the boss in front of it until he is beaten or left. */
+  /** Yung Lune off his throne: the seated king gives way to the boss in front of it until he is beaten or left. */
   private kingFight: { e: Enemy; t: number; beatenFor: number } | null = null;
 
   private challengeKing(): void {
@@ -215,7 +215,7 @@ export class Adventures {
     npc.object.visible = false;
     const e = this.d.fight.spawnBoss('rift-king', npc.pos.x, npc.pos.z + 3, Math.PI / 2);
     this.kingFight = { e, t: 0, beatenFor: 0 };
-    this.d.hud.announce('Yung Lean rises from the throne');
+    this.d.hud.announce('Yung Lune rises from the throne');
   }
 
   /** The Grave Cyclops the candle ring raised (null when none), and whether the ring waits for you to step out first. */
@@ -267,7 +267,7 @@ export class Adventures {
       // The purse is for the first win (the graph's 'crown', paid once: his death may have paid it already); after
       // that the fight is its own reward (and his drops).
       this.quests.step('crown', 'done', this.wallet);
-      this.d.hud.announce('Yung Lean sits back down');
+      this.d.hud.announce('Yung Lune sits back down');
     }
     this.kingFight = null;
   }

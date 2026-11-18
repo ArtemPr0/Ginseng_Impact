@@ -1,5 +1,5 @@
 /**
- * Yung Lean's kingdom as the Lean Quarter (round 6, the @returndark reels): every lean sipper, the gold, the
+ * Yung Lune's kingdom as the Lune Quarter (round 6, the @returndark reels): every lean sipper, the gold, the
  * diamonds and the dragons live here, in quarters off the plaza (data/world.ts LEAN_QUARTER):
  *  - the Skeleton Court, north (Def4LDkxikA, DeXn5rSPxR8, DeOemU1BOZF): the dragon throne, the lean fountains in a
  *    purple mist, the treasury, the skeleton lord's pavilion with his purple smoke, the galaxy bottles;

@@ -164,7 +164,7 @@ export function darkHollow(x: number, y: number, z: number, r: number, color: nu
 }
 
 /**
- * The Lean Quarter's floors as one ground (they were four rectangles meeting in straight seams): flagstones in the
+ * The Lune Quarter's floors as one ground (they were four rectangles meeting in straight seams): flagstones in the
  * court, cobbles down Bucket Street, purple-cracked flagstones in the castle yard, snow in the chapel's quarter. Where
  * two meet they blend over several metres along a wandering, noise-warped border, and they fray out onto the plaza's
  * porcelain in patches. Rectangles are [x0, x1, z0, z1]; nothing is drawn outside them (the void) or in the moat.

@@ -523,7 +523,7 @@ export function poolWater(x: number, z: number, r: number, level: number): Landm
 }
 
 /**
- * A still rectangle of reflecting water, `w` × `d` metres at `level`, turned `yaw` (the Lean Quarter's purple moat:
+ * A still rectangle of reflecting water, `w` × `d` metres at `level`, turned `yaw` (the Lune Quarter's purple moat:
  * pass lean colours). Colours as waterMaterial.
  */
 export function waterSheet(x: number, z: number, w: number, d: number, level: number, colors: [number, number, number] = [0x071a66, 0x2c78ff, 0xa8d0ff], yaw = 0): Landmark {

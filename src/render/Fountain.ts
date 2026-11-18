@@ -1,5 +1,5 @@
 /**
- * A tiered fountain's water, centred on its model (the Lean Quarter's lean fountains, Def4LDkxikA): a jet over the
+ * A tiered fountain's water, centred on its model (the Lune Quarter's lean fountains, Def4LDkxikA): a jet over the
  * finial falling into the upper bowl, a ring of water spilling from the bowl's lip down into the basin (a curtain, not
  * a flat ribbon), and the basin's and the bowl's surfaces rippling where the water lands.
  */

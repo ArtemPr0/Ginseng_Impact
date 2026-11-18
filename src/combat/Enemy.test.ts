@@ -182,3 +182,16 @@ describe('dying while knocked down (review 2026-11-16)', () => {
     expect(Math.hypot(e.object.rotation.x, e.object.rotation.z)).toBeLessThan(0.05);
   });
 });
+
+describe('legs off (award cut, 2026-11-18)', () => {
+  it('a mob that lost a leg moves at 60 % of its pace, both legs 35 %', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const e = new Enemy(ENEMY_DEFS.beast, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
+    const p0 = e.pace;
+    e.lost.add('leftLeg');
+    expect(e.pace).toBeCloseTo(p0 * 0.6);
+    e.lost.add('rightLeg');
+    expect(e.pace).toBeCloseTo(p0 * 0.35);
+  });
+});

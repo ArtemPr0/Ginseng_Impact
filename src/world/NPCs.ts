@@ -120,7 +120,7 @@ export const NPC_DEFS: NpcDef[] = [
     // (The chain-mail knight of Bucket Street, DeaqHWJBBPw: the court's guard wears the faceted mail now.)
     model: 'mail-knight', accent: PALETTE.electric,
     lines: ['The King is inside. Mind the porcelain.', 'I stand here so the snow stays out. Mostly it does not.'],
-    // In the doorway of Yung Lean's hall (its opening is x 997-1003 at z -26.05), stepping aside for the hero.
+    // In the doorway of Yung Lune's hall (its opening is x 997-1003 at z -26.05), stepping aside for the hero.
     behaviour: { kind: 'guard', yaw: Math.PI / 2, aside: [1004.6, -24.35], asideYaw: Math.PI, trigger: 7, line: 'guard-cool', pose: 'watch' },
   },
   {
@@ -209,11 +209,11 @@ export const NPC_DEFS: NpcDef[] = [
     lines: ['...hic.'],
     behaviour: { kind: 'stand', pose: 'sit', yaw: Math.PI / 2 },
   },
-  // The user's own gnome (docs/reference/frames/cup-gnome.png): sips his cup and asks after Young Lean.
+  // The user's own gnome (docs/reference/frames/cup-gnome.png): sips his cup and asks after Young Lune.
   {
     id: 'cup-gnome', name: 'Goldgrin', title: 'Gnome of the Purple Cup', weapon: 'staff',
     model: 'cup-gnome', accent: PALETTE.dusk,
-    lines: ['Where is Young Lean?', 'Tall fella. Sad songs. Big coat. You seen him?', 'Two cups. One for me, one for when he shows up.'],
+    lines: ['Where is Young Lune?', 'Tall fella. Sad songs. Big coat. You seen him?', 'Two cups. One for me, one for when he shows up.'],
     behaviour: { kind: 'stand', pose: 'drink', yaw: Math.atan2(59 - 64, 0 - 6.5) },
     voice: { url: voiceUrl('where-is-young-lean'), caption: VOICES['where-is-young-lean'].text, every: 7, range: 16 },
     sipAt: 0.34,
@@ -255,9 +255,9 @@ export const NPC_DEFS: NpcDef[] = [
     shop: [{ itemId: 'lotus-tea', price: 30 }],
   },
   {
-    id: 'yunglean', name: 'Yung Lean', title: 'King of the Sad Side of the World', weapon: 'sword',
+    id: 'yunglean', name: 'Yung Lune', title: 'King of the Sad Side of the World', weapon: 'sword',
     model: 'rift-king', accent: PALETTE.dusk,
-    lines: ['Bittersweet... everything is bittersweet.', 'The porcelain cracks easily. Walk soft.', 'Ginseng in the floor, snow in the sky. It is enough. It is never enough.'],
+    lines: ['Bittersweet... everything is bittersweet.', 'The porcelain cracks easily. Walk soft.', 'Porcelain in the floor, snow in the sky. It is enough. It is never enough.'],
     behaviour: { kind: 'stand', pose: 'throne', yaw: Math.PI / 2 },
     // His idle line, when you have been standing around near him a while.
     voice: { url: voiceUrl('lean-idle'), caption: 'Bittersweet... everything is bittersweet. Do you happen to have any iced tea on you? No? Shame.', every: 70, range: 9, firstAfter: 25 },
@@ -271,7 +271,7 @@ export const NPC_DEFS: NpcDef[] = [
   {
     id: 'market-a', name: 'Snaggle', title: 'Goblin Merchant of the Kingdom', weapon: 'sword',
     model: 'goblin', accent: PALETTE.witch,
-    lines: ['Crystal ball, slightly used, shows mostly next Tuesday.', 'Everything here is porcelain. Prices too: they crack.', 'Mind the lean waves. They have opinions.'],
+    lines: ['Crystal ball, slightly used, shows mostly next Tuesday.', 'Everything here is porcelain. Prices too: they crack.', 'Mind the moonsap waves. They have opinions.'],
     // Behind his stall between two of the purple houses, facing the street.
     behaviour: { kind: 'stand', pose: 'offer', yaw: Math.PI / 2 },
     shop: [{ itemId: 'moon-dew', price: 32 }, { itemId: 'rot-salve', price: 28 }],
@@ -283,7 +283,7 @@ export const NPC_DEFS: NpcDef[] = [
     behaviour: { kind: 'stand', pose: 'offer', yaw: -Math.PI / 2 },
     shop: [{ itemId: 'lotus-tea', price: 26 }],
   },
-  // --- Round 6: the Lean Quarter (@returndark reels DeXn5rSPxR8, Den1ausBXai, DeldocTvFiB, Def4LDkxikA) ---
+  // --- Round 6: the Lune Quarter (@returndark reels DeXn5rSPxR8, Den1ausBXai, DeldocTvFiB, Def4LDkxikA) ---
   {
     id: 'skeleton-lord', name: 'The Skeleton Lord', title: 'Who Breathes the Purple Smoke', weapon: 'sword',
     model: 'skeleton-lord', accent: PALETTE.dusk,
@@ -299,7 +299,7 @@ export const NPC_DEFS: NpcDef[] = [
   {
     id: 'potion-brewer', name: 'Merrow the Pourer', title: 'Keeper of the Galaxy Bottles', weapon: 'staff',
     model: 'wizard-npc', accent: PALETTE.dusk,
-    lines: ['Each bottle holds a little night sky. Shake it and the stars rearrange.', 'The fountains pour lean. Sip from the basins if you are brave, it spins the world.', 'Do not drink the one with the planet in it.'],
+    lines: ['Each bottle holds a little night sky. Shake it and the stars rearrange.', 'The fountains pour moonsap. Sip from the basins if you are brave, it spins the world.', 'Do not drink the one with the planet in it.'],
     behaviour: { kind: 'stand', pose: 'stir', yaw: Math.PI / 2 },
     shop: [{ itemId: 'lotus-tea', price: 30 }, { itemId: 'star-chart', price: 210 }],
   },
@@ -327,7 +327,7 @@ export const NPC_DEFS: NpcDef[] = [
   {
     id: 'crypt-red', name: 'Rattlebones', title: 'Regular of the Crypt Bar', weapon: 'sword',
     model: 'skeleton-red', accent: PALETTE.witch,
-    lines: ['Green eyes? Lean does that. To skeletons.', 'This coat was red when I bought it. So was I.', 'Cheers to the snow. It never asks for anything.'],
+    lines: ['Green eyes? Moonsap does that. To skeletons.', 'This coat was red when I bought it. So was I.', 'Cheers to the snow. It never asks for anything.'],
     behaviour: { kind: 'stand', yaw: Math.PI * 0.4 },
   },
   {
@@ -468,7 +468,7 @@ export class Npc {
   private guard: 'block' | 'step' | 'aside' = 'block';
   /** Set by the world: the doorway is free (its barrier comes down). */
   onStepAside?: () => void;
-  /** Out of the world for now (Croak in the sack, Yung Lean off his throne to fight): not drawn, not talked to, silent. */
+  /** Out of the world for now (Croak in the sack, Yung Lune off his throne to fight): not drawn, not talked to, silent. */
   get hidden(): boolean {
     return this.gone;
   }

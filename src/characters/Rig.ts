@@ -277,7 +277,7 @@ export class Rig {
   private snackIn: number = SHROOM.every[0];
   private readonly sparkles: Sprite[] = [];
   private tripLeft = 0;
-  /** Spin of the lean cyclone (radians about the vertical) and the lean flung off the blade. */
+  /** Spin of the moonsap cyclone (radians about the vertical) and the lean flung off the blade. */
   private spin = 0;
   private readonly flung: Array<{ s: Sprite; v: Vector3; age: number }> = [];
   /** Eased side-on turn of a shot (radians about the vertical). */
@@ -637,7 +637,7 @@ export class Rig {
   }
 
   /**
-   * Sir Aldric's lean cyclone (his burst): the cup tipped over the raised sword, then the spin, arms out and the
+   * Sir Aldric's moonsap cyclone (his burst): the cup tipped over the raised sword, then the spin, arms out and the
    * blade level, flinging lean off its tip; afterwards he unwinds to face forward again.
    */
   private animateCyclone(pose: RigPose, dt: number): void {
@@ -1474,7 +1474,7 @@ export class Rig {
   }
 
   /**
-   * Seated bodies sit up: some sit clips (Yung Lean's Chair_Sit) fold the torso flat over the thighs; a torso leaning
+   * Seated bodies sit up: some sit clips (Yung Lune's Chair_Sit) fold the torso flat over the thighs; a torso leaning
    * further than SIT_LEAN back (or a little forward) is turned at the lower spine until the neck is over the hips.
    */
   private sitUpright(pose: RigPose): void {

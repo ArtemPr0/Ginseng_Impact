@@ -3,14 +3,14 @@
  * Knuckles, Sir Gilt), the Candle Tavern and the street of the Dragon's Vale (Waxwick, Brannoc, Hilde, Verdigris,
  * the Reader, Sir Rowan, Old Penny, Tobble) and the Sunken City (the Diver, the Fish King). Pure data for the Mind.
  *
- * Quest flows carried here: 'lean' (Glintgrin wants a cup Yung Lean has signed), 'books' (Verdigris and the Reader
+ * Quest flows carried here: 'lean' (Glintgrin wants a cup Yung Lune has signed), 'books' (Verdigris and the Reader
  * want a book; Rattlebones sells the Old Ledger and the Reader takes it), 'penny' (Old Penny's two secrets) and
  * 'bell' (the Fish King's Drowned Bell, which the hero keeps). Lines only move stages: the stage advance sits on the
  * FIRST choice of a flow, so an abandoned panel loses nothing and nothing can be farmed, and every later line of a
  * flow is gated on the stage it belongs to. data/quests.ts charges and pays what the table below says, exactly once.
  */
 // QUEST GRAPH EXPECTATIONS (data/quests.ts pays these; lines only move stages):
-// lean: none→active (talk: Glintgrin, "Deal."): +lean-cup, the cup to be signed ; active→signed (kingdom: Yung Lean signs it, the cup for signed-cup) ; signed→done (talk: Glintgrin, "Hand over the cup"; accept it from active too when signed-cup is carried): -signed-cup, +1000 shards
+// lean: none→active (talk: Glintgrin, "Deal."): +lean-cup, the cup to be signed ; active→signed (kingdom: Yung Lune signs it, the cup for signed-cup) ; signed→done (talk: Glintgrin, "Hand over the cup"; accept it from active too when signed-cup is carried): -signed-cup, +1000 shards
 // books: none→active (talk: Rattlebones, "Buy it (60 Gold Coins)", the choice is gated minShards 60): -60 shards, +old-ledger (Verdigris and the Reader only ask, and add a journal note) ; active→done (talk: the Reader, "Give him the book"): -old-ledger, the castle's falls brighten
 // penny: none→secret (talk: Old Penny, "Here. Twenty.", gated minShards 20): -20 shards ; secret→done (talk: Old Penny, "Forty, then.", gated minShards 40 and metMin 2): -40 shards, +lunar-charm
 // bell: none→active (talk: the Fish King, "I will find it.") ; active→found (graph: the Drowned Bell picked up in the lane behind the throne): +drowned-bell ; found→done (talk: the Fish King, "Keep it?"): +700 shards, the hero keeps drowned-bell
@@ -31,7 +31,7 @@ const BROTHER: LineDef[] = [
   { id: 'brother.react.cyclops', slot: 'react', text: 'The cyclops at the pool. The one with the throwing arm. The tree felt that one go down.', when: { event: 'kill', enemy: 'cyclops' } },
   { id: 'brother.react.boss', slot: 'react', text: 'Word came up the stairs: {lastBoss} is done. Bro. I am telling Goldgrin you are a big deal.', when: { event: 'kill', boss: true } },
   { id: 'brother.react.ghoul', slot: 'react', text: 'Heard you splashed a Styro-Ghoul in the kingdom. They cry on the way down. In tune.', when: { event: 'kill', enemy: 'styro-ghoul' } },
-  { id: 'brother.react.lean', slot: 'react', text: 'You fought Yung Lean? Bro. Bro. Did he sign anything while he was down?', when: { event: 'kill', enemy: 'rift-king' }, weight: 2 },
+  { id: 'brother.react.lean', slot: 'react', text: 'You fought Yung Lune? Bro. Bro. Did he sign anything while he was down?', when: { event: 'kill', enemy: 'rift-king' }, weight: 2 },
   { id: 'brother.react.hurt', slot: 'react', text: 'Bro, you are leaking. Stairs, not the rug. Goldgrin counts the stains.', when: { event: 'hurt' } },
   { id: 'brother.react.down', slot: 'react', text: 'You went down out there? Bro. Carry a cup. Nobody falls holding a cup; the cup will not allow it.', when: { event: 'down' } },
   { id: 'brother.react.fly', slot: 'react', text: 'You flew up to a tree house. Most people use the stairs, which exist.', when: { event: 'feat', feat: 'fly' } },
@@ -43,19 +43,19 @@ const BROTHER: LineDef[] = [
   { id: 'brother.react.levelup', slot: 'react', text: 'You got bigger in my house. Bro, do that outside. The planks creak.', when: { event: 'feat', feat: 'levelup' } },
   // topic: the quest 'lean' (the graph gives the cup at 'active'; at 'done' it takes the signed cup and pays the thousand)
   { id: 'brother.topic.ask', slot: 'topic', ask: 'Got any work?', voice: 'brother-greet', weight: 10, when: { quest: ['lean', 'none'], notItem: 'signed-cup' },
-    text: 'Yo. You know my brother Goldgrin? Always asking where Yung Lean is. Find him, get a cup signed, bring it here. I pay good. Diamond-grill good.',
+    text: 'Yo. You know my brother Goldgrin? Always asking where Yung Lune is. Find him, get a cup signed, bring it here. I pay good. Diamond-grill good.',
     choices: [
       { label: 'Deal.', action: 'quest:lean:active', to: 'brother.topic.deal' },
       { label: 'Why a cup?', to: 'brother.topic.why' },
       { label: 'Not my business.', action: 'close' },
     ] },
-  { id: 'brother.topic.deal', slot: 'topic', ask: 'Where do I find Yung Lean?', when: { quest: ['lean', 'active'] },
+  { id: 'brother.topic.deal', slot: 'topic', ask: 'Where do I find Yung Lune?', when: { quest: ['lean', 'active'] },
     text: 'Bet. Porcelain throne, past the galaxy portal. Get his name on the cup and bring it back here.',
     choices: [{ label: 'Why a cup?', to: 'brother.topic.why' }, { label: 'On it.', action: 'close' }] },
-  { id: 'brother.topic.why', slot: 'topic', ask: 'Why a signed cup?', text: 'Goldgrin has asked where Yung Lean is since we were tadpoles. A signed cup is a full stop.',
+  { id: 'brother.topic.why', slot: 'topic', ask: 'Why a signed cup?', text: 'Goldgrin has asked where Yung Lune is since we were tadpoles. A signed cup is a full stop.',
     choices: [{ label: 'Deal.', action: 'quest:lean:active', to: 'brother.topic.deal', when: { quest: ['lean', 'none'] } }, { label: 'On it.', action: 'close' }] },
   { id: 'brother.topic.wait', slot: 'topic', ask: 'No signed cup yet.', voice: 'brother-wait', weight: 6, when: { quest: ['lean', ['active', 'signed']], notItem: 'signed-cup' },
-    text: 'No cup, no coins. Yung Lean is somewhere past the portal. Sad, and rich.',
+    text: 'No cup, no coins. Yung Lune is somewhere past the portal. Sad, and rich.',
     choices: [{ label: 'Working on it.', action: 'close' }] },
   { id: 'brother.topic.have', slot: 'topic', ask: 'I brought the signed cup', weight: 10, when: { quest: ['lean', 'none'], item: 'signed-cup' },
     text: 'Bro. Is that his writing? You walked in with the whole job done. Say deal and I pay.',
@@ -64,17 +64,17 @@ const BROTHER: LineDef[] = [
     text: "Bro. That's his real signature. Here. Don't spend it all on cups.",
     choices: [{ label: 'Hand over the cup', action: 'quest:lean:done', to: 'brother.topic.paid-2' }] },
   { id: 'brother.topic.paid-2', slot: 'topic', ask: 'What will you do with the cup?', when: { quest: ['lean', 'done'] },
-    text: 'A thousand, diamond-grill good. Now I show him the cup and he asks where Young Lean is. I know, bro.',
+    text: 'A thousand, diamond-grill good. Now I show him the cup and he asks where Young Lune is. I know, bro.',
     choices: [{ label: 'Brothers.', action: 'close' }] },
   { id: 'brother.topic.after', slot: 'topic', ask: 'Did Goldgrin stop asking?', weight: 2, when: { quest: ['lean', 'done'] },
-    text: 'He looked at the cup, bro. He looked at it a long time. Then he asked where Young Lean was.',
+    text: 'He looked at the cup, bro. He looked at it a long time. Then he asked where Young Lune was.',
     choices: [{ label: 'Brothers.', action: 'close' }] },
   { id: 'brother.topic.grills', slot: 'topic', ask: 'About your diamond grills', text: 'The grills? Real diamonds. Mostly. The mostly is the part I could afford.',
     choices: [{ label: 'About the cup.', to: 'brother.topic.paid', when: { quest: ['lean', ['active', 'signed']], item: 'signed-cup' } }, { label: 'Nice.', action: 'close' }] },
   { id: 'brother.topic.door', slot: 'topic', ask: 'About the round door', text: 'The round door was here before the tree. The tree grew round it. Nobody asks the tree.',
     choices: [{ label: 'Fair.', action: 'close' }] },
   { id: 'brother.topic.silence', slot: 'topic', ask: 'About the quiet kingdom', when: { quest: ['silence', ['told', 'five', 'open']] },
-    text: 'The kingdom went quiet? Goldgrin never noticed. He just asks the quiet where Young Lean is.',
+    text: 'The kingdom went quiet? Goldgrin never noticed. He just asks the quiet where Young Lune is.',
     choices: [{ label: 'He has.', action: 'close' }] },
   // bye
   { id: 'brother.bye.door', slot: 'bye', text: 'Close the round door on your way out. Draughts.' },
@@ -93,7 +93,7 @@ const CRYPT_RED: LineDef[] = [
   { id: 'crypt-red.greet.first', slot: 'greet', text: 'A face with skin on it. We get one a century. Sit, before the candles notice.', when: { metMax: 0 } },
   { id: 'crypt-red.greet.first-knight', slot: 'greet', text: 'A knight with his own cup. House rule: you still buy one.', when: { metMax: 0, hero: 'knight' }, weight: 2 },
   { id: 'crypt-red.greet.again', slot: 'greet', text: 'You again. The coat is still red, since you were going to ask.', when: { metMin: 1, metMax: 2 } },
-  { id: 'crypt-red.greet.regular', slot: 'greet', text: 'Back. The lean has done nothing to your eyes. Give it time.', when: { metMin: 3 } },
+  { id: 'crypt-red.greet.regular', slot: 'greet', text: 'Back. The moonsap has done nothing to your eyes. Give it time.', when: { metMin: 3 } },
   { id: 'crypt-red.greet.wizard', slot: 'greet', text: 'A floating man in a bar. Stools are free. Floating looks like you are avoiding something.', when: { metMin: 1, hero: 'wizard' }, weight: 2 },
   // react
   { id: 'crypt-red.react.grave', slot: 'react', text: 'You put a grave-skeleton back down outside. Round here that is not murder. It is housekeeping.', when: { event: 'kill', enemy: 'grave-skeleton' } },
@@ -108,10 +108,10 @@ const CRYPT_RED: LineDef[] = [
   { id: 'crypt-red.react.sip', slot: 'react', text: 'The knight sips his own cup in my bar. The coat was red for less.', when: { event: 'feat', feat: 'sip', hero: 'knight' } },
   { id: 'crypt-red.react.fly', slot: 'react', text: 'You flew over the chapel. The graves looked up. They do not usually bother.', when: { event: 'feat', feat: 'fly' } },
   { id: 'crypt-red.react.archer', slot: 'react', text: 'Bow girl. Wren, is it? Every skeleton on that wall tried a bow once. The wall is the result.', when: { hero: 'archer' }, weight: 0.5 },
-  { id: 'crypt-red.react.wizard', slot: 'react', text: 'Orlan. Floating. Lean would put you down gently. It is what it does.', when: { hero: 'wizard' }, weight: 0.5 },
+  { id: 'crypt-red.react.wizard', slot: 'react', text: 'Orlan. Floating. Moonsap would put you down gently. It is what it does.', when: { hero: 'wizard' }, weight: 0.5 },
   { id: 'crypt-red.react.crit', slot: 'react', text: 'That hit outside had an echo. Even Knuckles stopped counting.', when: { event: 'feat', feat: 'crit' } },
   { id: 'crypt-red.react.chest', slot: 'react', text: 'Opened a chest in the snow quarter. If there was a coat in it, I would like to know what colour.', when: { event: 'feat', feat: 'chest' } },
-  { id: 'crypt-red.react.levelup', slot: 'react', text: 'Between the door and the bar you grew. Lean does that to the living. Briefly.', when: { event: 'feat', feat: 'levelup' } },
+  { id: 'crypt-red.react.levelup', slot: 'react', text: 'Between the door and the bar you grew. Moonsap does that to the living. Briefly.', when: { event: 'feat', feat: 'levelup' } },
   // topic: the book for 'books' (buying it is the quest's first step; the graph takes the sixty and hands over the ledger)
   { id: 'crypt-red.topic.ledger', slot: 'topic', ask: 'About the old ledger', weight: 6, when: { quest: ['books', 'none'], notItem: 'old-ledger' },
     text: "I own a ledger: a century of debts. The dragon's reader wants it. Sixty coins. The why is free.",
@@ -135,7 +135,7 @@ const CRYPT_RED: LineDef[] = [
   { id: 'crypt-red.topic.after-done', slot: 'topic', ask: 'The dragon is asleep on your ledger.', weight: 2, when: { quest: ['books', 'done'] },
     text: 'The dragon slept on my ledger, I hear. Page forty is under a dragon now. The debt is finally safe.',
     choices: [{ label: 'It is.', action: 'close' }] },
-  { id: 'crypt-red.topic.eyes', slot: 'topic', ask: 'About your green eyes', text: 'The lean did that. They were brown when I bought them. On the living it does other things.',
+  { id: 'crypt-red.topic.eyes', slot: 'topic', ask: 'About your green eyes', text: 'The moonsap did that. They were brown when I bought them. On the living it does other things.',
     choices: [{ label: 'Noted.', action: 'close' }] },
   { id: 'crypt-red.topic.coat', slot: 'topic', ask: 'About the red coat', text: 'This coat was red when I bought it. So was I. Now it is red and I am not. One of us kept a promise.',
     choices: [{ label: 'Noted.', action: 'close' }] },
@@ -164,7 +164,7 @@ const CRYPT_WITCH: LineDef[] = [
   { id: 'crypt-witch.react.grave4', slot: 'react', text: 'Four of the yard skeletons. Dear, leave some. They tip.', when: { event: 'kill', enemy: 'grave-skeleton', kills: ['grave-skeleton', 4] }, weight: 2 },
   { id: 'crypt-witch.react.bucket', slot: 'react', text: 'A bucket mimic on Bucket Street, I heard. They grin with all their teeth. No standards.', when: { event: 'kill', enemy: 'bucket' } },
   { id: 'crypt-witch.react.mail', slot: 'react', text: 'Heard a chain-mail knight went down on the street. Mail is for men who cannot commit to plate.', when: { event: 'kill', enemy: 'mail-knight' } },
-  { id: 'crypt-witch.react.chucker', slot: 'react', text: 'The Lean-Chucker, off his throne. He threw cups. Threw them. A lady pours.', when: { event: 'kill', enemy: 'lean-chucker' }, weight: 2 },
+  { id: 'crypt-witch.react.chucker', slot: 'react', text: 'The Sap-Chucker, off his throne. He threw cups. Threw them. A lady pours.', when: { event: 'kill', enemy: 'lean-chucker' }, weight: 2 },
   { id: 'crypt-witch.react.boss', slot: 'react', text: '{lastBoss}, they are saying. Say it once, dear. Boasting is for the living and the recently living.', when: { event: 'kill', boss: true } },
   { id: 'crypt-witch.react.hurt', slot: 'react', text: 'You are bleeding on my side of the bar. Knuckles has the side for bleeding. There is a sign.', when: { event: 'hurt' } },
   { id: 'crypt-witch.react.down', slot: 'react', text: 'Heard you fell in the snow. Face first? A lady goes down backwards, so the hat survives.', when: { event: 'down' } },
@@ -172,9 +172,9 @@ const CRYPT_WITCH: LineDef[] = [
   { id: 'crypt-witch.react.fly', slot: 'react', text: 'You flew past the chapel window. The hat would have gone. The hat stays on.', when: { event: 'feat', feat: 'fly' } },
   { id: 'crypt-witch.react.wizard', slot: 'react', text: 'Floating, Orlan. Hovering in a bar is fine. Hovering over a lady\'s cup is not.', when: { hero: 'wizard' }, weight: 0.5 },
   { id: 'crypt-witch.react.archer', slot: 'react', text: "Wren, you rode the bow in. One does not ride one's weapon, dear. One is seen riding it. Worse.", when: { hero: 'archer' }, weight: 0.5 },
-  { id: 'crypt-witch.react.levelup', slot: 'react', text: 'Suddenly more of you. It is the lean, dear. It took the flesh off me and I have never felt better.', when: { event: 'feat', feat: 'levelup' } },
+  { id: 'crypt-witch.react.levelup', slot: 'react', text: 'Suddenly more of you. It is the moonsap, dear. It took the flesh off me. Never felt better.', when: { event: 'feat', feat: 'levelup' } },
   { id: 'crypt-witch.react.chest', slot: 'react', text: 'A chest, opened. Was there a hat? There is never a hat. There was a hat once and I am wearing it.', when: { event: 'feat', feat: 'chest' } },
-  { id: 'crypt-witch.react.ale', slot: 'react', text: "Rowers' beer? I can smell it, dear, and I have no nose. There is lean right here.", when: { flag: 'ale' }, once: true },
+  { id: 'crypt-witch.react.ale', slot: 'react', text: "Rowers' beer? I can smell it, dear, and I have no nose. There is moonsap right here.", when: { flag: 'ale' }, once: true },
   { id: 'crypt-witch.react.crit', slot: 'react', text: 'That blow outside. The candles leaned. Candles have no standards; it is why I like them.', when: { event: 'feat', feat: 'crit' } },
   // topic
   { id: 'crypt-witch.topic.hat', slot: 'topic', ask: 'About the hat', text: 'The hat stays on. The head under it is optional. After the third cup it is a formality.',
@@ -256,7 +256,7 @@ const GOLD_KNIGHT: LineDef[] = [
   { id: 'gold-knight.react.grave3', slot: 'react', text: 'Three from the yard. To the yard. It is quieter. The wall will be louder.', when: { event: 'kill', enemy: 'grave-skeleton', kills: ['grave-skeleton', 3] }, weight: 2 },
   { id: 'gold-knight.react.galaxy', slot: 'react', text: 'To the galaxy knight. Heard he knelt before you. Then he did not. Then he did.', when: { event: 'kill', enemy: 'galaxy-knight' } },
   { id: 'gold-knight.react.ghoul', slot: 'react', text: 'To the Styro-Ghoul by the plaza, they say. His cup is empty. Ours are not.', when: { event: 'kill', enemy: 'styro-ghoul' } },
-  { id: 'gold-knight.react.chucker', slot: 'react', text: 'To the Lean-Chucker. He threw his cup at people. We raise ours. The difference is manners.', when: { event: 'kill', enemy: 'lean-chucker' }, weight: 2 },
+  { id: 'gold-knight.react.chucker', slot: 'react', text: 'To the Sap-Chucker. He threw his cup at people. We raise ours. The difference is manners.', when: { event: 'kill', enemy: 'lean-chucker' }, weight: 2 },
   { id: 'gold-knight.react.boss', slot: 'react', text: 'To {lastBoss}. Excellent company, I hear. Never left early. Left now.', when: { event: 'kill', boss: true } },
   { id: 'gold-knight.react.hurt', slot: 'react', text: 'A wound. To the wound; it is how the dead introduce themselves.', when: { event: 'hurt' } },
   { id: 'gold-knight.react.down', slot: 'react', text: 'Heard you went down in the snow quarter. To getting up. The dead admire it. We cannot.', when: { event: 'down' } },
@@ -355,7 +355,7 @@ const BRANNOC: LineDef[] = [
   { id: 'brannoc.react.chest', slot: 'react', text: 'A chest! Was it on a high shelf? Things on high shelves are better! It is known!', when: { event: 'feat', feat: 'chest' } },
   { id: 'brannoc.react.crit', slot: 'react', text: 'I heard that crack from here! The ceiling went up an inch! Raise it, quick, before it comes back!', when: { event: 'feat', feat: 'crit' } },
   { id: 'brannoc.react.bounce', slot: 'react', text: 'You bounced on an island mushroom! Higher than the ceiling? Then you beat me! Say it is not so!', when: { flag: 'bounce' }, once: true },
-  { id: 'brannoc.react.fountain', slot: 'react', text: 'The lean fountains! A basin! You cannot raise a basin! I have tried! Hilde has the scar!', when: { flag: 'fountain' }, once: true },
+  { id: 'brannoc.react.fountain', slot: 'react', text: 'The moonsap fountains! A basin! You cannot raise a basin! I have tried! Hilde has the scar!', when: { flag: 'fountain' }, once: true },
   // topic
   { id: 'brannoc.topic.candle', slot: 'topic', ask: 'About the candle in the cup', text: 'Raise it higher! The candle in the cup is for luck, not for drinking! Hilde drank hers! Look at her!',
     choices: [{ label: 'Higher.', action: 'close' }] },
@@ -397,7 +397,7 @@ const HILDE: LineDef[] = [
   { id: 'hilde.react.chest', slot: 'react', text: 'You opened a chest. My rule: if it is not ale, close it again.', when: { event: 'feat', feat: 'chest' } },
   { id: 'hilde.react.levelup', slot: 'react', text: 'Good, you can lift more. The bag under the table is heavy. You carry it when we leave. If.', when: { event: 'feat', feat: 'levelup' } },
   { id: 'hilde.react.crit', slot: 'react', text: 'That crack outside. Felt it in the braids. The head did not blink. I looked.', when: { event: 'feat', feat: 'crit' } },
-  { id: 'hilde.react.carriage', slot: 'react', text: "The skeleton's carriage, round and round the lean castle. Never arrives. Like my leaving.", when: { flag: 'carriage' }, once: true },
+  { id: 'hilde.react.carriage', slot: 'react', text: "The skeleton's carriage, round and round the moonsap castle. Never arrives. Like my leaving.", when: { flag: 'carriage' }, once: true },
   { id: 'hilde.react.archer', slot: 'react', text: 'Wren rode her bow in. I rode a barrel down the vale once. The barrel is the fourth braid.', when: { hero: 'archer' }, weight: 0.5 },
   // topic
   { id: 'hilde.topic.braids', slot: 'topic', ask: 'About your braids', text: 'Three braids for three wars. The fourth is for the ale. The fourth has seen the most action.',
@@ -435,7 +435,7 @@ const VALE_DRAGON: LineDef[] = [
   { id: 'vale-dragon.react.down', slot: 'react', text: 'You went down on my street. I dreamt it. In the dream you got up faster.', when: { event: 'down' } },
   { id: 'vale-dragon.react.fly', slot: 'react', text: 'You flew. Over me. Nothing flies over me. Things fly near me, and then they land, in me.', when: { event: 'feat', feat: 'fly' } },
   { id: 'vale-dragon.react.archer', slot: 'react', text: 'The girl with the bow. The bow flies. I had a sister like that. She was a bow, mostly.', when: { hero: 'archer' }, weight: 0.5 },
-  { id: 'vale-dragon.react.sip', slot: 'react', text: 'Lean. I smell it in your cup. The black one at the sky dock drinks it. He is thin. I am not thin.', when: { event: 'feat', feat: 'sip', hero: 'knight' } },
+  { id: 'vale-dragon.react.sip', slot: 'react', text: 'Moonsap. I smell it in your cup. The black one at the sky dock drinks it. He is thin. I am not thin.', when: { event: 'feat', feat: 'sip', hero: 'knight' } },
   { id: 'vale-dragon.react.levelup', slot: 'react', text: 'You grew, a little. I grew for three hundred years. Do not. It is a lot of effort.', when: { event: 'feat', feat: 'levelup' } },
   { id: 'vale-dragon.react.chest', slot: 'react', text: 'A chest. Small things in small boxes. My hoard was the vale. I let them keep it.', when: { event: 'feat', feat: 'chest' } },
   { id: 'vale-dragon.react.carriage', slot: 'react', text: "The skeleton's carriage. Round and round, like a tail. I know tails.", when: { flag: 'carriage' }, once: true },
@@ -452,7 +452,7 @@ const VALE_DRAGON: LineDef[] = [
   { id: 'vale-dragon.topic.why', slot: 'topic', ask: 'Why does the book matter?', text: 'The reader says my dreams hold the castle up. If I wake, it drops. I do not care. It is in my sky.',
     choices: [{ label: 'I will find a book.', action: 'journal:Verdigris wants a new book. A skeleton in a red coat, in the bar under the snow chapel, owns a ledger.', to: 'vale-dragon.topic.where', when: { quest: ['books', 'none'] } }, { label: 'Not my business.', action: 'close' }] },
   { id: 'vale-dragon.topic.where', slot: 'topic', ask: 'Where is the ledger?', when: { quest: ['books', 'none'] },
-    text: "Under the snow chapel, lean king's quarter, a skeleton in a red coat owns a book. Ask him why.",
+    text: "Under the snow chapel, Lune king's quarter, a skeleton in a red coat owns a book. Ask him why.",
     choices: [{ label: 'On it.', action: 'close' }] },
   { id: 'vale-dragon.topic.wait', slot: 'topic', ask: 'No book yet.', weight: 4, when: { quest: ['books', 'none'], metMin: 2, notItem: 'old-ledger' },
     text: 'No book. Chapter nine again. He has started doing voices.',
@@ -513,7 +513,7 @@ const DRAGON_READER: LineDef[] = [
   { id: 'dragon-reader.topic.wake', slot: 'topic', ask: 'What if he wakes?', text: 'The castle drops out of the clouds. Onto the vale. Onto this street. Onto me, personally.',
     choices: [{ label: 'I will find one.', action: 'journal:The Reader needs a new book for Verdigris. Rattlebones, in the bar under the snow chapel, owns a ledger.', to: 'dragon-reader.topic.where', when: { quest: ['books', 'none'] } }, { label: 'Not my business.', action: 'close' }] },
   { id: 'dragon-reader.topic.where', slot: 'topic', ask: 'Where is Rattlebones?', when: { quest: ['books', 'none'] },
-    text: "The bar under the snow chapel, lean king's quarter. Rattlebones, red coat. Sixty for the ledger.",
+    text: "The bar under the snow chapel, Lune king's quarter. Rattlebones, red coat. Sixty for the ledger.",
     choices: [{ label: 'On it.', action: 'close' }] },
   { id: 'dragon-reader.topic.wait', slot: 'topic', ask: 'No book yet.', weight: 4, when: { quest: ['books', 'none'], metMin: 2, notItem: 'old-ledger' },
     text: 'Chapter nine. Still. The merchant\'s voice is wearing thin. So is the merchant.',
@@ -561,7 +561,7 @@ const VALE_KNIGHT: LineDef[] = [
   { id: 'vale-knight.react.down', slot: 'react', text: 'You went down on my street. I carried you to the lanterns. You got up. I pretended I had not.', when: { event: 'down' } },
   { id: 'vale-knight.react.fly', slot: 'react', text: "Toward the castle's chains? Do not. It lowers a lantern when it wants something. Never a visitor.", when: { event: 'feat', feat: 'fly' } },
   { id: 'vale-knight.react.archer', slot: 'react', text: 'Wren. The hood and the bow. The lanterns go bright when you pass. They do not do that for me.', when: { hero: 'archer' }, weight: 0.5 },
-  { id: 'vale-knight.react.sip', slot: 'react', text: 'A sip, on my street. Fine. The lean quarter is through the portal. Here we drink ale and stay sad.', when: { event: 'feat', feat: 'sip', hero: 'knight' } },
+  { id: 'vale-knight.react.sip', slot: 'react', text: 'A sip, on my street. Fine. The Lune Quarter is through the portal. Here we drink ale and stay sad.', when: { event: 'feat', feat: 'sip', hero: 'knight' } },
   { id: 'vale-knight.react.levelup', slot: 'react', text: 'New strength. I have carried the same for twenty years. Enough for the street. The street is enough.', when: { event: 'feat', feat: 'levelup' } },
   { id: 'vale-knight.react.chest', slot: 'react', text: 'You opened a chest. If it had a chart in it, it is wrong. Everything moved when the king lay down.', when: { event: 'feat', feat: 'chest' } },
   { id: 'vale-knight.react.crit', slot: 'react', text: 'That hit. The head on the hill did not stir. Hilde will be relieved and say she was not.', when: { event: 'feat', feat: 'crit' } },
@@ -669,7 +669,7 @@ const VALE_MERCHANT: LineDef[] = [
   { id: 'vale-merchant.react.boss', slot: 'react', text: '{lastBoss}! Dead! Whatever it dropped, I will buy it! Whatever I buy, I will sell as dragon!', when: { event: 'kill', boss: true } },
   { id: 'vale-merchant.react.hurt', slot: 'react', text: 'You are bleeding! Moon dew! Thirty! It is genuine moon! Mostly dew!', when: { event: 'hurt' } },
   { id: 'vale-merchant.react.down', slot: 'react', text: 'You went down on the street! I put a sign on you! Reserved! Nobody touched you! The sign is genuine!', when: { event: 'down' } },
-  { id: 'vale-merchant.react.sip', slot: 'react', text: 'A sip! Is that lean? I sell lean! I sell something purple! It is genuine purple!', when: { event: 'feat', feat: 'sip', hero: 'knight' } },
+  { id: 'vale-merchant.react.sip', slot: 'react', text: 'A sip! Is that moonsap? I sell moonsap! I sell something purple! It is genuine purple!', when: { event: 'feat', feat: 'sip', hero: 'knight' } },
   { id: 'vale-merchant.react.fly', slot: 'react', text: 'You flew! Over my stall! Nothing fell off you! Disappointing! I would have sold it back!', when: { event: 'feat', feat: 'fly' } },
   { id: 'vale-merchant.react.wizard', slot: 'react', text: 'A floating wizard! Floating is free! Everything else, I charge! Fairly! Genuinely!', when: { hero: 'wizard' }, weight: 0.5 },
   { id: 'vale-merchant.react.archer', slot: 'react', text: 'The bow girl! Wren! Arrows! I sell arrows! They are sticks! Genuine sticks!', when: { hero: 'archer' }, weight: 0.5 },
@@ -828,7 +828,7 @@ export const REALMS: DialogueBook = {
     persona: {
       id: 'brother', district: 'treehouse', knows: ['island', 'galaxy'], rumourDelay: 120, tone: 'dry',
       gag: 'The diamonds in his grills are real, mostly; every visit a little less of them is.',
-      about: "Goldgrin's brother, in the tree house behind the round door, who wants a cup Yung Lean has signed so his brother will finally stop asking.",
+      about: "Goldgrin's brother, in the tree house behind the round door, who wants a cup Yung Lune has signed so his brother will finally stop asking.",
     },
     lines: BROTHER,
   },
@@ -836,7 +836,7 @@ export const REALMS: DialogueBook = {
     persona: {
       id: 'crypt-red', district: 'crypt-room', knows: ['galaxy'], rumourDelay: 90, tone: 'dry',
       gag: 'Everything he owns was a different colour when he bought it, himself included.',
-      about: 'A skeleton in a red fur coat at the Crypt Bar under the snow chapel, green-eyed from the lean; he reads, which skeletons do not, and owns one ledger too many.',
+      about: 'A skeleton in a red fur coat at the Crypt Bar under the snow chapel, green-eyed from the moonsap; he reads, which skeletons do not, and owns one ledger too many.',
     },
     lines: CRYPT_RED,
   },

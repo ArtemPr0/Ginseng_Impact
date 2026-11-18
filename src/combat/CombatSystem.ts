@@ -369,7 +369,7 @@ const TRIP_RIBBONS = new Map<number, string>([[1, 'trip0'], [5, 'trip1'], [8, 't
  * every step, all of them fed on one CombatFx clock tick (spawnProjectile holds the line).
  */
 const SHOT_RIBBONS = 3;
-/** The lean cyclone's trail keeps this many puddles wet at once; laying another starts the oldest drying up. */
+/** The moonsap cyclone's trail keeps this many puddles wet at once; laying another starts the oldest drying up. */
 const CYCLONE_PUDDLES = 4;
 /** A puddle's last seconds, shrinking away. */
 const PUDDLE_DRY = 1.2;
@@ -427,7 +427,7 @@ export class CombatSystem {
   private grab: { e: Enemy; t: number } | null = null;
   /**
    * Purple puddles of spilled lean, and how long the slow lasts: a cup's puddle slows the hero standing in it
-   * (Sizzlin' Slowness); one the lean cyclone splashed slows the mobs that wade in instead.
+   * (Sizzlin' Slowness); one the moonsap cyclone splashed slows the mobs that wade in instead.
    */
   private readonly puddles: Array<{ pos: Vector3; r: number; left: number; mesh: Mesh; hero: boolean; poison: number }> = [];
   private slowLeft = 0;
@@ -743,7 +743,7 @@ export class CombatSystem {
     return (w && ITEMS[w.itemId].element) || me.element;
   }
 
-  /** True while a swing or cast locks movement (spinning in the lean cyclone, Sir Aldric walks), or the hero is down. */
+  /** True while a swing or cast locks movement (spinning in the moonsap cyclone, Sir Aldric walks), or the hero is down. */
   /** True while the active hero lies fallen (before the next takes over). */
   get isDown(): boolean {
     return this.downed !== null;
@@ -1603,7 +1603,7 @@ export class CombatSystem {
   }
 
   /**
-   * Sir Aldric's lean cyclone: the pour (the rig tips the cup over the blade), then a spin that cuts everything
+   * Sir Aldric's moonsap cyclone: the pour (the rig tips the cup over the blade), then a spin that cuts everything
    * around him every 0.3 s and splashes it with lean: slowed to a crawl, moving and striking. While he spins, lean
    * flies off the blade's tip and puddles behind him every 0.6 s (a puddle slows the mobs that wade in, never him): a
    * trail of CYCLONE_PUDDLES at most, the oldest drying up as the next is laid.
@@ -3402,7 +3402,7 @@ export class CombatSystem {
     }
   }
 
-  /** A boss that is not in the spawn list (Yung Lean off his throne): placed, angry, never respawning. */
+  /** A boss that is not in the spawn list (Yung Lune off his throne): placed, angry, never respawning. */
   spawnBoss(kind: EnemyKind, x: number, z: number, yaw = 0): Enemy {
     const e = this.spawnEnemy(ENEMY_DEFS[kind], x, z, true, { yaw });
     e.brain.state = 'chase';
@@ -3486,7 +3486,7 @@ export class CombatSystem {
     void this.d.audio.voice(voiceUrl(lines[Math.floor(Math.random() * lines.length)]), Math.max(0.25, 1 - d / 30), 'mob');
   }
 
-  /** A puddle of lean: a burst cup's slows the hero who stands in it; one off the lean cyclone (`hero`) slows the mobs instead. */
+  /** A puddle of lean: a burst cup's slows the hero who stands in it; one off the moonsap cyclone (`hero`) slows the mobs instead. */
   /**
    * A puddle where a cup (or the cyclone's trail) spilled lean, which slows; or where a witch's bottle broke, a green
    * brew that poisons whoever stands in it (`dps` a second).

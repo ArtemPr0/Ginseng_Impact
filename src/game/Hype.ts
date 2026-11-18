@@ -16,10 +16,10 @@ export const COMBO_TIERS: ReadonlyArray<{ at: number; text: string }> = [
   { at: 5, text: 'Spicy!' },
   { at: 10, text: 'Saucy!!' },
   { at: 20, text: 'Unhinged' },
-  { at: 35, text: 'Absolutely Leaned' },
+  { at: 35, text: 'Absolutely Sapped' },
   { at: 50, text: 'Frog-Licking Mad' },
   { at: 75, text: 'Somebody Call An Adult' },
-  { at: 100, text: 'GINSENG IMPACT' },
+  { at: 100, text: 'COBALT REVERIE' },
 ];
 
 /** Kills within this many seconds of the last make a chain. */
@@ -57,7 +57,7 @@ export class Hype {
     this.lastKill = t;
     const n = this.chain;
     if (n < 2) return null;
-    return { text: MULTI[n] ?? `Lean Machine ×${n}`, tier: Math.min(6, n) };
+    return { text: MULTI[n] ?? `Sap Machine ×${n}`, tier: Math.min(6, n) };
   }
 
 }

@@ -323,11 +323,11 @@ export class World {
   /** What main.ts lets the world do to the player: move them, sit them in a boat. */
   readonly hooks: {
     teleport?: Teleport; board?: (boat: Boat) => void; mire?: (seconds: number) => void; shoot?: (from: Vector3, s: HostileShot) => void; hurt?: (atk: number, poison?: { dps: number; seconds: number }) => void;
-    /** Yung Lean's quest: is the lost sound there to find, and the hero took it. */
+    /** Yung Lune's quest: is the lost sound there to find, and the hero took it. */
     soundWanted?: () => boolean; foundSound?: () => void;
     /** A small prize for a feat in the world ('eyes': every sky eye shot). */
     reward?: (what: string, line?: string) => void;
-    /** The world swirls (a sip from the Lean Quarter's fountains). */
+    /** The world swirls (a sip from the Lune Quarter's fountains). */
     trip?: (strength: number, seconds: number) => void;
     /** The game's event bus: zone changes and the world's own feats (a fountain sip) are announced on it. */
     events?: Events;
@@ -885,7 +885,7 @@ export class World {
     this.interactables.push(...buildTavernRoom(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name)));
     // Inside the island castle, by its gate: the Moon Throne Hall.
     this.interactables.push(...buildCastleHall(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name), (what, line) => this.hooks.reward?.(what, line), h));
-    // The crypt bar under the Lean Quarter's snow chapel.
+    // The crypt bar under the Lune Quarter's snow chapel.
     this.interactables.push(...buildCryptRoom(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name)));
     buildDream(realmApi);
     for (const w of dreamWatchers) this.watchers.push({ zone: 'dream', update: w });

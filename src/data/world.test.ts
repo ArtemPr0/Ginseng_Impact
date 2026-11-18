@@ -37,7 +37,7 @@ describe('REALM_SKY', () => {
   });
 });
 
-describe('the carriage at the lean castle\'s bridge (the review of 2026-11-13: left inside the castle when the west block moved)', async () => {
+describe('the carriage at the moonsap castle\'s bridge (the review of 2026-11-13: left inside the castle when the west block moved)', async () => {
   const { CARRIAGE_STAND, LEAN_QUARTER: Q, ANCHORS: A } = await import('./world');
   it('stands on the street side of the moat, with Count Rattlewheel in it', () => {
     expect(CARRIAGE_STAND.x).toBeGreaterThan(Q.moat[1]);
@@ -46,7 +46,7 @@ describe('the carriage at the lean castle\'s bridge (the review of 2026-11-13: l
   });
 });
 
-describe('Yung Lean\'s kingdom closed in (the playtest of 2026-11-14: "make the land smaller", about half the walking)', async () => {
+describe('Yung Lune\'s kingdom closed in (the playtest of 2026-11-14: "make the land smaller", about half the walking)', async () => {
   const { GALAXY, LEAN_QUARTER: Q, ANCHORS: A } = await import('./world');
   const plaza = { x: GALAXY.x, z: GALAXY.z - 5 };
   const far = (p: { x: number; z: number }) => Math.hypot(p.x - plaza.x, p.z - plaza.z);

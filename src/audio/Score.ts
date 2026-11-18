@@ -107,7 +107,7 @@ export class Score {
    * The place the player is in, every frame (cheap: it acts only when the zone changes): each zone's song
    * crossfades in. Entering the kingdom goes through Audio.kingdom(): the underwater arrival and the hum, and the
    * licensed `kingdom` track when one is installed (the score then yields to it); leaving fades them. Every
-   * quarter of the kingdom shares the Lean Quarter's song today, so `district` is accepted for later.
+   * quarter of the kingdom shares the Lune Quarter's song today, so `district` is accepted for later.
    */
   zone(zone: Zone | string, _district?: string | null): void {
     if (zone === this.lastZone) return;

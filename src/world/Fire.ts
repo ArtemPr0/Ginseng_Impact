@@ -4,7 +4,7 @@ import { glowSprite, glowTexture } from '../render/Glow';
 export const FIRE = 0xff7a2a;
 export const EMBER = 0xff3a10;
 
-/** The purple flames of the Lean Quarter's torches and braziers (DeaqHWJBBPw, Def4LDkxikA): `fire(..., PURPLE_FIRE)`. */
+/** The purple flames of the Lune Quarter's torches and braziers (DeaqHWJBBPw, Def4LDkxikA): `fire(..., PURPLE_FIRE)`. */
 export const PURPLE_FIRE = { core: 0xa64dff, inner: 0xf0c8ff, ember: 0x7a2cff };
 
 /**

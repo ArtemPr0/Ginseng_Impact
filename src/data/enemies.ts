@@ -144,7 +144,7 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   },
   // Bubbles of lean come alive in the giant cups of the kingdom: they bob about in the lean and leap at you.
   'lean-bubble': {
-    kind: 'lean-bubble', name: 'Lean Bubble', maxHp: 260, def: 10, atk: 58, speed: 3.2, element: 'astral', hover: 0, bodyRadius: 0.7, height: 1.4, body: 'bubble',
+    kind: 'lean-bubble', name: 'Moonsap Bubble', maxHp: 260, def: 10, atk: 58, speed: 3.2, element: 'astral', hover: 0, bodyRadius: 0.7, height: 1.4, body: 'bubble',
     brain: { aggroRange: 9, attackRange: 5, windup: 0.5, recover: 1.0, attackCooldown: 0.7 }, respawn: 45, leash: 4.2, shards: [3, 6],
     attacks: [{ kind: 'hop', range: 5, windup: 0.5, recover: 1.0, weight: 1 }],
   },
@@ -170,7 +170,7 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     attacks: [{ kind: 'web', range: 36, windup: 1.0, recover: 1.4, weight: 3 }, { kind: 'webdrop', range: 30, windup: 1.2, recover: 1.5, weight: 2 }],
     drops: [{ itemId: 'star-chart', chance: 1 }, { itemId: 'rune-shard', chance: 1 }],
   },
-  // Yung Lean's kingdom: short purple imps with leaking double cups on their backs, lobbing cups like mortar shells.
+  // Yung Lune's kingdom: short purple imps with leaking double cups on their backs, lobbing cups like mortar shells.
   'styro-ghoul': {
     kind: 'styro-ghoul', name: 'Styro-Ghoul', maxHp: 640, def: 28, atk: 66, speed: 3.6, element: 'astral', hover: 0, bodyRadius: 0.5, height: 1.25,
     brain: { aggroRange: 16, attackRange: 15, windup: 0.9, recover: 1.0, attackCooldown: 0.8, preferredRange: 9 }, respawn: 60, leash: 18, shards: [8, 14],
@@ -179,7 +179,7 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   },
   // Their boss, enthroned in the domed pavilion: gets up when you come in and fills the room with exploding cups.
   'lean-chucker': {
-    kind: 'lean-chucker', name: 'The Lean-Chucker', title: 'Who Holds the Pavilion', maxHp: 5200, def: 70, atk: 120, speed: 3.2, element: 'astral', hover: 0, bodyRadius: 0.8, height: 1.9, boss: true,
+    kind: 'lean-chucker', name: 'The Sap-Chucker', title: 'Who Holds the Pavilion', maxHp: 5200, def: 70, atk: 120, speed: 3.2, element: 'astral', hover: 0, bodyRadius: 0.8, height: 1.9, boss: true,
     brain: { aggroRange: 14, attackRange: 18, windup: 1.0, recover: 1.2, attackCooldown: 0.8, preferredRange: 8 }, respawn: 200, leash: 22, shards: [150, 220], seated: true,
     attacks: [{ kind: 'cupvolley', range: 20, windup: 1.0, recover: 1.3, weight: 3 }, { kind: 'cupmortar', range: 20, windup: 0.8, recover: 1.0, weight: 2 }, { kind: 'sweep', range: 5, windup: 0.6, recover: 1.0, weight: 1 }],
     drops: [{ itemId: 'rune-shard', chance: 1 }, { itemId: 'moon-dew', chance: 1 }], voices: GHOUL_VOICES,
@@ -193,10 +193,10 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     attacks: [{ kind: 'diamond', range: 20, windup: 0.5, recover: 0.5, weight: 5 }, { kind: 'blink', range: 12, windup: 0.5, recover: 0.4, weight: 1 }, { kind: 'sweep', range: 3, windup: 0.6, recover: 1.0, weight: 1 }],
     drops: [{ itemId: 'rune-shard', chance: 1 }, { itemId: 'star-chart', chance: 0.4 }], collapse: true, orbit: { model: 'lean-cup', count: 9 },
   },
-  // Yung Lean himself, off his throne when you challenge him: digital snow, cups, his ghouls.
+  // Yung Lune himself, off his throne when you challenge him: digital snow, cups, his ghouls.
   'rift-king': {
-    kind: 'rift-king', summons: 'styro-ghoul', name: 'Yung Lean', title: 'King of the Sad Side of the World', maxHp: 9000, def: 80, atk: 135, speed: 3.6, element: 'astral', hover: 0, bodyRadius: 0.7, height: 1.85, boss: true,
-    // Diamonds (the Lean Quarter's own sparkle), cut and glinting.
+    kind: 'rift-king', summons: 'styro-ghoul', name: 'Yung Lune', title: 'King of the Sad Side of the World', maxHp: 9000, def: 80, atk: 135, speed: 3.6, element: 'astral', hover: 0, bodyRadius: 0.7, height: 1.85, boss: true,
+    // Diamonds (the Lune Quarter's own sparkle), cut and glinting.
     throws: { model: 'gem', size: 0.8, trail: 'sparkle', burst: 'shatter', spin: 'tumble', tint: 0x8fc8ff },
     brain: { aggroRange: 34, attackRange: 14, windup: 1.0, recover: 1.2, attackCooldown: 0.7, preferredRange: 7 }, respawn: 1e9, leash: 45, shards: [300, 400],
     attacks: [{ kind: 'snowstorm', range: 24, windup: 1.2, recover: 1.0, weight: 3 }, { kind: 'cupmortar', range: 20, windup: 0.8, recover: 1.0, weight: 2 }, { kind: 'summon', range: 30, windup: 1.3, recover: 1.5, weight: 1 }, { kind: 'volley', range: 18, windup: 0.9, recover: 1.0, weight: 2 }],
@@ -264,7 +264,7 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     kind: 'bucket', name: 'Bucket Mimic', maxHp: 520, def: 25, atk: 62, speed: 3.4, element: 'stone', hover: 0, bodyRadius: 0.5, height: 1.0,
     brain: { aggroRange: 10, attackRange: 2.0, windup: 0.4, recover: 0.8, attackCooldown: 0.5 }, respawn: 30, leash: 16, shards: [4, 9], drops: [{ itemId: 'rune-shard', chance: 0.4 }, { itemId: 'moon-dew', chance: 0.2 }],
   },
-  // Round 6, the Lean Quarter. DeaqHWJBBPw: knights in faceted blue mail and gold chains walking Bucket Street.
+  // Round 6, the Lune Quarter. DeaqHWJBBPw: knights in faceted blue mail and gold chains walking Bucket Street.
   'mail-knight': {
     kind: 'mail-knight', name: 'Chain-Mail Knight', maxHp: 980, def: 55, atk: 88, speed: 3.0, element: 'stone', hover: 0, bodyRadius: 0.55, height: 1.95,
     brain: { aggroRange: 12, attackRange: 2.4, windup: 0.6, recover: 0.9, attackCooldown: 0.6 }, respawn: 60, leash: 18, shards: [8, 14],
@@ -477,8 +477,8 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   { kind: 'brazier-hermit', x: 1012, z: 46 }, { kind: 'brazier-hermit', x: 980, z: 44 },
   { kind: 'vale-knight', x: 1035, z: 945 }, { kind: 'vale-knight', x: 960, z: 955 },
   { kind: 'crystalsentry', x: 74, z: 52 }, { kind: 'crystalsentry', x: 70, z: 59 }, // the desert's east end, off the Pale Bride's walk
-  // Yung Lean's kingdom: Styro-Ghouls on the lean cups and round the plaza; the Lean-Chucker on the pavilion's throne.
-  // (Off the cups: by the Lean-Chucker's pavilion and along the plaza; the cups belong to the lean bubbles. Since the
+  // Yung Lune's kingdom: Styro-Ghouls on the moonsap cups and round the plaza; the Sap-Chucker on the pavilion's throne.
+  // (Off the cups: by the Sap-Chucker's pavilion and along the plaza; the cups belong to the moonsap bubbles. Since the
   // compaction of 2026-11-14 each stands 12 m or more from anyone you talk to and from the plaza's skeletons.)
   { kind: 'styro-ghoul', x: 1024.5, z: -27 }, { kind: 'styro-ghoul', x: 1026.5, z: -34 }, { kind: 'styro-ghoul', x: 1019, z: -40 },
   { kind: 'styro-ghoul', x: 1030.5, z: -27.5 },
@@ -524,7 +524,7 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   { kind: 'necromancer', x: -10, z: -1084 }, { kind: 'necromancer', x: 10, z: -1084 }, { kind: 'necromancer', x: 0, z: -1110 },
   { kind: 'grave-witch', x: -4.5, z: -1083, exact: true, yaw: Math.PI / 2 }, { kind: 'grave-witch', x: 4.5, z: -1083, exact: true, yaw: Math.PI / 2 }, { kind: 'grave-witch', x: 0, z: -1088.5, exact: true, yaw: Math.PI / 2 },
   { kind: 'grave-skeleton', x: -12, z: -1081 }, { kind: 'grave-skeleton', x: 12, z: -1081 }, { kind: 'grave-skeleton', x: -15, z: -1097 }, { kind: 'grave-skeleton', x: 15, z: -1097 },
-  // The snow quarter of the Lean Quarter: skeletons stalking the graves round the chapel.
+  // The snow quarter of the Lune Quarter: skeletons stalking the graves round the chapel.
   { kind: 'grave-skeleton', x: 946.5, z: 78 }, { kind: 'grave-skeleton', x: 980, z: 88 }, { kind: 'grave-skeleton', x: 985.24, z: 52.25 }, { kind: 'grave-skeleton', x: 949.7, z: 88.5 },
   // The Skeleton Court's treasury.
   { kind: 'galaxy-knight', x: 977.04, z: -88.65 }, { kind: 'galaxy-knight', x: 982.5, z: -95.25 },

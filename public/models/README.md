@@ -122,9 +122,9 @@ with alternatives (`"slam|attack|punch"`).
 | `cobblestone` | cobblestone.glb | 0.14 | cobblestone | present |
 | `cypress` | cypress.glb | 9 | tall slim graveyard cypress (DeDRVZwxJyO) | present |
 | `grave` | grave.glb | 1.1 | arched gothic headstone (shot-011654) | present |
-| `rift-king` | rift-king.glb | 1.85 | Yung Lean in a white puffer coat with an ice crown (frames/rift-king.png) | present |
+| `rift-king` | rift-king.glb | 1.85 | Yung Lune in a white puffer coat with an ice crown (frames/rift-king.png) | present |
 | `styro-ghoul` | styro-ghoul.glb | 1.25 | purple imp in baggy streetwear with a double-cup backpack | present |
-| `lean-chucker` | styro-ghoul.glb | 1.9 | the Lean-Chucker, boss of the Styro-Ghouls | present |
+| `lean-chucker` | styro-ghoul.glb | 1.9 | the Sap-Chucker, boss of the Styro-Ghouls | present |
 | `tankard` | tankard.glb | 0.21 | wooden beer tankard with iron bands, full of foam | present |
 | `lean-cup` | lean-cup.glb | 0.17 | double white styrofoam cup of glowing purple lean (frames/lean-cup.png) | present |
 | `lean-cup-island` | lean-cup.glb | 22 | giant double cup of lean, an island of the kingdom | present |

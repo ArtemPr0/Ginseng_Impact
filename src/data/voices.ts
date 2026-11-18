@@ -11,7 +11,7 @@ const STONE = 'lowpass=f=2400,aecho=0.8:0.88:140|290:0.35|0.22';
 const HALL = 'aecho=0.8:0.7:60:0.18';
 /** Frogs: a throaty wobble. */
 const CROAK = 'vibrato=f=11:d=0.25';
-/** Yung Lean's hall: soft, wide, a long tail. */
+/** Yung Lune's hall: soft, wide, a long tail. */
 const LEAN = 'aecho=0.7:0.6:180|360:0.25|0.15,lowpass=f=6500';
 /** Autotune-ish: a fast stepped vibrato, a phaser shimmer and a short slap. */
 const TUNE = 'vibrato=f=7:d=0.35,aphaser=type=t:speed=2:decay=0.5,aecho=0.6:0.5:40:0.2';
@@ -25,10 +25,10 @@ export const VOICES: Record<string, VoiceLine> = {
   'king-wait': { text: 'The Warden still breathes. I can hear it chewing my furniture.', voice: 'Daniel', rate: 155, pitch: 0.84, fx: HALL },
   'king-thanks': { text: 'It is dead? Then the castle is mine again. Take it, all of it. I said generously, and I meant it.', voice: 'Daniel', rate: 150, pitch: 0.84, fx: HALL },
   // Goldgrin, the gnome of the purple cup, between sips (its file predates this table: the Grandpa voice up into a gnome, as measured).
-  'where-is-young-lean': { text: 'Where is Young Lean?', voice: 'Grandpa (English (UK))', rate: 130, pitch: 1.25 },
+  'where-is-young-lean': { text: 'Where is Young Lune?', voice: 'Grandpa (English (UK))', rate: 130, pitch: 1.25 },
   // Goldgrin's brother, inside the tree house.
-  'brother-greet': { text: 'Yo. You know my brother Goldgrin? Always asking where Yung Lean is. Find him, get a cup signed, bring it here. I pay good. Diamond-grill good.', voice: 'Eddy (English (US))', rate: 185, pitch: 1.18 },
-  'brother-wait': { text: 'No cup, no coins. Yung Lean is somewhere past the portal. Sad, and rich.', voice: 'Eddy (English (US))', rate: 185, pitch: 1.18 },
+  'brother-greet': { text: 'Yo. You know my brother Goldgrin? Always asking where Yung Lune is. Find him, get a cup signed, bring it here. I pay good. Diamond-grill good.', voice: 'Eddy (English (US))', rate: 185, pitch: 1.18 },
+  'brother-wait': { text: 'No cup, no coins. Yung Lune is somewhere past the portal. Sad, and rich.', voice: 'Eddy (English (US))', rate: 185, pitch: 1.18 },
   'brother-paid': { text: "Bro. That's his real signature. Here. Don't spend it all on cups.", voice: 'Eddy (English (US))', rate: 180, pitch: 1.18 },
   // The Frog King and his son.
   'frog-ask': { text: "My son Croak has wandered off again. Find him, stranger. He might be dealing things he shouldn't be... again.", voice: 'Grandpa (English (UK))', rate: 150, pitch: 0.82, fx: CROAK },
@@ -44,9 +44,9 @@ export const VOICES: Record<string, VoiceLine> = {
   'rower-sober': { text: 'More for us, then!', voice: 'Reed (English (UK))', rate: 175, pitch: 0.9 },
   'rower-wife': { text: 'Ha! Mine already did. Twice.', voice: 'Reed (English (UK))', rate: 170, pitch: 0.9 },
   'rower-yeah': { text: "That's the spirit! Drink up. You'll row forever.", voice: 'Daniel', rate: 175, pitch: 0.95 },
-  // Dunmar, the knight at the door of Yung Lean's hall, stepping aside (the user's line, verbatim).
+  // Dunmar, the knight at the door of Yung Lune's hall, stepping aside (the user's line, verbatim).
   'guard-cool': { text: "I didn't know you were chill like that.", voice: 'Daniel', rate: 160, pitch: 0.86, fx: HALL },
-  // Yung Lean on his porcelain throne: slow, monotone, a little melancholy, Swedish (the user's lines, verbatim).
+  // Yung Lune on his porcelain throne: slow, monotone, a little melancholy, Swedish (the user's lines, verbatim).
   'lean-greet': { text: 'Welcome to the palace. Keep your boots clean, the porcelain cracks easily... What brings you to the sad side of the world?', voice: 'Alva', rate: 128, pitch: 0.93, fx: LEAN },
   'lean-quest': { text: 'The world is getting quiet, stranger. The silence is creeping into the neon valleys. Take this blade, go into the mist, and bring back the sound.', voice: 'Alva', rate: 125, pitch: 0.93, fx: LEAN },
   'lean-warlord': { text: "Chaos follows me like a shadow. You think you know pain? I've been in the abyss since 2002. Shield your eyes, the digital snow is coming!", voice: 'Alva', rate: 135, pitch: 0.93, fx: LEAN },

@@ -33,7 +33,7 @@ export const CASTLE_GATE = { x: LAYOUT.castle.x, z: LAYOUT.castle.z + 15.2 } as 
  * stairs climb 6.56 m from the castle's base to a landing at z + 10, the door's face at z + 9.6).
  */
 export const CASTLE_DOOR = { x: LAYOUT.castle.x, z: LAYOUT.castle.z + 10, rise: 6.56 } as const;
-/** Blue flames for the island's castle (cobalt, not the Lean Quarter's purple). */
+/** Blue flames for the island's castle (cobalt, not the Lune Quarter's purple). */
 const BLUE_FIRE = { core: 0x3a7bff, inner: 0xd6e6ff, ember: 0x1a3cff };
 const face = (yaw: number) => Math.PI / 2 - yaw;
 const PILLAR_X = [-11.5, -7.5, 7.5, 11.5];

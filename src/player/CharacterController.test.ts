@@ -241,7 +241,7 @@ describe('stepController — stamina', () => {
 });
 
 describe('stepController — slowed', () => {
-  it('walks at the speed scale (a puddle of lean)', () => {
+  it('walks at the speed scale (a puddle of moonsap)', () => {
     const s = createControllerState({ x: 0, y: 0, z: 0 });
     s.speedScale = 0.6;
     run({ ...idle(), move: { x: 1, z: 0 } }, 60, flat, s);

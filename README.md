@@ -1,6 +1,6 @@
-# Ginseng Impact
+# Cobalt Reverie
 
-A Genshin-style action RPG vertical slice for the browser, rendered as a cinematic dark-fantasy
+An action RPG vertical slice for the browser, rendered as a cinematic dark-fantasy
 world (full-res, soft shadows, bloom, drifting mist): cobalt skies, blue fog, a stone causeway toward a giant head with burning red eyes, cathedral
 spires above a cloud sea, and glowing blue sunflower fields. The look follows the project skill in
 `.claude/skills/ginseng-impact-design/`, which encodes the visual language of the @ozavry_ reels.
@@ -40,7 +40,7 @@ The party is **Sir Aldric** the knight (greatsword, Blood), **Wren** the hooded 
 for a charged shot, E is a three-target Moon Volley) and **Orlan** the wizard of the Blue Mountain (staff, Astral) who smokes a
 pipe while he walks. All three are Meshy image-to-3D models from `docs/reference/frames/` with preset animations.
 
-| Character | Element (Genshin) | Weapon | Skill |
+| Character | Element | Weapon | Skill |
 |---|---|---|---|
 | Vesper | Lunar (Cryo) | sword | Moonfall: cone slash + frost ring |
 | Morrow | Blood (Pyro) | greatsword | Crimson Cleave: cone + burning ground |

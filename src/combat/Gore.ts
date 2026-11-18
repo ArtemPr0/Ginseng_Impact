@@ -1,18 +1,16 @@
 /**
- * Mobs coming apart in the game (Sever.ts holds the pure parts): a limb or the head baked off the body as it stands and
- * thrown as debris, closed red where it was cut; a red wound at the stump and an artery pumping blood out of it in beats
- * that stain the ground (the user's call of 2026-11-17, overturning 11-16's no blood); ghosts puff their glow, bone
- * snaps off in dust; a skeleton bursting into its bones; a body without a rig (robes, statues) or a frozen one shattering into
+ * Mobs coming apart in the game (Sever.ts holds the pure parts): an arm, a leg or the head baked off the body as it
+ * stands and thrown as debris, closed with the body's own skin where it was cut, popping off with a gold puff like a
+ * toy's limb (award cut, the user's call of 2026-11-18: no blood, more fun); ghosts puff their glow, bone snaps off in dust; a skeleton bursting into its bones; a body without a rig (robes, statues) or a frozen one shattering into
  * chunks. Pieces bounce, rest a while and shrink away.
  */
 import { Euler, Group, Mesh, MeshStandardMaterial, Quaternion, SphereGeometry, Vector3, type Material, type Object3D, type SkinnedMesh } from 'three';
 import { DebrisSim, type Piece } from '../world/Debris';
 import { fractureObject, fractureGeometry } from '../world/Fracture';
 import { Spray } from '../render/Spray';
-import { Blood } from '../render/Blood';
 import { hitMaterial } from '../audio/CombatSfx';
 import { ELEMENT_COLOR } from './Elements';
-import { armsLost, bakeTriangles, capCut, partTriangles, subtreeIndices, woundOf, BLOOD_RED, type Part } from './Sever';
+import { armsLost, bakeTriangles, capCut, partTriangles, subtreeIndices, woundOf, type Part } from './Sever';
 import type { Enemy } from './Enemy';
 
 /** Seconds a piece lies about before it shrinks away. */
@@ -26,6 +24,8 @@ const PART_BONES: Record<Part, RegExp[]> = {
   rightArm: [/rightforearm$/i, /rightarm$/i],
   leftHand: [/lefthand$/i],
   rightHand: [/righthand$/i],
+  leftLeg: [/leftleg$/i],
+  rightLeg: [/rightleg$/i],
 };
 
 /** A skeleton's bones: each group of bone names one piece; whatever no group claims goes with the ribs. */
@@ -42,7 +42,6 @@ interface Bit { mesh: Mesh; piece: Piece; life: number; scale: number; own: bool
 
 const _v = new Vector3();
 const _d = new Vector3();
-const _p = new Vector3();
 
 function skinnedOf(root: Object3D): SkinnedMesh[] {
   const out: SkinnedMesh[] = [];
@@ -67,12 +66,7 @@ export class Gore {
   readonly sim: DebrisSim;
   readonly spray: Spray;
   private readonly bits: Bit[] = [];
-  private readonly drips: Array<{ at: Object3D; left: number; glow: boolean; color: number; every: number; blood: boolean; life: number }> = [];
-  /** Severed parts still bleeding as they fly. */
-  private readonly bleeding: Array<{ obj: Object3D; left: number; every: number }> = [];
-  readonly blood: Blood;
-  /** Inside a cut: raw red; the stump's wound. */
-  private readonly wound = new MeshStandardMaterial({ color: 0x5a0610, emissive: 0x1a0204, roughness: 0.35, metalness: 0 });
+  private readonly drips: Array<{ at: Object3D; left: number; glow: boolean; color: number; every: number }> = [];
   private readonly boneCap = new MeshStandardMaterial({ color: 0xcfc6ae, roughness: 0.9 });
   private readonly stumpGeo = new SphereGeometry(1, 10, 8);
   /** Ice, for a frozen body shattering. */
@@ -83,14 +77,13 @@ export class Gore {
   constructor(groundAt: (x: number, z: number, y: number) => number, private readonly hooks: GoreHooks = {}) {
     this.sim = new DebrisSim(groundAt, 160);
     this.spray = new Spray(groundAt);
-    this.blood = new Blood(groundAt);
-    this.group.add(this.spray.group, this.blood.group);
+    this.group.add(this.spray.group);
   }
 
   /** Parts `e` still has, with where their joints are now. */
   partsOf(e: Enemy): Array<{ part: Part; at: Vector3 }> {
     const out: Array<{ part: Part; at: Vector3 }> = [];
-    for (const part of ['head', 'leftArm', 'rightArm', 'leftHand', 'rightHand'] as Part[]) {
+    for (const part of ['head', 'leftArm', 'rightArm', 'leftHand', 'rightHand', 'leftLeg', 'rightLeg'] as Part[]) {
       if (e.lost.has(part)) continue;
       const b = boneOf(e, part);
       if (b) out.push({ part, at: b.getWorldPosition(new Vector3()) });
@@ -103,18 +96,19 @@ export class Gore {
     const m = e.model;
     const bone = boneOf(e, part);
     if (!m || !bone || e.lost.has(part)) return false;
-    const look = woundOf(hitMaterial(e.def.kind), ELEMENT_COLOR[e.def.element]);
+    const mat0 = hitMaterial(e.def.kind);
+    const look = woundOf(mat0, ELEMENT_COLOR[e.def.element]);
+    const flesh = mat0 === 'flesh';
     let made = 0, radius = 0.1;
     for (const mesh of skinnedOf(m.root)) {
       const tris = partTriangles(mesh, subtreeIndices(mesh, bone));
       if (tris.length < 4) continue;
       const b = bakeTriangles(mesh, tris);
-      // Closed where it was cut: red inside for flesh, bone for bone.
-      const capMat = look.blood ? this.wound : look.glow ? (mesh.material as Material) : this.boneCap;
+      // Closed where it was cut with the body's own skin (flesh, ghosts), bone for bone: solid, like a toy's limb.
+      const capMat = look.glow ? (mesh.material as Material) : this.boneCap;
       const geo = capCut(b.geometry);
       b.geometry.dispose();
-      const obj = this.throwPiece(geo, [mesh.material as Material, capMat], b.pivot, b.radius, kb, (part === 'head' ? 6 : part.endsWith('Hand') ? 3.5 : 4.5) * strength, true);
-      if (look.blood) this.bleeding.push({ obj, left: 0.9, every: 0 });
+      this.throwPiece(geo, [mesh.material as Material, capMat], b.pivot, b.radius, kb, (part === 'head' ? 6 : part.endsWith('Hand') ? 3.5 : 4.5) * strength, true);
       radius = Math.max(radius, b.radius);
       made++;
     }
@@ -122,15 +116,17 @@ export class Gore {
     e.lost.add(part);
     e.lostArms = armsLost(e.lost);
     e.severed.push(bone);
-    // The stump: a wound at the joint, riding the parent bone (in its own scale: rigs are often 0.01-scaled).
+    // The stump: a cap at the joint in the body's own skin (flesh) or its glow/dust colour, riding the parent bone (in
+    // its own scale: rigs are often 0.01-scaled).
     const at = bone.getWorldPosition(new Vector3());
     const parent = bone.parent;
     if (parent) {
-      const mat = look.blood ? this.wound : look.glow ? new MeshStandardMaterial({ color: 0x14121a, emissive: look.color, emissiveIntensity: 0.35, roughness: 0.95 })
-        : new MeshStandardMaterial({ color: look.color, roughness: 0.9 });
+      const skin = flesh ? (skinnedOf(m.root)[0]?.material as Material | undefined) : undefined;
+      const mat = skin ?? (look.glow ? new MeshStandardMaterial({ color: 0x14121a, emissive: look.color, emissiveIntensity: 0.35, roughness: 0.95 })
+        : new MeshStandardMaterial({ color: look.color, roughness: 0.9 }));
       const stump = new Mesh(this.stumpGeo, mat);
       stump.position.copy(bone.position);
-      // Flat across the limb (the bone runs along its own y), a disc of wound, not a ball.
+      // Flat across the limb (the bone runs along its own y), a disc, not a ball.
       stump.quaternion.copy(bone.quaternion);
       const ps = parent.getWorldScale(_v).x || 1;
       const r = Math.min(0.14, Math.max(0.04, radius * 0.28)) / ps;
@@ -138,11 +134,11 @@ export class Gore {
       stump.name = 'gore:stump';
       parent.add(stump);
       e.stumps.push(stump);
-      this.drips.push({ at: stump, left: look.blood ? 1.6 : 1.4, life: look.blood ? 1.6 : 1.4, glow: look.glow, color: look.color, every: 0, blood: look.blood });
+      this.drips.push({ at: stump, left: flesh ? 0.5 : 1.4, glow: look.glow, color: look.color, every: 0 });
     }
     _d.set(kb.x, 0.8, kb.z).normalize();
-    if (look.blood) this.blood.pulse(at, _d, 1.2);
-    else this.spray.spurt(at, _d, 30, 5, look.glow, look.color);
+    // A pop: a ring of gold motes for flesh (a toy's limb out of its socket), the glow or the dust for the rest.
+    this.spray.spurt(at, _d, flesh ? 40 : 30, flesh ? 6 : 5, look.glow, look.color);
     return true;
   }
 
@@ -223,29 +219,13 @@ export class Gore {
     this.clock += dt;
     this.sim.step(dt);
     this.spray.update(dt);
-    this.blood.update(dt);
     for (const d of this.drips) {
       d.left -= dt;
       d.every -= dt;
       if (d.every > 0 || !d.at.parent) continue;
       d.at.getWorldPosition(_v);
-      if (d.blood) {
-        // An artery: beats of blood out of the stump along the limb's line, each weaker than the last.
-        d.every = 0.3;
-        d.at.parent.getWorldPosition(_p);
-        _d.subVectors(_v, _p).normalize();
-        _d.y += 0.35;
-        this.blood.pulse(_v, _d.normalize(), Math.max(0.15, d.left / d.life));
-      } else {
-        d.every = 0.08;
-        this.spray.spurt(_v, _d.set((Math.random() - 0.5) * 0.4, 0.5, (Math.random() - 0.5) * 0.4), 2, 2.2 * Math.max(0.3, d.left), d.glow, d.color);
-      }
-    }
-    for (let i = this.bleeding.length - 1; i >= 0; i--) {
-      const b = this.bleeding[i];
-      b.left -= dt; b.every -= dt;
-      if (b.every <= 0 && b.obj.parent) { b.every = 0.07; this.blood.spurt(b.obj.position, _d.set(0, 0.2, 0), 2, 1.2, false, BLOOD_RED); }
-      if (b.left <= 0 || !b.obj.parent) this.bleeding.splice(i, 1);
+      d.every = 0.08;
+      this.spray.spurt(_v, _d.set((Math.random() - 0.5) * 0.4, 0.5, (Math.random() - 0.5) * 0.4), 2, 2.2 * Math.max(0.3, d.left), d.glow, d.color);
     }
     for (let i = this.drips.length - 1; i >= 0; i--) if (this.drips[i].left <= 0) this.drips.splice(i, 1);
     for (let i = this.bits.length - 1; i >= 0; i--) {

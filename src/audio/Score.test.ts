@@ -109,7 +109,7 @@ describe('song tables', () => {
     expect(SONG_FOR_ZONE.treehouse).toBe('island');
   });
 
-  it('the Lean Quarter keeps the kingdom beat: 70 bpm, Am F C G, kick and 808 on 1 and the ands of 2 and 3, the snare on 3, hats with a roll every fourth bar', () => {
+  it('the Lune Quarter keeps the kingdom beat: 70 bpm, Am F C G, kick and 808 on 1 and the ands of 2 and 3, the snare on 3, hats with a roll every fourth bar', () => {
     const lean = SONGS.lean;
     expect(lean.bpm).toBe(70);
     expect(lean.parts.kick).toBe('x......x..x.....');
@@ -278,7 +278,7 @@ describe('Score', () => {
     expect(score.current).toBe('island');
   });
 
-  it('entering the kingdom plays the underwater arrival and the Lean Quarter song; leaving fades it', () => {
+  it('entering the kingdom plays the underwater arrival and the Lune Quarter song; leaving fades it', () => {
     const { score } = make();
     score.zone('island');
     const muffle = ctx.filters[0];
