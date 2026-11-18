@@ -46,17 +46,36 @@ export function rebuildDue(e: { brokeAt: number; quick: boolean }, now: number, 
   return heroDist >= REBUILD_AWAY && !inView;
 }
 
-/** Standing chunks not joined to the ground (`grounded`) through standing neighbours (`adjacent`). */
-export function unheld(adjacent: number[][], standing: boolean[], grounded: boolean[]): number[] {
-  const held = new Array(standing.length).fill(false);
+/** How far (m, across the ground) a chunk may reach out sideways past the last thing holding it up from below. */
+export const MAX_OVERHANG = 1.6;
+
+/**
+ * Standing chunks not joined to the ground (`grounded`) through standing neighbours (`adjacent`).
+ * With `pos` (the chunks' centres), joined is not enough (playtest 2026-11-18: roofs hung 4 m out over walls that were
+ * gone): a chunk resting on one below it (steeper than ~35° up from it) is held as well as that one is (its overhang), but each step
+ * sideways or down adds its distance across the ground to an overhang, and past MAX_OVERHANG nothing holds it.
+ */
+export function unheld(adjacent: number[][], standing: boolean[], grounded: boolean[], pos?: ReadonlyArray<{ x: number; y: number; z: number }>): number[] {
+  const n = standing.length;
+  const over = new Array<number>(n).fill(Infinity);
   const queue: number[] = [];
-  standing.forEach((s, i) => { if (s && grounded[i]) { held[i] = true; queue.push(i); } });
+  standing.forEach((s, i) => { if (s && grounded[i]) { over[i] = 0; queue.push(i); } });
   while (queue.length) {
     const i = queue.pop()!;
-    for (const j of adjacent[i]) if (!held[j] && standing[j]) { held[j] = true; queue.push(j); }
+    for (const j of adjacent[i]) {
+      if (!standing[j]) continue;
+      let o = 0;
+      if (pos) {
+        const a = pos[i], b = pos[j];
+        const across = Math.hypot(b.x - a.x, b.z - a.z), up = b.y - a.y;
+        o = up > 0.1 && up >= across * 0.7 ? over[i] : over[i] + across;
+        if (o > MAX_OVERHANG) continue;
+      }
+      if (o < over[j]) { over[j] = o; queue.push(j); }
+    }
   }
   const out: number[] = [];
-  standing.forEach((s, i) => { if (s && !held[i]) out.push(i); });
+  standing.forEach((s, i) => { if (s && over[i] === Infinity) out.push(i); });
   return out;
 }
 
@@ -398,7 +417,7 @@ export class Breakables {
 
   private dropUnheld(b: Breakable): void {
     const standing = b.chunks.map((c) => c.standing);
-    for (const i of unheld(b.adjacent, standing, b.chunks.map((c) => c.grounded))) this.drop(b, b.chunks[i], b.x, b.z, false);
+    for (const i of unheld(b.adjacent, standing, b.chunks.map((c) => c.grounded), b.chunks)) this.drop(b, b.chunks[i], b.x, b.z, false);
   }
 
   update(dt: number, hero: { x: number; z: number }, inView: (x: number, z: number, r: number) => boolean = this.inView): void {

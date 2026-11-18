@@ -217,4 +217,18 @@ describe('nothing floats (playtest 2026-11-17: blocks hanging in the air over a 
     for (let i = 0; i < 180; i++) sim.step(1 / 60);
     expect(p.y).toBeLessThan(0.5);
   });
+  // Playtest 2026-11-18: a block asleep 2 m up with nothing under it, a lower piece beside it counted as its support.
+  it('a sleeping piece whose ground went away is not held up by a lower piece beside it, only by one under it', () => {
+    let shelf = 2;
+    const sim = new DebrisSim((x) => (x < 0.4 ? shelf : 0));
+    const p = sim.add({ x: 0, y: 2.2, z: 0, r: 0.4, box: { x: 0.3, y: 0.2, z: 0.3 } });
+    // A big block on the ground beside the shelf (x 0.5..2.3): lower, and within the old loose test's reach.
+    const q = sim.add({ x: 1.4, y: 0.9, z: 0, r: 1.56, box: { x: 0.9, y: 0.9, z: 0.9 } });
+    for (let i = 0; i < 120; i++) sim.step(1 / 60);
+    expect(p.awake).toBe(false);
+    shelf = 0;
+    for (let i = 0; i < 180; i++) sim.step(1 / 60);
+    expect(p.y).toBeLessThan(0.6);
+    expect(q.y).toBeLessThan(1.0);
+  });
 });

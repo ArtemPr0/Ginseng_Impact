@@ -468,15 +468,34 @@ export class DebrisSim {
     }
   }
 
-  /** True when another piece holds `p` up. */
+  /**
+   * True when another piece holds `p` up: one under it — lower, close enough to touch, and their shadows overlapping
+   * across the ground (playtest 2026-11-18: a lower piece beside it counted, and blocks slept 2 m up on nothing).
+   */
   private supported(p: Piece, grid: Map<number, Piece[]>): boolean {
-    const b = grid.get(key(Math.floor(p.x / CELL), Math.floor(p.z / CELL)));
-    if (!b) return false;
-    for (const q of b) {
-      if (q === p || q.dead) continue;
-      if (q.y < p.y && Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < (p.r + q.r) * 1.05) return true;
+    const cx = Math.floor(p.x / CELL), cz = Math.floor(p.z / CELL);
+    const ap = this.across(p);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const b = grid.get(key(cx + i, cz + j));
+      if (!b) continue;
+      for (const q of b) {
+        if (q === p || q.dead || q.y >= p.y) continue;
+        if (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) >= (p.r + q.r) * 1.05) continue;
+        const aq = this.across(q);
+        if (Math.abs(p.x - q.x) < (ap.x + aq.x) * 0.8 && Math.abs(p.z - q.z) < (ap.z + aq.z) * 0.8) return true;
+      }
     }
     return false;
+  }
+
+  /** Half the piece's shadow along world x and z (its box's reach that way, or its radius). */
+  private across(p: Piece): { x: number; z: number } {
+    if (!p.box) return { x: p.r, z: p.r };
+    rot(p.qx, p.qy, p.qz, p.qw, R);
+    return {
+      x: Math.abs(R[0]) * p.hx + Math.abs(R[1]) * p.hy + Math.abs(R[2]) * p.hz,
+      z: Math.abs(R[6]) * p.hx + Math.abs(R[7]) * p.hy + Math.abs(R[8]) * p.hz,
+    };
   }
 
   /** Over the cap: the oldest awake pieces go cheap (they still fall and land, without piece-to-piece contact). */

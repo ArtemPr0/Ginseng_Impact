@@ -41,6 +41,37 @@ describe('unheld', () => {
     const adj = [[1, 3], [0, 2], [1, 3], [0, 2]];
     expect(unheld(adj, [false, true, true, true], [true, true, false, false])).toEqual([]);
   });
+
+  it('with positions: a chunk stacked on an overhanging chunk keeps that overhang', () => {
+    // 0 a post; 1 beside it 1.5 m out (overhang 1.5); 2 on top of 1; 3 beside 2 another 0.5 m out (2.0: falls).
+    const pos = [{ x: 0, y: 1, z: 0 }, { x: 1.5, y: 1, z: 0 }, { x: 1.5, y: 2, z: 0 }, { x: 2, y: 2, z: 0 }];
+    expect(unheld([[1], [0, 2], [1, 3], [2]], [true, true, true, true], [true, false, false, false], pos)).toEqual([3]);
+  });
+
+  // Playtest 2026-11-18: roofs hung 4 m out over walls that were gone, held only by the roof beside them.
+  it('with positions: a row of roof chunks held up only from the side falls past a short overhang', () => {
+    // 0 a wall chunk on the ground at x 0; 1..5 a roof row at y 3 running out along x, 1 m apart, 1 resting on 0.
+    const pos = [{ x: 0, y: 1, z: 0 }, ...[0, 1, 2, 3, 4].map((i) => ({ x: i, y: 3, z: 0 }))];
+    const adj = [[1], [0, 2], [1, 3], [2, 4], [3, 5], [4]];
+    const out = unheld(adj, pos.map(() => true), [true, false, false, false, false, false], pos);
+    // 1 sits on the wall; 2 overhangs 1 m (held); 3+ overhang 2 m or more (fall).
+    expect(out.sort()).toEqual([3, 4, 5]);
+  });
+
+  it('with positions: a stack held from below stands however tall; a lintel spans a short gap', () => {
+    const tower = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 0, y: i, z: 0 }));
+    const adjT = tower.map((_, i) => [i - 1, i + 1].filter((j) => j >= 0 && j < tower.length));
+    expect(unheld(adjT, tower.map(() => true), tower.map((_, i) => i === 0), tower)).toEqual([]);
+    // Two posts 2 m apart (0 and 1, grounded) under a beam of two chunks (2 over post 0, 3 over post 1).
+    const pos = [{ x: 0, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }, { x: 0.5, y: 1.2, z: 0 }, { x: 1.5, y: 1.2, z: 0 }];
+    expect(unheld([[2], [3], [0, 3], [1, 2]], [true, true, true, true], [true, true, false, false], pos)).toEqual([]);
+  });
+
+  it('with positions: a chunk hanging below its only neighbour (nothing under it) falls', () => {
+    const pos = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, { x: 2.5, y: 1, z: 0 }, { x: 2.5, y: 0, z: 0 }];
+    // 0-1 a post; 2 beside 1 at 2.5 m (too far out), 3 hangs under 2.
+    expect(unheld([[1], [0, 2], [1, 3], [2]], [true, true, true, true], [true, false, false, false], pos).sort()).toEqual([2, 3]);
+  });
 });
 
 describe('collapseDelay', () => {

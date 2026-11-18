@@ -337,8 +337,26 @@ export class CarrySystem {
     }
     const g = this.h.groundAt(f.x, f.z, f.y + 1);
     if ((f.y > g || f.vy > 0) && f.t < 8) return;
-    // Down: upright and solid where it came down; the part that struck first breaks off.
     this.house = null;
+    // Onto another building (playtest 2026-11-18: it sat on the roof it hit, both half broken, hanging in the air):
+    // where it came down stands well over the land round it, so it hit a roof or a wall. The roof under it caves in
+    // (struck while the house is still held, so the blow is the roof's alone), then the house itself smashes whole and
+    // its pieces fall to the ground.
+    let rim = Infinity;
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3, d = f.b.r + 1.5;
+      rim = Math.min(rim, this.h.groundAt(f.x + Math.cos(a) * d, f.z + Math.sin(a) * d, g + 1));
+    }
+    if (g - rim > 1.2 && speed >= 4) {
+      this.h.breakAt(f.x, g - 0.5, f.z, Math.max(2.5, f.b.r), 'skill');
+      f.b.land(f.x, g, f.z);
+      this.h.breakAt(f.x, g + f.b.height * 0.4, f.z, f.b.r + 1.5, 'skill');
+      this.h.fx.dust(_v.set(f.x, g, f.z), f.b.r * 1.2);
+      this.h.shake(Math.min(1, 0.4 + speed * 0.03));
+      this.h.sound.land(4);
+      return;
+    }
+    // Down: upright and solid where it came down; the part that struck first breaks off.
     f.b.land(f.x, g, f.z);
     if (speed < 6) { this.h.fx.dust(_v.set(f.x, g, f.z), f.b.r * 0.6); this.h.sound.land(2); return; }
     const hx = f.x + (f.vx / l) * f.b.r * 0.6, hz = f.z + (f.vz / l) * f.b.r * 0.6;

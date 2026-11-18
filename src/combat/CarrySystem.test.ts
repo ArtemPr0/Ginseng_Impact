@@ -131,6 +131,28 @@ describe('Telekinesis lifts a building whole (playtest 2026-11-17: "he automatic
     // (Headless check: 2.8 m took half a 6 m house; the corner that struck is what breaks.)
     expect(Math.max(...breaks)).toBeLessThanOrEqual(2.2);
   });
+  // Playtest 2026-11-18: "the house that was thrown stays on top of the other house, both broken ... floating".
+  it('thrown onto another building (its ground well over the land round it), it smashes whole, and so does the roof under it', () => {
+    const { b, log } = whole();
+    const breaks: Array<{ y: number; r: number; kind: string }> = [];
+    let aim = new Vector3(6, 0, 0);
+    const roof = (x: number, z: number) => (Math.hypot(x - 18, z - 4) < 3 ? 4 : 0);
+    const h = {
+      ...host({ aim: null, building: true }), aimAt: () => aim, groundAt: (x: number, z: number) => roof(x, z),
+      breakAt: (_x: number, y: number, _z: number, r: number, kind: string) => { breaks.push({ y, r, kind }); return 1; }, takeBuilding: () => b,
+    };
+    const c = new CarrySystem(h as never);
+    c.update(0.016, { attack: false, heavyHeld: true, grab: false });
+    for (let i = 0; i < 40; i++) c.update(0.016, { attack: false, heavyHeld: true, grab: false });
+    aim = new Vector3(18, 4, 4);
+    c.update(0.016, { attack: true, heavyHeld: true, grab: false });
+    for (let i = 0; i < 300 && !log.landed; i++) c.update(0.016, { attack: false, heavyHeld: true, grab: false });
+    expect(log.landed).not.toBeNull();
+    // The thrown house: a blow over all of it (its radius and more), strong enough to shatter it.
+    expect(breaks.some((k) => k.r >= b.r + 0.5 && k.y > 4 && k.kind === 'skill')).toBe(true);
+    // The roof under it: struck at the roof, not only where the corner touched.
+    expect(breaks.some((k) => k.y <= 4 && k.r >= 2.5)).toBe(true);
+  });
   it('letting go of right click without throwing sets it down where it hangs', () => {
     const { b, log } = whole();
     const h = { ...host({ aim: new Vector3(6, 0, 0), building: true }), takeBuilding: () => b };
