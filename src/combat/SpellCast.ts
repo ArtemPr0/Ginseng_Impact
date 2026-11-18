@@ -117,6 +117,15 @@ const UP = new Vector3(0, 1, 0);
 
 function ground(p: Vector3, h: SpellHost): Vector3 { p.y = h.heightAt(p.x, p.z, p.y + 2); return p; }
 
+/**
+ * Throws a mob into a real flight (Enemy.thrown: up, across, tumbling, stunned where it lands) at (vx, vy, vz) m/s.
+ * Not bosses, flyers, rooted things, nor one already held or in the air.
+ */
+function fling(e: Enemy, vx: number, vy: number, vz: number): void {
+  if (!e.alive || e.def.boss || e.def.flying || !(e.def.speed > 0) || e.held || e.thrown) return;
+  e.thrown = { vx, vy, vz, spin: (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 4), angle: 0 };
+}
+
 
 /** How big each bar skill's landing is (metres round, fires left, blocks torn off, smoke share). */
 const SKILL_IMPACT = {
@@ -514,7 +523,10 @@ export class SpellCast {
         if (!e.alive || f.hit.has(e) || !h.reachable(e, FISSURE_REACH, at)) continue;
         f.hit.add(e);
         h.hit(e, s.mult * 0.45, 2.5, 0.1, _w.set(e.pos.x, e.pos.y + 0.6, e.pos.z).clone());
-        if (e.alive && !e.def.boss && !e.def.flying && e.def.speed > 0) e.leap(0.5, 1.8);
+        // Flung up and off the line to the side it stood on, a little forward (playtest 2026-11-18: mobs fly out).
+        const off = (e.pos.x - at.x) * side.x + (e.pos.z - at.z) * side.z;
+        const sg = off >= 0 ? 1 : -1;
+        fling(e, side.x * sg * 4.5 + f.dir.x * 2, 10 + Math.random() * 2, side.z * sg * 4.5 + f.dir.z * 2);
       }
       // (It breaks only what it runs under.)
       h.smash(at.x, at.y + 0.4, at.z, 1.1, 'skill');
@@ -657,7 +669,10 @@ export class SpellCast {
     const s = SPELLS.knight[0];
     const h = this.h;
     for (const e of this.blast(at, s.radius, s.mult, 3, 0.14, already)) {
-      if (e.alive && !e.def.boss && !e.def.flying && e.def.speed > 0) e.leap(0.7, 2.2);
+      // Out of the burst, away from its middle (one on the middle straight up).
+      const dx = e.pos.x - at.x, dz = e.pos.z - at.z, l = Math.hypot(dx, dz);
+      const k = l > 0.2 ? 6 / l : 0;
+      fling(e, dx * k, 12 + Math.random() * 2.5, dz * k);
     }
     this.quake(at, s.radius, 1.0);
     h.smash(at.x, at.y + 0.6, at.z, s.radius, 'burst');

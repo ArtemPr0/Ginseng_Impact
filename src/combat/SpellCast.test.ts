@@ -191,6 +191,27 @@ describe('SpellCast Stone Wall before its model has loaded', () => {
   });
 });
 
+// Playtest 2026-11-18: "show that the mobs fly out when we use the spikes" — a hop of 1.8 m read as nothing.
+describe('SpellCast Earthsplitter throws mobs (they fly out of the spikes)', () => {
+  const foe = (x: number, z: number) => ({ ...mob(x, z), leap() {}, def: { height: 1.8, speed: 3 } });
+  it('a mob on the line is flung up and off to the side it stood on; one at the end flies out of the burst', () => {
+    const side = foe(0.4, 4), end = foe(0.8, 9.5), boss = { ...foe(-0.5, 6), def: { height: 1.8, speed: 3, boss: true } };
+    const { host } = fakeHost({ enemies: [side, end, boss] as never });
+    host.controller.yaw = Math.PI / 2;
+    const sc = new SpellCast(host);
+    sc.cast('knight', 0, new Vector3(0, 0, 10));
+    for (let i = 0; i < 12; i++) sc.update(0.1);
+    const fs = side.thrown as { vx: number; vy: number; vz: number } | null;
+    expect(fs).not.toBeNull();
+    expect(fs!.vy).toBeGreaterThanOrEqual(9);
+    expect(fs!.vx).toBeGreaterThan(2);
+    const fe = end.thrown as { vx: number; vy: number } | null;
+    expect(fe).not.toBeNull();
+    expect(fe!.vy).toBeGreaterThanOrEqual(10);
+    expect(boss.thrown).toBeNull();
+  });
+});
+
 describe('SpellCast Earthsplitter (v13: a ring of spiky rocks bursts up where the fissure ends)', () => {
   it('the rocks round the end lean out of it, then sink back into the ground', () => {
     const rock = new Group();

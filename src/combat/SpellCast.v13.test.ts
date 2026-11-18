@@ -121,8 +121,8 @@ describe('Earthsplitter: he kneels and a fissure of spiky rocks runs to the cros
   it('he stays where he is; mobs along the line are hit and tossed, ones off it are not', () => {
     const near = mob(0.8, 6), off = mob(5, 5);
     const hit = new Set<unknown>();
-    const leaps: unknown[] = [];
-    (near as { leap: () => void }).leap = () => { leaps.push(near); };
+    // (Tossed: thrown into a real flight since playtest 2026-11-18, not a hop.)
+    (near as { def: Record<string, unknown> }).def = { ...(near as { def: Record<string, unknown> }).def, speed: 3 };
     const { host } = fakeHost({
       enemies: [near as never, off as never],
       reachable: (e, r, at) => Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= r,
@@ -136,7 +136,7 @@ describe('Earthsplitter: he kneels and a fissure of spiky rocks runs to the cros
     for (let i = 0; i < 20; i++) { sc.update(0.1); most = Math.max(most, sc.spikes.count); }
     expect(Math.hypot(host.controller.pos.x, host.controller.pos.z)).toBeLessThan(1e-6);
     expect(hit.has(near)).toBe(true);
-    expect(leaps.length).toBeGreaterThan(0);
+    expect((near as { thrown: unknown }).thrown).not.toBeNull();
     expect(hit.has(off)).toBe(false);
     expect(most).toBeGreaterThan(12);
   });
