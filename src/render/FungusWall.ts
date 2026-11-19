@@ -2,12 +2,10 @@ import { BufferAttribute, BufferGeometry, Box3, Color, CylinderGeometry, Dynamic
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { patchGlowCap } from './Materials';
 import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
-import { CAP as BIG_CAP, type Fungus, type FungusSlice, FUNGUS, fungusCap, fungusLayout, fungusStalk } from '../player/MushroomRise';
+import { CAP as BIG_CAP, type Fungus, type FungusSlice, FUNGUS, fungusCap, fungusLayout, fungusShown, fungusStalk, stalkShown } from '../player/MushroomRise';
 
 /** Most tiny mushrooms drawn at once (the packed wall is ~13 a metre of height per slice; the newest are drawn first). */
 const CAP = 14000;
-/** Seconds a tiny mushroom takes to pop out. */
-const POP = 0.18;
 /** The drawn mushroom stands this many cap radii tall before its squat (h): the big cap's shape too. */
 const TALL = BIG_CAP.tall;
 
@@ -156,14 +154,13 @@ export class FungusWall {
       const s = slices[j];
       let d = this.drawn.get(s);
       if (!d) { d = this.layout(s); this.drawn.set(s, d); }
-      const k0 = scale(s);
       for (let i = 0; i < d.items.length && n < CAP; i++) {
         const f = d.items[i];
         // (Coming down in place, what stood above her feet is gone.)
         if (f.y > s.top + 0.02) continue;
-        const pop = Math.min(1, Math.max(0, (s.t - f.delay) / POP));
-        if (pop <= 0 || k0 <= 0) continue;
-        const k = (1 - (1 - pop) * (1 - pop)) * k0;
+        // (Out in full the moment its slice grows: the tube keeps up with the cap, round 8.)
+        const k = fungusShown(s, f);
+        if (k <= 0) continue;
         if (k >= 1 - 1e-6) arr.set(d.mats.subarray(i * 16, i * 16 + 16), n * 16);
         else { this.compose(f, k); _m.toArray(arr, n * 16); }
         n++;
@@ -193,7 +190,7 @@ export class FungusWall {
     let m = 0;
     for (const p of fungusStalk(slices)) {
       if (m >= STALK_CAP) break;
-      const k = scale(p.slice) * Math.min(1, p.slice.t / 0.2);
+      const k = stalkShown(p.slice);
       if (k <= 0) continue;
       _axis.set(p.bx - p.ax, p.by - p.ay, p.bz - p.az);
       const len = _axis.length();

@@ -202,6 +202,23 @@ export class FungusWalk {
 /** One tiny mushroom of the wall: its foot (x, y, z), its spin, its tilt (rad) toward (tx, tz), cap radius, squat, when it pops. */
 export interface Fungus { x: number; y: number; z: number; yaw: number; tilt: number; tx: number; tz: number; r: number; h: number; delay: number }
 
+/** How much of a slice's own life stands (1 while it stands, shrinking to 0 over FUNGUS.fade). */
+const standing = (s: { t: number }) => (s.t <= FUNGUS.life ? 1 : Math.max(0, 1 - (s.t - FUNGUS.life) / FUNGUS.fade));
+
+/**
+ * How much of a tiny mushroom of slice `s` is drawn (0..1): all of it the moment its slice grows, until the slice
+ * shrinks away (playtest 2026-11-19, round 8: "the cap and the main stem are delayed at connecting ... the stem needs
+ * to adjust and always be connected to the mushroom cap"; a pop-in trailed the cap by a couple of metres at a run).
+ */
+export function fungusShown(s: { t: number }, _f: Fungus): number {
+  return standing(s);
+}
+
+/** How much of slice `s`'s piece of stalk is drawn: all of it from the start, like its tube. */
+export function stalkShown(s: { t: number }): number {
+  return standing(s);
+}
+
 /** How far under a slice's top its stalk runs (m): inside the fungus, under the caps she stands on. */
 export const STALK_SINK = 0.55;
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAP, FUNGUS, FungusWalk, STALK_SINK, capAxis, capNeck, fungusCap, fungusLayout, fungusStalk, type FungusKeys } from './MushroomRise';
+import { CAP, FUNGUS, FungusWalk, STALK_SINK, capAxis, capNeck, fungusCap, fungusLayout, fungusShown, fungusStalk, stalkShown, type FungusKeys } from './MushroomRise';
 import { CONTROLLER } from './CharacterController';
 
 const flat = (_x: number, _z: number) => 0;
@@ -328,5 +328,32 @@ describe('the big cap grows on its stalk and leans the way she goes (playtest 20
     expect(f.length).toBeGreaterThan(3);
     const n = capNeck(end);
     expect(Math.min(...f.map((m) => Math.hypot(m.x - n.x, m.y - n.y, m.z - n.z)))).toBeLessThan(0.6);
+  });
+});
+
+describe('the stem never lags behind its cap (playtest 2026-11-19, round 8: "the cap and the main stem are delayed at connecting ... always a gap")', () => {
+  it('at every moment of a fast walk, the drawn tube and stalk reach right up into the cap', () => {
+    const { w, me } = started(4);
+    for (let t = 0; t < 1.5; t += 1 / 60) {
+      w.update(1 / 60, none, me, false, flat);
+      me.x += 11 / 60;
+      me.y = w.level;
+      const end = w.slices[w.slices.length - 1];
+      const n = capNeck(end);
+      // The tiny mushrooms of the newest slice are out in full the moment it grows...
+      const shown = fungusLayout(end).filter((f) => fungusShown(end, f) > 0.95);
+      expect(shown.length).toBeGreaterThan(3);
+      expect(Math.min(...shown.map((m) => Math.hypot(m.x - n.x, m.y - n.y, m.z - n.z)))).toBeLessThan(0.6);
+      // ...and so is its piece of stalk, which ends in the cap's stem.
+      expect(stalkShown(end)).toBeGreaterThan(0.95);
+    }
+  });
+
+  it('it still shrinks away at the end of its life', () => {
+    const { w } = started(2);
+    const s = w.slices[0];
+    s.t = FUNGUS.life + FUNGUS.fade * 0.5;
+    expect(fungusShown(s, fungusLayout(s)[0])).toBeCloseTo(0.5, 5);
+    expect(stalkShown(s)).toBeCloseTo(0.5, 5);
   });
 });
