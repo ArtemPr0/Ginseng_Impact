@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FUNGUS, FungusWalk, fungusLayout, type FungusKeys } from './MushroomRise';
+import { FUNGUS, FungusWalk, fungusCap, fungusLayout, fungusStalk, type FungusKeys } from './MushroomRise';
 import { CONTROLLER } from './CharacterController';
 
 const flat = (_x: number, _z: number) => 0;
@@ -151,7 +151,7 @@ describe('fungusLayout: one slice of the wall is many tiny mushrooms grown on to
   const f = fungusLayout(slice);
   it('tiny ones, filling the branch from its underside to her feet without gaps; never down to ground far below', () => {
     expect(f.length).toBeGreaterThan(20);
-    for (const m of f) expect(m.r).toBeLessThan(0.55);
+    for (const m of f) expect(m.r).toBeLessThan(1);
     const ys = f.map((m) => m.y).sort((a, b) => a - b);
     expect(ys[0]).toBeGreaterThan(slice.top - FUNGUS.depth - 0.6);
     expect(ys[0]).toBeLessThan(slice.top - FUNGUS.depth * 0.6);
@@ -196,5 +196,63 @@ describe('fungusLayout: one slice of the wall is many tiny mushrooms grown on to
   });
   it('the same slice always grows the same way (no flicker when redrawn)', () => {
     expect(fungusLayout(slice)).toEqual(f);
+  });
+});
+
+describe('one big mushroom growing where she steers it, a fungus of smaller ones round it (playtest 2026-11-19)', () => {
+  /** A walk 6 m up run 4 s along x, then let go. */
+  function walked() {
+    const { w, me } = started(6);
+    run(w, 4, none, me, 9);
+    run(w, 1 / 60, { ...none, letGo: true }, me);
+    return { w, path: w.slices.filter((s) => s.x > 0.5) };
+  }
+
+  it('the mushrooms change size and shape along the line ("about the same size for every mushroom")', () => {
+    const { path } = walked();
+    const mean = (a: number[]) => a.reduce((t, v) => t + v, 0) / a.length;
+    const sd = (a: number[]) => { const m = mean(a); return Math.sqrt(mean(a.map((v) => (v - m) ** 2))); };
+    // Slice by slice the fungus swells and thins: its mean cap size differs a lot from place to place.
+    const sizes = path.map((s) => mean(fungusLayout(s).map((m) => m.r)));
+    expect(Math.max(...sizes) / Math.min(...sizes)).toBeGreaterThan(1.8);
+    // Smoothly, not at random from slice to slice (it grows, it does not flicker).
+    for (let i = 1; i < sizes.length; i++) expect(Math.abs(sizes[i] - sizes[i - 1])).toBeLessThan(0.12);
+    // Shapes: flat shelves and tall narrow ones, and some much bigger than the rest.
+    const all = path.flatMap((s) => fungusLayout(s));
+    expect(sd(all.map((m) => m.h))).toBeGreaterThan(0.25);
+    expect(all.some((m) => m.r > 0.6)).toBe(true);
+    expect(all.some((m) => m.r < 0.15)).toBe(true);
+  });
+
+  it('one stalk runs the whole way, unbroken, thick at its foot and thinner toward its cap', () => {
+    const { w, path } = walked();
+    const st = fungusStalk(w.slices);
+    expect(st.length).toBeGreaterThanOrEqual(path.length - 1);
+    for (let i = 1; i < st.length; i++) {
+      const a = st[i - 1], b = st[i];
+      if (a.walk !== b.walk) continue;
+      expect(Math.hypot(b.ax - a.bx, b.ay - a.by, b.az - a.bz)).toBeLessThan(1e-6);
+    }
+    expect(st[0].r).toBeGreaterThan(st[st.length - 1].r * 1.3);
+    // Under her feet, inside the fungus (not poking above its top).
+    for (const s of st) expect(s.by).toBeLessThan(s.top);
+  });
+
+  it('a big cap at its end is what she stands on, and it stays when she lets go', () => {
+    const { w } = walked();
+    const caps = w.slices.filter((s) => s.cap);
+    expect(caps.length).toBe(1);
+    const end = caps[0];
+    expect(end).toBe(w.slices[w.slices.length - 1]);
+    const c = fungusCap(end);
+    expect(c.r).toBeGreaterThanOrEqual(FUNGUS.capR);
+    // Its top is her feet (the drawn cap stands 1.6 r h over its foot).
+    expect(c.y + 1.6 * c.r * c.h).toBeCloseTo(end.top, 1);
+    // Solid the whole width of the cap.
+    expect(end.collider.r).toBeCloseTo(FUNGUS.capR, 5);
+    // While she walks, the cap moves with her: only the newest slice has it.
+    const { w: w2, me } = started(4);
+    run(w2, 1, none, me, 9);
+    expect(w2.slices.filter((s) => s.cap)).toEqual([w2.slices[w2.slices.length - 1]]);
   });
 });

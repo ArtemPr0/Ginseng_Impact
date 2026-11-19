@@ -38,6 +38,11 @@ export const FUNGUS = {
   run: 2,
   /** At most this many slices stand at once (the oldest shrink away early): the drawn mushrooms' budget. */
   maxSlices: 140,
+  /** The big cap at the walk's end, what she stands on (m, its radius; it stays when she lets go). */
+  capR: 1.3,
+  /** The stalk of the one big mushroom she grows: its radius at its foot and toward its far end (m). */
+  stalkFoot: 0.45,
+  stalkEnd: 0.24,
 } as const;
 
 export interface FungusKeys { up: boolean; down: boolean; letGo: boolean }
@@ -48,6 +53,11 @@ export interface FungusSlice {
   ground: number; top: number;
   /** The way her path ran through it (unit, for the wall's two faces), and its own seed (its mushrooms' layout). */
   dx: number; dz: number; seed: number;
+  /** Which walk grew it, how far along that walk it stands (m), and how big its fungus grows there (1 = usual): the
+   *  fungus swells and thins along the line (playtest 2026-11-19: "the sizes and shapes should vary"). */
+  walk: number; along: number; grow: number;
+  /** The walk's end: the big cap she stands on (only the newest slice of a walk). */
+  cap: boolean;
   t: number;
   collider: { kind: 'cyl'; x: number; z: number; r: number; top: number };
 }
@@ -70,6 +80,8 @@ export class FungusWalk {
   private seed = 12345;
   private dirX = 1;
   private dirZ = 0;
+  private walkId = 0;
+  private phase = 0;
 
   update(dt: number, k: FungusKeys, me: { x: number; y: number; z: number }, grounded: boolean, groundAt: (x: number, z: number) => number): void {
     if (!this.walking) {
@@ -90,6 +102,8 @@ export class FungusWalk {
 
   private start(me: { x: number; y: number; z: number }, groundAt: (x: number, z: number) => number): void {
     this.walking = true;
+    this.walkId++;
+    this.phase = ((this.seed % 1000) / 1000) * Math.PI * 2;
     this.level = Math.max(me.y, groundAt(me.x, me.z));
     this.climbV = 0;
     this.left = FUNGUS.walk;
@@ -97,6 +111,9 @@ export class FungusWalk {
   }
 
   private stop(stillHeld: boolean): void {
+    // Its cap stays where she let go, solid all across.
+    const end = this.last;
+    if (end?.cap && end.collider.r !== FUNGUS.capR) { this.onRemove?.(end.collider); end.collider.r = FUNGUS.capR; this.onAdd?.(end.collider); }
     this.walking = false;
     this.spent = stillHeld;
     this.held = 0;
@@ -144,7 +161,12 @@ export class FungusWalk {
     // (Its underside: what walks below a branch high over the ground passes under it.)
     const collider: { kind: 'cyl'; x: number; z: number; r: number; top: number; bottom?: number } = { kind: 'cyl', x, z, r: FUNGUS.r, top };
     if (top - ground > FUNGUS.depth) collider.bottom = top - FUNGUS.depth;
-    const s: FungusSlice = { x, z, ground: Math.min(ground, top), top, dx: this.dirX, dz: this.dirZ, seed: this.seed, t: 0, collider };
+    const prev = this.last && this.last.walk === this.walkId ? this.last : null;
+    const along = prev ? prev.along + Math.hypot(x - prev.x, z - prev.z) : 0;
+    // Swelling and thinning along the line, smoothly (a fat stretch, a thin one), from 0.55 to 1.35 of the usual.
+    const grow = 0.55 + 0.8 * (0.5 + 0.5 * Math.sin(along * 0.42 + this.phase));
+    if (prev) prev.cap = false;
+    const s: FungusSlice = { x, z, ground: Math.min(ground, top), top, dx: this.dirX, dz: this.dirZ, seed: this.seed, walk: this.walkId, along, grow, cap: true, t: 0, collider };
     this.slices.push(s);
     this.last = s;
     this.onAdd?.(collider);
@@ -177,18 +199,20 @@ export interface Fungus { x: number; y: number; z: number; yaw: number; tilt: nu
  * she stands on), then down three or four a layer every ~0.2 m (either face and the middle), at all angles, a
  * little bigger the deeper they are: a branch FUNGUS.depth deep, or down to the ground when that is nearer. Seeded by the slice: the same slice always grows the same way.
  */
-export function fungusLayout(s: { x: number; z: number; ground: number; top: number; dx: number; dz: number; seed: number }): Fungus[] {
+export function fungusLayout(s: { x: number; z: number; ground: number; top: number; dx: number; dz: number; seed: number; grow?: number }): Fungus[] {
+  const g = s.grow ?? 1;
   let seed = s.seed || 1;
   const rand = (a: number, b: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return a + (b - a) * (seed / 0x7fffffff); };
   const nx = -s.dz, nz = s.dx;
   const out: Fungus[] = [];
-  const put = (lat: number, along: number, y: number, r: number, tilt: number, dirA: number, delay: number) => {
-    out.push({ x: s.x + nx * lat + s.dx * along, y, z: s.z + nz * lat + s.dz * along, yaw: rand(0, Math.PI * 2), tilt, tx: Math.cos(dirA), tz: Math.sin(dirA), r, h: rand(0.55, 0.95), delay });
+  // Shapes from flat shelves (h 0.35) to tall narrow ones (1.5).
+  const put = (lat: number, along: number, y: number, r: number, tilt: number, dirA: number, delay: number, h = rand(0.35, 1.5)) => {
+    out.push({ x: s.x + nx * lat + s.dx * along, y, z: s.z + nz * lat + s.dz * along, yaw: rand(0, Math.PI * 2), tilt, tx: Math.cos(dirA), tz: Math.sin(dirA), r, h, delay });
   };
   const top = 3 + (rand(0, 1) < 0.5 ? 1 : 0);
   for (let i = 0; i < top; i++) {
     const r = rand(0.16, 0.3);
-    put(rand(-0.45, 0.45), rand(-0.22, 0.22), s.top - r * 1.2, r, rand(0, 0.4), rand(0, Math.PI * 2), rand(0, 0.05));
+    put(rand(-0.45, 0.45), rand(-0.22, 0.22), s.top - r * 1.2, r, rand(0, 0.4), rand(0, Math.PI * 2), rand(0, 0.05), rand(0.55, 0.95));
   }
   const side = Math.atan2(nz, nx);
   // Never neat: each slice sits a little off the line, thicker or thinner. It hangs FUNGUS.depth under her feet (a
@@ -210,8 +234,53 @@ export function fungusLayout(s: { x: number; z: number; ground: number; top: num
       // Underneath, the caps turn down (a branch's underside), not out.
       const under = !toGround && k > 0.75;
       const dir = face === 0 ? rand(0, Math.PI * 2) : side + (face < 0 ? Math.PI : 0) + rand(-0.9, 0.9);
-      put(wobble + lat, rand(-0.22, 0.22), s.top - d + rand(-0.05, 0.05), Math.min(0.5, rand(0.2, 0.34) * (1 + d * 0.05)), under ? rand(1.4, 2.4) : rand(0.35, 1.2), dir, rand(0, 0.1) + d * 0.012);
+      put(wobble + lat * Math.sqrt(g), rand(-0.22, 0.22), s.top - d + rand(-0.05, 0.05), Math.min(0.75, rand(0.2, 0.34) * (1 + d * 0.05) * g), under ? rand(1.4, 2.4) : rand(0.35, 1.2), dir, rand(0, 0.1) + d * 0.012);
     }
+  }
+  // A shelf now and then, much bigger than the rest, sticking out sideways part-way down (bracket fungus).
+  if (rand(0, 1) < 0.3 && hang > 1.2) {
+    const face = rand(0, 1) < 0.5 ? 1 : -1;
+    put(wobble + face * 0.45 * width, rand(-0.15, 0.15), s.top - rand(0.8, Math.min(hang, 2.2)), rand(0.5, 0.9) * Math.sqrt(g), rand(1.0, 1.4), side + (face < 0 ? Math.PI : 0), rand(0.05, 0.15), rand(0.3, 0.45));
+  }
+  // And pins, tiny ones scattered over its faces.
+  const pins = 2 + Math.floor(rand(0, 3));
+  for (let i = 0; i < pins; i++) {
+    const face = i % 2 === 0 ? 1 : -1;
+    put(wobble + face * rand(0.3, 0.55) * width, rand(-0.22, 0.22), s.top - rand(0.45, Math.max(0.5, hang - 0.2)), rand(0.07, 0.14), rand(0.5, 1.3), side + (face < 0 ? Math.PI : 0) + rand(-0.6, 0.6), rand(0.1, 0.25), rand(0.8, 1.5));
+  }
+  return out;
+}
+
+/** The big cap at a walk's end (FungusSlice.cap): its top is her feet. */
+export function fungusCap(s: { x: number; z: number; top: number; seed: number }): Fungus {
+  const r = FUNGUS.capR, h = 0.55;
+  return { x: s.x, y: s.top - 1.6 * r * h, z: s.z, yaw: (s.seed % 628) / 100, tilt: 0.06, tx: 1, tz: 0, r, h, delay: 0 };
+}
+
+/** One piece of the big mushroom's stalk: from a to b, radius r, under the top `top`. */
+export interface StalkPiece { ax: number; ay: number; az: number; bx: number; by: number; bz: number; r: number; walk: number; top: number; slice: FungusSlice }
+
+/** How far under a slice's top its stalk runs (m): inside the fungus, under the caps she stands on. */
+const STALK_SINK = 0.55;
+
+/**
+ * The stalk of the one big mushroom each walk grows (playtest 2026-11-19: "one big mushroom that is growing in the
+ * direction we set ... a bunch of other smaller mushrooms around it"): a piece from slice to slice in the order they
+ * grew, up out of the ground at its foot, thick there and thinning toward its cap.
+ */
+export function fungusStalk(slices: readonly FungusSlice[]): StalkPiece[] {
+  const out: StalkPiece[] = [];
+  const radius = (along: number) => FUNGUS.stalkEnd + (FUNGUS.stalkFoot - FUNGUS.stalkEnd) * Math.exp(-along / 15);
+  let prev: FungusSlice | null = null;
+  for (const s of slices) {
+    const by = s.top - STALK_SINK;
+    if (prev && prev.walk === s.walk) {
+      out.push({ ax: prev.x, ay: prev.top - STALK_SINK, az: prev.z, bx: s.x, by, bz: s.z, r: radius(s.along), walk: s.walk, top: s.top, slice: s });
+    } else if (s.along === 0 && by > s.ground + 0.05) {
+      // Its foot: up out of the ground (or out of the fungus under it).
+      out.push({ ax: s.x, ay: s.ground, az: s.z, bx: s.x, by, bz: s.z, r: radius(0), walk: s.walk, top: s.top, slice: s });
+    }
+    prev = s;
   }
   return out;
 }

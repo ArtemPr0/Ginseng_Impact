@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DROWNED_RESERVED, drownedLayout, STREET, SUNKEN_FLOOR, SUNKEN_SURFACE, surfaceExit, TABLE_SPOTS } from './Sunken';
+import { DROWNED_RESERVED, drownedLayout, FISH_MOUTH, hangLantern, STREET, SUNKEN_FLOOR, SUNKEN_SURFACE, surfaceExit, TABLE_SPOTS } from './Sunken';
 import { Vector3 } from 'three';
 import type { PortalLink } from './Portal';
 import { ISLAND_PORTALS } from '../data/world';
@@ -56,5 +56,22 @@ describe('the way home from the Sunken City', () => {
   });
   it('sets the goblets on the long tables\' tops', () => {
     for (const d of TABLE_SPOTS) expect(Math.abs(d) + 0.12).toBeLessThan(1.0);
+  });
+});
+
+describe('the jellyfish lanterns hang from the fish (playtest 2026-11-19: "on your video ... they are separated")', () => {
+  it('each lantern is placed from where its fish IS now, under its mouth, whatever clock the lantern set runs on', () => {
+    const fish = { x: -1002, y: 6, z: 20, yaw: Math.PI, scale: 1.2 };
+    const cage = { x: 0, y: 0, z: 0, yaw: 0, scale: 0.38 };
+    for (const t of [0, 3.7, 120]) {
+      hangLantern(fish, 1.6, t, 4, cage);
+      // Heading -z (yaw π): the mouth is ahead of it toward -z, the cage hangs under it.
+      expect(Math.abs(cage.x - fish.x)).toBeLessThan(0.2);
+      expect(cage.z).toBeCloseTo(fish.z - FISH_MOUTH * fish.scale, 5);
+      expect(cage.y).toBeLessThan(fish.y);
+      expect(cage.y).toBeGreaterThan(fish.y - 2);
+    }
+    hangLantern({ ...fish, yaw: 0 }, 1.6, 0, 4, cage);
+    expect(cage.z).toBeCloseTo(fish.z + FISH_MOUTH * fish.scale, 5);
   });
 });

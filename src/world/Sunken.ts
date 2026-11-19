@@ -34,7 +34,20 @@ const POND_EXIT = { x: ISLAND_PORTALS.pond.x + 5, z: ISLAND_PORTALS.pond.z, yaw:
 /** The jellyfish lantern's size on a fish (jelly-lantern.glb is 4.2 m with its tentacles: about 1.6 m). */
 const CAGE_SCALE = 0.38;
 /** How far ahead of its middle a blue fish's mouth is (per unit of its scale). */
-const FISH_MOUTH = 1.15;
+export const FISH_MOUTH = 1.15;
+
+/**
+ * Hangs a jellyfish lantern (`out`, cageH tall) under the mouth of `fish` as it is placed now, swaying a little. Read
+ * from the fish's own placement, never from a clock: the two flora sets start their clocks when each model loads, so
+ * lanterns that kept their own time swam metres away from their fish (playtest 2026-11-19).
+ */
+export function hangLantern(fish: Placement, cageH: number, t: number, i: number, out: Placement): void {
+  const heading = Math.cos(fish.yaw) >= 0 ? 1 : -1;
+  out.x = fish.x + Math.sin(t * 1.3 + i) * 0.08;
+  out.z = fish.z + heading * FISH_MOUTH * fish.scale;
+  out.y = fish.y + 0.55 * fish.scale - cageH;
+  out.yaw = Math.sin(t * 0.9 + i) * 0.3;
+}
 /** drowned-house.glb's front wall, from its middle (measured: it is 11.8 m deep). */
 const HOUSE_FRONT = 5.9;
 /** The sea castle's turn: its gate toward the drowned street (+z). */
@@ -228,12 +241,13 @@ export function buildSunken(api: RealmApi, link: (at: Vector3, radius: number, h
       return true;
     } });
   // The lanterns hang from each fish's mouth (its front, FISH_MOUTH ahead of its middle, under the belly), swaying a
-  // little behind it; the jellyfish inside glows (its own texture lit, and a halo).
+  // little behind it; the jellyfish inside glows (its own texture lit, and a halo). Each follows its fish's placement
+  // as the fish set last wrote it (hangLantern), so they cannot drift apart.
   const cageH = MODELS['jelly-lantern'].height * CAGE_SCALE;
   api.flora('jelly-lantern', cages, { shadows: false,
     patch: (mat) => { if (mat.map) { mat.emissiveMap = mat.map; mat.emissive.setRGB(0.6, 0.85, 1); mat.emissiveIntensity = 0.9; } },
     update: (t, ps) => {
-      ps.forEach((p, i) => { const w = swim(i, t); const sc = fishSeed[i].scale; p.x = w.x + Math.sin(t * 1.3 + i) * 0.08; p.z = w.z + w.heading * FISH_MOUTH * sc; p.y = w.y + 0.55 * sc - cageH; p.yaw = Math.sin(t * 0.9 + i) * 0.3; });
+      ps.forEach((p, i) => hangLantern(fish[i], cageH, t, i, p));
       return true;
     } });
   const halos = new Group();

@@ -1,8 +1,8 @@
-import { BufferAttribute, BufferGeometry, Box3, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, type Mesh, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Box3, Color, CylinderGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, type Mesh, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { patchGlowCap } from './Materials';
 import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
-import { type Fungus, type FungusSlice, fungusLayout } from '../player/MushroomRise';
+import { type Fungus, type FungusSlice, FUNGUS, fungusCap, fungusLayout, fungusStalk } from '../player/MushroomRise';
 
 /** Most tiny mushrooms drawn at once (the packed wall is ~13 a metre of height per slice; the newest are drawn first). */
 const CAP = 14000;
@@ -10,6 +10,14 @@ const CAP = 14000;
 const POP = 0.18;
 /** The drawn mushroom stands this many cap radii tall before its squat (h). */
 const TALL = 1.6;
+
+/** Most big caps drawn at once (one a walk). */
+const CAPS = 8;
+/** The fungus thins over this far (m) before a walk's cap, so the stalk's neck and the cap stand clear. */
+const NECK = 1.6;
+
+/** Most stalk pieces drawn (one a slice). */
+const STALK_CAP = FUNGUS.maxSlices + 40;
 
 interface Drawn { items: Fungus[]; mats: Float32Array; top: number }
 
@@ -29,6 +37,10 @@ const _up = new Vector3(0, 1, 0);
 export class FungusWall {
   readonly group = new Group();
   private mesh: InstancedMesh | null = null;
+  /** The big mushroom's stalk: a tapered tube a piece, its stem's pale colour. */
+  private stalk: InstancedMesh | null = null;
+  /** The big cap at each walk's end: the island's giant mushroom itself, painted and glowing, full detail. */
+  private capMesh: InstancedMesh | null = null;
   private loading = false;
   private readonly drawn = new Map<FungusSlice, Drawn>();
 
@@ -62,6 +74,25 @@ export class FungusWall {
     mat.normalMap = null;
     mat.color.set(0x9aa6d6);
     patchGlowCap(mat, TALL * 0.55, new Color(0.14, 0.34, 1.0));
+    {
+      // (The cap keeps the model's own geometry, uvs and paint: positions normalized like the tiny ones.)
+      const cg = srcGeo.clone();
+      cg.applyMatrix4(m.matrixWorld);
+      cg.translate(-c.x, -box.min.y, -c.z);
+      cg.scale(1 / capR, TALL / Math.max(0.01, size.y), 1 / capR);
+      if (!cg.getAttribute('normal')) cg.computeVertexNormals();
+      const cm = ((Array.isArray(m.material) ? m.material[0] : m.material) as MeshStandardMaterial).clone();
+      patchGlowCap(cm, TALL * 0.55, new Color(0.2, 0.45, 1.0));
+      const ci = new InstancedMesh(cg, cm, CAPS);
+      ci.instanceMatrix.setUsage(DynamicDrawUsage);
+      ci.count = 0;
+      ci.frustumCulled = false;
+      ci.castShadow = true;
+      ci.receiveShadow = true;
+      ci.name = 'wren-fungus-cap';
+      this.group.add(ci);
+      this.capMesh = ci;
+    }
     const done = (g: BufferGeometry) => {
       g.computeVertexNormals();
       g.computeBoundingSphere();
@@ -74,6 +105,26 @@ export class FungusWall {
       im.name = 'wren-fungus';
       this.group.add(im);
       this.mesh = im;
+      // (A unit tube standing on its foot, lumpy like a stem, not a turned pole; capped so its ends never show hollow.)
+      const tube = new CylinderGeometry(0.92, 1, 1, 14, 3, false).translate(0, 0.5, 0);
+      const tp = tube.getAttribute('position');
+      for (let i = 0; i < tp.count; i++) {
+        const x = tp.getX(i), y = tp.getY(i), z = tp.getZ(i), a = Math.atan2(z, x);
+        const k = 1 + 0.12 * Math.sin(a * 3 + y * 5) + 0.07 * Math.sin(a * 7 - y * 9);
+        tp.setXYZ(i, x * k, y, z * k);
+      }
+      tube.computeVertexNormals();
+      const stem = mat.clone();
+      stem.color.set(0x7d88b8);
+      patchGlowCap(stem, 0.5, new Color(0.03, 0.07, 0.22));
+      const st = new InstancedMesh(tube, stem, STALK_CAP);
+      st.instanceMatrix.setUsage(DynamicDrawUsage);
+      st.count = 0;
+      st.frustumCulled = false;
+      st.receiveShadow = true;
+      st.name = 'wren-fungus-stalk';
+      this.group.add(st);
+      this.stalk = st;
     };
     const verts = geo.getAttribute('position').count;
     new SimplifyModifier().modify(geo, Math.max(0, verts - 150)).then(done, () => done(geo));
@@ -86,12 +137,18 @@ export class FungusWall {
     if (!im) return;
     const arr = im.instanceMatrix.array as Float32Array;
     let n = 0;
+    // Each walk's cap: the fungus thins toward it (its neck).
+    const caps = new Map<number, FungusSlice>();
+    for (const s of slices) if (s.cap) caps.set(s.walk, s);
     // Newest first: past the cap, what goes undrawn is the oldest, already shrinking away, never the wall under her.
     for (let j = slices.length - 1; j >= 0; j--) {
       const s = slices[j];
       let d = this.drawn.get(s);
       if (!d) { d = this.layout(s); this.drawn.set(s, d); }
-      const k0 = scale(s);
+      const cap = caps.get(s.walk);
+      const back = cap ? cap.along - s.along + Math.abs(cap.top - s.top) : NECK;
+      const neck = back >= NECK ? 1 : 0.3 + 0.7 * (back / NECK) * (back / NECK);
+      const k0 = scale(s) * neck;
       for (let i = 0; i < d.items.length && n < CAP; i++) {
         const f = d.items[i];
         // (Coming down in place, what stood above her feet is gone.)
@@ -99,13 +156,51 @@ export class FungusWall {
         const pop = Math.min(1, Math.max(0, (s.t - f.delay) / POP));
         if (pop <= 0 || k0 <= 0) continue;
         const k = (1 - (1 - pop) * (1 - pop)) * k0;
-        if (k >= 1) arr.set(d.mats.subarray(i * 16, i * 16 + 16), n * 16);
+        if (k >= 1 - 1e-6) arr.set(d.mats.subarray(i * 16, i * 16 + 16), n * 16);
         else { this.compose(f, k); _m.toArray(arr, n * 16); }
         n++;
       }
     }
     im.count = n;
     im.instanceMatrix.needsUpdate = true;
+    // The big cap at each walk's end, what she stands on (full size while it stands: it moves on with her each slice).
+    const cm = this.capMesh;
+    if (cm) {
+      const ca = cm.instanceMatrix.array as Float32Array;
+      let c = 0;
+      for (const s of caps.values()) {
+        const k = scale(s);
+        if (k <= 0 || c >= CAPS) continue;
+        this.compose(fungusCap(s), k);
+        _m.toArray(ca, c * 16);
+        c++;
+      }
+      cm.count = c;
+      cm.instanceMatrix.needsUpdate = true;
+    }
+    // The stalk running through it all, growing as each slice pops and shrinking away with it.
+    const st = this.stalk;
+    if (!st) return;
+    const sa = st.instanceMatrix.array as Float32Array;
+    let m = 0;
+    for (const p of fungusStalk(slices)) {
+      if (m >= STALK_CAP) break;
+      const k = scale(p.slice) * Math.min(1, p.slice.t / 0.2);
+      if (k <= 0) continue;
+      _axis.set(p.bx - p.ax, p.by - p.ay, p.bz - p.az);
+      const len = _axis.length();
+      if (len < 1e-3) continue;
+      _axis.divideScalar(len);
+      _q.setFromUnitVectors(_up, _axis);
+      // (A little longer than the gap, so the joins overlap.)
+      _s.set(p.r * k, (len + p.r * 0.6) * k, p.r * k);
+      _p.set(p.ax - _axis.x * p.r * 0.3, p.ay - _axis.y * p.r * 0.3, p.az - _axis.z * p.r * 0.3);
+      _m.compose(_p, _q, _s);
+      _m.toArray(sa, m * 16);
+      m++;
+    }
+    st.count = m;
+    st.instanceMatrix.needsUpdate = true;
   }
 
   private layout(s: FungusSlice): Drawn {
@@ -130,5 +225,7 @@ export class FungusWall {
   clear(): void {
     this.drawn.clear();
     if (this.mesh) this.mesh.count = 0;
+    if (this.stalk) this.stalk.count = 0;
+    if (this.capMesh) this.capMesh.count = 0;
   }
 }
