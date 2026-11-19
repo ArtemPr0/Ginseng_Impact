@@ -186,7 +186,9 @@ export const MODELS: Record<string, ModelDef> = {
   'brazier-hermit': { file: 'brazier-hermit.glb', height: 1.9, label: 'brown-robed hooded figure lifting a fire brazier on a ledge (DdyN2PNyIxb)', clips: BOSS_CLIPS },
   // (Its rig came out facing -x: turned a quarter so its front is local +z like every other body. The toe test reads
   // +x because the cape drags the centre back; the lineup shot, anim/lineup.mjs, shows its face.)
-  'vale-knight': { file: 'vale-knight.glb', height: 1.9, yaw: Math.PI / 2, label: 'red-caped blue-armoured knight on the village street (Dd5Bqt7vQ5T)', clips: BOSS_CLIPS },
+  'vale-knight': { file: 'vale-knight.glb', clipFiles: { combo: 'vale-knight-swing.glb' }, height: 1.9, yaw: Math.PI / 2, label: 'red-caped blue-armoured knight on the village street (Dd5Bqt7vQ5T)', held: { model: 'greatsword', tint: 0x9fb4e0, glow: 0.15 },
+    // (Its own Attack clip curls it into a ball mid-air: the playtest of 2026-11-18, round 4. Sir Aldric's slash, rotations only.)
+    clips: { ...BOSS_CLIPS, attack: 'combo', heavy: 'combo', combo: 'combo' } },
   'grave-skeleton': { file: 'skeleton.glb', height: 1.75, label: 'skeletons rising from the graves (the Alley of Graves)', clips: { ...NPC_CLIPS('idle'), idle: 'idle_02|combat_stance|idle', attack: 'attack', hit: 'hit_reaction|hit', stand: 'sit_to_stand|stand', death: 'dying|death' }, emoteHead: false },
   'skeleton-banner': { file: 'skeleton-banner.glb', height: 1.85, label: 'skeleton standard-bearer with banner and trident (Hollow Jack)', clips: NPC_CLIPS('banner'), emoteHead: false },
   'witch-cook': { file: 'witch-cook.glb', height: 1.8, label: 'skeleton cook in a chef hat with a spoon (Mother Marrow)', clips: NPC_CLIPS('stir') },

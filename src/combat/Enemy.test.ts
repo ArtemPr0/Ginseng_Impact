@@ -20,6 +20,12 @@ describe('boss clip table', () => {
   it('names the over-shoulder throw for the cyclopes, so a boulder is not thrown with the slam', () => {
     for (const id of ['cyclops', 'cyclops-lord']) expect(MODELS[id].clips?.throw).toMatch(/over_shoulder_throw/);
   });
+  it('the Vale Knight swings a sword with Sir Aldric\'s slash, not its own clip that curls it into a ball (round 4)', () => {
+    const d = MODELS['vale-knight'];
+    expect(d.clips?.attack).toBe('combo');
+    expect(d.clipFiles?.combo).toBe('vale-knight-swing.glb');
+    expect(d.held?.model).toBe('greatsword');
+  });
 });
 
 describe('topplePose', () => {
