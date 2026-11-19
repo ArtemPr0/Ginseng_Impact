@@ -2,8 +2,12 @@
 // The Cobalt Reverie trailer (Z-Axis Awards, 2026-11-18): reel-style slow push-ins over the island, then gameplay.
 // The game runs on a virtual 30 fps clock (requestAnimationFrame's timestamp and performance.now), one captured frame
 // per tick, each streamed as a 1920x1080 JPEG to scripts/video/receiver.mjs on :4190 (<shot>/<n>.jpg). Headless renders
-// slowly; the video is smooth regardless. `window.__only = ['g1-limbs']` records just those shots.
-const FPS = 30, DT = 1000 / FPS, W = 1920, H = 1080;
+// slowly; the video is smooth regardless. `window.__only = ['g1-limbs']` records just those shots. `window.__vertical`
+// records the reel natively at 1080x1920 (the playtest of 2026-11-18, round 4: "full 9:16, framed on the action", not a
+// crop or a letterbox of the wide frame): a portrait canvas, a wider lens, each camera pulled back from what it looks
+// at (`vert: { fov, pull, lift }` per shot).
+const VERT = !!window.__vertical;
+const FPS = 30, DT = 1000 / FPS, W = VERT ? 1080 : 1920, H = VERT ? 1920 : 1080;
 const rNow = performance.now.bind(performance);
 const rRAF = window.requestAnimationFrame.bind(window);
 let V = rNow();
@@ -35,6 +39,26 @@ const drain = async () => { while (pending > 0) await new Promise((r) => setTime
 
 await sleep(6000);
 const C = G.combat, cam = G.camera;
+// Portrait: the game's own resize is held off (it would put the wide canvas back), the lens widened, and every lookAt
+// remembered so the camera can be drawn back along its line of sight.
+let looked = null;
+if (VERT) {
+  window.addEventListener('resize', (e) => e.stopImmediatePropagation(), true);
+  G.renderer.resize(720, 1280);
+  const look0 = cam.lookAt.bind(cam);
+  cam.lookAt = (x, y, z) => { looked = typeof x === 'number' ? [x, y, z] : [x.x, x.y, x.z]; look0(x, y, z); };
+}
+// (No pull by default: drawn back, trees, roofs and pillars kept coming between the camera and the action.)
+const VERT_FOV = 74, VERT_PULL = 1;
+const verticalize = (s) => {
+  if (!VERT) return;
+  const v = s.vert ?? {};
+  cam.aspect = 9 / 16; cam.fov = v.fov ?? VERT_FOV; cam.updateProjectionMatrix();
+  if (!looked) return;
+  const [x, y, z] = looked, k = v.pull ?? VERT_PULL;
+  cam.position.set(x + (cam.position.x - x) * k, y + (cam.position.y - y) * k + (v.lift ?? 0), z + (cam.position.z - z) * k);
+  cam.lookAt(x, y + (v.lift ?? 0) * 0.3, z);
+};
 const ease = (t) => t * t * (3 - 2 * t);
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const gy = (x, z) => G.world.heightAt(x, z, 200);
@@ -63,7 +87,7 @@ async function shoot(s) {
     muting = true;
     const t0 = V;
     const T = () => (V - t0) / 1000;
-    G.tpc.update = () => { const k = Math.min(1, T() / s.dur); s.cam(k, T()); };
+    G.tpc.update = () => { const k = Math.min(1, T() / s.dur); looked = null; (VERT && s.vcam ? s.vcam : s.cam)(k, T()); verticalize(s); };
     const ev = [...(s.events ?? [])].sort((a, b) => a[0] - b[0]);
     await new Promise((r) => rRAF(r)); await new Promise((r) => rRAF(r));
     log.push({ at: s.name, hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)), cam: cam.position.toArray().map((v) => +v.toFixed(1)), foe: foe && [foe.def.kind, +foe.pos.x.toFixed(1), +foe.pos.y.toFixed(1), +foe.pos.z.toFixed(1)] });
@@ -160,6 +184,9 @@ const SHOTS = [
       await vsleep(500);
     },
     cam: orbit(() => { const h = hero(); return { x: h.x + 1.5, y: h.y, z: h.z + 0.2 }; }, 3.6, 1.15, Math.PI * 0.64, Math.PI * 0.4, 0.45),
+    // (Portrait: centred nearer him and a little further out, so he and the skeletons share the tall frame.)
+    vert: { fov: 80 },
+    vcam: orbit(() => { const h = hero(); return { x: h.x + 0.9, y: h.y, z: h.z + 0.2 }; }, 4.4, 1.5, Math.PI * 0.64, Math.PI * 0.4, 0.7),
     events: [
       // Let go of them: they close in and strike.
       [0.1, () => { pins = []; }],
@@ -255,6 +282,15 @@ const SHOTS = [
   {
     // Telekinesis: a whole house lifted and thrown.
     name: 'g4-house', dur: 6.5,
+    // (Portrait: no pull, the pines behind him would come between; in close over his shoulder, clear of the roof
+    // below, the wide lens keeps the house in as it flies.)
+    vert: { fov: 82, pull: 1 },
+    vcam: (k, t) => {
+      const h = hero(), a = window.__aim;
+      if (t > 3.1) { a.x += (window.__house.x - 9 + 4 - a.x) * 0.06; a.z += (window.__house.z + 14 - a.z) * 0.06; }
+      cam.position.set(h.x - 4.5, h.y + 11 - k, h.z + 0.5);
+      cam.lookAt(a.x, a.y + 1, a.z);
+    },
     setup: async () => {
       await hero_(2);
       const p0 = hero();
@@ -296,9 +332,18 @@ const SHOTS = [
   throwThrough('g11-knight-head', () => ({ tx: 915, tz: 920, from: { x: 938, z: 927.7 }, knight: { x: 932.5, z: 925.8 }, to: { x: 915, z: 920 }, aimY: 5,
     cam: (k) => { cam.position.set(935 - k * 1.5, 10, 938.5 - k * 1.5); cam.lookAt(922.5 - k, 9.5 + k * 1.5, 922); } })),
   {
-    // Sir Aldric before the moon-shell snail (playtest 2026-11-18): he raises a Stone Wall as it fires its green rings,
-    // the rings break on the wall, and he throws the wall into the snail.
+    // Sir Aldric before the moon-shell snail (playtest 2026-11-18, round 4: "the snail shoots first, then the wall blocks
+    // its rings, then the wall is thrown back"): its first volley flies at him, he raises a Stone Wall, the next volley
+    // breaks on it, and he throws the wall into the snail.
     name: 'g12-snail', dur: 8,
+    // (Portrait: straight behind him on the line to the snail, he at the bottom, the wall in the middle, the snail above.)
+    vert: { fov: 72, pull: 1 },
+    vcam: (k) => {
+      const h = hero(), sn = window.__sn.position, P = window.__snP, e = ease(k);
+      cam.position.set(h.x + P.dx * (6.5 - e) + P.dz * 1.2, h.y + 4.2 - e * 0.6, h.z + P.dz * (6.5 - e) - P.dx * 1.2);
+      cam.lookAt(sn.x + P.dx * 5, h.y + 2.6, sn.z + P.dz * 5);
+      window.__rings = Math.max(window.__rings ?? 0, C.projectiles.filter((p) => p.kind === 'ring').length);
+    },
     setup: async () => {
       await hero_(0);
       let sn = null;
@@ -317,7 +362,15 @@ const SHOTS = [
       await tp(px, pz, undefined, sn.position.x, sn.position.z);
       face(sn.position.x, sn.position.z);
       window.__snP = { x: px, z: pz, dx, dz };
+      // Its volleys are fired by the shot (its own come every 2.6 s, out of step with the cut): two green rings from its
+      // eye stalks, as World.snailBehaviour shoots them.
+      window.__volley = () => {
+        sn.updateWorldMatrix(true, false);
+        for (const t of [[2.1, 6.4, 10], [-2.1, 6.4, 10]]) G.area.hooks.shoot(sn.localToWorld(new THREE_V(...t)), { speed: 14, color: 0x5dff3a, atk: 85, kind: 'ring', size: 1.4, radius: 0.9 });
+      };
       await vsleep(1200);
+      for (const p of C.projectiles) if (p.kind === 'ring') p.life = 0;
+      window.__rings = 0;
     },
     // Over his left shoulder from up high (his back against the snow): the wall's face before him, the snail beyond.
     cam: (k) => {
@@ -329,8 +382,13 @@ const SHOTS = [
       window.__rings = Math.max(window.__rings ?? 0, n);
     },
     events: [
-      // The wall, 3.5 m before him toward the snail.
-      [0.3, () => { const P = window.__snP, h = hero(); face(window.__sn.position.x, window.__sn.position.z); C.caster.cast('knight', 4, new THREE_V(h.x - P.dx * 3.5, gy(h.x - P.dx * 3.5, h.z - P.dz * 3.5), h.z - P.dz * 3.5)); }],
+      // It shoots first: a volley at him (on him by ~1.1 s).
+      [0.4, () => { window.__volley(); log.push({ g12: 'volley', n: C.projectiles.filter((p) => p.kind === 'ring').length, all: C.projectiles.length }); }],
+      [0.7, () => log.push({ g12: 'volley+0.3', n: C.projectiles.filter((p) => p.kind === 'ring').map((p) => [+p.pos.x.toFixed(1), +p.pos.y.toFixed(1), +p.pos.z.toFixed(1), +p.life.toFixed(2)]) })],
+      // Then the wall, 3.5 m before him toward the snail, and the next volley breaks on it.
+      [1.3, () => { const P = window.__snP, h = hero(); face(window.__sn.position.x, window.__sn.position.z); C.caster.cast('knight', 4, new THREE_V(h.x - P.dx * 3.5, gy(h.x - P.dx * 3.5, h.z - P.dz * 3.5), h.z - P.dz * 3.5)); }],
+      [2.6, () => log.push({ g12: 'first', rings: window.__rings })],
+      [2.9, () => window.__volley()],
       [4.6, () => log.push({ g12: 'wall', up: C.caster.wallUp(), rings: window.__rings })],
       // At its head, at body height (a height query there stands on its 8 m shell, and the wall flew over it).
       [5.0, () => { const sn = window.__sn.position, P = window.__snP; face(sn.x, sn.z); C.caster.kickWall(new THREE_V(sn.x + P.dx * 5.6, G.world.groundAt(sn.x, sn.z) + 0.4, sn.z + P.dz * 5.6)); }],
