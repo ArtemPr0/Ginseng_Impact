@@ -161,7 +161,9 @@ const SHOTS = [
   vista('s1-vortex', 5, [-2, 50], [-2, 21, 44], [3, 16, 31], [24, 1, -8], [20, 2, -10]),
   vista('s2-falls', 3.6, [12, -58], [12, 6, -56], [11, 5, -70], [10, 14, -96], [10, 18, -96]),
   vista('s3-cathedral', 3.6, [28, 18], [28, 8, 18], [38, 6.5, 8], [68, 26, -17], [68, 30, -17]),
-  vista('s4-village', 3.6, [-64, 6], [-62, 8, 8], [-70, 7, 0], [-94, 15, -12], [-94, 17, -12]),
+  // (The push stops short: since the round-4 scatter a giant mushroom stands 3 m past the old end, and the camera flew
+  // into its cap. Same start and aim as the cut the user approved, the castle and aurora framed the same way.)
+  vista('s4-village', 3.6, [-64, 6], [-62, 8, 8], [-65.6, 7.5, 4.4], [-94, 15, -12], [-94, 17, -12]),
   vista('s5-lune', 3.6, [1000, 14], [1000, 33, 26], [1000, 31.5, 14], [1000, 30, -26], [1000, 31, -26], 5000),
   {
     // Sir Aldric among the graveyard's skeletons (playtest 2026-11-18): they come at him and strike; a leg off and one
