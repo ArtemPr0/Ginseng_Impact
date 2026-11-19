@@ -163,7 +163,10 @@ const SHOTS = [
   vista('s3-cathedral', 3.6, [28, 18], [28, 8, 18], [38, 6.5, 8], [68, 26, -17], [68, 30, -17]),
   // (The push stops short: since the round-4 scatter a giant mushroom stands 3 m past the old end, and the camera flew
   // into its cap. Same start and aim as the cut the user approved, the castle and aurora framed the same way.)
-  vista('s4-village', 3.6, [-64, 6], [-62, 8, 8], [-65.6, 7.5, 4.4], [-94, 15, -12], [-94, 17, -12]),
+  // (The coven by the stream throws green orbs at a hero within 14 m: one burst on Wren beside the camera and filled
+  // the frame with green, playtest 2026-11-19 round 7. They hold their fire for this shot.)
+  ((v) => ({ ...v, setup: async () => { G.area.hooks.shoot = () => {}; await v.setup(); } }))(
+    vista('s4-village', 3.6, [-64, 6], [-62, 8, 8], [-65.6, 7.5, 4.4], [-94, 15, -12], [-94, 17, -12])),
   vista('s5-lune', 3.6, [1000, 14], [1000, 33, 26], [1000, 31.5, 14], [1000, 30, -26], [1000, 31, -26], 5000),
   {
     // Sir Aldric among the graveyard's skeletons (playtest 2026-11-18): they come at him and strike; a leg off and one

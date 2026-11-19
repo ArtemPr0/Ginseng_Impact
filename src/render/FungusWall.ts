@@ -13,8 +13,6 @@ const TALL = BIG_CAP.tall;
 
 /** Most big caps drawn at once (one a walk). */
 const CAPS = 8;
-/** The fungus thins over this far (m) before a walk's cap, so the stalk's neck and the cap stand clear. */
-const NECK = 1.6;
 
 /** Most stalk pieces drawn (one a slice). */
 const STALK_CAP = FUNGUS.maxSlices + 40;
@@ -149,7 +147,8 @@ export class FungusWall {
     if (!im) return;
     const arr = im.instanceMatrix.array as Float32Array;
     let n = 0;
-    // Each walk's cap: the fungus thins toward it (its neck).
+    // Each walk's cap. (The fungus runs right up into its stem: round 7, "the main stem should be always connected to
+    // the mushroom cap".)
     const caps = new Map<number, FungusSlice>();
     for (const s of slices) if (s.cap) caps.set(s.walk, s);
     // Newest first: past the cap, what goes undrawn is the oldest, already shrinking away, never the wall under her.
@@ -157,10 +156,7 @@ export class FungusWall {
       const s = slices[j];
       let d = this.drawn.get(s);
       if (!d) { d = this.layout(s); this.drawn.set(s, d); }
-      const cap = caps.get(s.walk);
-      const back = cap ? cap.along - s.along + Math.abs(cap.top - s.top) : NECK;
-      const neck = back >= NECK ? 1 : 0.3 + 0.7 * (back / NECK) * (back / NECK);
-      const k0 = scale(s) * neck;
+      const k0 = scale(s);
       for (let i = 0; i < d.items.length && n < CAP; i++) {
         const f = d.items[i];
         // (Coming down in place, what stood above her feet is gone.)

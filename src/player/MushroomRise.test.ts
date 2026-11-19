@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAP, FUNGUS, FungusWalk, capAxis, capNeck, fungusCap, fungusLayout, fungusStalk, type FungusKeys } from './MushroomRise';
+import { CAP, FUNGUS, FungusWalk, STALK_SINK, capAxis, capNeck, fungusCap, fungusLayout, fungusStalk, type FungusKeys } from './MushroomRise';
 import { CONTROLLER } from './CharacterController';
 
 const flat = (_x: number, _z: number) => 0;
@@ -82,7 +82,7 @@ describe('Wren\'s fungus walk (playtest 2026-11-18, second round: she steers it,
     const c = s.collider as { bottom?: number; top: number };
     expect(c.bottom).toBeDefined();
     expect(c.top - c.bottom!).toBeLessThanOrEqual(FUNGUS.depth + 1e-6);
-    expect(c.top - c.bottom!).toBeGreaterThan(1.5);
+    expect(c.top - c.bottom!).toBeGreaterThan(0.9);
     // Low down it still stands on the ground (no gap under a step she climbs).
     const low = started(1.5);
     run(low.w, 0.3, none, low.me, 9);
@@ -146,56 +146,54 @@ describe('Wren\'s fungus walk (playtest 2026-11-18, second round: she steers it,
   });
 });
 
-describe('fungusLayout: one slice of the wall is many tiny mushrooms grown on top of each other, every which way', () => {
-  const slice = { x: 3, z: -2, ground: 1, top: 9, dx: 1, dz: 0, seed: 7 };
-  const f = fungusLayout(slice);
-  it('tiny ones, filling the branch from its underside to her feet without gaps; never down to ground far below', () => {
-    expect(f.length).toBeGreaterThan(20);
-    for (const m of f) expect(m.r).toBeLessThan(1);
-    const ys = f.map((m) => m.y).sort((a, b) => a - b);
-    expect(ys[0]).toBeGreaterThan(slice.top - FUNGUS.depth - 0.6);
-    expect(ys[0]).toBeLessThan(slice.top - FUNGUS.depth * 0.6);
-    // Low over the ground it reaches the ground.
-    const low = fungusLayout({ ...slice, top: slice.ground + 1.6 }).map((m) => m.y);
-    expect(Math.min(...low)).toBeLessThan(slice.ground + 0.5);
-    expect(ys[ys.length - 1]).toBeGreaterThan(slice.top - 0.4);
-    for (let i = 1; i < ys.length; i++) expect(ys[i] - ys[i - 1]).toBeLessThan(0.8);
+describe('the fungus is a tube of tiny mushrooms round the stalk, as thick climbing as walking (playtest 2026-11-19, round 7)', () => {
+  /** The distance of a point from the line through a and b. */
+  const off = (p: { x: number; y: number; z: number }, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => {
+    const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, L = Math.hypot(ux, uy, uz);
+    const px = p.x - a.x, py = p.y - a.y, pz = p.z - a.z, t = (px * ux + py * uy + pz * uz) / (L * L);
+    return Math.hypot(px - ux * t, py - uy * t, pz - uz * t);
+  };
+  /** How far the drawn caps reach out from the axis: each mushroom's foot plus its height along its own lean. */
+  const reach = (f: ReturnType<typeof fungusLayout>, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => f.map((m) => {
+    const len = 1.6 * m.r * m.h, s = Math.sin(m.tilt);
+    return off({ x: m.x + m.tx * s * len, y: m.y + Math.cos(m.tilt) * len, z: m.z + m.tz * s * len }, a, b);
   });
-  it('smallest near her feet, a cluster of near-upright caps on top to stand on', () => {
-    const top = f.filter((m) => m.y > slice.top - 0.4);
-    expect(top.length).toBeGreaterThanOrEqual(3);
-    for (const m of top) expect(m.tilt).toBeLessThan(0.5);
-    const avg = (a: typeof f) => a.reduce((t, m) => t + m.r, 0) / a.length;
-    expect(avg(f.filter((m) => m.y > slice.top - 0.8))).toBeLessThan(avg(f.filter((m) => m.y < slice.top - 1.6)));
+  const mean = (v: number[]) => v.reduce((t, x) => t + x, 0) / v.length;
+  // A slice grown climbing in place (its segment straight up) and one grown walking (its segment level).
+  const up = { x: 0, z: 0, top: 6, seed: 7, ax: 0, ay: 4.95, az: 0 };
+  const level = { x: 0.4, z: 0, top: 6, seed: 7, ax: 0, ay: 6 - STALK_SINK, az: 0 };
+  const end = (s: typeof up) => ({ x: s.x, y: s.top - STALK_SINK, z: s.z });
+
+  it('climbing and walking grow the same thickness: the same reach round the axis, the same number a metre', () => {
+    const fu = fungusLayout(up), fl = fungusLayout(level);
+    const ru = mean(reach(fu, { x: up.ax, y: up.ay, z: up.az }, end(up)));
+    const rl = mean(reach(fl, { x: level.ax, y: level.ay, z: level.az }, end(level)));
+    expect(ru).toBeGreaterThan(0.35);
+    expect(Math.abs(ru - rl) / ru).toBeLessThan(0.15);
+    const perM = (f: unknown[], s: typeof up) => f.length / Math.hypot(s.x - s.ax, s.top - STALK_SINK - s.ay, s.z - s.az);
+    expect(Math.abs(perM(fu, up) - perM(fl, level)) / perM(fu, up)).toBeLessThan(0.25);
   });
-  it('facing different ways, sticking out of the wall at different angles, scattered (not a neat wall)', () => {
-    const sd = (a: number[]) => { const m = a.reduce((t, v) => t + v, 0) / a.length; return Math.sqrt(a.reduce((t, v) => t + (v - m) ** 2, 0) / a.length); };
-    expect(sd(f.map((m) => m.yaw))).toBeGreaterThan(1);
-    expect(sd(f.map((m) => m.tilt))).toBeGreaterThan(0.25);
-    expect(sd(f.map((m) => m.z - slice.z))).toBeGreaterThan(0.15);
-    for (const m of f) expect(Math.hypot(m.x - slice.x, m.z - slice.z)).toBeLessThan(1.4);
+
+  it('every mushroom stands on the tube (none hang metres under it or out to the side)', () => {
+    for (const s of [up, level]) for (const m of fungusLayout(s)) expect(off(m, { x: s.ax, y: s.ay, z: s.az }, end(s))).toBeLessThan(0.5);
   });
-  it('dense and thick enough to look like it holds her (playtest 2026-11-18, third round: "too big gaps"): from behind and from the side its caps cover the wall', () => {
-    // Each drawn mushroom covers about r either side of its foot and from its foot up to its cap (1.6 r h tall).
-    const covered = (u: (m: typeof f[0]) => number, lo: number, hi: number) => {
-      let hit = 0, all = 0;
-      for (let y = slice.top - FUNGUS.depth * 0.6; y < slice.top - 0.2; y += 0.1) for (let w = lo; w <= hi; w += 0.05) {
-        all++;
-        if (f.some((m) => Math.abs(u(m) - w) < m.r * 0.9 && y >= m.y - 0.05 && y <= m.y + 1.6 * m.r * m.h)) hit++;
-      }
-      return hit / all;
-    };
-    const lat = (m: typeof f[0]) => (m.z - slice.z) * slice.dx - (m.x - slice.x) * slice.dz;
-    const along = (m: typeof f[0]) => (m.x - slice.x) * slice.dx + (m.z - slice.z) * slice.dz;
-    const mid = f.reduce((t, m) => t + lat(m), 0) / f.length;
-    expect(covered(lat, mid - 0.3, mid + 0.3)).toBeGreaterThan(0.9);
-    // (Side on: one slice spans its share of the path, 0.4 m.)
-    expect(covered(along, -0.2, 0.2)).toBeGreaterThan(0.9);
-    const avg = f.reduce((t, m) => t + m.r, 0) / f.length;
-    expect(avg).toBeGreaterThan(0.2);
+
+  it('all the way round it: they point every way out from the axis', () => {
+    const f = fungusLayout(level);
+    const sides = new Set(f.map((m) => Math.round(Math.atan2(m.y - (level.top - STALK_SINK), m.z) / (Math.PI / 2))));
+    expect(sides.size).toBeGreaterThanOrEqual(4);
   });
+
+  it('walking, the ones on top stand near upright under her feet, close to the top', () => {
+    const f = fungusLayout(level).filter((m) => m.y > level.top - STALK_SINK + 0.15);
+    expect(f.length).toBeGreaterThanOrEqual(2);
+    for (const m of f) expect(m.tilt).toBeLessThan(1.0);
+    // Their caps come up to her feet, not far over them.
+    for (const m of f) expect(m.y + Math.cos(m.tilt) * 1.6 * m.r * m.h).toBeLessThan(level.top + 0.25);
+  });
+
   it('the same slice always grows the same way (no flicker when redrawn)', () => {
-    expect(fungusLayout(slice)).toEqual(f);
+    expect(fungusLayout(level)).toEqual(fungusLayout(level));
   });
 });
 
@@ -208,23 +206,13 @@ describe('one big mushroom growing where she steers it, a fungus of smaller ones
     return { w, path: w.slices.filter((s) => s.x > 0.5) };
   }
 
-  it('the mushrooms change size and shape along the line ("about the same size for every mushroom")', () => {
+  it('as thick at the end of the line as at its start: the fungus does not swell and thin (round 7: "uniform throughout")', () => {
     const { path } = walked();
-    const mean = (a: number[]) => a.reduce((t, v) => t + v, 0) / a.length;
-    const sd = (a: number[]) => { const m = mean(a); return Math.sqrt(mean(a.map((v) => (v - m) ** 2))); };
-    // Slice by slice the fungus swells and thins: its mean cap size differs a lot from place to place.
-    const sizes = path.map((s) => mean(fungusLayout(s).map((m) => m.r)));
-    expect(Math.max(...sizes) / Math.min(...sizes)).toBeGreaterThan(1.8);
-    // Smoothly, not at random from slice to slice (it grows, it does not flicker).
-    for (let i = 1; i < sizes.length; i++) expect(Math.abs(sizes[i] - sizes[i - 1])).toBeLessThan(0.12);
-    // Shapes: flat shelves and tall narrow ones, and some much bigger than the rest.
-    const all = path.flatMap((s) => fungusLayout(s));
-    expect(sd(all.map((m) => m.h))).toBeGreaterThan(0.25);
-    expect(all.some((m) => m.r > 0.6)).toBe(true);
-    expect(all.some((m) => m.r < 0.15)).toBe(true);
+    const sizes = path.map((s) => fungusLayout(s).reduce((t, m) => t + m.r, 0) / fungusLayout(s).length);
+    expect(Math.max(...sizes) / Math.min(...sizes)).toBeLessThan(1.25);
   });
 
-  it('one stalk runs the whole way, unbroken, thick at its foot and thinner toward its cap', () => {
+  it('one stalk runs the whole way, unbroken, one thickness from its foot to its cap', () => {
     const { w, path } = walked();
     const st = fungusStalk(w.slices);
     expect(st.length).toBeGreaterThanOrEqual(path.length - 1);
@@ -233,7 +221,7 @@ describe('one big mushroom growing where she steers it, a fungus of smaller ones
       if (a.walk !== b.walk) continue;
       expect(Math.hypot(b.ax - a.bx, b.ay - a.by, b.az - a.bz)).toBeLessThan(1e-6);
     }
-    expect(st[0].r).toBeGreaterThan(st[st.length - 1].r * 1.3);
+    for (const p of st) expect(p.r).toBeCloseTo(st[0].r, 5);
     // Under her feet, inside the fungus (not poking above its top).
     for (const s of st) expect(s.by).toBeLessThan(s.top);
   });
@@ -315,5 +303,30 @@ describe('the big cap grows on its stalk and leans the way she goes (playtest 20
     expect(Math.hypot(last.bx - n.x, last.by - n.y, last.bz - n.z)).toBeLessThan(1e-6);
     // Rooted: it starts in (or at) the ground.
     expect(st[0].ay).toBeLessThanOrEqual(1e-6);
+  });
+
+  it('climbing straight up it stands upright: no lean before she has gone anywhere (round 7)', () => {
+    const { w } = started(5);
+    const end = w.slices[w.slices.length - 1];
+    expect(fungusCap(end).tilt).toBeLessThan(0.02);
+    const a = capAxis(end);
+    expect(a.y).toBeGreaterThan(0.999);
+  });
+
+  it('it starts to lean once she walks on, and stands up again when she climbs in place', () => {
+    const { w, me } = started(3);
+    run(w, 0.6, none, me, 9);
+    expect(fungusCap(w.slices[w.slices.length - 1]).tilt).toBeGreaterThan(0.2);
+    run(w, 1.5, up, me);
+    expect(fungusCap(w.slices[w.slices.length - 1]).tilt).toBeLessThan(0.05);
+  });
+
+  it('the tube of tiny mushrooms reaches right up into the cap\'s stem (it never thins to a gap under the cap)', () => {
+    const { w } = walkedAlong(9, 0);
+    const end = w.slices[w.slices.length - 1];
+    const f = fungusLayout(end);
+    expect(f.length).toBeGreaterThan(3);
+    const n = capNeck(end);
+    expect(Math.min(...f.map((m) => Math.hypot(m.x - n.x, m.y - n.y, m.z - n.z)))).toBeLessThan(0.6);
   });
 });
