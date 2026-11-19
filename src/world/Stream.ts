@@ -140,13 +140,10 @@ export function witchStream(
   const light = new PointLight(PALETTE.witch, 22, 20, 1.8);
   light.position.set(centreAt(bridgeZ), levelAt(bridgeZ) + 2.5, bridgeZ);
   g.add(light);
-  // Green fire over the cauldron.
-  const fire = glowSprite(PALETTE.witch, 5, 0.6, true);
-  fire.position.set(centreAt(bridgeZ), deckY + 2.2, bridgeZ);
-  const fireLight = new PointLight(PALETTE.witch, 30, 14, 2);
-  fireLight.position.copy(fire.position).y += 0.3;
-  g.add(fire, fireLight);
-  // Bubbles: some over the cauldron, most rising out of the stream and popping at the surface.
+  // (No green fire hangs over the cauldron any more: a 5 m glow and a lamp 2.2 m over the deck washed the trailer's
+  // village shot green, the playtest of 2026-11-19. The brew's own bubbles still rise from it.)
+  // Bubbles rising out of the stream and popping at the surface (none hang glowing over the cauldron: the playtest of
+  // 2026-11-19).
   const N = 140;
   const seeds: Array<{ z: number; off: number; rate: number; ph: number }> = [];
   for (let i = 0; i < N; i++) seeds.push({ z: zMin + Math.random() * (zMax - zMin), off: (Math.random() - 0.5) * 2 * (half - 0.8), rate: 0.4 + Math.random() * 0.6, ph: Math.random() * 10 });
@@ -205,17 +202,11 @@ export function witchStream(
       waterMat.uniforms.uTime.value = t;
       // Far away (the stream runs 90 m along z around its bridge): the bubbles, witches and lights can rest.
       if (Math.hypot(player.x - centreAt(bridgeZ), player.z - bridgeZ) > 110) return;
-      fire.scale.setScalar(5 + Math.sin(t * 7) * 0.5 + Math.sin(t * 13) * 0.3);
-      fireLight.intensity = 26 + Math.sin(t * 9) * 6;
       for (let i = 0; i < N; i++) {
         const s = seeds[i];
         const k = ((t * s.rate + s.ph) % 1.4) / 1.4;
-        const z = i < 30 ? bridgeZ : s.z;
-        if (i < 30) {
-          // Over the cauldron.
-          const a = s.ph + k * 3;
-          bubbleAttr.setXYZ(i, centreAt(bridgeZ) + Math.cos(a) * 0.4 * (1 + k), deckY + 1.4 + k * 2.2, bridgeZ + Math.sin(a) * 0.4 * (1 + k));
-        } else bubbleAttr.setXYZ(i, centreAt(z) + s.off + Math.sin(k * 6 + s.ph) * 0.05, levelAt(z) - 0.25 + k * 0.4, z + k * 0.6);
+        const z = s.z;
+        bubbleAttr.setXYZ(i, centreAt(z) + s.off + Math.sin(k * 6 + s.ph) * 0.05, levelAt(z) - 0.25 + k * 0.4, z + k * 0.6);
       }
       bubbleAttr.needsUpdate = true;
       popping.update(dt);

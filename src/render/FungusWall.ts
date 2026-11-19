@@ -2,14 +2,14 @@ import { BufferAttribute, BufferGeometry, Box3, Color, CylinderGeometry, Dynamic
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { patchGlowCap } from './Materials';
 import { SimplifyModifier } from 'three/examples/jsm/modifiers/SimplifyModifier.js';
-import { type Fungus, type FungusSlice, FUNGUS, fungusCap, fungusLayout, fungusStalk } from '../player/MushroomRise';
+import { CAP as BIG_CAP, type Fungus, type FungusSlice, FUNGUS, fungusCap, fungusLayout, fungusStalk } from '../player/MushroomRise';
 
 /** Most tiny mushrooms drawn at once (the packed wall is ~13 a metre of height per slice; the newest are drawn first). */
 const CAP = 14000;
 /** Seconds a tiny mushroom takes to pop out. */
 const POP = 0.18;
-/** The drawn mushroom stands this many cap radii tall before its squat (h). */
-const TALL = 1.6;
+/** The drawn mushroom stands this many cap radii tall before its squat (h): the big cap's shape too. */
+const TALL = BIG_CAP.tall;
 
 /** Most big caps drawn at once (one a walk). */
 const CAPS = 8;
@@ -81,6 +81,18 @@ export class FungusWall {
       cg.translate(-c.x, -box.min.y, -c.z);
       cg.scale(1 / capR, TALL / Math.max(0.01, size.y), 1 / capR);
       if (!cg.getAttribute('normal')) cg.computeVertexNormals();
+      // Only its head and the top of its stem: the stalk runs up into the stem (no roots hanging in the air).
+      {
+        const cp = cg.getAttribute('position'), ci0 = cg.getIndex();
+        const cutY = BIG_CAP.cut * TALL;
+        const keep: number[] = [];
+        const tris = ci0 ? ci0.count / 3 : cp.count / 3;
+        for (let t = 0; t < tris; t++) {
+          const a = ci0 ? ci0.getX(t * 3) : t * 3, b = ci0 ? ci0.getX(t * 3 + 1) : t * 3 + 1, c2 = ci0 ? ci0.getX(t * 3 + 2) : t * 3 + 2;
+          if (Math.max(cp.getY(a), cp.getY(b), cp.getY(c2)) >= cutY) keep.push(a, b, c2);
+        }
+        cg.setIndex(keep);
+      }
       const cm = ((Array.isArray(m.material) ? m.material[0] : m.material) as MeshStandardMaterial).clone();
       patchGlowCap(cm, TALL * 0.55, new Color(0.2, 0.45, 1.0));
       const ci = new InstancedMesh(cg, cm, CAPS);

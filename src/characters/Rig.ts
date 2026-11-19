@@ -13,6 +13,7 @@ import { CYCLONE, type BurstKind } from '../combat/Skills';
 import { cutSeconds, cutStrike, heroClipsOf, moveCut, type ClipCut, type HeroClips } from './heroClips';
 import { easeLean, slopeTarget, yawDelta, type Lean } from './SlopeLean';
 import { footPlan, legIK } from './FootIK';
+import { FLICK, flickSpill, flickWeight } from './Flick';
 
 const _lookUp = new Vector3(0, 1, 0);
 /** The bone a look turns: the neck, else the head. */
@@ -60,6 +61,8 @@ export interface RigPose {
   dead?: boolean;
   /** Holding a mob up one-handed by the neck (CarrySystem), 0..1 of the way into the pose. */
   holding?: number;
+  /** Sir Aldric threw his wall `t` seconds ago toward (x, z) (a unit direction): his cup hand flicks that way (Flick). */
+  flick?: { t: number; x: number; z: number };
 }
 
 
@@ -177,6 +180,10 @@ const _pinchI = new Vector3();
 /** How far back a seated body may lean (radians): a relaxed slouch, never lying flat. */
 const SIT_LEAN = 0.22;
 const _rim = new Vector3();
+/** The cup-hand flick's way, and its reach target. */
+const _flkD = new Vector3();
+const _flkT = new Vector3();
+const _flkW = new Vector3();
 const smooth = (x: number) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
 
 /** Turns a bone about a world-space axis (applied on top of whatever the clip posed this frame). */
@@ -294,6 +301,8 @@ export class Rig {
   private cupFingers: Array<{ bone: Object3D; q: Quaternion }> | null = null;
   private sip: { action: AnimationAction; w: number; slurped: boolean } | null = null;
   private sipIn: number = SIP.every[0];
+  /** How far into the cup-hand flick the last frame was (its spill is counted between frames); -1 when none. */
+  private flickAt = -1;
   /** The carry pose (cup at the chest in flight) is playing. */
   private carrying = false;
   /** Lean on the blade during the cyclone. */
@@ -421,7 +430,7 @@ export class Rig {
     this.cup.group.visible = !climbing;
     if (climbing) return;
     const cyclone = pose.burst?.kind === 'cyclone' ? pose.burst.t : -1;
-    const calm = pose.mode === 'ground' && pose.attack === undefined && !pose.charging && pose.speed < 5.5 && !pose.hurt && !pose.dodge && !pose.dead;
+    const calm = pose.mode === 'ground' && pose.attack === undefined && !pose.charging && pose.speed < 5.5 && !pose.hurt && !pose.dodge && !pose.dead && !pose.flick;
     if (!this.sip) {
       this.sipIn -= dt;
       if (this.sipIn <= 0 && calm) {
@@ -464,12 +473,45 @@ export class Rig {
     }
     // The cup never turns in his fist: the wrist does the tipping and the levelling.
     this.cupPivot.quaternion.copy(this.cupGripQ);
+    // The wall thrown: the cup hand eases a little way toward it, holds a beat and settles back (Flick), never back over
+    // his shoulder (a throw behind him still flicks out in front of his chest).
+    const fw = pose.flick ? flickWeight(pose.flick.t) : 0;
+    if (pose.flick && fw > 0.001) {
+      m.root.updateWorldMatrix(true, true);
+      m.frame.getWorldQuaternion(_fq);
+      FORWARD.set(0, 0, 1).applyQuaternion(_fq);
+      FORWARD.y = 0;
+      FORWARD.normalize();
+      _flkD.set(pose.flick.x, 0, pose.flick.z);
+      const front = _flkD.dot(FORWARD);
+      if (front < 0.3) _flkD.addScaledVector(FORWARD, 0.3 - front).normalize();
+      const bn = this.bones;
+      if (bn?.lArm && bn.lForeArm && this.offHand) {
+        // The hand's target in the world: where the clip holds it, eased out toward the throw and lifted a touch. CCD
+        // passes (elbow, then shoulder) carry the hand there; it is a short way from the clip's pose, so the arm
+        // bends no differently, it only opens a little.
+        this.offHand.getWorldPosition(_flkW).addScaledVector(_flkD, FLICK.reach * fw);
+        _flkW.y += FLICK.lift * fw;
+        for (let pass = 0; pass < 8; pass++) {
+          this.aim(bn.lForeArm, this.offHand, m.frame.worldToLocal(_flkT.copy(_flkW)), 1);
+          this.aim(bn.lArm, this.offHand, m.frame.worldToLocal(_flkT.copy(_flkW)), 1);
+        }
+      }
+    }
     if (cyclone >= 0 && cyclone < CYCLONE.pour) {
       // Tipped over the blade (the hand rolls about the forearm, rim toward the sword): the lean runs down it.
       const k = Math.min(1, cyclone / 0.25) * Math.min(1, (CYCLONE.pour - cyclone) / 0.15);
       this.pourByWrist(1.7 * k);
       if (k > 0.5) this.pourDrop();
+    } else if (pose.flick && fw > 0.001) {
+      // Tipped a little forward with the hand, and a few drops flung over the rim as it snaps out.
+      _drink.set(0, 1, 0).multiplyScalar(Math.cos(FLICK.tilt * fw)).addScaledVector(_flkD, Math.sin(FLICK.tilt * fw));
+      this.tipCup(_drink, 0.95, 1.15);
+      const t = pose.flick.t;
+      const n = flickSpill(this.flickAt < 0 || this.flickAt > t ? 0 : this.flickAt, t);
+      for (let i = 0; i < n; i++) this.spillDrop(_flkD);
     } else this.levelByWrist(this.flight > 0.05 ? this.flight : 0.92 * (1 - lead));
+    this.flickAt = pose.flick ? pose.flick.t : -1;
     // A sip tips the cup toward his face (base up and away, by the wrist) and brings the rim to his mouth (the clip
     // alone lifts it to the visor): the wrist, the shoulder and the elbow are turned in turn until both hold.
     if (this.sip && lead > 0.02 && this.bones?.head) {
@@ -622,6 +664,18 @@ export class Rig {
     if (!d) return;
     this.cup.group.localToWorld(d.s.position.set(0, this.cup.height * 0.95, 0));
     d.v.set((Math.random() - 0.5) * 0.3, -0.6, (Math.random() - 0.5) * 0.3);
+  }
+
+  /** A drop of lean flung over the rim on `dir`'s side (the cup-hand flick). */
+  private spillDrop(dir: Vector3): void {
+    if (!this.cup) return;
+    const d = this.freeDrop();
+    if (!d) return;
+    this.cup.group.localToWorld(d.s.position.set(0, this.cup.height * 0.97, 0)).addScaledVector(dir, this.cup.radiusAt(this.cup.height) * 0.8);
+    d.v.copy(dir).multiplyScalar(1.1 + Math.random() * 0.7);
+    d.v.x += (Math.random() - 0.5) * 0.35;
+    d.v.z += (Math.random() - 0.5) * 0.35;
+    d.v.y += 0.9 + Math.random() * 0.6;
   }
 
   private freeDrop(): { s: Sprite; v: Vector3; age: number } | null {

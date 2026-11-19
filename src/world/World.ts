@@ -609,15 +609,15 @@ export class World {
     // never asked for is reported, so a new entry cannot stand in the data and not in the game.
     const PROPPED = new Set(['tavern', 'campfire', 'cloister', 'observatory', 'cauldron']);
     for (const l of LANDMARKS) if (!PROPPED.has(l.id)) { const s = spot(l.id); this.place(modelLandmark(l.id, s.x, s.z, s.y, { yaw: s.yaw ?? 0, scale: s.scale })); }
-    // Things that only make sense once their model exists: the palm island's falls, the burning castle's blaze.
+    // Things that only make sense once their model exists: the palm island's falls.
     if (PRESENT_MODELS.has('palmisland')) {
       this.place(modelLandmark('palmisland', 72, 89, 34, { collider: 'none', update: (dt, root) => { root.position.y = 34 + Math.sin(performance.now() * 0.0004) * 0.6; void dt; } }));
       // Two falls off the rock's real rim (measured: 8.2 m out, 13 m up its 28 m), down into the cloud sea.
       for (const [dx, dz, w] of [[7.6, 1.5, 2.6], [-4.5, 6.4, 2]] as const) this.place(waterfall(72 + dx, 89 + dz, 46.6, w, 76, false));
     }
     if (PRESENT_MODELS.has('burning-castle')) {
+      // (Its blaze hung over the crag, an orange ball in the air behind the village: gone, the playtest of 2026-11-19.)
       this.place(modelLandmark('burning-castle', 0, 180, -14, { color: PALETTE.blood, collider: 'none' }));
-      vfx(fire(0, 25, 180, 14, 0));
     }
     for (const r of LAYOUT.ruins) this.place(modelLandmark(r.arch ? 'ruin-arch' : 'ruin-column', r.x, r.z, h(r.x, r.z) - SINK.ruin, { yaw: r.yaw }));
     // Rainy orchard (DdKl7fKMO75): rows of twisted trees; each trunk is solid once the tree model exists.

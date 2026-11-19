@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FUNGUS, FungusWalk, fungusCap, fungusLayout, fungusStalk, type FungusKeys } from './MushroomRise';
+import { CAP, FUNGUS, FungusWalk, capAxis, capNeck, fungusCap, fungusLayout, fungusStalk, type FungusKeys } from './MushroomRise';
 import { CONTROLLER } from './CharacterController';
 
 const flat = (_x: number, _z: number) => 0;
@@ -246,13 +246,74 @@ describe('one big mushroom growing where she steers it, a fungus of smaller ones
     expect(end).toBe(w.slices[w.slices.length - 1]);
     const c = fungusCap(end);
     expect(c.r).toBeGreaterThanOrEqual(FUNGUS.capR);
-    // Its top is her feet (the drawn cap stands 1.6 r h over its foot).
-    expect(c.y + 1.6 * c.r * c.h).toBeCloseTo(end.top, 1);
+    // Its top is her feet (the drawn cap stands CAP.tall r h over its foot, along its leaning stem).
+    expect(c.y + capAxis(end).y * CAP.tall * c.r * c.h).toBeCloseTo(end.top, 1);
     // Solid the whole width of the cap.
     expect(end.collider.r).toBeCloseTo(FUNGUS.capR, 5);
     // While she walks, the cap moves with her: only the newest slice has it.
     const { w: w2, me } = started(4);
     run(w2, 1, none, me, 9);
     expect(w2.slices.filter((s) => s.cap)).toEqual([w2.slices[w2.slices.length - 1]]);
+  });
+});
+
+describe('the big cap grows on its stalk and leans the way she goes (playtest 2026-11-19, round 6: "the cap is vertical ... not attached to anything")', () => {
+  /** A walk 5 m up, run along (vx, vz). */
+  function walkedAlong(vx: number, vz: number) {
+    const { w, me } = started(5);
+    for (let t = 0; t < 2; t += 1 / 60) {
+      const on = false;
+      w.update(1 / 60, none, me, on, flat);
+      me.x += vx / 60; me.z += vz / 60;
+      me.y = w.level;
+    }
+    return { w, end: w.slices[w.slices.length - 1] };
+  }
+
+  it('its head tilts a little toward the way she walks, whichever way that is', () => {
+    for (const [vx, vz] of [[9, 0], [0, -9], [-6, 6]]) {
+      const { end } = walkedAlong(vx, vz);
+      const c = fungusCap(end);
+      const L = Math.hypot(vx, vz);
+      // Leaning toward her heading...
+      expect(c.tx * (vx / L) + c.tz * (vz / L)).toBeGreaterThan(0.95);
+      // ...slightly: not upright, not falling over.
+      expect(c.tilt).toBeGreaterThan(0.2);
+      expect(c.tilt).toBeLessThan(0.5);
+      const a = capAxis(end);
+      expect(a.x * (vx / L) + a.z * (vz / L)).toBeGreaterThan(0.15);
+    }
+  });
+
+  it('its top is still under her feet when it leans', () => {
+    const { end } = walkedAlong(9, 0);
+    const c = fungusCap(end), a = capAxis(end), len = CAP.tall * c.r * c.h;
+    expect(c.x + a.x * len).toBeCloseTo(end.x, 5);
+    expect(c.y + a.y * len).toBeCloseTo(end.top, 5);
+    expect(c.z + a.z * len).toBeCloseTo(end.z, 5);
+  });
+
+  it('the stalk runs into its stem: the last piece ends at the cap\'s neck, behind and under her (it grows up into the cap)', () => {
+    const { w, end } = walkedAlong(9, 0);
+    const st = fungusStalk(w.slices);
+    const last = st[st.length - 1];
+    const n = capNeck(end);
+    expect(Math.hypot(last.bx - n.x, last.by - n.y, last.bz - n.z)).toBeLessThan(1e-6);
+    expect(n.y).toBeLessThan(end.top - 0.3);
+    expect(n.x).toBeLessThan(end.x);
+    // As thick there as the cap's own stem, not a thread.
+    expect(last.r).toBeGreaterThanOrEqual(CAP.neckR - 1e-9);
+  });
+
+  it('a walk of one slice still stands on a stalk up out of the ground into its cap', () => {
+    const { w, me } = started(0);
+    run(w, 0.4, up, me);
+    const st = fungusStalk(w.slices);
+    const end = w.slices[w.slices.length - 1];
+    const n = capNeck(end);
+    const last = st[st.length - 1];
+    expect(Math.hypot(last.bx - n.x, last.by - n.y, last.bz - n.z)).toBeLessThan(1e-6);
+    // Rooted: it starts in (or at) the ground.
+    expect(st[0].ay).toBeLessThanOrEqual(1e-6);
   });
 });

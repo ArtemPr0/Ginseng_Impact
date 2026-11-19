@@ -31,3 +31,12 @@ describe('the kingdom\'s margins keep off its checkered road (a dead tree stood 
     expect(flora.some(({ id }) => id === 'dead-forest-tree')).toBe(true);
   });
 });
+
+describe('the toadstool ring (round 6: "random lights in the air without purpose")', () => {
+  it('hangs no glows in the air among its mushrooms', async () => {
+    const { shrooms } = await import('./Pois');
+    const group = new Group();
+    shrooms({ group, flora: () => {}, h: () => 0, rnd: () => 0.5 } as never, 0, 0);
+    expect(group.children.length).toBe(0);
+  });
+});

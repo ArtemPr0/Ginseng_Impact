@@ -89,11 +89,10 @@ export function graves(api: RealmApi, x: number, z: number, r = 11): void {
   api.flora('dead-forest-tree', [{ x, y: api.h(x, z), z, yaw: api.rnd() * 6, scale: 1 }], { trunk: 0.05 });
 }
 
-/** A ring of toadstools with one giant among them, lit from under the caps. */
+/** A ring of toadstools with giants among them (their caps glow; no glows hang loose in the air between them). */
 export function shrooms(api: RealmApi, x: number, z: number): void {
   api.flora('mushroom', ring(api, x, z, 9, 16, 4));
   api.flora('giant-mushroom', [[0, 0, 1.3], [5.5, 3, 1], [-4, 5, 0.85]].map(([dx, dz, scale]) => ({ x: x + dx, y: api.h(x + dx, z + dz), z: z + dz, yaw: dx, scale })), { trunk: 0.09 });
-  for (let i = 0; i < 4; i++) { const a = i * 1.7, g = glowSprite(0x7fd8ff, 2, 0.4, true); g.position.set(x + Math.cos(a) * 5, api.h(x, z) + 1.1, z + Math.sin(a) * 5); api.group.add(g); }
 }
 
 /** A planted plot in rows behind a low wall. */

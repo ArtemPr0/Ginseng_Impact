@@ -251,10 +251,36 @@ export function fungusLayout(s: { x: number; z: number; ground: number; top: num
   return out;
 }
 
-/** The big cap at a walk's end (FungusSlice.cap): its top is her feet. */
-export function fungusCap(s: { x: number; z: number; top: number; seed: number }): Fungus {
-  const r = FUNGUS.capR, h = 0.55;
-  return { x: s.x, y: s.top - 1.6 * r * h, z: s.z, yaw: (s.seed % 628) / 100, tilt: 0.06, tx: 1, tz: 0, r, h, delay: 0 };
+/**
+ * The big cap's shape (render/FungusWall draws the island's giant mushroom for it): the model stands `tall` cap radii
+ * high squashed by `h`, its head leaning `tilt` radians toward the way she walks (playtest 2026-11-19, round 6: "the
+ * mushroom's head should tilt towards the direction of the way ... not always face up"). Only its top part is drawn
+ * (from `cut` of its height: the cap and the top of its stem, no roots hanging in the air); the stalk runs up into
+ * its stem at `neck` of its height, as thick there as the stem (`neckR`, m).
+ */
+export const CAP = { tall: 1.6, h: 0.55, tilt: 0.32, cut: 0.45, neck: 0.5, neckR: 0.3 } as const;
+
+type CapSlice = { x: number; z: number; top: number; seed: number; dx: number; dz: number };
+
+/** The cap's stem axis (unit): up, leaning CAP.tilt toward the way her path ran through its slice. */
+export function capAxis(s: { dx: number; dz: number }): { x: number; y: number; z: number } {
+  const l = Math.hypot(s.dx, s.dz);
+  if (l < 1e-6) return { x: 0, y: 1, z: 0 };
+  const sn = Math.sin(CAP.tilt) / l;
+  return { x: s.dx * sn, y: Math.cos(CAP.tilt), z: s.dz * sn };
+}
+
+/** The big cap at a walk's end (FungusSlice.cap): its top is her feet, its foot down and back along its leaning stem. */
+export function fungusCap(s: CapSlice): Fungus {
+  const r = FUNGUS.capR, h = CAP.h, a = capAxis(s), len = CAP.tall * r * h;
+  const l = Math.hypot(s.dx, s.dz);
+  return { x: s.x - a.x * len, y: s.top - a.y * len, z: s.z - a.z * len, yaw: (s.seed % 628) / 100, tilt: l < 1e-6 ? 0 : CAP.tilt, tx: l < 1e-6 ? 1 : s.dx / l, tz: l < 1e-6 ? 0 : s.dz / l, r, h, delay: 0 };
+}
+
+/** Where the stalk runs into the cap's stem (CAP.neck of the way up from the cap's foot). */
+export function capNeck(s: CapSlice): { x: number; y: number; z: number } {
+  const f = fungusCap(s), a = capAxis(s), d = CAP.neck * CAP.tall * f.r * f.h;
+  return { x: f.x + a.x * d, y: f.y + a.y * d, z: f.z + a.z * d };
 }
 
 /** One piece of the big mushroom's stalk: from a to b, radius r, under the top `top`. */
@@ -272,13 +298,17 @@ export function fungusStalk(slices: readonly FungusSlice[]): StalkPiece[] {
   const out: StalkPiece[] = [];
   const radius = (along: number) => FUNGUS.stalkEnd + (FUNGUS.stalkFoot - FUNGUS.stalkEnd) * Math.exp(-along / 15);
   let prev: FungusSlice | null = null;
+  // Where the stalk stands in a slice: under its fungus, or, at the walk's end, up in the cap's stem.
+  const at = (s: FungusSlice) => (s.cap ? capNeck(s) : { x: s.x, y: s.top - STALK_SINK, z: s.z });
   for (const s of slices) {
-    const by = s.top - STALK_SINK;
+    const b = at(s);
+    const r = s.cap ? Math.max(CAP.neckR, radius(s.along)) : radius(s.along);
     if (prev && prev.walk === s.walk) {
-      out.push({ ax: prev.x, ay: prev.top - STALK_SINK, az: prev.z, bx: s.x, by, bz: s.z, r: radius(s.along), walk: s.walk, top: s.top, slice: s });
-    } else if (s.along === 0 && by > s.ground + 0.05) {
+      const a = at(prev);
+      out.push({ ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, r, walk: s.walk, top: s.top, slice: s });
+    } else if (s.along === 0 && b.y > s.ground + 0.05) {
       // Its foot: up out of the ground (or out of the fungus under it).
-      out.push({ ax: s.x, ay: s.ground, az: s.z, bx: s.x, by, bz: s.z, r: radius(0), walk: s.walk, top: s.top, slice: s });
+      out.push({ ax: s.x, ay: s.ground, az: s.z, bx: b.x, by: b.y, bz: b.z, r: Math.max(r, radius(0)), walk: s.walk, top: s.top, slice: s });
     }
     prev = s;
   }

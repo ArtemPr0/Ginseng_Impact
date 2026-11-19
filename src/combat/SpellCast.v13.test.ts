@@ -258,3 +258,24 @@ describe('the ice moves to its own model once it loads (headless check: the wall
     expect(sc.ice.count).toBe(before);
   });
 });
+
+describe('throwing the wall flicks Sir Aldric\'s cup hand toward it (playtest 2026-11-19)', () => {
+  const rockModel = () => { const g = new Group(); g.add(new Mesh(new BoxGeometry(1, 3, 1, 4, 6, 4), new MeshStandardMaterial())); return g; };
+  it('records the flick: no flick before, then its age and the way the wall flies', () => {
+    const { host: h } = fakeHost({ model: (id) => (id === 'spiky-rock' ? rockModel() : null), solid: () => () => {} });
+    const sc = new SpellCast(h);
+    h.controller.yaw = 0;
+    sc.cast('knight', 4, new Vector3(8, 0, 0));
+    for (let i = 0; i < 5; i++) sc.update(0.1);
+    expect(sc.handFlick()).toBeNull();
+    sc.kickWall(new Vector3(0, 0, 20));
+    const f = sc.handFlick()!;
+    expect(f.t).toBe(0);
+    expect(f.z).toBeCloseTo(1, 5);
+    expect(f.x).toBeCloseTo(0, 5);
+    sc.update(0.25);
+    expect(sc.handFlick()!.t).toBeCloseTo(0.25, 5);
+    for (let i = 0; i < 20; i++) sc.update(0.1);
+    expect(sc.handFlick()).toBeNull();
+  });
+});

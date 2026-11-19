@@ -1224,6 +1224,7 @@ game
         dodge: combat.dodgeState,
         dead: combat.dead,
         holding: combat.carry.hand ? Math.min(1, combat.carry.hand.t / 0.2) : 0,
+        flick: combat.caster.handFlick() ?? undefined,
       }, animDt);
       // Each foot on its own ground across a slope or a step (FootIK).
       rig.plantFeet((x, z, y) => world.heightAt(x, z, y), animDt);

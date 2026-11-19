@@ -281,15 +281,20 @@ const SHOTS = [
   },
   {
     // Telekinesis: a whole house lifted and thrown.
+    // (The camera never moves, the playtest of 2026-11-19: it used to turn after the aim as the house flew, so the
+    // collapse came in from the side. It stands where the lift began, framed on both houses: the one lifted and the
+    // one it is thrown into.)
     name: 'g4-house', dur: 6.5,
     // (Portrait: no pull, the pines behind him would come between; in close over his shoulder, clear of the roof
-    // below, the wide lens keeps the house in as it flies.)
-    vert: { fov: 82, pull: 1 },
+    // below, the wide lens keeps both houses in.)
+    vert: { fov: 70, pull: 1 },
     vcam: (k, t) => {
-      const h = hero(), a = window.__aim;
+      const h = window.__g4h, a = window.__aim, L = window.__g4look;
       if (t > 3.1) { a.x += (window.__house.x - 9 + 4 - a.x) * 0.06; a.z += (window.__house.z + 14 - a.z) * 0.06; }
-      cam.position.set(h.x - 4.5, h.y + 11 - k, h.z + 0.5);
-      cam.lookAt(a.x, a.y + 1, a.z);
+      // (Up and back off his left shoulder, looking along the throw: the house he lifts near and low, the one it
+      // smashes into beyond it and higher in the tall frame.)
+      cam.position.set(h.x - 5, h.y + 13, h.z - 7.5);
+      cam.lookAt(L.x - 3, L.y + 0.5, L.z + 1.5);
     },
     setup: async () => {
       await hero_(2);
@@ -300,6 +305,10 @@ const SHOTS = [
       const sx = b.x - 9, sz = b.z;
       await tp(sx, sz, undefined, b.x, b.z); face(b.x, b.z);
       window.__aim = { x: b.x, y: gy(b.x, b.z) + 1.5, z: b.z };
+      // Fixed framing: between the house he lifts and the one it is thrown into (b.x - 5, b.z + 14).
+      { const h = hero(); window.__g4h = { x: h.x, y: h.y, z: h.z }; }
+      window.__g4look = { x: b.x - 2.5, y: gy(b.x, b.z) + 2.5, z: b.z + 7 };
+      G.renderer.gl.toneMappingExposure = 1.5;
       const H = C.carry.h, aim0 = H.aimAt.bind(H);
       H.aimAt = () => new THREE_V(window.__aim.x, window.__aim.y - 1.5, window.__aim.z);
       window.__unaim = () => { H.aimAt = aim0; };
@@ -307,10 +316,10 @@ const SHOTS = [
       await vsleep(500);
     },
     cam: (k, t) => {
-      const h = hero(), a = window.__aim;
+      const h = window.__g4h, a = window.__aim, L = window.__g4look;
       if (t > 3.1) { a.x += (window.__house.x - 9 + 4 - a.x) * 0.06; a.z += (window.__house.z + 14 - a.z) * 0.06; }
-      cam.position.set(h.x - 6.5, h.y + 3.4, h.z + 1.2 + k * 1.5);
-      cam.lookAt(a.x, a.y, a.z);
+      cam.position.set(h.x - 7.5, h.y + 4.4, h.z - 1.5);
+      cam.lookAt(L.x, L.y, L.z);
     },
     events: [
       [0.3, () => mouseDown(2)],

@@ -4,6 +4,7 @@
  * added: smashing what stands (Breakables), digging and scorching the ground (Craters), tearing limbs (Blood Moon), and
  * a rune circle where it is aimed. A shot flies from the hero's hand to the aim point and lands there.
  */
+import { FLICK } from '../characters/Flick';
 import { BackSide, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, OctahedronGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
 import { ChainFx } from '../render/ChainFx';
 import { SpikeField } from '../render/SpikeField';
@@ -352,6 +353,7 @@ export class SpellCast {
   }
 
   update(dt: number): void {
+    if (this.flick && (this.flick.t += dt) >= FLICK.seconds) this.flick = null;
     const h = this.h;
     this.runes.update(dt);
     this.lightning.update(dt);
@@ -826,6 +828,10 @@ export class SpellCast {
   /** A Stone Wall stands (casting it again kicks it). */
   wallUp(): boolean { return !!this.wall?.up; }
 
+  /** Sir Aldric's cup-hand flick as he throws his wall (characters/Flick): seconds since it began and the way the wall flies. */
+  private flick: { t: number; x: number; z: number } | null = null;
+  handFlick(): { t: number; x: number; z: number } | null { return this.flick; }
+
   /**
    * Sir Aldric throws his wall (playtest 2026-11-18: "once we defend against it, we should throw that wall into the
    * snail"): it rips up out of the ground and flies whole at `aim` (the crosshair; else 14 m the way he faces), and
@@ -847,6 +853,9 @@ export class SpellCast {
     w.hurl(to, (x, z, y) => h.heightAt(x, z, y));
     this.rubble.push(w);
     this.wall = null;
+    // His cup hand flicks a little toward it (the wall goes, nothing heaves).
+    const fx = to.x - c.pos.x, fz = to.z - c.pos.z, fl = Math.hypot(fx, fz);
+    this.flick = fl > 1e-3 ? { t: 0, x: fx / fl, z: fz / fl } : { t: 0, x: Math.cos(c.yaw), z: Math.sin(c.yaw) };
     h.fx.dust(at, 3.2);
     h.smoke?.(at, 2.5, 0x3a3f52, 2);
     h.fx.shock(at, 0xc9a27a, 4.5, 0.4);
