@@ -93,3 +93,16 @@ describe('Ending', () => {
     expect(SONG.title).toBe('Five Voices Home');
   });
 });
+
+describe('the credits name the music (the sound overhaul of 2026-11-19: licensed tracks, CC BY needs its credit)', () => {
+  it('credit every track by title and artist, with the licence for each CC BY one, and no longer claim the music is synthesised', async () => {
+    const tracks = (await import('../data/music-tracks.json')).default as Array<{ title: string; artist: string; licence: string }>;
+    const text = CREDITS.join('\n');
+    expect(text).not.toMatch(/synthesised by the game/i);
+    for (const t of tracks) {
+      const line = CREDITS.find((l) => l.includes(t.title) && l.includes(t.artist));
+      expect(line, t.title).toBeTruthy();
+      if (t.licence.startsWith('CC BY')) expect(line).toContain(t.licence);
+    }
+  });
+});

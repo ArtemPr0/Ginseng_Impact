@@ -46,3 +46,12 @@ describe('SampleBank.loop (v12: a recorded loop under a lasting spell)', () => {
     expect(new SampleBank(null, { 'fire-loop': ['f.m4a'] }).loop('fire-loop', 5)).toBe(false);
   });
 });
+
+describe('SampleBank.bed (a place\'s recorded air, looped without end)', () => {
+  it('is null with no audio or no takes, and evicting an unknown category is harmless', () => {
+    const bank = new SampleBank(null, { 'amb-frost': ['a.m4a', 'b.m4a'] }, 'audio/sfx/');
+    expect(bank.bed('amb-frost')).toBeNull();
+    expect(bank.bed('nope')).toBeNull();
+    expect(() => bank.evict('nope')).not.toThrow();
+  });
+});

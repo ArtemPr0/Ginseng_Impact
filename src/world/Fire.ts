@@ -1,3 +1,4 @@
+import { fireSound, soundAt } from '../audio/Emitters';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, PointLight, Points, PointsMaterial } from 'three';
 import { glowSprite, glowTexture } from '../render/Glow';
 
@@ -34,6 +35,9 @@ export function fire(x: number, y: number, z: number, scale = 1, intensity = 18,
   embers.renderOrder = 6;
   embers.frustumCulled = false;
   g.add(core, inner, embers);
+  // (Its crackle, where the flame is: audio/Emitters.)
+  const snd = fireSound(scale);
+  if (snd) soundAt(core, 'loop-torch', snd.r, snd.gain);
   if (intensity >= 6) g.add(light);
   const attr = geo.attributes.position as BufferAttribute;
   let t = 0;

@@ -11,6 +11,7 @@ class FakeParam {
   linearRampToValueAtTime(v: number, t: number): void { this.events.push({ kind: 'lin', v, t }); }
   exponentialRampToValueAtTime(v: number, t: number): void { this.events.push({ kind: 'exp', v, t }); }
   setTargetAtTime(v: number, t: number): void { this.events.push({ kind: 'target', v, t }); }
+  setValueCurveAtTime(c: Float32Array, t: number): void { this.events.push({ kind: 'curve', v: c[c.length - 1], t }); }
   cancelScheduledValues(t: number): void { this.events.push({ kind: 'cancel', v: 0, t }); }
 }
 class FakeNode {
@@ -59,7 +60,17 @@ const fresh = (seen: Set<FakeSource>): FakeSource[] => nodes().filter((n) => !se
 /** A voice's fader: the gain whose fade-in ramps to `level`. */
 const faderTo = (level: number): FakeGain | undefined => ctx.gains.find((g) => g.gain.events.some((e) => e.kind === 'lin' && Math.abs(e.v - level) < 1e-9));
 const advance = (score: Score, seconds: number): void => { ctx.currentTime += seconds; score.tick(ctx.currentTime); };
-const make = (): { audio: Audio; score: Score } => { const audio = new Audio(); audio.unlock(); return { audio, score: new Score(audio) }; };
+/** An engine and its score; no licensed takes unless `takes` names some (song → its take slots). */
+const make = (takes: Record<string, string[]> = {}): { audio: Audio; score: Score } => {
+  const audio = new Audio();
+  audio.tracks = (song) => takes[song] ?? [];
+  audio.loadTake = (slot) => Promise.resolve({ buf: { slot } as unknown as AudioBuffer, start: 0, end: 90 });
+  audio.unlock();
+  return { audio, score: new Score(audio) };
+};
+const flush = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+/** The licensed takes started so far (their slots). */
+const takesPlayed = (): string[] => ctx.sources.filter((s) => (s.buffer as { slot?: string } | null)?.slot).map((s) => (s.buffer as { slot: string }).slot);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -369,6 +380,7 @@ describe('Score', () => {
 
   it('before the engine is unlocked nothing throws, and the song starts once it is', () => {
     const audio = new Audio();
+    audio.tracks = () => []; // the synthesised songs (not the licensed files of whoever runs the tests)
     const score = new Score(audio);
     expect(() => { score.zone('island'); score.tick(0); score.setVolume(0.3); score.layer('boss', true); score.layer('boss', false); }).not.toThrow();
     expect(score.current).toBe('island');
@@ -408,5 +420,62 @@ describe('Score', () => {
     for (const o of ctx.oscillators) for (const e of o.frequency.events) { expect(e.v).toBeGreaterThan(0); expect(Number.isFinite(e.v)).toBe(true); }
     score.dispose();
     expect(score.idle).toBe(true);
+  });
+});
+
+describe('licensed music in place of the synthesised songs (the sound overhaul of 2026-11-19)', () => {
+  it('a place with takes plays them, not the synthesised song', async () => {
+    const { score } = make({ island: ['island', 'island-2'] });
+    const oscs = ctx.oscillators.length;
+    score.zone('island');
+    score.tick(ctx.currentTime); await flush(); score.tick(ctx.currentTime);
+    expect(score.current).toBe('island');
+    expect(takesPlayed()).toEqual(['island']);
+    advance(score, 2);
+    expect(ctx.oscillators.length).toBe(oscs);
+  });
+
+  it('a place with none keeps its synthesised song', () => {
+    const { score } = make({ island: ['island'] });
+    score.zone('dream');
+    advance(score, 1);
+    expect(takesPlayed()).toEqual([]);
+    expect(ctx.oscillators.length).toBeGreaterThan(0);
+  });
+
+  it('a fight brings in its track over a licensed song, and never the synthesised drums (they would clash)', async () => {
+    const { score } = make({ island: ['island'], fight: ['fight'], vale: ['vale'] });
+    score.zone('island');
+    score.tick(ctx.currentTime); await flush(); score.tick(ctx.currentTime);
+    score.layer('fight', true, 0.6);
+    score.tick(ctx.currentTime); await flush(); score.tick(ctx.currentTime);
+    expect(takesPlayed()).toEqual(['island', 'fight']);
+    const oscs = ctx.oscillators.length;
+    score.layer('fight', false, 3);
+    score.layer('boss', true, 1); // the boss has no take: nothing over the island's song
+    advance(score, 2);
+    expect(ctx.oscillators.length).toBe(oscs);
+  });
+
+  it('the Frost March has its own song on the island, and the castle hall its own', () => {
+    const { score } = make();
+    score.zone('island', 'frost');
+    expect(score.current).toBe('frost');
+    score.zone('island', null);
+    expect(score.current).toBe('island');
+    score.zone('castle-hall');
+    expect(score.current).toBe('castle');
+  });
+
+  it('under the sea everything is muffled, and it clears on the way out', () => {
+    const { score } = make();
+    score.zone('island');
+    const muffle = ctx.filters[0];
+    score.zone('sunken');
+    const down = muffle.frequency.events.at(-1)!;
+    expect(down.v).toBeLessThan(1500);
+    expect(down.v).toBeGreaterThan(500);
+    score.zone('island');
+    expect(muffle.frequency.events.at(-1)!.v).toBeGreaterThanOrEqual(18000);
   });
 });

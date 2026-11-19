@@ -1,12 +1,14 @@
 /**
  * The witch stream: toxic green water winding down its ravine (a ribbon on the bed, flowing, foaming at the edges,
- * bubbling), the cauldron's green fire on the bridge, and the three coven witches, who throw poison orbs from their
+ * bubbling), and the three coven witches, who throw poison orbs from their
  * staffs at anyone who comes near the bridge. Wading in it burns and poisons. The bridge deck is a walkway slab
  * (Walkways.ts) and the cauldron a Meshy model; this file is water, effects and characters.
  */
+import { soundAlong, STREAM_SOUND } from '../audio/Emitters';
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, PointLight, Points,
   PointsMaterial, ShaderMaterial, Vector3,
+  type Object3D,
 } from 'three';
 import { Rig } from '../characters/Rig';
 import { yawToRotation } from '../models/ModelRig';
@@ -131,6 +133,15 @@ export function witchStream(
   water.frustumCulled = false;
   g.add(water);
   const levelAt = (z: number) => surface[Math.max(0, Math.min(steps, Math.round(((z - zMin) / (zMax - zMin)) * steps)))];
+  // The water running down the ravine, heard from its nearest stretch (audio/Emitters), while the island is shown.
+  soundAlong('loop-river', STREAM_SOUND.r, STREAM_SOUND.gain, (out, from) => {
+    let p: Object3D | null = g;
+    while (p) { if (!p.visible) return false; if ((p as { isScene?: boolean }).isScene) break; p = p.parent; }
+    if (!p) return false;
+    const z = Math.max(zMin, Math.min(zMax, from.z));
+    out.set(centreAt(z), levelAt(z), z);
+    return true;
+  });
   // A low, faint toxic haze along the water (no columns of light).
   for (let z = zMin + 8; z < zMax; z += 16) {
     const haze = glowSprite(PALETTE.witch, 5, 0.1, true);

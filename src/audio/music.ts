@@ -7,12 +7,27 @@
  */
 export type MusicSlot = 'title-intro' | 'title-loop' | 'kingdom';
 
+/**
+ * Each place's music (the sound overhaul of 2026-11-19): `<song>.m4a` in the same folder, and further takes of the
+ * same place as `<song>-2`, `<song>-3`... played in turn (Score/FileMusic); a song with no file keeps the Score's own
+ * synthesised one.
+ */
+export type TrackSlot = string;
+
 const FILES = import.meta.glob('../assets/music/licensed/*.{mp3,m4a,aac,ogg,opus,wav,flac,webm}', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
-/** The URL of the slot's file, or null when there is none. */
-export function musicUrl(slot: MusicSlot): string | null {
-  for (const [path, url] of Object.entries(FILES)) if (path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '') === slot) return url;
+const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
+
+/** The URL of the slot's file (a MusicSlot or a song's take, see trackSlots), or null when there is none. */
+export function musicUrl(slot: MusicSlot | TrackSlot): string | null {
+  for (const [path, url] of Object.entries(FILES)) if (nameOf(path) === slot) return url;
   return null;
+}
+
+/** A song's takes among the files `names` (the licensed folder's, by default): `song`, then `song-1`, `song-2`... */
+export function trackSlots(song: string, names: readonly string[] = Object.keys(FILES).map(nameOf)): TrackSlot[] {
+  const take = (n: string): number => (n === song ? 0 : n.startsWith(`${song}-`) && /^\d+$/.test(n.slice(song.length + 1)) ? Number(n.slice(song.length + 1)) : -1);
+  return [...new Set(names)].filter((n) => take(n) >= 0).sort((a, b) => take(a) - take(b));
 }
 
 /** Below this a sample counts as silence (about -56 dB). */

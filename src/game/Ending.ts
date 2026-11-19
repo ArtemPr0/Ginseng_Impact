@@ -12,6 +12,7 @@
  *     the voices stay. Free roam.
  *  4. after-party: the crowd stays in the hall until the player leaves the kingdom; then everyone goes home.
  */
+import MUSIC_TRACKS from '../data/music-tracks.json';
 import type { Events } from './Events';
 
 export type EndingPhase = 'idle' | 'awaken' | 'concert' | 'credits' | 'afterparty' | 'done';
@@ -35,6 +36,11 @@ export const GOLDGRIN_LINE = 'There he is.';
 export const PLUS = { hp: 1.5, atk: 1.5 } as const;
 
 /** The credits, top to bottom. */
+/** One line per licensed track (src/data/music-tracks.json): title and artist, and the licence a CC BY track asks for. */
+const MUSIC_CREDITS: readonly string[] = (MUSIC_TRACKS as Array<{ title: string; artist: string; licence: string }>)
+  .filter((t, i, all) => all.findIndex((u) => u.title === t.title) === i)
+  .map((t) => `“${t.title}” · ${t.artist}${t.licence.startsWith('CC BY') ? ` · ${t.licence}` : ''}`);
+
 export const CREDITS: readonly string[] = [
   'COBALT REVERIE',
   'The Silent Kingdom',
@@ -48,7 +54,10 @@ export const CREDITS: readonly string[] = [
   'Wren',
   'Orlan · Wizard of the Blue Mountain',
   '',
-  'Every song in this game was synthesised by the game itself.',
+  'Music',
+  ...MUSIC_CREDITS,
+  '',
+  'Sound effects: CC0 recordings from Freesound, Kenney and OpenGameArt contributors.',
   'The voices are the kingdom’s own.',
   '',
   'Thank you for playing.',

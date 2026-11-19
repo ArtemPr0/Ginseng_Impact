@@ -4,9 +4,11 @@
  * stretch lower down), churning to foam toward the foot; at the foot a boiling plunge pool, spray, and mist that
  * swells up in puffs. Pure effect, kept procedural.
  */
+import { fallSound, soundAt } from '../audio/Emitters';
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, PlaneGeometry, Points, RingGeometry,
   ShaderMaterial, Sphere, Vector3,
+  Object3D,
 } from 'three';
 import { glowSprite, glowTexture } from '../render/Glow';
 import type { Landmark } from './Landmarks';
@@ -121,6 +123,12 @@ export function cascade(o: CascadeOptions): Landmark {
   const g = new Group();
   g.position.set(o.x, 0, o.z);
   g.rotation.y = yaw;
+  // Its roar, from low on the fall where the water lands (audio/Emitters).
+  const roar = new Object3D();
+  roar.position.set(0, o.top - o.height * 0.75, 0);
+  g.add(roar);
+  const snd = fallSound(o.height);
+  soundAt(roar, 'loop-river', snd.r, snd.gain);
   const seed = (Math.abs(o.x * 13.1 + o.z * 7.7) % 50);
   const mats: ShaderMaterial[] = [];
   // A sheet: the water leaves the lip on a parabola (out along sqrt of the drop), spreads a little as it falls, and

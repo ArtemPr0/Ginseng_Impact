@@ -15,8 +15,11 @@ const LICENSED = join(MUSIC, 'licensed');
 const LICENSES = join(LICENSED, 'LICENSES.md');
 /** The formats music.ts picks up. */
 const MEDIA = /\.(mp3|m4a|aac|ogg|opus|wav|flac|webm)$/i;
-/** The slots music.ts knows (a licensed file with another name plays nowhere). */
+/** The slots music.ts knows (a licensed file with another name plays nowhere): the title's and the kingdom's, and
+ * every song's takes (`island`, `island-2`, ...; songs.ts SongId, music.ts trackSlots). */
 const SLOTS = ['title-intro', 'title-loop', 'kingdom'];
+const SONGS = ['title', 'island', 'lean', 'sunken', 'vale', 'graveyard', 'dream', 'boss', 'fight', 'ending', 'tavern', 'frost', 'castle'];
+const playable = (slot) => SLOTS.includes(slot) || SONGS.some((s) => slot === s || new RegExp(`^${s}-\\d+$`).test(slot));
 
 const mediaIn = (dir) => (existsSync(dir) ? readdirSync(dir).filter((n) => MEDIA.test(n) && statSync(join(dir, n)).isFile()).sort() : []);
 
@@ -53,7 +56,7 @@ if (parked.length) {
 }
 for (const file of shipped) {
   const slot = file.replace(/\.[^.]+$/, '');
-  if (!SLOTS.includes(slot)) console.warn(`music audit: licensed/${file} is not named after a slot (${SLOTS.join(', ')}), so it will not play`);
+  if (!playable(slot)) console.warn(`music audit: licensed/${file} is not named after a slot (${SLOTS.join(', ')}) or a song's take (<song>[-n]), so it will not play`);
 }
 for (const file of entries.keys()) if (!shipped.includes(file)) console.warn(`music audit: LICENSES.md names ${file}, which is not in licensed/`);
 

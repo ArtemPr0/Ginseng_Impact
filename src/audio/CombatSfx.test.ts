@@ -10,6 +10,8 @@ function fakeAudio(unlocked = true) {
     sfxInput: unlocked ? {} : null,
     toneAt: vi.fn(() => null),
     noiseAt: vi.fn(() => null),
+    // No recorded takes loaded: the synthesis plays (Recorded.test.ts covers the takes).
+    sample: vi.fn(() => false),
   };
   return { a, ctx, sfx: new CombatSfx(a as unknown as Audio) };
 }
@@ -19,6 +21,7 @@ describe('hitMaterial', () => {
     for (const k of ['skeleton', 'grave-skeleton', 'diamond-wizard']) expect(hitMaterial(k)).toBe('bone');
     for (const k of ['crystalsentry', 'troll', 'warden', 'cyclops']) expect(hitMaterial(k)).toBe('stone');
     for (const k of ['shade', 'rivershade', 'blood-eye', 'dmt-entity', 'trip-wizard']) expect(hitMaterial(k)).toBe('ghost');
+    for (const k of ['vale-knight', 'mail-knight', 'galaxy-knight', 'fish-guard']) expect(hitMaterial(k)).toBe('metal');
     for (const k of ['beast', 'yeti', 'croc', 'loggiant']) expect(hitMaterial(k)).toBe('flesh');
     // Never a prototype key.
     expect(hitMaterial('constructor')).toBe('flesh');

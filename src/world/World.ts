@@ -348,7 +348,7 @@ export class World {
   readonly interactables: Interactable[] = [];
   /** What main.ts lets the world do to the player: move them, sit them in a boat. */
   readonly hooks: {
-    teleport?: Teleport; board?: (boat: Boat) => void; mire?: (seconds: number) => void; shoot?: (from: Vector3, s: HostileShot) => void; hurt?: (atk: number, poison?: { dps: number; seconds: number }) => void;
+    teleport?: Teleport; door?: () => void; board?: (boat: Boat) => void; mire?: (seconds: number) => void; shoot?: (from: Vector3, s: HostileShot) => void; hurt?: (atk: number, poison?: { dps: number; seconds: number }) => void;
     /** Yung Lune's quest: is the lost sound there to find, and the hero took it. */
     soundWanted?: () => boolean; foundSound?: () => void;
     /** A small prize for a feat in the world ('eyes': every sky eye shot). */
@@ -918,11 +918,11 @@ export class World {
     this.interactables.push(...treeHouse.interactables);
     ANCHORS.brother = { ...treeHouse.brotherAt, y: treeHouse.floorY };
     // The vale tavern's taproom behind its front door.
-    this.interactables.push(...buildTavernRoom(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name)));
+    this.interactables.push(...buildTavernRoom(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
     // Inside the island castle, by its gate: the Moon Throne Hall.
     this.interactables.push(...buildCastleHall(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name), (what, line) => this.hooks.reward?.(what, line), h, (out) => this.hooks.crownSeat?.(out) ?? false));
     // The crypt bar under the Lune Quarter's snow chapel.
-    this.interactables.push(...buildCryptRoom(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name)));
+    this.interactables.push(...buildCryptRoom(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
     buildDream(realmApi);
     for (const w of dreamWatchers) this.watchers.push({ zone: 'dream', update: w });
     const kingdom = buildKingdom(realmApi, { soundWanted: () => this.hooks.soundWanted?.() ?? false, foundSound: () => this.hooks.foundSound?.() });

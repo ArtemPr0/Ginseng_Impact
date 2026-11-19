@@ -2909,7 +2909,7 @@ export class CombatSystem {
     // Killed while frozen (Frost Arrow): it shatters into ice.
     if (b.died && this.caster.frozen.has(e.id) && !e.def.boss) {
       this.caster.frozen.delete(e.id);
-      if (this.gore.shatter(e, kb, 12, this.gore.ice)) { this.d.audio.spell('frost'); this.d.audio.crumble(0.4, 1); return true; }
+      if (this.gore.shatter(e, kb, 12, this.gore.ice)) { this.d.audio.shatter(); return true; }
     }
     if (b.died && e.def.collapse) {
       if (this.gore.burstBones(e, kb, strength)) { this.d.audio.clatter(); return true; }
@@ -2941,7 +2941,7 @@ export class CombatSystem {
     const roll = severRoll({ crit: b.crit, heavy: b.heavy, skill: b.skill, share: b.share, died: b.died, bloodMoon: this.bloodMoon > 0, boss: !!e.def.boss, hpShare: e.hp / max }, this.rnd);
     if (!roll) return false;
     if (!m.hasClips) {
-      if (b.died && !e.def.boss && this.gore.shatter(e, kb, 10)) { this.d.audio.crumble(0.3, 1); return true; }
+      if (b.died && !e.def.boss && this.gore.shatter(e, kb, 10)) { this.d.audio.crumble(0.3, 1, hitMaterial(e.def.kind) === 'bone' ? 'bone' : 'stone'); return true; }
       return false;
     }
     const part = pickPart(this.gore.partsOf(e), hitAt, b.died);
@@ -3551,7 +3551,7 @@ export class CombatSystem {
     this.showNumber(at, dmg, PALETTE.blood, false);
     this.fx.flash(at, PALETTE.blood, 1.6);
     this.d.hud.flashDamage();
-    this.d.audio.hurt();
+    this.d.audio.hurt(me.id);
     this.d.onShake?.(0.4);
     this.d.events?.emit({ kind: 'hurt', amount: dmg, by });
     if (hp <= 0) this.onCharacterDown();

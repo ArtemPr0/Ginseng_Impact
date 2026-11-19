@@ -345,6 +345,7 @@ export class SpellCast {
         h.smoke?.(at, 2.5, 0x3a3f52, 2.5);
         h.shake(0.45);
         h.audio.spell('rumble');
+        if (this.wall) h.audio.spell('grind');
         break;
       }
       default: this.reel.cast(s, hand, aim);

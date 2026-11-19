@@ -150,3 +150,33 @@ describe('Audio.absorb', () => {
     expect(Math.max(...mythic)).toBeGreaterThan(Math.max(...common));
   });
 });
+
+describe('Audio memory (decoded audio is big: a minute of mono is ~11 MB)', () => {
+  const fetched: string[] = [];
+  beforeEach(() => {
+    FakeContext.reset();
+    fetched.length = 0;
+    vi.stubGlobal('window', { AudioContext: FakeContext, setTimeout: globalThis.setTimeout.bind(globalThis) });
+    vi.stubGlobal('fetch', async (url: string) => { fetched.push(url); return { ok: true, arrayBuffer: async () => new ArrayBuffer(4) }; });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('unlock preloads the short sounds, never the long place loops (they load when the player gets there)', () => {
+    new Audio().unlock();
+    expect(fetched.some((u) => u.includes('/hit-flesh/'))).toBe(true);
+    expect(fetched.some((u) => u.includes('/loop-tornado/'))).toBe(true);
+    expect(fetched.filter((u) => /\/(amb-[a-z-]+|loop-(fountain|river|torch))\//.test(u))).toEqual([]);
+  });
+
+  it('a music take let go is forgotten, and loads afresh when wanted again', async () => {
+    const a = new Audio();
+    a.unlock();
+    const n = () => fetched.filter((u) => u.endsWith('/island.m4a')).length;
+    await a.loadTake('island');
+    a.loadTake('island');
+    expect(n()).toBe(1);
+    a.unloadTake('island');
+    await a.loadTake('island');
+    expect(n()).toBe(2);
+  });
+});

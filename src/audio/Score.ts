@@ -8,8 +8,9 @@
  * context.
  */
 import type { Audio } from './Audio';
+import { FileMusic } from './FileMusic';
 import type { Zone } from '../game/Events';
-import { REGISTER, SONGS, SONG_FOR_ZONE, STEPS_PER_BAR, decodeStep, holdSteps, hz, midiOf, patternBars, stepChar, stepSeconds, swingOffset, type Part, type Song, type SongId, type Step } from './songs';
+import { REGISTER, SONGS, STEPS_PER_BAR, songForPlace, decodeStep, holdSteps, hz, midiOf, patternBars, stepChar, stepSeconds, swingOffset, type Part, type Song, type SongId, type Step } from './songs';
 
 /** How far ahead steps are scheduled (seconds of context time). */
 const LOOKAHEAD = 0.2;
@@ -62,6 +63,10 @@ export class Score {
   /** Voices fading out, until their release. */
   private readonly fading: Voice[] = [];
   private lastZone: string | null = null;
+  /** The zone and song last placed (zone() acts only when they change). */
+  private lastPlace: string | null = null;
+  /** The licensed takes (FileMusic), made with the context: a song with takes plays them instead of its synthesis. */
+  private files: FileMusic | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly audio: Audio) { audio.attach(this); }
@@ -70,7 +75,7 @@ export class Score {
   get current(): SongId | null { return this.want; }
 
   /** True when nothing plays, fades or waits: the timer is off and tick() returns at once. */
-  get idle(): boolean { return !this.want && !this.wantLayer && !this.voice && !this.layerVoice && this.fading.length === 0; }
+  get idle(): boolean { return !this.want && !this.wantLayer && !this.voice && !this.layerVoice && this.fading.length === 0 && (this.files?.idle ?? true); }
 
   /** Crossfades to a song over `fadeSeconds`; asking for the song already playing does nothing. */
   play(id: SongId, fadeSeconds = 2): void {
@@ -109,11 +114,15 @@ export class Score {
    * licensed `kingdom` track when one is installed (the score then yields to it); leaving fades them. Every
    * quarter of the kingdom shares the Lune Quarter's song today, so `district` is accepted for later.
    */
-  zone(zone: Zone | string, _district?: string | null): void {
-    if (zone === this.lastZone) return;
+  zone(zone: Zone | string, district?: string | null): void {
+    const id = songForPlace(zone, district);
+    const place = `${zone}:${id}`;
+    if (place === this.lastPlace) return;
+    this.lastPlace = place;
     const from = this.lastZone;
     this.lastZone = zone;
-    const id = (SONG_FOR_ZONE as Record<string, SongId | undefined>)[zone] ?? 'island';
+    if (zone !== from && (zone === 'sunken' || from === 'sunken')) this.audio.underwater(zone === 'sunken');
+    if (zone === from) { this.play(id); return; }
     if (zone === 'galaxy') {
       this.audio.kingdom(true);
       if (this.audio.hasMusic('kingdom')) { this.quiet(this.fade); return; }
@@ -140,6 +149,7 @@ export class Score {
     }
     const t = now ?? this.ctx!.currentTime;
     this.reconcile(t);
+    this.files?.tick(t);
     if (this.voice) this.schedule(this.voice, t);
     if (this.layerVoice) this.schedule(this.layerVoice, t);
     for (let i = this.fading.length - 1; i >= 0; i--) {
@@ -156,6 +166,7 @@ export class Score {
     this.wantBoss = this.wantFight = false;
     const t = this.ctx?.currentTime ?? 0;
     for (const v of [this.voice, this.layerVoice, ...this.fading]) if (v) this.kill(v, t);
+    this.files?.dispose();
     this.voice = this.layerVoice = null;
     this.fading.length = 0;
     this.stopTimer();
@@ -183,13 +194,25 @@ export class Score {
     this.bus = ctx.createGain();
     this.bus.gain.value = this.volume;
     this.bus.connect(this.audio.musicInput ?? ctx.destination);
+    this.files = new FileMusic(ctx, this.bus, (slot) => this.audio.loadTake(slot), (song) => this.audio.tracks(song), (slot) => this.audio.unloadTake(slot));
   }
 
   /** Makes what plays match what is wanted: releases, revives or starts the song and the layer. */
   private reconcile(t: number): void {
-    if (this.voice && this.voice.id !== this.want) { this.release(this.voice, t, this.fade); this.voice = null; }
-    if (this.want && !this.voice) this.voice = this.revive(this.want, t, this.fade) ?? this.start(SONGS[this.want], t, this.fade, null);
+    // A song with licensed takes plays them (FileMusic); its synthesised voice, if any, fades away.
+    const files = this.files;
+    const recorded = !!(files && this.want && files.has(this.want));
+    if (files) files.play(recorded ? this.want : null, this.fade);
+    if (this.voice && (recorded || this.voice.id !== this.want)) { this.release(this.voice, t, this.fade); this.voice = null; }
+    if (this.want && !recorded && !this.voice) this.voice = this.revive(this.want, t, this.fade) ?? this.start(SONGS[this.want], t, this.fade, null);
     const layer = this.wantLayer;
+    if (recorded) {
+      // Over a recorded song only a recorded fight or boss track (the synthesised drums would fight its key and tempo).
+      if (this.layerVoice) { this.release(this.layerVoice, t, this.layerFade); this.layerVoice = null; }
+      files!.layer(layer && files!.has(layer) ? layer : null, this.layerFade);
+      return;
+    }
+    files?.layer(null, this.layerFade);
     if (this.layerVoice && this.layerVoice.id !== layer) { this.release(this.layerVoice, t, this.layerFade); this.layerVoice = null; }
     if (layer && !this.layerVoice) this.layerVoice = this.revive(layer, t, this.layerFade) ?? this.start(SONGS[layer], t, this.layerFade, this.voice);
   }

@@ -39,6 +39,8 @@ export class SampleBank {
   private readonly buffers = new Map<string, Promise<AudioBuffer | null>>();
   private readonly ready = new Map<string, AudioBuffer>();
   private readonly last = new Map<string, number>();
+  /** The take a bed waits on while it loads (so a later call does not start loading another). */
+  private readonly bedTake = new Map<string, number>();
 
   constructor(private readonly ctx: AudioContext | null, private readonly manifest: Manifest, private readonly base = 'audio/sfx/', private readonly out?: AudioNode) {}
 
@@ -85,6 +87,48 @@ export class SampleBank {
     src.start(this.ctx.currentTime + (o.delay ?? 0));
     src.onended = () => g.disconnect();
     return true;
+  }
+
+  /**
+   * Loops one take of `cat` without end (a place's recorded air), fading in over `fade` seconds; stop() fades it out.
+   * Only that take is loaded (the beds are long); null while it still loads (call again) or with no audio or takes.
+   */
+  bed(cat: string, o: { gain?: number; fade?: number; out?: AudioNode } = {}): { stop(fade?: number): void } | null {
+    const urls = this.urls(cat);
+    const dest = o.out ?? this.out;
+    if (!urls.length || !this.ctx || !dest) return null;
+    let i = this.bedTake.get(cat);
+    if (i === undefined) { i = pickVariant(urls.length, this.last.get(cat) ?? -1); this.bedTake.set(cat, i); }
+    const buf = this.ready.get(urls[i]);
+    if (!buf) { void this.load(urls[i]); return null; }
+    this.last.set(cat, i);
+    this.bedTake.delete(cat);
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(o.gain ?? 1, t0 + (o.fade ?? 2));
+    src.connect(g).connect(dest);
+    src.start(t0, Math.random() * buf.duration);
+    return {
+      stop: (fade = 2) => {
+        const t = ctx.currentTime;
+        g.gain.cancelScheduledValues(t);
+        g.gain.setValueAtTime(g.gain.value, t);
+        g.gain.linearRampToValueAtTime(0, t + fade);
+        src.stop(t + fade + 0.05);
+        src.onended = () => g.disconnect();
+      },
+    };
+  }
+
+  /** Forgets a category's decoded takes (a place's bed once the player has left it: they are long). */
+  evict(cat: string): void {
+    for (const url of this.urls(cat)) { this.ready.delete(url); this.buffers.delete(url); }
+    this.bedTake.delete(cat);
   }
 
   /**

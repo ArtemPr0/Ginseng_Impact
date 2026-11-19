@@ -3,6 +3,7 @@
  * finial falling into the upper bowl, a ring of water spilling from the bowl's lip down into the basin (a curtain, not
  * a flat ribbon), and the basin's and the bowl's surfaces rippling where the water lands.
  */
+import { FOUNTAIN_SOUND, soundAt } from '../audio/Emitters';
 import { AdditiveBlending, BufferAttribute, BufferGeometry, CircleGeometry, type Color, CylinderGeometry, DoubleSide, Group, Mesh, Points, ShaderMaterial } from 'three';
 import { glowTexture } from './Glow';
 
@@ -53,6 +54,7 @@ export function fountain(x: number, z: number, y: number, t: FountainTiers, colo
     uniforms: { uTime: time, uColor: { value: color } },
   }));
   curtain.position.set(x, y + t.basinY + fallH / 2, z);
+  soundAt(curtain, 'loop-fountain', FOUNTAIN_SOUND.r, FOUNTAIN_SOUND.gain);
   curtain.renderOrder = 4;
   // The basin's and the bowl's surfaces.
   const pool = (r: number, level: number, ring: number) => {

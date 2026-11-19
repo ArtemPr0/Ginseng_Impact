@@ -154,5 +154,423 @@
  ],
  "wind-loop": [
   "wind-woosh.m4a"
+ ],
+ "swing-light": [
+  "fs60024_swosh-swinging-sword-37-flac-by-qubodup.m4a",
+  "fs507466_clean-fast-swoosh-aiff-by-danjocross.m4a",
+  "fs367182_swing-mp3-by-gaussthewizard.m4a",
+  "swosh-12.m4a"
+ ],
+ "swing-heavy": [
+  "fs420670_strong-melee-swing-by-sypherzent.m4a",
+  "fs475135_fx-swoosh-low-pitch-by-bolkmar.m4a",
+  "swish-7.m4a",
+  "swish-9.m4a"
+ ],
+ "bow-release": [
+  "fs394179_longbow-release-2-wav-by-saturdaysoundg.m4a",
+  "fs384918_bow-release-bow-and-arrow-3-by-ali-6868.m4a",
+  "fs536068_bow-release-hit-by-eminyildirim.m4a",
+  "fs179996_arrow-release-and-hit-wav-by-calvarychu.m4a"
+ ],
+ "arrow-hit": [
+  "fs534956_arrow-wood-impact-single-archery-01-wav.m4a",
+  "fs708223_arrow-hit-1-by-mythmazter.m4a",
+  "fs161098_arrow-damage-wav-by-braqoon.m4a"
+ ],
+ "staff-cast": [
+  "fs442774_magic-spell-by-qubodup.m4a",
+  "fs659762_magic-spell-05-remastered-wav-by-lilmat.m4a",
+  "fs455341_spellcast-by-russscott1.m4a",
+  "magic1.m4a"
+ ],
+ "hit-bone": [
+  "fs488659_bone-fracture-by-fission9.m4a",
+  "fs364704_hit-wood-hollow-by-alegemaate.m4a",
+  "fs147993_bone-cracking-wav-by-bewareofkites20.m4a",
+  "deep-break-6.m4a"
+ ],
+ "hit-ghost": [
+  "fs561544_soul-hit-by-toasthatter.m4a",
+  "fs850767_ghostly-whoosh-horror-game-ui-by-tommas.m4a",
+  "fs856169_spectral-ghost-whisper-breeze-whoosh-by.m4a"
+ ],
+ "crit": [
+  "fs244513_realistic-punch-by-jewtwinz.m4a",
+  "fs490769_punch-2-heavy-ogg-by-steveuk87.m4a",
+  "fs524950_punch-hard-1-by-magnuswaker.m4a",
+  "fs348242_punch-boxing-03-wav-by-newagesoup.m4a"
+ ],
+ "body-fall": [
+  "fs504626_body-fall-v-hvy-dirt-by-leonelmail.m4a",
+  "fs395331_body-falling-on-the-ground-1-by-ihitoka.m4a",
+  "fs187136_bodyfall-wav-by-000600.m4a",
+  "fs82027_body-fall-over-wav-by-raubana.m4a"
+ ],
+ "bone-clatter": [
+  "fs202091_falling-bones-wav-by-spookymodem.m4a",
+  "skeleton2sfx_0.m4a",
+  "skeleton1sfx_0.m4a",
+  "2.m4a"
+ ],
+ "roar": [
+  "fs85568_dragon-roar-wav-by-joelaudio.m4a",
+  "fs442964_dragon-roar-by-qubodup.m4a",
+  "fs466830_dragon-snarl-roar-attack-by-breviceps.m4a",
+  "fs398908_monster-roar-2-wav-by-quadraslayer.m4a"
+ ],
+ "growl": [
+  "fs699932_growl-large-creature-fantasy-wav-by-8bi.m4a",
+  "fs435149_beast-deep-groan-by-vykroft.m4a",
+  "fs171178_monstergrowl-mp3-by-yatoimtop.m4a",
+  "fs556048_dragon-growl-wav-by-antimsounds.m4a"
+ ],
+ "stomp": [
+  "fs721601_giant-step-by-daswaff.m4a",
+  "fs430978_low-impact-wav-by-audiopapkin.m4a",
+  "fs550918-trunk_02.m4a",
+  "fs550918-trunk_03.m4a"
+ ],
+ "hurt-male": [
+  "fs547209_voice-adultmale-paingrunts-09-wav-by-mr.m4a",
+  "fs790832_fast-pain-grunt-male-by-deqsterslab.m4a",
+  "fs413186_male-hurt9-ogg-by-micahlg.m4a",
+  "fs342229_hurt-1-male-by-christopherderp.m4a"
+ ],
+ "hurt-female": [
+  "fs520275_zisa-pain-shout-short-impact-6-wav-by-h.m4a",
+  "fs796094_woman-getting-pain-by-guinamun.m4a",
+  "fs547344_ouch-by-legnalegna55.m4a",
+  "oga-auravoice-female-hurt_03.m4a"
+ ],
+ "effort-male": [
+  "fs464485_male-attack-grunt-by-elynch0901.m4a",
+  "fs667697_strong-male-grunt1-2-wav-by-eviloldscra.m4a",
+  "fs257709_grunt-2-wav-by-vmgraw.m4a",
+  "3grunt4.m4a"
+ ],
+ "effort-female": [
+  "fs507730_effortnoise-wav-by-keskaowl.m4a",
+  "fs536750_gruntf-ogg-by-egomassive.m4a",
+  "fs242623_grunt-wav-by-reitanna.m4a",
+  "fs242622_grunt2-wav-by-reitanna.m4a"
+ ],
+ "sever": [
+  "fs388020_celery-snap-2-wav-by-saturdaysoundguy.m4a",
+  "fs862073_260710-celery-stalk-snap-1-by-valerie-v.m4a",
+  "fs813531_bone-breaking-tearing-by-malikarsyasaka.m4a",
+  "deep-break-1.m4a"
+ ],
+ "thud": [
+  "fs536766_thud-ogg-by-egomassive.m4a",
+  "fs389630_thump-2-by-stubb.m4a",
+  "fs319222_single-rock-hit-dirt-wav-by-worthahep88.m4a",
+  "fs550918-trunk_05.m4a"
+ ],
+ "fire-whoosh": [
+  "fs267887_short-fireball-woosh-flac-by-wjl.m4a",
+  "fs442872_fire-magic-by-qubodup.m4a",
+  "fs442871_fire-spell-by-qubodup.m4a",
+  "fs244926_fire-whoosh-wav-by-hnhnh.m4a"
+ ],
+ "fire-impact": [
+  "fs431174_fireball-explosion-wav-by-blankened.m4a",
+  "fs855898_fire-explosion-by-qubodup.m4a",
+  "fs539972_fire-burst-flash-by-za-games.m4a",
+  "fire-spell-impact-1_s06.m4a"
+ ],
+ "ice-freeze": [
+  "fs262635_ice-crack-1-by-j-p-higgins.m4a",
+  "fs624163_ice-cracking-01-flac-by-wwstudioswastak.m4a",
+  "freeze.m4a",
+  "coldsnap.m4a"
+ ],
+ "ice-shatter": [
+  "fs422633_break-something-ice-glass-by-aurelon.m4a",
+  "fs422625_breaking-ice-medium-2-by-aurelon.m4a",
+  "fs719973_icebrk-break04-inmotionaudio-freesample.m4a",
+  "fs422669_ice-break-with-hand-wav-by-lynx-5969.m4a"
+ ],
+ "lightning": [
+  "fs136542_electric-zap-001-wav-by-joelaudio.m4a",
+  "fs195439_strike-3-sec-wav-by-littlebrojay.m4a",
+  "fs475094_thunder3-ogg-by-josh74000mc.m4a",
+  "fs188767_thunder-krak-w-poland-20-05-2013-by-von.m4a"
+ ],
+ "wind-gust": [
+  "fs569109_short-wind-air-woosh-a-gust-of-wind-by-.m4a",
+  "fs738085_windgust-by-phuonglamb.m4a",
+  "fs379471_wind4-mp3-by-vandale.m4a",
+  "fs683096_woosh-by-florianreichelt.m4a"
+ ],
+ "earth-rumble": [
+  "fs869566_rock-rumble-1-by-cat-fox-alex.m4a",
+  "fs719865_rumble-1-by-q.m4a",
+  "fs184936_cinematic-rumble-flac-by-qubodup.m4a",
+  "earth-element-magic-spell_0.m4a"
+ ],
+ "stone-grind": [
+  "fs457529_opening-the-sarcophagus-by-breviceps.m4a",
+  "fs833925_doorston-stone-door-opening-secret-pass.m4a",
+  "fs530988_moving-stone-platform-wav-by-patchyther.m4a",
+  "fs669449_sfx-stone-scrap-massive-01-wav-by-erics.m4a"
+ ],
+ "rock-impact": [
+  "fs385938_s020-rock-impact-mono-wav-by-p-l.m4a",
+  "fs522099_concrete-smash-2-by-magnuswaker.m4a",
+  "fs711657_stone-crash-by-discofield.m4a",
+  "fs350750_stonehit1-wav-by-aerror.m4a"
+ ],
+ "vortex": [
+  "fs414694_sucking-in-by-mafon2.m4a",
+  "fs181889_whosh-reversed-reverbed-breath-by-prdic.m4a",
+  "fs188960_monster-suction-by-fk-prod.m4a",
+  "fs609395_vortex-sfx-by-soonaekoo1-5.m4a"
+ ],
+ "suction-drone": [
+  "fs560554_windtunnel_x2.m4a",
+  "fs322890_loop.m4a"
+ ],
+ "grow": [
+  "fs479160_big-plants-crops-growing-quickly-by-con.m4a",
+  "fs677814_one-plant-grows-with-lettuce-wav-by-squ.m4a",
+  "fs233201_growing-bulbous-nose-by-basoap.m4a",
+  "fs502511_wood-creak-single-v3-by-rudmer-rottevee.m4a"
+ ],
+ "chain": [
+  "fs860285_powerful-slice-chained-weapon-sfx-by-ga.m4a",
+  "fs167373_steel-chain-being-dropped-by-ani-music.m4a",
+  "fs559589_dropping-chain-sound-effect-by-rizzard.m4a",
+  "fs235960_chains-rattling-wav-by-mffm.m4a"
+ ],
+ "charge": [
+  "fs519415_magical-focus-energy-by-iridiuss.m4a",
+  "fs443955_open-buildup-wav-by-anational.m4a",
+  "fs500913_spell-charge-spin-down-by-bertsz.m4a",
+  "fs172631_power-up-charge-remix-of-legolunatic-s-.m4a"
+ ],
+ "shimmer": [
+  "fs462095_sparkling-star-01-wav-by-lilmati.m4a",
+  "fs462093_sparkling-star-03-wav-by-lilmati.m4a",
+  "fs639429_crystal-twinkle-by-laurenponder.m4a",
+  "fs817466_cliche-magic-spell-sound-by-qubodup.m4a"
+ ],
+ "whoosh": [
+  "fs802449_stick-reverse-whooshes-flying-object-by.m4a",
+  "fs442955_flyby-by-qubodup.m4a",
+  "fs394186_slingshot-fly-by-2-wav-by-saturdaysound.m4a",
+  "fs394004_arrows-fly-by-mp3-by-digpro120.m4a"
+ ],
+ "water-splash": [
+  "fs442773_big-water-splash-by-qubodup.m4a",
+  "fs316744_big-splash-wav-by-bird-man.m4a",
+  "fs436792_large-splash-by-roboroo.m4a",
+  "fs469608_watersplash-by-sheyvan.m4a"
+ ],
+ "water-whip": [
+  "fs440432_splash-throw-5-wav-by-cribbler.m4a",
+  "fs393494_slosh-a-wav-by-samuelcable.m4a",
+  "fs321489_water-swish-by-dslrguide.m4a",
+  "fs855838_whoosh-plastic-water-pipe-80cmish-os-st.m4a"
+ ],
+ "collapse-wood": [
+  "fs652709_shed-falling-over-wav-by-bibbly10.m4a",
+  "fs721600_bakers-house-collapse-by-daswaff.m4a",
+  "fs794523_wooden-structure-breaking-by-modusmogul.m4a"
+ ],
+ "collapse-stone": [
+  "fs567249_bricks-stones-rocks-gravel-falling-by-i.m4a",
+  "fs703247_big-falling-debris-crash-by-xkeril.m4a",
+  "fs109360_stone-falls-and-breaks-low-pitch-aiff-b.m4a",
+  "fs712918_building-collapse-demolition-by-greyfea.m4a"
+ ],
+ "debris": [
+  "fs569745_gravel-stone-dirt-debris-falling-small-.m4a",
+  "fs232137_rock-falling-010-wav-by-yottasounds.m4a",
+  "fs682166_pebbles-on-wooden-bench-wav-by-henkonen.m4a",
+  "fs398698_slow-pebble-tumble-wav-by-bbrocer.m4a"
+ ],
+ "wood-break": [
+  "fs452109_branch-break-snap-crunch-nice-wav-by-ky.m4a",
+  "fs624150_snapped-wood-by-markdalderup.m4a",
+  "fs164472_crack-of-branch-3-wav-by-deleted-user-2.m4a",
+  "bfh1_wood_breaking_03.m4a"
+ ],
+ "ui-click": [
+  "click_002.m4a",
+  "click_003.m4a",
+  "select_001.m4a",
+  "click3.m4a"
+ ],
+ "ui-open": [
+  "open_001.m4a",
+  "open_002.m4a",
+  "maximize_006.m4a",
+  "chime_load.m4a"
+ ],
+ "ui-close": [
+  "close_001.m4a",
+  "close_002.m4a",
+  "minimize_006.m4a",
+  "chime_cancel.m4a"
+ ],
+ "pickup": [
+  "fs563465_itempickup-wav-by-nicholasdaryl.m4a",
+  "fs422709_inspect-item-wav-by-niamhd00145229.m4a",
+  "fs665183_item-or-material-pickup-pop-1-of-3-by-e.m4a",
+  "fs121990_coinbag-wav-by-tomf.m4a"
+ ],
+ "loot": [
+  "fs715067_achievement-sparkle-by-skyspeira.m4a",
+  "fs578803_sparkle-by-nomiqbomi.m4a",
+  "item_gem_01.m4a",
+  "item_gem_04.m4a"
+ ],
+ "chest-open": [
+  "fs573654_wooden-chest-open-wav-by-the-frisbee-of.m4a",
+  "fs573653_wooden-chest-lid-latches-open-wav-by-th.m4a",
+  "fs271378_opening-antique-trunk-latches-and-openi.m4a",
+  "fs202092_chest-opening-wav-by-spookymodem.m4a"
+ ],
+ "level-up": [
+  "fs442943_level-up-by-qubodup.m4a",
+  "fs528958_level-up-mission-complete-by-beetlemuse.m4a",
+  "fs523754_new-skill-02-wav-by-lilmati.m4a",
+  "chime_levelup.m4a"
+ ],
+ "fanfare": [
+  "fs456966_success-fanfare-trumpets-mp3-by-funwith.m4a",
+  "fs397355_tada-fanfare-a-by-plasterbrain.m4a",
+  "fs578853_triumphant-trumpet-and-chimes-by-jellyd.m4a",
+  "fs521639_winbrass-wav-by-fupicat.m4a"
+ ],
+ "jackpot": [
+  "fs613312_coins-wav-by-ezzin.m4a",
+  "fs347229_coins-wav-by-bravefrog.m4a",
+  "gold_sack.m4a",
+  "item_coins_04.m4a"
+ ],
+ "heal": [
+  "health_restore.m4a",
+  "fs490831_harp-glissando-by-phonosupf.m4a",
+  "fs562292_heal-rpg-by-colorscrimsontears.m4a",
+  "healing-spell-impact-3_s08.m4a"
+ ],
+ "quest": [
+  "fs521645_winfantasia-wav-by-fupicat.m4a",
+  "fs521642_winharpsichord-wav-by-fupicat.m4a",
+  "winstrings.m4a",
+  "fs162473_successful-mp3-by-kastenfrosch.m4a"
+ ],
+ "combo": [
+  "fs511874_riser-hit-sfx-031-wav-by-audiopapkin.m4a",
+  "fs511863_riser-hit-sfx-015-wav-by-audiopapkin.m4a",
+  "fs590617_sfx-whooshykorn-rising-17-wav-by-mrfoss.m4a",
+  "jingles_hit03.m4a"
+ ],
+ "jump": [
+  "fs19290_clothxtra-foley-flap-wav-by-martian.m4a",
+  "fs494797_jacket-cloth-rustle-9-by-brandondelehoy.m4a",
+  "fs496188_whoosh-clothing-drag-by-jonastisell.m4a",
+  "cloth-heavy.m4a"
+ ],
+ "land": [
+  "fs364690_human-impact-on-ground-by-alegemaate.m4a",
+  "fs540272_land-a-jump-wav-by-zepurple.m4a",
+  "fs464489_feet-landing-on-ground-by-elynch0901.m4a",
+  "fs572459_jump-land-wav-by-nhill2003.m4a"
+ ],
+ "dodge": [
+  "fs872226_person-rolling-on-floor-clothing-rustle.m4a"
+ ],
+ "sip": [
+  "fs817040_drink-human-slurp-drinking-straw-empty-.m4a",
+  "fs418858_slurp-wav-by-littlerainyseasons.m4a",
+  "fs344593_slurpping-straw-wav-by-kmyers1316.m4a",
+  "fs252274_sipping2-wav-by-reitanna.m4a"
+ ],
+ "munch": [
+  "fs275015_bite-apple-by-wadaltmon.m4a",
+  "fs250106_apple-bite-by-phatcorns.m4a",
+  "fs584290_apple-bite-by-antumdeluge.m4a",
+  "fs718593_crispy-bite-by-jomungus.m4a"
+ ],
+ "rustle": [
+  "cloth-pouch-shake-01.m4a",
+  "cloth-pouch-shake-02.m4a",
+  "quiver-leather-squeeze-02.m4a",
+  "fs347152_zipper-unzip-leather-pouch-wav-by-media.m4a"
+ ],
+ "splash-step": [
+  "fs553238-step_01.m4a",
+  "fs553238-step_03.m4a",
+  "fs553238-step_05.m4a",
+  "fs106395-step_04.m4a"
+ ],
+ "swim": [
+  "fs379334_swimming-wav-by-13fpanska-marval-lukas.m4a",
+  "fs267566_swim-sound-by-snudio-records.m4a"
+ ],
+ "bubbles": [
+  "fs539823_bubbles-001-wav-by-ristooooo1.m4a",
+  "fs460100_bubbles-by-jeremy123.m4a",
+  "bubbles-single2.m4a",
+  "bubbles-loop1-amp.m4a"
+ ],
+ "amb-island-night": [
+  "fs151241_loop.m4a",
+  "fs203598_loop.m4a"
+ ],
+ "amb-frost": [
+  "fs210220_loop.m4a",
+  "fs117136_loop.m4a"
+ ],
+ "amb-underwater": [
+  "fs366159_loop.m4a",
+  "fs482116_loop.m4a"
+ ],
+ "amb-graveyard": [
+  "fs563572_loop.m4a",
+  "fs159509_loop.m4a"
+ ],
+ "amb-vale": [
+  "fs465262_loop.m4a",
+  "fs171823_loop.m4a"
+ ],
+ "amb-cave": [
+  "fs177958_loop.m4a",
+  "fs553080_loop.m4a"
+ ],
+ "amb-tavern": [
+  "fs260123_loop.m4a",
+  "fs432331_loop.m4a"
+ ],
+ "amb-hall": [
+  "fs648415_loop.m4a",
+  "fs841923_loop.m4a"
+ ],
+ "amb-forest": [
+  "fs479430_loop.m4a",
+  "fs276294_loop.m4a"
+ ],
+ "loop-river": [
+  "fs274259_loop.m4a",
+  "fs321886_loop.m4a"
+ ],
+ "loop-fountain": [
+  "fs169250_loop.m4a",
+  "fs415027_loop.m4a"
+ ],
+ "amb-city-night": [
+  "fs81734_loop.m4a",
+  "fs721089_loop.m4a"
+ ],
+ "loop-torch": [
+  "fs813328_loop.m4a",
+  "fs519520_loop.m4a"
+ ],
+ "loop-tornado": [
+  "fs591664_loop.m4a",
+  "fs117611_loop.m4a"
  ]
 }

@@ -67,6 +67,7 @@ import { WorldState } from './game/WorldState';
 import { glowSprite } from './render/Glow';
 import { Glints } from './render/LeanFx';
 import { Ambience } from './audio/Ambience';
+import { Emitters } from './audio/Emitters';
 import { WINDOWS } from './render/Materials';
 import { Concert } from './world/Concert';
 import { HEAD_LIT } from './world/StoneHead';
@@ -195,6 +196,8 @@ scene.add(ejecta.group);
 /** Billowing dust and smoke that lingers (collapses, blasts). */
 const billow = new Billow(260);
 const stepClock = new StepClock();
+/** Seconds to the next swim stroke's sound. */
+let swimWait = 0;
 scene.add(billow.mesh);
 const fogTarget = new Color();
 let portalCooldown = 0;
@@ -276,6 +279,8 @@ for (const r of rigs) {
   scene.add(r.root, r.trailObject);
 }
 let landedAt = -10;
+/** How fast the hero was falling on the last airborne frame (m/s, negative down): the landing's thump. */
+let fallVy = 0;
 /** Camera roll while slowed by a puddle of lean. */
 let tilt = 0;
 let wasAirborne = false;
@@ -290,10 +295,12 @@ const COLLAPSE_YELLS = ['MY HOUSE!', 'Oi! I live there!', 'Who pays for that?!',
 // Things breaking (Breakables): a crack and a crumble by size and distance, dust where it breaks, a shake when a building comes down.
 {
   const near = (x: number, z: number) => Math.max(0, 1 - Math.hypot(x - controller.pos.x, z - controller.pos.z) / 70);
+  // (Timber gives way with a crack and a splintering crash, bones with a clatter, the rest like stone.)
+  const crumbleOf = (m?: string): 'stone' | 'wood' | 'bone' => (m === 'wood' ? 'wood' : m === 'bone' ? 'bone' : 'stone');
   const harvested = new HarvestLedger();
   area.breakables.onRebuild = (b) => harvested.reset(b);
   area.breakables.onBreak = (b, x, y, z, n) => {
-    audio.crumble(Math.min(1, b.target.size / 40) * Math.min(1, n / 4), near(x, z));
+    audio.crumble(Math.min(1, b.target.size / 40) * Math.min(1, n / 4), near(x, z), crumbleOf(b.target.material));
     combatFx.dust(new Vector3(x, y, z), 1 + Math.min(2.5, n * 0.4));
     // Sir Aldric's blows knock wood, planks and stone loose (Harvest): a few pieces at his feet.
     if (ROSTER[party.activeIndex].id === 'knight' && Math.hypot(x - controller.pos.x, z - controller.pos.z) < 7) {
@@ -304,7 +311,7 @@ const COLLAPSE_YELLS = ['MY HOUSE!', 'Oi! I live there!', 'Who pays for that?!',
   };
   area.breakables.onCollapse = (b) => {
     const k = near(b.x, b.z);
-    audio.crumble(Math.min(1, b.target.size / 25), k);
+    audio.crumble(Math.min(1, b.target.size / 25), k, crumbleOf(b.target.material));
     tpc.shake(Math.min(1, b.target.size / 30) * k);
     // A cloud rising from the base all round, as wide as the thing.
     const base = b.target.object.getWorldPosition(new Vector3()).y;
@@ -366,7 +373,8 @@ function switchTo(i: number): boolean {
   rigs[swap.to].root.visible = rigs[swap.to].trailObject.visible = true;
   hud.setParty(ROSTER, swap.to, down, progress.level);
   combat.onSwitch();
-  audio.click();
+  if (ROSTER[swap.to].id === 'knight') audio.draw();
+  else audio.click();
   events.emit({ kind: 'hero', hero: ROSTER[swap.to].id as HeroId });
   return true;
 }
@@ -511,6 +519,7 @@ area.hooks.crownSeat = (out) => {
 area.hooks.soundWanted = () => adventures.quests.stage('sound') === 'active';
 area.hooks.foundSound = () => adventures.foundSound();
 area.hooks.teleport = teleport;
+area.hooks.door = () => audio.door();
 area.hooks.trip = (strength, seconds) => renderer.trip(strength, seconds);
 area.hooks.shoot = (from, s) => combat.hostileShot(from, s);
 area.hooks.hurt = (atk, poison) => combat.hazard(atk, poison);
@@ -564,6 +573,7 @@ function openPanel(fn: () => void): void {
   hud.setLocked(false);
 }
 function closePanel(): void {
+  audio.close();
   hud.close();
   talking = null;
   input.uiOpen = false;
@@ -677,6 +687,10 @@ function objective(): { x: number; z: number } | null {
 function placeZone(): Zone {
   const hit = REALMS.find((r) => Math.hypot(controller.pos.x - r.x, controller.pos.z - r.z) < r.radius);
   return (hit?.id ?? 'island') as Zone;
+}
+/** The island's snowfields (the Frost March): a song and an air of their own (Score, Ambience). */
+function placeDistrict(zone: Zone): string | null {
+  return zone === 'island' && LAYOUT.snowZones.some((z) => Math.hypot(controller.pos.x - z.x, controller.pos.z - z.z) < z.radius) ? 'frost' : null;
 }
 const openedChests = new Set<string>();
 const chestProps = new Map<string, Object3D>();
@@ -835,6 +849,8 @@ function storyProps(): void {
 }
 
 const ambience = new Ambience(audio);
+/** Torches, falls, fountains and the stream heard where they are (audio/Emitters). */
+const emitters = new Emitters(audio);
 const concert = new Concert({
   area, camera, fx: combatFx,
   enemies: () => combat.enemies as unknown as ReadonlyArray<{ object: { visible: boolean }; brain: { p: { aggroRange: number } }; pos: { x: number; z: number } }>,
@@ -1094,7 +1110,7 @@ game
       if (shopClock >= 600) { shopClock = 0; shopLeft.clear(); }
       hoardGlints.update(dt);
       if (resumed) save.tick(dt, snapshot);
-      if (input.locked) { audio.score.zone(placeZone()); ambience.zone(placeZone(), dt); }
+      if (input.locked) { const z = placeZone(), d = placeDistrict(z); audio.score.zone(z, d); ambience.zone(d === 'frost' ? 'frost' : z, dt); }
       controller.speedScale = (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK * (fungus.walking ? FUNGUS.run : 1);
       if (adventures.riding) { if (space) adventures.leaveBoat(); }
       // Driving the carriage: W/S and A/D take the reins, Space climbs down.
@@ -1144,6 +1160,7 @@ game
         }
       }
       // Feats of movement, once per entry: a take-off, a swim, a climb, a mushroom bounce, taking the carriage's reins.
+      if (controller.mode !== lastMode && controller.mode === 'swim') audio.splash();
       if (controller.mode !== lastMode) { if (controller.mode === 'fly' || controller.mode === 'swim' || controller.mode === 'climb') events.emit({ kind: 'feat', what: controller.mode }); lastMode = controller.mode; }
       if (!!controller.bouncing !== wasBouncing) { if (controller.bouncing) events.emit({ kind: 'feat', what: 'bounce' }); wasBouncing = !!controller.bouncing; }
       if (CARRIAGE.driving !== wasDriving) { if (CARRIAGE.driving) events.emit({ kind: 'feat', what: 'carriage' }); wasDriving = CARRIAGE.driving; }
@@ -1205,7 +1222,9 @@ game
         else rig.slope(0, 0, controller.yaw, Math.hypot(controller.vel.x, controller.vel.z), dt);
       } else rig.slope(null, 0, controller.yaw, 0, dt);
       const airborne = controller.mode === 'air' || controller.mode === 'fly';
-      if (wasAirborne && !airborne) landedAt = performance.now() / 1000;
+      if (wasAirborne && !airborne) { landedAt = performance.now() / 1000; if (controller.mode === 'ground') audio.land(-fallVy); }
+      if (!wasAirborne && controller.mode === 'air' && controller.vel.y > 2) audio.jump();
+      if (airborne) fallVy = controller.vel.y;
       wasAirborne = airborne;
       // Hit-stop freezes the bodies on the blow (the hero's and the enemies'); the world's effects keep real time.
       const animDt = game.hitStop > 0 ? 0 : dt;
@@ -1237,14 +1256,20 @@ game
       // Footsteps: a recorded take for the ground under the foot (grass, stone, snow), one per stride.
       {
         const sp = Math.hypot(controller.vel.x, controller.vel.z);
+        // A stroke through the water every second or so while swimming somewhere.
+        swimWait -= dt;
+        if (controller.mode === 'swim' && sp > 0.8 && swimWait <= 0) { audio.swim(); swimWait = 1.05 + Math.random() * 0.2; }
         if (stepClock.update(dt, sp, controller.mode === 'ground')) {
           const { x, z, y } = controller.pos;
+          // Wading: a splash with each step where the water is over the foot.
+          const water = world.waterAt?.(x, z) ?? null;
+          const wading = water !== null && water > y + 0.05;
           const f = terrain.field;
           const ix = Math.round((x - f.s.x0) / f.s.cell), iz = Math.round((z - f.s.z0) / f.s.cell);
           const inside = ix >= 0 && iz >= 0 && ix <= f.n && iz <= f.n;
           const o = inside ? f.indexOf(ix, iz) * LAYER_COUNT : 0;
           const built = world.heightAt(x, z, y + 0.3) > terrain.heightAt(x, z) + 0.15;
-          audio.footstep(surfaceOf(inside ? f.layers.subarray(o, o + LAYER_COUNT) : null, built), Math.min(1, 0.5 + sp * 0.08));
+          audio.footstep(wading ? 'water' : surfaceOf(inside ? f.layers.subarray(o, o + LAYER_COUNT) : null, built), Math.min(1, 0.5 + sp * 0.08));
         }
       }
       if (qualityMode === 'auto' && autoQuality.level === 'high' && autoQuality.update(dt, renderer.frameTime, renderer.atMinRatio) === 'low') {
@@ -1298,6 +1323,7 @@ game
       terrain.update(camera.position);
       GROUND_UNIFORMS.uTime.value += dt;
       audio.setListener(camera.position.x, camera.position.y, camera.position.z, tpc.yaw);
+      emitters.update(camera.position, dt);
       ending.update(dt);
       sky.update(dt, camera.position);
       moonFace.update(dt);
@@ -1389,7 +1415,7 @@ declare global {
       party: Party<(typeof ROSTER)[number]>; tpc: ThirdPersonCamera; input: Input; game: Game; renderer: Renderer; combat: CombatSystem;
       /** The fight's pooled effects (live counts: `fx.live`). */
       fx: CombatFx;
-      inventory: Inventory; hud: Hud; companions: Companion[]; audio: Audio;
+      inventory: Inventory; hud: Hud; companions: Companion[]; audio: Audio; emitters: Emitters;
       /** The drawn ground alone, no colliders: what the audits must measure from. */
       groundOnly(x: number, z: number): number;
       /** The save, for the headless reload check. */
@@ -1410,7 +1436,7 @@ declare global {
     };
   }
 }
-window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, worldState, story };
+window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, worldState, story };
 
 /** Where the crosshair meets the ground, at most AIM_RANGE metres off (`far`: it was clamped to that edge). */
 function spellAim(range = AIM_RANGE): { at: Vector3; far: boolean } {

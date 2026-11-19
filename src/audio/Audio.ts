@@ -1,11 +1,30 @@
 import { bedPlan, type BedKind } from './Beds';
-import { musicUrl, trimSilence, type MusicSlot } from './music';
+import { musicUrl, trackSlots, trimSilence, type MusicSlot, type TrackSlot } from './music';
 import { SampleBank, type Manifest } from './SampleBank';
 import SFX_MANIFEST from '../../public/audio/sfx/manifest.json';
 import { Score } from './Score';
 
 /** A decoded song and where its sound starts and ends (seconds, the silence at either end trimmed off). */
 interface Song { buf: AudioBuffer; start: number; end: number }
+
+/** The recorded take of each spell sound (category, gain). */
+const SPELL_TAKES: Record<'whoomph' | 'crackle' | 'frost' | 'zap' | 'wind' | 'rumble' | 'vortex' | 'grow' | 'chain' | 'charge' | 'moon' | 'whoosh' | 'grind', [string, number]> = {
+  whoomph: ['fire-whoosh', 0.75], crackle: ['fire-impact', 0.7], frost: ['ice-freeze', 0.65], zap: ['lightning', 0.7],
+  wind: ['wind-gust', 0.6], rumble: ['earth-rumble', 0.8], vortex: ['vortex', 0.65], grow: ['grow', 0.6],
+  chain: ['chain', 0.6], charge: ['charge', 0.55], moon: ['shimmer', 0.55], whoosh: ['whoosh', 0.9], grind: ['stone-grind', 0.7],
+};
+
+/** Sample categories that are long loops of a place: loaded on arrival, not at unlock. */
+const PLACE_LOOP = /^(amb-|loop-(fountain|river|torch)$)/;
+
+/** Below this fall speed (m/s) a landing makes no sound of its own (the footsteps cover it). */
+const LAND_QUIET = 5;
+
+/** The least time between the hero's cries of pain (s). */
+const HURT_GAP = 0.6;
+
+/** The muffle's cutoff under the sea (Hz): voices and blows dull and close, nothing bright carries. */
+const UNDERWATER_HZ = 900;
 /** A song (or a chain of them) playing through its own fader. */
 interface Playing { gain: GainNode; sources: AudioBufferSourceNode[] }
 /** Who a recorded line belongs to: a new line on a channel takes over from the one still playing there. */
@@ -28,6 +47,8 @@ export class Audio {
   private readonly voices = new Map<VoiceChannel, { src: AudioBufferSourceNode; gain: GainNode }>();
   /** How many lines each channel has been asked for: the newest is the one that plays (see voice). */
   private readonly voiceSeq = new Map<VoiceChannel, number>();
+  /** When the hero last cried out (context time). */
+  private lastHurt = -Infinity;
   /** A low-pass the whole mix runs through (wide open, except for the kingdom's underwater arrival). */
   private muffle: BiquadFilterNode | null = null;
   /** The kingdom's arrival hum while it sings (its bus, so leaving early fades it). */
@@ -37,7 +58,7 @@ export class Audio {
   /** Songs skip the effects' compressor: their own bus, and their own low-pass for the underwater arrival. */
   private musicBus: GainNode | null = null;
   private musicLp: BiquadFilterNode | null = null;
-  private readonly songs = new Map<MusicSlot, Promise<Song | null>>();
+  private readonly songs = new Map<MusicSlot | TrackSlot, Promise<Song | null>>();
   private titleSong: Playing | null = null;
   private kingdomSong: Playing | null = null;
   /** Web Audio listener (ctx.listener), set in unlock(). */
@@ -46,6 +67,14 @@ export class Audio {
   musicVolume = 0.5;
   /** Recorded CC0 sound effects (SampleBank), made in unlock(). */
   samples: SampleBank | null = null;
+  /** A song's licensed takes (music.ts trackSlots; the tests swap it). */
+  tracks: (song: string) => TrackSlot[] = (song) => trackSlots(song);
+  /** Loads and decodes a take once (silence trimmed), or null when it will not play (the tests swap it). */
+  loadTake: (slot: TrackSlot) => Promise<Song | null> = (slot) => (this.ctx ? this.song(slot) : Promise.resolve(null));
+  /** Forgets a decoded take (FileMusic lets it go once it has played out). */
+  unloadTake(slot: TrackSlot): void {
+    this.songs.delete(slot);
+  }
 
   /** Call from a user gesture (click / keydown). */
   unlock(): void {
@@ -74,7 +103,8 @@ export class Audio {
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.samples = new SampleBank(this.ctx, SFX_MANIFEST as Manifest, `${import.meta.env.BASE_URL}audio/sfx/`, this.master);
-    for (const cat of Object.keys(SFX_MANIFEST)) this.samples.preload(cat);
+    // The long loops of places (a bed of a minute or more, a fountain, a river) load when the player gets there.
+    for (const cat of Object.keys(SFX_MANIFEST)) if (!PLACE_LOOP.test(cat)) this.samples.preload(cat);
   }
 
   /** A recorded take of `cat` (SampleBank), at a world point when `at` is given; false while it still loads. */
@@ -134,7 +164,7 @@ export class Audio {
   }
 
   /** Loads and decodes a slot's song once (null when it has no file or will not decode). */
-  private song(slot: MusicSlot): Promise<Song | null> {
+  private song(slot: MusicSlot | TrackSlot): Promise<Song | null> {
     let p = this.songs.get(slot);
     if (!p) {
       const url = musicUrl(slot);
@@ -256,6 +286,7 @@ export class Audio {
 
   /** Elemental reaction burst. */
   reaction(): void {
+    if (this.sample('shimmer', 0.5)) return;
     this.tone('triangle', 660, 1320, 0.25, 0.3);
     this.tone('triangle', 990, 1980, 0.3, 0.2, 0.05);
     this.noise(0.35, 'bandpass', 1200, 4000, 0.8, 0.3);
@@ -263,6 +294,7 @@ export class Audio {
 
   /** Something died. */
   kill(boss = false): void {
+    if (this.sample('body-fall', boss ? 1 : 0.6, undefined, boss ? 0.75 : 1)) { if (boss) this.sample('earth-rumble', 0.7); return; }
     this.tone('sawtooth', 110, 30, boss ? 1.2 : 0.4, boss ? 0.8 : 0.4, 0, 0.01, 0.3);
     this.noise(boss ? 1.0 : 0.3, 'lowpass', 1800, 120, 0.8, boss ? 0.8 : 0.5);
     if (boss) { this.tone('sine', 55, 40, 1.6, 0.9, 0.05, 0.02, 0.4); this.tone('triangle', 880, 1760, 0.6, 0.25, 0.4); this.tone('triangle', 1320, 2640, 0.8, 0.2, 0.6); }
@@ -270,6 +302,7 @@ export class Audio {
 
   /** Loot chime: a rising two-note bell with sparkle. */
   loot(rarity = 1): void {
+    if (this.sample('loot', 0.45 + 0.05 * Math.min(4, rarity), undefined, 1 + 0.03 * (rarity - 1))) return;
     const base = 1046 * Math.pow(1.19, rarity - 1);
     this.tone('sine', base, base, 0.35, 0.35, 0, 0.005, 0.25);
     this.tone('sine', base * 1.5, base * 1.5, 0.45, 0.3, 0.09, 0.005, 0.3);
@@ -279,6 +312,7 @@ export class Audio {
 
   /** Something flying into you: a quick rising whoosh with a glint at the top, a note higher and a shimmer more the rarer it is (0 shards .. 4). */
   absorb(rarity = 1): void {
+    if (this.sample('pickup', 0.45, undefined, 1 + 0.03 * Math.max(0, Math.min(4, rarity)))) return;
     const r = Math.max(0, Math.min(4, rarity));
     this.noise(0.28, 'bandpass', 500, 3200, 2.5, 0.16, 0, 0.02);
     this.tone('sine', 420, 1600, 0.26, 0.08, 0, 0.01, 0.06);
@@ -289,12 +323,26 @@ export class Audio {
 
   /** A skeleton falling apart: dry bones clattering down, a couple of hollow knocks. */
   clatter(): void {
+    if (this.sample('bone-clatter', 0.7)) return;
     for (let i = 0; i < 9; i++) {
       const at = Math.pow(i / 9, 1.4) * 0.75 + Math.random() * 0.04;
       this.noise(0.05, 'bandpass', 1800 + Math.random() * 1600, 2600, 5, 0.26 * (1 - i / 12), at, 0.002);
     }
     this.tone('sine', 220, 160, 0.08, 0.1, 0.1);
     this.tone('sine', 190, 140, 0.08, 0.08, 0.42);
+  }
+
+  /**
+   * Under the sea (the Sunken City): the whole mix (effects, ambience, music) heard through the water, the highs gone;
+   * `false` clears it. The sound overhaul of 2026-11-19 ("underwater should sound and feel like we're underwater").
+   */
+  underwater(on: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.muffle) return;
+    const f = this.muffle.frequency;
+    f.cancelScheduledValues(ctx.currentTime);
+    f.setValueAtTime(f.value, ctx.currentTime);
+    f.setTargetAtTime(on ? UNDERWATER_HZ : 20000, ctx.currentTime, on ? 0.35 : 0.5);
   }
 
   /**
@@ -348,7 +396,8 @@ export class Audio {
    * over eight seconds. The beat itself now lives in the Score (songs.ts, `lean`); the name stays for its callers.
    */
   kingdomBeat(t0 = this.now): void {
-    this.hum(t0);
+    // (With the Lune Quarter's licensed song, it is the arrival: no synthesised hum over it.)
+    if (this.tracks('lean').length === 0) this.hum(t0);
     this.score.play('lean', 8);
   }
 
@@ -405,6 +454,7 @@ export class Audio {
 
   /** A coin of a streak: a bright two-note bling a semitone higher for each coin close behind the last (step 0..12). */
   coinStep(step: number): void {
+    if (this.sample('coins', 0.32, undefined, Math.pow(2, Math.min(12, step) / 24))) return;
     const f = 1318.5 * Math.pow(2, step / 12);
     this.tone('square', f, f, 0.06, 0.07, 0, 0.002, 0.05);
     this.tone('square', f * 1.335, f * 1.335, 0.14, 0.07, 0.06, 0.002, 0.12);
@@ -413,6 +463,7 @@ export class Audio {
 
   /** Coin clinks. */
   coins(n = 3): void {
+    if (this.sample('coins', 0.3 + 0.04 * Math.min(8, n))) return;
     for (let i = 0; i < n; i++) {
       const f = 2400 + Math.random() * 1400;
       this.tone('triangle', f, f * 0.98, 0.07, 0.22, i * 0.06, 0.002, 0.06);
@@ -420,14 +471,35 @@ export class Audio {
     }
   }
 
+  /** Pushing off the ground (a little cloth and breath). */
+  jump(): void {
+    this.sample('jump', 0.3);
+  }
+
+  /** Coming down at `speed` m/s: nothing for a step or a hop, a thump that grows with a real fall. */
+  land(speed: number): void {
+    if (speed < LAND_QUIET) return;
+    this.sample('land', Math.min(0.75, 0.25 + (speed - LAND_QUIET) * 0.06), undefined, speed > 14 ? 0.85 : 1);
+  }
+
+  /** Into the water. */
+  splash(): void {
+    this.sample('water-splash', 0.55);
+  }
+
   /** The player got hurt. */
-  hurt(): void {
+  hurt(hero?: string): void {
+    // (Wren is the archer; the others are men.) At most one cry a beat: a flurry of blows is not a flurry of yells.
+    if (this.ctx && this.ctx.currentTime - this.lastHurt < HURT_GAP) return;
+    if (this.ctx) this.lastHurt = this.ctx.currentTime;
+    if (this.sample(hero === 'archer' ? 'hurt-female' : 'hurt-male', 0.55)) return;
     this.tone('sine', 220, 80, 0.18, 0.5);
     this.noise(0.12, 'lowpass', 900, 200, 0.7, 0.4);
   }
 
   /** Boss roar: long filtered noise with a growl. */
   roar(): void {
+    if (this.sample('roar', 0.85)) return;
     if (!this.ctx) return;
     this.noise(0.9, 'lowpass', 400, 1800, 0.6, 0.9, 0, 0.08);
     this.tone('sawtooth', 70, 48, 0.9, 0.5, 0, 0.06, 0.3);
@@ -435,13 +507,15 @@ export class Audio {
   }
 
   /** A boss gathering a blow: a low rising growl. */
-  windup(_at: { x: number; y: number; z: number }): void {
+  windup(at: { x: number; y: number; z: number }): void {
+    if (this.sample('growl', 0.75, at)) return;
     if (!this.ctx) return;
     this.tone('sawtooth', 44, 96, 0.55, 0.22, 0, 0.15, 0.1);
     this.noise(0.5, 'lowpass', 200, 700, 0.3, 0.25);
   }
 
   stomp(): void {
+    if (this.sample('stomp', 0.8)) return;
     this.tone('sine', 90, 30, 0.3, 0.8);
     this.noise(0.18, 'lowpass', 600, 80, 0.8, 0.5);
   }
@@ -450,10 +524,18 @@ export class Audio {
    * Something breaks (Breakables): a sharp crack, then a crumble of stone and wood that lasts and deepens with the size
    * of what came down (`size` 0..1, a barrel to a cathedral), `near` 0..1 by distance.
    */
-  crumble(size: number, near = 1): void {
+  crumble(size: number, near = 1, material: 'stone' | 'wood' | 'bone' = 'stone'): void {
     if (near <= 0.02) return;
     const g = near * (0.5 + size * 0.5);
-    // Recorded stone and timber giving way, a few takes spread over the fall.
+    // A recorded collapse (a building, a wall, timber giving way) or a spill of debris or splinters, with stone and
+    // timber knocking over the fall.
+    const wood = material === 'wood';
+    const take = size >= 0.6 ? (wood ? 'collapse-wood' : 'collapse-stone') : wood ? 'wood-break' : material === 'bone' ? 'bone-clatter' : 'debris';
+    if (this.sample(take, g * (size >= 0.6 ? 0.9 : 0.7), undefined, 1 - size * 0.12)) {
+      const knocks = 1 + Math.round(size * 3);
+      for (let i = 0; i < knocks; i++) this.samples?.play(i % 3 === 2 ? 'hit-wood' : 'hit-stone', { gain: g * 0.5 * (1 - i / (knocks + 2)), rate: 0.75 - size * 0.15, delay: 0.1 + i * (0.08 + size * 0.25) * Math.random() });
+      return;
+    }
     const takes = 2 + Math.round(size * 5);
     for (let i = 0; i < takes; i++) this.samples?.play(i % 3 === 2 ? 'hit-wood' : 'hit-stone', { gain: g * (1 - i / (takes + 2)), rate: 0.75 - size * 0.15, delay: i * (0.08 + size * 0.25) * Math.random() });
     this.noise(0.06, 'highpass', 2400, 1200, 1, 0.55 * g);
@@ -471,6 +553,7 @@ export class Audio {
 
   /** A part comes off (no blood, 2026-11-16): a dry crack and a short tearing rip of cloth or hide. */
   sever(): void {
+    if (this.sample('sever', 0.6)) return;
     this.sample('slice', 0.5);
     this.noise(0.05, 'highpass', 2600, 1400, 1.2, 0.4);
     this.noise(0.14, 'bandpass', 1800, 700, 1.6, 0.28, 0.03);
@@ -479,6 +562,7 @@ export class Audio {
 
   /** Something soft lands (a severed limb): a dull thud. */
   thud(): void {
+    if (this.sample('thud', 0.6)) return;
     this.sample('hit-flesh', 0.35, undefined, 0.8);
     this.tone('sine', 110, 50, 0.12, 0.35);
     this.noise(0.06, 'lowpass', 400, 120, 1, 0.25);
@@ -488,7 +572,8 @@ export class Audio {
    * The spells' own sounds (2026-11-15), all made here from noise and tones: the explosion's whoomph and crackle, the
    * frost's glassy crack, the storm's zap, the wind's rush, the slam's rumble, the vortex's hum, the growth's chime.
    */
-  spell(kind: 'whoomph' | 'crackle' | 'frost' | 'zap' | 'wind' | 'rumble' | 'vortex' | 'grow' | 'chain' | 'charge' | 'moon' | 'whoosh'): void {
+  spell(kind: 'whoomph' | 'crackle' | 'frost' | 'zap' | 'wind' | 'rumble' | 'vortex' | 'grow' | 'chain' | 'charge' | 'moon' | 'whoosh' | 'grind'): void {
+    if (this.sample(SPELL_TAKES[kind][0], SPELL_TAKES[kind][1])) return;
     switch (kind) {
       case 'whoomph':
         this.sample('explosion', 0.9);
@@ -546,6 +631,9 @@ export class Audio {
       case 'whoosh':
         this.noise(0.35, 'bandpass', 500, 2200, 1, 0.4, 0, 0.04);
         break;
+      case 'grind':
+        this.noise(0.8, 'lowpass', 300, 900, 0.8, 0.5, 0, 0.1);
+        break;
     }
   }
 
@@ -553,7 +641,8 @@ export class Audio {
   bed(kind: BedKind, seconds: number): void {
     if (!this.ctx) return;
     // The recorded CC0 loop under it (the wind for a tornado, the fireplace for fire), when loaded.
-    if (kind === 'tornado') this.samples?.loop('wind-loop', seconds, { gain: 0.9 });
+    if (kind === 'tornado') this.samples?.loop('loop-tornado', seconds, { gain: 0.9 });
+    else if (kind === 'hole') this.samples?.loop('suction-drone', seconds, { gain: 0.8 });
     else if (kind === 'fire') this.samples?.loop('fire-loop', seconds, { gain: 0.7 });
     for (const c of bedPlan(kind, seconds)) {
       if (c.tone) this.tone(c.tone, c.f0, c.f1, c.dur, c.peak, c.at, c.attack, 0.2);
@@ -563,28 +652,33 @@ export class Audio {
 
   /** Skill cast: a bright sweep. */
   cast(): void {
+    if (this.sample('staff-cast', 0.55)) return;
     this.tone('sine', 400, 1600, 0.3, 0.3);
     this.noise(0.3, 'bandpass', 800, 5000, 1.5, 0.25);
   }
 
   /** Burst: rising arpeggio and a boom. */
   burst(): void {
+    if (this.sample('explosion', 0.9)) { this.sample('shimmer', 0.4, undefined, 1.1); return; }
     [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone('triangle', f, f, 0.25, 0.3, i * 0.06, 0.004, 0.15));
     this.tone('sine', 80, 30, 0.6, 0.9, 0.3);
     this.noise(0.6, 'lowpass', 3000, 200, 0.5, 0.6, 0.3);
   }
 
   dodge(): void {
+    if (this.sample('dodge', 0.5)) { this.sample('cloth', 0.35); return; }
     this.noise(0.18, 'bandpass', 600, 2400, 0.9, 0.3, 0, 0.02);
   }
 
   /** UI tick. */
   click(): void {
+    if (this.sample('ui-click', 0.35)) return;
     this.tone('square', 1800, 1400, 0.03, 0.12, 0, 0.002, 0.03);
   }
 
   /** A combo tier reached (game/Hype.ts): a quick rising arpeggio, higher and longer the higher the tier. */
   comboUp(tier: number): void {
+    if (this.sample('combo', 0.45, undefined, Math.pow(1.06, tier - 1))) return;
     const root = 523 * Math.pow(1.122, tier - 1);
     [1, 1.26, 1.5, 2].slice(0, 2 + Math.min(2, tier)).forEach((m, i) => this.tone('square', root * m, root * m, 0.09, 0.09, i * 0.05, 0.002, 0.06));
     if (tier >= 4) this.noise(0.25, 'highpass', 5000, 9000, 0.4, 0.1, 0.12);
@@ -592,12 +686,14 @@ export class Audio {
 
   /** Kills in a row (Hype.kill): one chime per kill, climbing, over a thump. */
   multiKill(n: number): void {
+    if (this.sample('combo', 0.55, undefined, 1.12)) { this.sample('body-fall', 0.4, undefined, 0.9); return; }
     this.tone('sine', 90, 45, 0.25, 0.5, 0, 0.004, 0.15);
     for (let i = 0; i < Math.min(6, n); i++) { const f = 784 * Math.pow(1.19, i); this.tone('triangle', f, f, 0.14, 0.2, 0.04 + i * 0.07, 0.002, 0.1); }
   }
 
   /** A chest opening: a creak of old wood, the lid's knock, a shower of coins and a sparkle. */
   chest(): void {
+    if (this.sample('chest-open', 0.6)) { this.coins(5); return; }
     this.tone('sawtooth', 210, 140, 0.35, 0.06, 0, 0.03, 0.1);
     this.noise(0.08, 'lowpass', 600, 200, 1, 0.4, 0.32);
     this.coins(7);
@@ -606,6 +702,7 @@ export class Audio {
 
   /** A level gained: a bright fanfare (C E G C, then the chord) and a shimmer. */
   levelUp(): void {
+    if (this.sample('level-up', 0.65)) return;
     [523, 659, 784, 1046].forEach((f, i) => this.tone('square', f, f, 0.12, 0.14, i * 0.09, 0.004, 0.08));
     [523, 659, 784, 1046].forEach((f) => this.tone('triangle', f, f, 0.9, 0.12, 0.38, 0.01, 0.6));
     this.noise(0.9, 'highpass', 6000, 10000, 0.4, 0.1, 0.38, 0.05);
@@ -613,6 +710,7 @@ export class Audio {
 
   /** A rare drop (rarity 3+): a slot machine's rattle and the payout chord. */
   jackpot(): void {
+    if (this.sample('jackpot', 1)) { this.coins(6); return; }
     for (let i = 0; i < 12; i++) this.tone('square', i % 2 ? 1568 : 1318, i % 2 ? 1568 : 1318, 0.05, 0.08, i * 0.045, 0.002, 0.03);
     [784, 988, 1175, 1568].forEach((f) => this.tone('triangle', f, f, 0.9, 0.14, 0.56, 0.01, 0.6));
     this.coins(8);
@@ -620,6 +718,7 @@ export class Audio {
 
   /** A silly title earned (Hype.Titles): a kazoo's ta-da. */
   tada(): void {
+    if (this.sample('quest', 0.6)) return;
     this.tone('sawtooth', 466, 470, 0.14, 0.09, 0, 0.01, 0.05);
     this.tone('sawtooth', 698, 704, 0.45, 0.1, 0.16, 0.01, 0.25);
     this.tone('sawtooth', 703, 692, 0.45, 0.04, 0.16, 0.01, 0.25);
@@ -627,22 +726,54 @@ export class Audio {
 
   /** Hired a companion / bought something. */
   fanfare(): void {
+    if (this.sample('fanfare', 0.6)) return;
     [659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.3, 0.3, i * 0.1, 0.005, 0.2));
     this.coins(2);
   }
 
   heal(): void {
+    if (this.sample('heal', 0.55)) return;
     this.tone('sine', 880, 1320, 0.4, 0.25, 0, 0.02, 0.3);
     this.tone('sine', 1320, 1760, 0.5, 0.15, 0.1, 0.02, 0.3);
   }
 
   talk(): void {
+    if (this.sample('ui-open', 0.4)) return;
     this.tone('triangle', 520, 620, 0.08, 0.15, 0, 0.004, 0.06);
     this.tone('triangle', 620, 740, 0.08, 0.12, 0.08, 0.004, 0.06);
   }
 
-  footstep(surface: 'grass' | 'stone' | 'wood' | 'snow' = 'grass', gain = 1): void {
-    if (!this.sample(`step-${surface}`, 0.35 * gain)) this.noise(0.05, 'lowpass', 500, 120, 0.8, 0.12 * gain);
+  footstep(surface: 'grass' | 'stone' | 'wood' | 'snow' | 'water' = 'grass', gain = 1): void {
+    if (!this.sample(surface === 'water' ? 'splash-step' : `step-${surface}`, (surface === 'water' ? 0.4 : 0.35) * gain)) this.noise(0.05, 'lowpass', 500, 120, 0.8, 0.12 * gain);
+  }
+
+  /** A stroke through the water. */
+  swim(): void {
+    this.sample('swim', 0.4);
+  }
+
+  /** A frozen body bursting into ice. */
+  shatter(): void {
+    if (this.sample('ice-shatter', 0.7)) return;
+    this.spell('frost');
+  }
+
+  /** A door opening and shutting behind (into a room and out). */
+  door(): void {
+    if (this.sample('creak', 0.5)) return;
+    this.tone('sawtooth', 210, 140, 0.35, 0.05, 0, 0.03, 0.1);
+  }
+
+  /** A panel or menu closing. */
+  close(): void {
+    if (this.sample('ui-close', 0.3)) return;
+    this.tone('square', 1400, 1100, 0.03, 0.1, 0, 0.002, 0.03);
+  }
+
+  /** Sir Aldric drawing his greatsword (taking over the fight). */
+  draw(): void {
+    if (this.sample('blade-draw', 0.45)) return;
+    this.noise(0.25, 'highpass', 3000, 6000, 0.8, 0.12, 0, 0.02);
   }
 
   /** An axe or a blade biting wood (Sir Aldric's blows on trees and timber). */
@@ -685,6 +816,7 @@ export class Audio {
   /** A short wet slurp through a straw (the cup gnome's sip), `gain` 0..1 for distance. */
   slurp(gain = 1, pos?: { x: number; y: number; z: number }): void {
     if (!this.ctx || gain <= 0.01) return;
+    if (this.sample('sip', 0.5 * gain, pos)) return;
     const synth = (out: AudioNode, base: number) => {
       for (let i = 0; i < 3; i++) {
         const at = i * 0.11 + Math.random() * 0.03;
@@ -713,12 +845,14 @@ export class Audio {
 
   /** A hand rummaging in a leather pouch. */
   rustle(): void {
+    if (this.sample('rustle', 0.4)) return;
     if (!this.ctx) return;
     for (let i = 0; i < 4; i++) this.noise(0.07, 'bandpass', 2400 + Math.random() * 1600, 1800, 2, 0.06, i * 0.09 + Math.random() * 0.03);
   }
 
   /** Munching a mushroom: soft, wet crunches. */
   munch(): void {
+    if (this.sample('munch', 0.8)) return;
     if (!this.ctx) return;
     for (let i = 0; i < 4; i++) this.noise(0.06, 'lowpass', 1400, 500, 1, 0.12, i * 0.16 + Math.random() * 0.03, 0.004);
   }

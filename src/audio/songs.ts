@@ -13,7 +13,7 @@
  */
 import type { Zone } from '../game/Events';
 
-export type SongId = 'title' | 'island' | 'lean' | 'sunken' | 'vale' | 'graveyard' | 'dream' | 'boss' | 'fight' | 'ending' | 'tavern';
+export type SongId = 'title' | 'island' | 'lean' | 'sunken' | 'vale' | 'graveyard' | 'dream' | 'boss' | 'fight' | 'ending' | 'tavern' | 'frost' | 'castle';
 export type Part = 'kick' | 'snare' | 'hats' | 'bass' | 'pad' | 'pluck' | 'bells' | 'choir' | 'drone' | 'riser';
 
 export interface Song {
@@ -49,8 +49,17 @@ export const REGISTER: Record<Part, number> = { kick: 0, snare: 0, hats: 0, bass
 /** Which song each zone plays (every quarter of the kingdom shares the Lune Quarter's beat; the tree house keeps the island's). */
 export const SONG_FOR_ZONE: Record<Zone, SongId> = {
   island: 'island', galaxy: 'lean', sunken: 'sunken', vale: 'vale', graveyard: 'graveyard', dream: 'dream',
-  treehouse: 'island', 'tavern-room': 'tavern', 'crypt-room': 'tavern', 'castle-hall': 'island',
+  treehouse: 'island', 'tavern-room': 'tavern', 'crypt-room': 'tavern', 'castle-hall': 'castle',
 };
+
+/**
+ * The song of a place: its zone's, except on the island's snowfields (the Frost March, district 'frost'), which have
+ * their own (the sound overhaul of 2026-11-19).
+ */
+export function songForPlace(zone: string, district?: string | null): SongId {
+  if (zone === 'island' && district === 'frost') return 'frost';
+  return (SONG_FOR_ZONE as Record<string, SongId | undefined>)[zone] ?? 'island';
+}
 
 export const SCALES = {
   minor: [0, 2, 3, 5, 7, 8, 10],
@@ -241,4 +250,11 @@ const tavern: Song = {
   },
 };
 
-export const SONGS: Record<SongId, Song> = { title, island, lean, sunken, vale, graveyard, dream, boss, fight, ending, tavern };
+/**
+ * The Frost March and the castle hall have licensed songs of their own (Score/FileMusic); with no file installed they
+ * fall back to the island's song as before.
+ */
+const frost: Song = { ...island, id: 'frost' };
+const castle: Song = { ...island, id: 'castle' };
+
+export const SONGS: Record<SongId, Song> = { title, island, lean, sunken, vale, graveyard, dream, boss, fight, ending, tavern, frost, castle };
