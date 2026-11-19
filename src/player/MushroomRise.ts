@@ -61,6 +61,11 @@ export interface FungusSlice {
   /** How far the stalk has been running sideways lately (0 climbing straight up, 1 walking level): the cap leans
    *  that much of CAP.tilt toward dx, dz (round 7: "if we're just going up then the hat should be vertical"). */
   lean: number;
+  /** How far the stalk has been running up lately (1 straight up, 0 level, -1 straight down): coming down, the cap
+   *  turns to face down (round 8: "if its going down then it should face down"). */
+  dip: number;
+  /** Sunk under her as she came down through it (another walk's): what of it stood above her feet is gone. */
+  sunk?: boolean;
   /** The walk's end: the big cap she stands on (only the newest slice of a walk). */
   cap: boolean;
   t: number;
@@ -132,11 +137,13 @@ export class FungusWalk {
     this.level = Math.min(Math.max(this.level, g), g + FUNGUS.height);
     // Down on the ground again: she steps off.
     if (k.down && this.level <= g + 0.15) { this.stop(false); return; }
-    // Coming down in place: the slices under her sink with her (what stood above her feet goes).
+    // Coming down in place through another walk's fungus: its slices under her sink with her (what stood above her
+    // feet goes). (Her own walk's stem grows down with her instead: below.)
     if (k.down) {
       for (const s of this.slices) {
-        if (s.t >= FUNGUS.life || Math.hypot(me.x - s.x, me.z - s.z) > FUNGUS.r || s.top <= this.level) continue;
+        if (s.walk === this.walkId || s.t >= FUNGUS.life || Math.hypot(me.x - s.x, me.z - s.z) > FUNGUS.r || s.top <= this.level) continue;
         s.top = Math.max(s.ground, this.level);
+        s.sunk = true;
         if (s.top <= s.ground + 0.05) s.t = Math.max(s.t, FUNGUS.life);
       }
     }
@@ -156,7 +163,25 @@ export class FungusWalk {
     } else if (this.level >= last.top + FUNGUS.stack) {
       // Climbing in place: the next grows on top of the last.
       this.add(me.x, me.z, last.top, this.level);
+    } else if (k.down && this.level <= last.top - FUNGUS.spacing) this.descend(me, groundAt);
+  }
+
+  /**
+   * Coming down in place (round 8: "if we go completely just down - mushrooms should still grow on the stem"): what
+   * of this walk stood over her goes, and the stem grows on down from where it last stood to her feet, its tube of
+   * tiny mushrooms and all, its cap facing down.
+   */
+  private descend(me: { x: number; y: number; z: number }, groundAt: (x: number, z: number) => number): void {
+    for (let i = this.slices.length - 1; i >= 0; i--) {
+      const s = this.slices[i];
+      if (s.walk !== this.walkId || s.t >= FUNGUS.life || s.top <= this.level || Math.hypot(me.x - s.x, me.z - s.z) > FUNGUS.r) continue;
+      this.slices.splice(i, 1);
+      this.onRemove?.(s.collider);
     }
+    this.last = null;
+    for (let i = this.slices.length - 1; i >= 0; i--) if (this.slices[i].walk === this.walkId) { this.last = this.slices[i]; break; }
+    if (this.last) this.last.cap = true;
+    this.add(me.x, me.z, groundAt(me.x, me.z), this.level);
   }
 
   private add(x: number, z: number, ground: number, top: number): void {
@@ -169,12 +194,15 @@ export class FungusWalk {
     const along = prev ? prev.along + flat : 0;
     // Its piece of stalk: on from the last slice's, or up out of the ground.
     const ax = prev ? prev.x : x, ay = prev ? prev.top - STALK_SINK : Math.min(ground, top), az = prev ? prev.z : z;
-    // Leaning as far as the stalk has lately run sideways (smoothed over a few slices, so the cap swings, not snaps).
+    // Leaning as far as the stalk has lately run sideways, and up or down (smoothed over the last metre or so, so the
+    // cap swings, not snaps).
     const rise = top - STALK_SINK - ay;
-    const raw = prev && flat + Math.abs(rise) > 1e-6 ? flat / Math.hypot(flat, rise) : 0;
-    const lean = prev ? prev.lean + (raw - prev.lean) * 0.35 : 0;
+    const len = Math.hypot(flat, rise);
+    const w = prev && len > 1e-6 ? 1 - Math.pow(0.65, len / FUNGUS.spacing) : 0;
+    const lean = prev ? prev.lean + (len > 1e-6 ? flat / len - prev.lean : 0) * w : 0;
+    const dip = prev ? prev.dip + (len > 1e-6 ? rise / len - prev.dip : 0) * w : 1;
     if (prev) prev.cap = false;
-    const s: FungusSlice = { x, z, ground: Math.min(ground, top), top, dx: this.dirX, dz: this.dirZ, seed: this.seed, walk: this.walkId, along, ax, ay, az, lean, cap: true, t: 0, collider };
+    const s: FungusSlice = { x, z, ground: Math.min(ground, top), top, dx: this.dirX, dz: this.dirZ, seed: this.seed, walk: this.walkId, along, ax, ay, az, lean, dip, cap: true, t: 0, collider };
     this.slices.push(s);
     this.last = s;
     this.onAdd?.(collider);
@@ -210,7 +238,9 @@ const standing = (s: { t: number }) => (s.t <= FUNGUS.life ? 1 : Math.max(0, 1 -
  * shrinks away (playtest 2026-11-19, round 8: "the cap and the main stem are delayed at connecting ... the stem needs
  * to adjust and always be connected to the mushroom cap"; a pop-in trailed the cap by a couple of metres at a run).
  */
-export function fungusShown(s: { t: number }, _f: Fungus): number {
+export function fungusShown(s: { t: number; top?: number; sunk?: boolean }, f: Fungus): number {
+  // (Sunk as she came down through it: what stood above her feet is gone.)
+  if (s.sunk && s.top !== undefined && f.y > s.top + 0.02) return 0;
   return standing(s);
 }
 
@@ -278,15 +308,21 @@ export function fungusLayout(s: { x: number; z: number; top: number; seed: numbe
  * (from `cut` of its height: the cap and the top of its stem, no roots hanging in the air); the stalk runs up into
  * its stem at `neck` of its height, as thick there as the stem (`neckR`, m).
  */
-export const CAP = { tall: 1.6, h: 0.55, tilt: 0.32, cut: 0.45, neck: 0.5, neckR: 0.3 } as const;
+export const CAP = { tall: 1.6, h: 0.55, tilt: 0.32, down: 1.1, cut: 0.45, neck: 0.5, neckR: 0.3 } as const;
 
-type CapSlice = { x: number; z: number; top: number; seed: number; dx: number; dz: number; lean: number };
+type CapSlice = { x: number; z: number; top: number; seed: number; dx: number; dz: number; lean: number; dip?: number };
 
-/** The cap's lean (rad): none climbing straight up, CAP.tilt walking level. */
-const capTilt = (s: { dx: number; dz: number; lean: number }) => (Math.hypot(s.dx, s.dz) < 1e-6 ? 0 : CAP.tilt * Math.max(0, Math.min(1, s.lean)));
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+/** The cap's lean (rad), facing the way the stalk runs: none climbing straight up, CAP.tilt walking level, on to
+ *  CAP.down coming straight down. */
+const capTilt = (s: { dx: number; dz: number; lean: number; dip?: number }) => {
+  if (Math.hypot(s.dx, s.dz) < 1e-6) return 0;
+  const walk = CAP.tilt * clamp01(s.lean);
+  return walk + (CAP.down - walk) * clamp01(-(s.dip ?? 0));
+};
 
 /** The cap's stem axis (unit): up, leaning toward the way her path ran through its slice as far as it ran sideways. */
-export function capAxis(s: { dx: number; dz: number; lean: number }): { x: number; y: number; z: number } {
+export function capAxis(s: { dx: number; dz: number; lean: number; dip?: number }): { x: number; y: number; z: number } {
   const l = Math.hypot(s.dx, s.dz), tilt = capTilt(s);
   if (l < 1e-6 || tilt < 1e-9) return { x: 0, y: 1, z: 0 };
   const sn = Math.sin(tilt) / l;

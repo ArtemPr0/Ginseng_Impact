@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAP, FUNGUS, FungusWalk, STALK_SINK, capAxis, capNeck, fungusCap, fungusLayout, fungusShown, fungusStalk, stalkShown, type FungusKeys } from './MushroomRise';
+import { CAP, FUNGUS, FungusWalk, STALK_SINK, capAxis, capNeck, fungusCap, fungusLayout, fungusShown, fungusStalk, stalkShown, type FungusKeys, type FungusSlice } from './MushroomRise';
 import { CONTROLLER } from './CharacterController';
 
 const flat = (_x: number, _z: number) => 0;
@@ -355,5 +355,67 @@ describe('the stem never lags behind its cap (playtest 2026-11-19, round 8: "the
     s.t = FUNGUS.life + FUNGUS.fade * 0.5;
     expect(fungusShown(s, fungusLayout(s)[0])).toBeCloseTo(0.5, 5);
     expect(stalkShown(s)).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe('going down, the cap faces down and the stem keeps its mushrooms (playtest 2026-11-19, round 8)', () => {
+  /** Mushrooms drawn of a slice (the renderer leaves out what stands above its top). */
+  const drawn = (s: FungusSlice) => fungusLayout(s).filter((f) => fungusShown(s, f) > 0);
+
+  /** Walked out 5 m up, then straight down in place for `secs`. */
+  function walkedThenDown(secs: number) {
+    const { w, me } = started(5);
+    run(w, 0.6, none, me, 9);
+    run(w, secs, down, me);
+    return { w, me };
+  }
+
+  it('the cap faces down when she comes down: tilted well past its walking lean, toward the way she went', () => {
+    const { w } = walkedThenDown(0.45);
+    const end = w.slices[w.slices.length - 1];
+    expect(w.walking).toBe(true);
+    const c = fungusCap(end);
+    expect(c.tilt).toBeGreaterThan(0.8);
+    expect(c.tx).toBeGreaterThan(0.9);
+  });
+
+  it('climbing it stands up, walking it leans a little, coming down it faces down', () => {
+    const climb = started(5).w;
+    const tUp = fungusCap(climb.slices[climb.slices.length - 1]).tilt;
+    const { w, me } = started(5);
+    run(w, 0.6, none, me, 9);
+    const tWalk = fungusCap(w.slices[w.slices.length - 1]).tilt;
+    run(w, 0.45, down, me);
+    const tDown = fungusCap(w.slices[w.slices.length - 1]).tilt;
+    expect(tUp).toBeLessThan(tWalk);
+    expect(tWalk).toBeLessThan(tDown);
+  });
+
+  it('straight down, the stem it grows is covered in tiny mushrooms all the way (no bare pole)', () => {
+    const { w } = walkedThenDown(0.45);
+    const walk = w.slices[w.slices.length - 1].walk;
+    const shown = w.slices.filter((s) => s.walk === walk).flatMap((s) => drawn(s));
+    for (const p of fungusStalk(w.slices).filter((q) => q.walk === walk)) {
+      const L = Math.hypot(p.bx - p.ax, p.by - p.ay, p.bz - p.az);
+      for (let d = 0; d <= L; d += 0.3) {
+        const k = L > 0 ? d / L : 0;
+        const x = p.ax + (p.bx - p.ax) * k, y = p.ay + (p.by - p.ay) * k, z = p.az + (p.bz - p.az) * k;
+        // (The last stretch runs up into the cap's own stem.)
+        if (p.slice.cap && L - d < 0.6) continue;
+        expect(Math.min(...shown.map((f) => Math.hypot(f.x - x, f.y - y, f.z - z)))).toBeLessThan(0.6);
+      }
+    }
+  });
+
+  it('nothing of it is left standing over her head as she comes down in place', () => {
+    const { w, me } = walkedThenDown(0.45);
+    for (const s of w.slices) if (Math.hypot(me.x - s.x, me.z - s.z) < FUNGUS.r) expect(s.top).toBeLessThanOrEqual(w.level + 0.6);
+  });
+
+  it('another walk she comes down through still sinks under her: none of its mushrooms stand above her feet', () => {
+    const s = { t: 1, top: 2, sunk: true };
+    const f = { x: 0, y: 3, z: 0, yaw: 0, tilt: 0, tx: 1, tz: 0, r: 0.2, h: 1, delay: 0 };
+    expect(fungusShown(s, f)).toBe(0);
+    expect(fungusShown({ ...s, sunk: false }, f)).toBe(1);
   });
 });

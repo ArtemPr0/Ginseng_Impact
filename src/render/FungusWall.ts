@@ -156,8 +156,6 @@ export class FungusWall {
       if (!d) { d = this.layout(s); this.drawn.set(s, d); }
       for (let i = 0; i < d.items.length && n < CAP; i++) {
         const f = d.items[i];
-        // (Coming down in place, what stood above her feet is gone.)
-        if (f.y > s.top + 0.02) continue;
         // (Out in full the moment its slice grows: the tube keeps up with the cap, round 8.)
         const k = fungusShown(s, f);
         if (k <= 0) continue;
