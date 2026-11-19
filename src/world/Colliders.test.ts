@@ -5,6 +5,16 @@ import { MODELS } from '../data/models';
 
 const flat = { heightAt: () => 0 };
 
+describe('HeightWorld — rubble colliders', () => {
+  it('a falling piece of rubble does not land on another piece\'s collider (they meet as boxes in the debris sim); a walker does', () => {
+    const w = new HeightWorld(flat);
+    w.add({ kind: 'box', x: 0, z: 0, hw: 1, hd: 1, top: 1.2, rubble: true }, { kind: 'box', x: 5, z: 0, hw: 1, hd: 1, top: 2 });
+    expect(w.heightAt(0, 0, 3)).toBe(1.2);
+    expect(w.heightAt(0, 0, 3, undefined, undefined, true)).toBe(0);
+    expect(w.heightAt(5, 0, 3, undefined, undefined, true)).toBe(2);
+  });
+});
+
 describe('HeightWorld — overhangs', () => {
   it('lets a walker pass under a raised deck and stand on it from above', () => {
     const w = new HeightWorld(flat);

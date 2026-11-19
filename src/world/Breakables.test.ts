@@ -193,6 +193,41 @@ describe('Breakables', () => {
     }
   });
 
+  it('a piece that goes (faded, crushed, swallowed) takes its rubble collider with it: nothing rests on air (round 4)', () => {
+    const h = world();
+    const b = new Breakables(h);
+    const { target } = house();
+    h.add(...target.footprints);
+    b.register(target);
+    for (let i = 0; i < 3; i++) b.damageAt(10, 3, 10, 6, 'burst');
+    for (let t = 0; t < 12; t += 0.05) b.update(0.05, { x: 0, z: 0 });
+    const boxes = () => h.added.filter((f) => (f as { kind: string }).kind === 'box');
+    const n = boxes().length;
+    expect(n).toBeGreaterThan(0);
+    const f = boxes()[0] as { x: number; z: number };
+    const p = b.sim.pieces.find((q) => Math.abs(q.x - f.x) < 1e-6 && Math.abs(q.z - f.z) < 1e-6)!;
+    b.sim.remove(p);
+    b.update(0.05, { x: 0, z: 0 });
+    expect(boxes().length).toBe(n - 1);
+    expect(boxes()).not.toContain(f);
+  });
+
+  it('rubble colliders are marked rubble, and the pieces ask for their ground without them (round 4: blocks on air)', () => {
+    const asked: unknown[] = [];
+    const h = { ...world(), heightAt: (...a: unknown[]) => { asked.push(a[5]); return 0; } };
+    h.added = (h as unknown as { added: unknown[] }).added;
+    const b = new Breakables(h);
+    const { target } = house();
+    b.register(target);
+    for (let i = 0; i < 3; i++) b.damageAt(10, 3, 10, 6, 'burst');
+    for (let t = 0; t < 12; t += 0.05) b.update(0.05, { x: 0, z: 0 });
+    const boxes = h.added.filter((f) => (f as { kind: string }).kind === 'box') as Array<{ rubble?: boolean }>;
+    expect(boxes.length).toBeGreaterThan(0);
+    for (const f of boxes) expect(f.rubble).toBe(true);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((x) => x === true)).toBe(true);
+  });
+
   it('a light blow on a house does nothing', () => {
     const h = world();
     const b = new Breakables(h);

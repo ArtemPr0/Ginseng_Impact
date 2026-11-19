@@ -203,7 +203,7 @@ export interface HeightsLike {
   add(...f: Footprint[]): void;
   remove(...f: Footprint[]): void;
   /** `skip`: a collider to leave out (a resting piece asking for the ground under its own). */
-  heightAt(x: number, z: number, y?: number, skip?: Footprint, below?: number): number;
+  heightAt(x: number, z: number, y?: number, skip?: Footprint, below?: number, noRubble?: boolean): number;
 }
 
 const outers = new Map<Material, Material>();
@@ -270,11 +270,10 @@ export class Breakables {
   variants = 3;
 
   constructor(private readonly heights: HeightsLike) {
-    // A resting piece's own rubble collider is not its ground (it would hold itself up after the wall under it broke).
-    this.sim = new DebrisSim((x, z, y, p, below) => {
-      const foot = p && this.owner.get(p)?.b.rubble.get(p);
-      return heights.heightAt(x, z, y, foot || undefined, below);
-    });
+    // Rubble colliders are for walkers: pieces meet each other as boxes in the sim. (A piece once landed on its own collider,
+    // holding itself up after the wall under it broke, and on its neighbours' level boxes, which reach past a tilted
+    // block over thin air: the playtest of 2026-11-18, round 4, blocks of a broken arch hanging.)
+    this.sim = new DebrisSim((x, z, y, _p, below) => heights.heightAt(x, z, y, undefined, below, true));
     // A piece knocked awake lets go of its collider before it moves (no pop up off itself).
     this.sim.onWake = (p) => {
       const o = this.owner.get(p);
@@ -509,7 +508,14 @@ export class Breakables {
         }
       } else this.restSince.delete(p);
     }
-    for (const [p, o] of this.owner) if (p.dead) { o.c.mesh.visible = false; this.owner.delete(p); this.restSince.delete(p); }
+    // A piece that is gone (faded, crushed, swallowed, capped) takes its rubble collider with it: left behind, pieces that
+    // had landed on it rested on air where it was (the playtest of 2026-11-18, round 4: a broken arch's blocks hanging).
+    for (const [p, o] of this.owner) {
+      if (!p.dead) continue;
+      const foot = o.b.rubble.get(p);
+      if (foot) { this.heights.remove(foot); o.b.rubble.delete(p); }
+      o.c.mesh.visible = false; this.owner.delete(p); this.restSince.delete(p);
+    }
     for (const b of this.entries) {
       if (b.state === 'intact' || this.lifted.has(b)) continue;
       const d = Math.hypot(b.x - hero.x, b.z - hero.z);
@@ -750,7 +756,7 @@ export function rubbleFootprint(p: Piece): Footprint {
   // How level it lies: a tilted piece's box covers less than its whole shadow.
   const level = Math.max(...axes.map((a) => Math.abs(a.y)));
   const k = 0.55 + 0.35 * level;
-  return { kind: 'box', x: p.x, z: p.z, hw: along(u) * k, hd: along(v) * k, top: p.y + Math.min(thick, up) * 0.95, rotY: Math.atan2(u.z, u.x), bottom: p.y - up };
+  return { kind: 'box', x: p.x, z: p.z, hw: along(u) * k, hd: along(v) * k, top: p.y + Math.min(thick, up) * 0.95, rotY: Math.atan2(u.z, u.x), bottom: p.y - up, rubble: true };
 }
 
 /** A box or cylinder collider as a grid of 0.5 m cells over the same ground, standing from its building's floor. */

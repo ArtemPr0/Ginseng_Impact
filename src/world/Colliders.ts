@@ -11,7 +11,7 @@ export const CLEARANCE = 1.9;
  * A `grid` is a baked model collider (scripts/collider-grids.mjs): per cell a ground part, an overhead part and a top.
  */
 export type Footprint =
-  | { kind: 'box'; x: number; z: number; hw: number; hd: number; top: number; rotY?: number; bottom?: number }
+  | { kind: 'box'; x: number; z: number; hw: number; hd: number; top: number; rotY?: number; bottom?: number; /** A resting piece of rubble's collider (Breakables). */ rubble?: boolean }
   | { kind: 'cyl'; x: number; z: number; r: number; top: number; bottom?: number }
   | GridFootprint;
 
@@ -262,12 +262,12 @@ export class HeightWorld implements WorldQuery {
    * Height of the surface under (x, z). With `y` (the feet of whoever asks) overhead shapes they fit under are
    * ignored: a character walks under an arch or a bridge, and stands on it once up there.
    */
-  heightAt(x: number, z: number, y?: number, skip?: Footprint | GridFootprint, below?: number): number {
+  heightAt(x: number, z: number, y?: number, skip?: Footprint | GridFootprint, below?: number, noRubble?: boolean): number {
     let h = this.terrain.heightAt(x, z);
     const list = this.grid.get(HeightWorld.key(Math.floor(x / HeightWorld.CELL), Math.floor(z / HeightWorld.CELL)));
     if (list) for (let i = 0; i < list.length; i++) {
       const f = list[i];
-      if (f.top <= h || f === skip) continue;
+      if (f.top <= h || f === skip || (noRubble && f.kind === 'box' && f.rubble)) continue;
       const s = below === undefined ? surfaceOf(f, x, z, y) : floorOf(f, x, z, below);
       if (s > h) h = s;
     }
