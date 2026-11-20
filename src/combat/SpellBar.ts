@@ -107,9 +107,19 @@ export function spellPress(id: string, ready: boolean, wallUp: boolean, wallLoad
 export const AIM_WALK = 0.35;
 
 /** How fast the hero may move this step: Wren walks drawn at AIM_WALK, the others stand to wind up their heavy. */
-export function chargeMove(hero: string, charging: boolean): number {
+export function chargeMove(hero: string, charging: boolean, fungusWalk = false): number {
   if (!charging) return 1;
+  // (On her mushroom walk Wren draws at full stride: the wall carries her.)
+  if (shootsOnTheMove(hero, fungusWalk)) return 1;
   return hero === 'archer' ? AIM_WALK : 0;
+}
+
+/**
+ * Wren shoots on her mushroom walk without stopping (the playtest of 2026-11-20): a shot or a draw there does not hold
+ * her feet or the wall's climb, as it does everywhere else.
+ */
+export function shootsOnTheMove(hero: string, fungusWalk: boolean): boolean {
+  return hero === 'archer' && fungusWalk;
 }
 
 /**

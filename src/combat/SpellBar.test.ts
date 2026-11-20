@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AIM_WALK, BAR, barActs, barPage, chargeMove, barKey, heroKey, LmbGesture, SpellBar, spellPress } from './SpellBar';
+import { AIM_WALK, BAR, barActs, barPage, chargeMove, shootsOnTheMove, barKey, heroKey, LmbGesture, SpellBar, spellPress } from './SpellBar';
 import { SPELLS } from './Spells';
 
 describe('BAR (the user calls of 2026-11-16: keys 1-7 pick, right click casts)', () => {
@@ -132,5 +132,19 @@ describe('chargeMove', () => {
     expect(chargeMove('knight', true)).toBe(0);
     expect(chargeMove('wizard', true)).toBe(0);
     expect(chargeMove('knight', false)).toBe(1);
+  });
+});
+
+describe('Wren shooting on her mushroom walk (2026-11-20)', () => {
+  it('keeps her walking and climbing while she shoots or draws on the walk', () => {
+    expect(shootsOnTheMove('archer', true)).toBe(true);
+    expect(chargeMove('archer', true, true)).toBe(1);
+  });
+
+  it('changes nothing off the walk, or for the others', () => {
+    expect(shootsOnTheMove('archer', false)).toBe(false);
+    expect(shootsOnTheMove('knight', true)).toBe(false);
+    expect(chargeMove('archer', true)).toBeLessThan(1);
+    expect(chargeMove('knight', true, true)).toBe(0);
   });
 });
