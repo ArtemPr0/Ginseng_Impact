@@ -83,6 +83,7 @@ export const LOOKS: Record<string, Look> = {
   'tavern-room': { bloom: 0.85, radius: 0.7, threshold: 0.7, saturation: 1.15, contrast: 1.1, vignette: 0.65, exposure: 1.0, lift: [0.025, 0.01, 0.0] },
   // The crypt bar (DeldocTvFiB): cold stone, candle pools, green eyes that bloom.
   'lune-castle': { bloom: 0.85, radius: 0.7, threshold: 0.7, saturation: 1.18, contrast: 1.1, vignette: 0.66, exposure: 1.0, lift: [0.014, 0.004, 0.03] },
+  pit: { bloom: 0.75, radius: 0.65, threshold: 0.74, saturation: 1.2, contrast: 1.1, vignette: 0.55, exposure: 1.0, lift: [0.004, 0.008, 0.035] },
   'castle-hall': { bloom: 0.8, radius: 0.7, threshold: 0.72, saturation: 1.15, contrast: 1.1, vignette: 0.66, exposure: 1.0, lift: [0.004, 0.008, 0.03] },
   'crypt-room': { bloom: 0.85, radius: 0.7, threshold: 0.68, saturation: 1.15, contrast: 1.14, vignette: 0.68, exposure: 0.98, lift: [0.012, 0.008, 0.02] },
 };

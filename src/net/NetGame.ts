@@ -96,6 +96,8 @@ export interface NetWorld {
   over(s: MatchState): void;
   /** Revive progress over a teammate (0..1), or null. */
   reviving(slot: number | null, t: number): void;
+  /** The host's word on this player's blow on `victim`: `dmg` landed, or a spawn shield took it. */
+  pvpLanded(victim: number, dmg: number, shield: boolean): void;
 }
 
 interface MobBuf { buf: SnapBuffer<MobSnap>; lost: number }
@@ -103,7 +105,7 @@ interface MobBuf { buf: SnapBuffer<MobSnap>; lost: number }
 export class NetGame implements CombatNet {
   readonly role: 'host' | 'guest';
   mode: GameMode = 'coop';
-  arenaId: ArenaId = 'plaza';
+  arenaId: ArenaId = 'pit';
   match: Match | null = null;
   streaks = new Streaks();
   private readonly mobBufs = new Map<number, MobBuf>();
@@ -432,6 +434,9 @@ export class NetGame implements CombatNet {
         if (this.role === 'host') this.resolvePvp(from, m);
         else if (from === 0 && m.victim === this.slot) this.takePvp(m);
         break;
+      case 'pvpack':
+        if (from === 0 && this.role !== 'host') this.w.pvpLanded(m.victim, m.dmg, !!m.shield);
+        break;
       case 'fling':
         if (this.role === 'host') this.applyFling(from, m);
         else if (from === 0 && m.victim === this.slot) {
@@ -475,7 +480,13 @@ export class NetGame implements CombatNet {
   /** Host: player `by` says they hit player `m.victim`. */
   private resolvePvp(by: number, m: GameMsgOf<'pvp'>): void {
     const match = this.match;
-    if (!match || !match.canHurt(by, m.victim)) return;
+    if (!match) return;
+    if (!match.canHurt(by, m.victim)) {
+      // (The attacker learns a shield took it: they see "SHIELD", not a number that did nothing.)
+      const v = match.s.p[m.victim];
+      if (match.s.phase === 'live' && v?.alive && v.shield > 0) this.ack(by, { t: 'pvpack', victim: m.victim, dmg: 0, shield: 1 });
+      return;
+    }
     const victimMax = this.maxOf(m.victim);
     const dog = underdog(Object.fromEntries(Object.entries(match.s.p).filter(([, p]) => p.present).map(([k, p]) => [k, p.score])));
     const dmg = Math.round(pvpDamage(m.dmg, victimMax, m.spell) * (dog === by ? 1.1 : 1));
@@ -483,6 +494,12 @@ export class NetGame implements CombatNet {
     const out: GameMsgOf<'pvp'> = { ...m, dmg, by };
     if (m.victim === this.slot) this.takePvp(out);
     else this.s.sendTo(m.victim, out);
+    this.ack(by, { t: 'pvpack', victim: m.victim, dmg });
+  }
+
+  private ack(to: number, m: GameMsgOf<'pvpack'>): void {
+    if (to === this.slot) this.w.pvpLanded(m.victim, m.dmg, !!m.shield);
+    else this.s.sendTo(to, m);
   }
 
   private takePvp(m: GameMsgOf<'pvp'>): void {

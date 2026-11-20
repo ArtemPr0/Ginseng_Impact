@@ -1037,6 +1037,8 @@ function dismiss(c: Companion, fell = false): void {
 
 /** F: take the loot, use the door or boat (or put the sack down), talk to whoever is near, or send a companion home. */
 function pressF(): void {
+  // (A PvP match is pure combat: no doors, chests, thrones or talk; F is the teammate revive there.)
+  if (mp?.versus) return;
   const t = interactTarget();
   if (t?.kind === 'loot') t.take();
   else if (t?.kind === 'use') t.act();
@@ -1090,13 +1092,14 @@ mp = new Multiplayer({
   },
   locked: () => input.locked,
   resume: () => { if (!debugAt) resume(); },
+  arenaOn: (on) => { if (on) for (const n of area.npcs) n.standAside(); },
 });
 {
   const q = new URLSearchParams(location.search);
   const bots = Number(q.get('mpbots'));
   const m = q.get('mode');
   const ar = q.get('arena');
-  if (bots > 0) mp.startBots(Math.min(3, bots), m === 'ffa' || m === 'duo' ? m : 'coop', ar === 'throne' || ar === 'plaza' || ar === 'bridge' ? ar : undefined);
+  if (bots > 0) mp.startBots(Math.min(3, bots), m === 'ffa' || m === 'duo' ? m : 'coop', ar === 'pit' || ar === 'throne' || ar === 'plaza' || ar === 'bridge' ? ar : undefined);
 }
 game
   .add({
@@ -1229,7 +1232,7 @@ game
       if (CARRIAGE.driving !== wasDriving) { if (CARRIAGE.driving) events.emit({ kind: 'feat', what: 'carriage' }); wasDriving = CARRIAGE.driving; }
       // Portals: step into one to cross between the island and the realms.
       portalCooldown -= dt;
-      if (portalCooldown <= 0) {
+      if (portalCooldown <= 0 && !mp?.versus) {
         for (const l of area.portals) {
           if (Math.hypot(controller.pos.x - l.at.x, controller.pos.z - l.at.z) > l.radius || Math.abs(controller.pos.y - l.at.y) > l.height) continue;
           // No portal works inside the frog's dream (there are none there) — nor out of it.
@@ -1247,8 +1250,11 @@ game
         controller.flung = 0;
       }
       playerPos.set(controller.pos.x, controller.pos.y, controller.pos.z);
-      const targets = companions.length ? combat.enemies.map((e) => ({ id: e.id, pos: e.pos, alive: e.alive, aggro: e.aggro })) : [];
+      const targets = companions.length && !mp?.versus ? combat.enemies.map((e) => ({ id: e.id, pos: e.pos, alive: e.alive, aggro: e.aggro })) : [];
       for (const c of companions) {
+        // (Not in a PvP match: they wait out of sight.)
+        c.rig.root.visible = !mp?.versus;
+        if (mp?.versus) continue;
         const strike = c.update(dt, playerPos, controller.yaw, targets);
         if (strike !== null) { combat.companionStrike(strike, c.def.hire!.atk); audio.swing(false); }
       }

@@ -58,6 +58,8 @@ export interface MpDeps {
   locked(): boolean;
   /** Loads the save now if it hasn't been (a match places you after it). */
   resume(): void;
+  /** A PvP match starts (true) or ends: the game puts away what would get in the way (companions, guarded doors). */
+  arenaOn?(on: boolean): void;
 }
 
 
@@ -125,6 +127,8 @@ export class Multiplayer {
 
   get online(): boolean { return !!this.session && this.session.phase !== 'ended'; }
   get playing(): boolean { return this.session?.phase === 'playing'; }
+  /** In a PvP match now (pure combat: no portals, no F, no companions). */
+  get versus(): boolean { return this.playing && !!this.net?.versus && !!this.d.combat.net; }
   /** Movement held (the 3-2-1). */
   get frozen(): boolean { return this.frozenAt !== null; }
 
@@ -463,8 +467,9 @@ export class Multiplayer {
         if (at) {
           const y = Number.isNaN(at.y) ? groundAt(at.x, at.z) : at.y;
           d.teleport(at.x, y, at.z, yaw ?? c.yaw);
-          d.combat.netRespawn(share, { x: at.x, y: y + 0.05, z: at.z });
-        } else d.combat.netRespawn(share);
+          // (PvP: the match's spawn shield is the only cover, and it shows; no hidden frames on top of it.)
+          d.combat.netRespawn(share, { x: at.x, y: y + 0.05, z: at.z }, true, self.net?.versus ? 0 : 1.5);
+        } else d.combat.netRespawn(share, undefined, true, self.net?.versus ? 0 : 1.5);
       },
       hurt: (atk, el, by, kb) => d.combat.netHurt(atk, el, by, kb),
       pvpHurt: (dmg, kb, strength, by) => d.combat.pvpHurt(dmg, kb, strength, by),
@@ -508,6 +513,7 @@ export class Multiplayer {
       setCoopScale: (f) => d.combat.setCoopScale(f),
       arena(a: Arena | null, rivals) {
         for (const r of self.remotes.values()) if (r.rival) { d.combat.removeRival(r.rival); r.rival = null; }
+        d.arenaOn?.(!!a);
         if (!a) { d.combat.restoreMobs(); return; }
         d.combat.stashMobs();
         for (const rv of rivals) {
@@ -536,6 +542,10 @@ export class Multiplayer {
       matchChanged: () => {},
       over: (ms) => self.startVictory(ms),
       setHero: (i) => d.setHero(i),
+      pvpLanded(victim, dmg, shield) {
+        d.combat.pvpLanded(victim, dmg, shield);
+        if (!shield) self.hud.hitmark(false);
+      },
       reviving(slot, t) {
         if (slot === null) return;
         // (setInteract writes HTML: a player's name is escaped.)
@@ -630,6 +640,7 @@ export class BotWorld implements NetWorld {
   fling(): void {}
   freeze(): void {}
   setHero(): void {}
+  pvpLanded(): void {}
   remotePose(slot: number, p: PoseMsg): void { this.at.set(slot, { x: p.x, y: p.y, z: p.z }); }
   remoteGone(): void {}
   remoteCast(): void {}

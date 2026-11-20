@@ -43,6 +43,8 @@ class FakeWorld implements NetWorld {
   arenaOn = false;
   overs = 0;
   readonly heroes: number[] = [];
+  readonly landed: Array<{ victim: number; dmg: number; shield: boolean }> = [];
+  pvpLanded(victim: number, dmg: number, shield: boolean): void { this.landed.push({ victim, dmg, shield }); }
   setHero(i: number): void { this.heroes.push(i); }
   revivingT = 0;
 
@@ -242,6 +244,28 @@ describe('PvP over the wire', () => {
     expect(worlds[1].feeds).toContain('1 attack 0');
     expect(worlds[0].feeds).toContain('1 attack 0');
     expect(worlds[1].calls.some((c) => c.startsWith('First Blood'))).toBe(true);
+  });
+
+  it('lands two quick blows in a row on a player (no tiny invulnerability after each hit)', () => {
+    const { worlds, run, games } = party(1, 'ffa');
+    run(3600);
+    games[1].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(50);
+    games[1].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'arrow', null);
+    run(400);
+    expect(worlds[0].pvps.length).toBe(2);
+  });
+
+  it('tells the attacker what landed (the number they see), or that a spawn shield took it', () => {
+    const { worlds, run, games, host } = party(1, 'ffa');
+    run(3600);
+    games[1].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[1].landed).toEqual([{ victim: 0, dmg: 80, shield: false }]);
+    host.match!.s.p[0].shield = 2;
+    games[1].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[1].landed.at(-1)).toEqual({ victim: 0, dmg: 0, shield: true });
   });
 
   it('never lets teammates hurt each other in 2v2', () => {

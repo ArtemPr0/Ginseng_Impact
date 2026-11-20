@@ -476,6 +476,13 @@ export class Npc {
   private guard: 'block' | 'step' | 'aside' = 'block';
   /** Set by the world: the doorway is free (its barrier comes down). */
   onStepAside?: () => void;
+
+  /** A guard leaves the doorway at once (a PvP match: the same open door on every machine). */
+  standAside(): void {
+    if (this.def.behaviour?.kind !== 'guard' || this.guard !== 'block') return;
+    this.guard = 'step';
+    this.onStepAside?.();
+  }
   /** Out of the world for now (Croak in the sack, Yung Lune off his throne to fight): not drawn, not talked to, silent. */
   get hidden(): boolean {
     return this.gone;

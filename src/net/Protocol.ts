@@ -12,7 +12,7 @@ declare const __NET_BUILD__: string | undefined;
 export const NET_VERSION: string = typeof __NET_BUILD__ === 'string' ? __NET_BUILD__ : 'dev';
 
 export type GameMode = 'coop' | 'ffa' | 'duo';
-export type ArenaId = 'throne' | 'plaza' | 'bridge';
+export type ArenaId = 'pit' | 'throne' | 'plaza' | 'bridge';
 export const MODE_NAMES: Record<GameMode, string> = { coop: 'Co-op Adventure', ffa: 'Free-for-all', duo: '2v2 Rounds' };
 export const MAX_PLAYERS = 4;
 
@@ -138,6 +138,8 @@ export type GameMsg =
   | { t: 'pvp'; victim: number; dmg: number; kb: number; dir: [number, number]; spell: string; by?: number; el?: string | null; fire?: 1 }
   /** You were thrown (telekinesis, a grab) at this velocity. */
   | { t: 'fling'; victim: number; v: V3; by?: number; spell?: string }
+  /** Host → attacker: what their blow on `victim` did (dmg 0 + shield: a spawn shield took it). */
+  | { t: 'pvpack'; victim: number; dmg: number; shield?: 1 }
   /** A player went down / died (by: slot, -1 the world) / was revived / respawned. */
   | { t: 'down'; slot: number; by: number; spell: string }
   | { t: 'revive'; slot: number; by: number }

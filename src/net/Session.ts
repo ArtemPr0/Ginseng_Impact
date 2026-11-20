@@ -49,7 +49,7 @@ type Wire =
   | { t: 'g'; m: GameMsg; to?: number; f?: number };
 
 const PING_EVERY = 1000;
-const ARENAS: ArenaId[] = ['plaza', 'throne', 'bridge'];
+const ARENAS: ArenaId[] = ['pit', 'plaza', 'throne', 'bridge'];
 
 export class Session {
   readonly role: 'host' | 'guest';

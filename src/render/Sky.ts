@@ -215,6 +215,11 @@ export const SKIES: Record<string, SkyPreset> = {
     horizon: 0x13405a, mid: 0x0a2048, zenith: 0x030818, cloudDark: 0x08182e, cloudLit: 0x3a6a9a, cover: 0.3, swirl: 0.3,
     vortex: 0, vortexA: 0x000000, vortexB: 0x000000, vortexC: 0x000000, nebula: 0.4, stars: 1.2, moon: 1, eclipse: 0, wonders: 1,
   },
+  // The Pit: the open night over a floor in the clouds, stars and a slow violet swirl, nothing else to look at.
+  pit: {
+    horizon: 0x1c2470, mid: 0x0c1250, zenith: 0x03051a, cloudDark: 0x080c30, cloudLit: 0x4a4ab8, cover: 0.25, swirl: 0.5,
+    vortex: 0.35, vortexA: 0x3a3cff, vortexB: 0x8a4ad8, vortexC: 0x37f5ff, nebula: 0.8, stars: 1.3, moon: 1, eclipse: 0, wonders: 0,
+  },
   graveyard: {
     horizon: 0x3a1460, mid: 0x5a2a28, zenith: 0x1a0c06, cloudDark: 0x2a1206, cloudLit: 0xd88a2a, cover: 0.34, swirl: 0.25,
     vortex: 0, vortexA: 0x000000, vortexB: 0x000000, vortexC: 0x000000, nebula: 0, stars: 0.25, moon: 0, eclipse: 0, wonders: 1,

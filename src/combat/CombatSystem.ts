@@ -757,8 +757,9 @@ export class CombatSystem {
       this.d.onShake?.(Math.max(0, 0.35 - dist * 0.02));
       if (dist < 40) this.d.audio.stomp();
     };
-    this.enemies.push(e);
-    this.d.scene.add(e.object);
+    // A match is on (stashMobs): a mob that turns up now waits with the others (mimics, bosses, graves, the host's).
+    if (this.stash) this.stash.push(e);
+    else { this.enemies.push(e); this.d.scene.add(e.object); }
     // (A guest's own late spawns are local-only: the host's arrive by net.spawned → netSpawn with the host's id.)
     e.netId = this.built && this.net?.role === 'guest' ? -1 : this.nextNetId++;
     if (this.built && this.net?.role === 'host') this.net.spawned(e);
@@ -2926,7 +2927,7 @@ export class CombatSystem {
       const ra = new Vector3(e.pos.x, e.pos.y + 1.4, e.pos.z);
       this.fx.flash(ra, _col.set(element ? ELEMENT_COLOR[element] : PALETTE.cloth).multiplyScalar(0.7), 1.2);
       this.fx.sparks(ra, _w.set(kb.x, 0.35, kb.z), 12, element ? ELEMENT_COLOR[element] : PALETTE.cloth, 7, 0.5);
-      this.showNumber(_v.copy(ra).add(_w.set(0, 0.6, 0)), dmg, crit ? PALETTE.moon : 0xffffff, false, e.id, crit);
+      // (The number comes with the host's word on what landed: pvpLanded.)
       this.sfx.hit('flesh', heavy, element !== null);
       if (own) { this.kick(e.pos.x, e.pos.z, 0.1); this.streak.hit(); }
       this.d.game.hitStop = Math.max(this.d.game.hitStop, Math.min(0.06, hitStop));
@@ -3817,7 +3818,8 @@ export class CombatSystem {
 
   /** PvP: another player as something every blow and spell can hit (a proxy body; their Rig is drawn elsewhere). */
   addRival(slot: number, name: string, maxHp: number, radius: number, height: number): Enemy {
-    const def = { ...ENEMY_DEFS.moonsnail, kind: 'moonsnail' as EnemyKind, name, title: undefined, maxHp, def: PLAYER_DEF, atk: 0, bodyRadius: radius, height,
+    // (speed > 0: throws, hooks and lifts take a player too; a rival never walks by itself, its pose moves it.)
+    const def = { ...ENEMY_DEFS.moonsnail, kind: 'moonsnail' as EnemyKind, name, title: undefined, maxHp, def: PLAYER_DEF, atk: 0, bodyRadius: radius, height, speed: 4,
       boss: false, passive: true, neutral: false, body: 'proxy' as const, respawn: 1e9, drops: [], shards: [0, 0] as [number, number], voices: undefined };
     const e = new Enemy(def as EnemyDef, { x: 0, z: 0 }, this.d.world);
     e.rival = slot;
@@ -3837,13 +3839,28 @@ export class CombatSystem {
     if (kb && (kb.x || kb.z) && this.downed === null) startLunge(this.d.controller, kb, 1.6);
   }
 
-  /** A hit by another player (PvP), already tuned: straight off this hero's health. */
+  /**
+   * The host's word on this player's blow on a rival: `dmg` landed (the number shows over them now), or a spawn
+   * shield took it ("SHIELD").
+   */
+  pvpLanded(victim: number, dmg: number, shield: boolean): void {
+    const e = this.enemies.find((x) => x.rival === victim);
+    if (!e) return;
+    const at = new Vector3(e.pos.x, e.pos.y + 2, e.pos.z);
+    if (shield) { this.showNumber(at, 'SHIELD', 0x7fe8ff, false, e.id); this.fx.flash(at, _col.set(0x7fe8ff), 1); return; }
+    this.showNumber(at, dmg, 0xffffff, false, e.id);
+  }
+
+  /**
+   * A hit by another player (PvP), already tuned: straight off this hero's health. Every blow lands (a dodge's
+   * frames excepted): a tiny window after each hit swallowed volleys and two players at once (playtest 2026-11-20).
+   */
   pvpHurt(dmg: number, kb: { x: number; z: number }, strength: number, by: string): boolean {
-    if (this.iframes > 0 || this.downed) return false;
+    // (A dodge or a burst's opening still slips a blow, as against mobs.)
+    if (this.dodge || (this.burstCast && this.iframes > 0) || this.downed || this.hp.get(this.active.id)! <= 0) return false;
     const me = this.active;
     const hp = Math.max(0, this.hp.get(me.id)! - dmg);
     this.hp.set(me.id, hp);
-    this.iframes = 0.12;
     const big = dmg >= this.maxOf(me) * BIG_HIT;
     this.hurt = { t: 0, big };
     const at = this.playerPos().clone().add(new Vector3(0, 1.9, 0));
@@ -3859,12 +3876,12 @@ export class CombatSystem {
   }
 
   /** Back in the fight after the session held a fall (PvP respawn, a co-op revive): health `share`, here. */
-  netRespawn(share: number, at?: { x: number; y: number; z: number }, all = true): void {
+  netRespawn(share: number, at?: { x: number; y: number; z: number }, all = true, iframes = 1.5): void {
     for (const m of this.d.party.members) if (all || m === this.active) this.hp.set(m.id, Math.max(1, Math.round(this.maxOf(m) * share)));
     this.downed = null;
     this.netHeld = false;
     this.hurt = null;
-    this.iframes = 1.5;
+    this.iframes = iframes;
     this.poisonLeft = 0; this.slowLeft = 0; this.webLeft = 0; this.grab = null; this.mireLeft = 0;
     if (at) {
       const c = this.d.controller;

@@ -129,6 +129,37 @@ export function rockTop(x: number, z: number, r: number, y: number): Mesh {
 }
 
 /**
+ * The Pit's floor (playtest 2026-11-20): a round slab of dark cobalt stone in worn concentric courses, a glowing cyan
+ * rune ring at `ring` metres (the storm wall's line), fainter runes round the middle, the rim fraying into the clouds.
+ */
+export function pitFloor(x: number, z: number, r: number, ring: number, y: number): Mesh {
+  const mat = floorMaterial(/* glsl */ `
+    vec2 d = vP - uC;
+    float rr = length(d);
+    if (rr / uR > 1.0 - 0.025 * fbm(vP * 1.7)) discard;
+    float ang = atan(d.y, d.x);
+    // Courses of stone: rings 1.6 m apart, cut into blocks along each.
+    float course = fract(rr / 1.6);
+    float blocks = fract(ang * (rr * 0.62 + 2.0) / 6.2831);
+    float joint = smoothstep(0.0, 0.05, course) * smoothstep(0.0, 0.04, blocks) * smoothstep(1.0, 0.95, course);
+    c = mix(vec3(0.05, 0.06, 0.14), vec3(0.1, 0.12, 0.24), fbm(vP * 0.4)) * (0.55 + 0.45 * joint);
+    // The rune ring: a band of light with rune marks along it, pulsing slowly.
+    float band = 1.0 - smoothstep(0.08, 0.32, abs(rr - uRing));
+    float runes = step(0.55, fract(ang * 22.0 / 6.2831)) * (1.0 - smoothstep(0.35, 0.7, abs(rr - uRing - 0.75)));
+    float glow = band + runes * 0.55;
+    c += vec3(0.2, 0.85, 1.0) * glow * 0.85;
+    // A faint inner circle of runes, and the centre stone.
+    float inner = (1.0 - smoothstep(0.05, 0.2, abs(rr - 6.0))) * 0.35 + (1.0 - smoothstep(0.05, 0.2, abs(rr - 1.2))) * 0.3;
+    c += vec3(0.35, 0.3, 1.0) * inner;`,
+  'uniform vec2 uC; uniform float uR; uniform float uRing;', { uC: { value: new Vector2(x, z) }, uR: { value: r }, uRing: { value: ring } });
+  const m = new Mesh(new CircleGeometry(r, 96), mat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x, y + 0.012, z);
+  m.receiveShadow = true;
+  return m;
+}
+
+/**
  * Worn tavern planks, dark with soot and spilt ale. The floor is unlit, so the firelight is painted on: each pool
  * (x, z, radius, strength) brightens and warms the boards round a hearth or a chandelier (at most four).
  */

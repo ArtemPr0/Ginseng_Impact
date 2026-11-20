@@ -3,7 +3,8 @@
  * and spawn points round it. Mobs are put away for a PvP match (CombatSystem.stashMobs); the buildings stay, and break.
  */
 import type { ArenaId } from '../net/Protocol';
-import { CASTLE_HALL } from './world';
+import { CASTLE_HALL, PIT } from './world';
+import { PIT_RING } from '../world/Pit';
 
 export interface Arena {
   id: ArenaId;
@@ -23,6 +24,11 @@ const ring = (x: number, z: number, r: number, n: number, turn = 0, rz = r) =>
   Array.from({ length: n }, (_v, i) => ({ x: x + Math.cos(turn + (i / n) * Math.PI * 2) * r, z: z + Math.sin(turn + (i / n) * Math.PI * 2) * rz }));
 
 export const ARENAS: Record<ArenaId, Arena> = {
+  pit: {
+    id: 'pit', name: 'The Pit', blurb: 'A bare stone ring over the clouds. Nothing to hide behind: pure combat.',
+    zone: PIT.id, x: PIT.x, z: PIT.z, r: PIT_RING,
+    spawns: ring(PIT.x, PIT.z, 14, 4, Math.PI / 4),
+  },
   throne: {
     id: 'throne', name: 'Throne Hall', blurb: 'A pillared moonlit hall. Tight, brutal, nowhere to hide.',
     zone: CASTLE_HALL.id, x: CASTLE_HALL.x, z: CASTLE_HALL.z + 1, r: 12.5,
@@ -41,4 +47,4 @@ export const ARENAS: Record<ArenaId, Arena> = {
   },
 };
 
-export const ARENA_ORDER: ArenaId[] = ['plaza', 'throne', 'bridge'];
+export const ARENA_ORDER: ArenaId[] = ['pit', 'plaza', 'throne', 'bridge'];
