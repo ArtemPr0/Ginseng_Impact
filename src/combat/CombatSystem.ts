@@ -36,7 +36,7 @@ import {
 import { chainTo, steer, type Homing, type NearestQuarry } from './Homing';
 import { LootField, rollDrops } from './Loot';
 import { dressLoot } from './LootLooks';
-import { aimYaw, rayTarget, starfallAt } from './Aim';
+import { aimYaw, nearRay, rayTarget, starfallAt } from './Aim';
 import { BURST, COMBO, CYCLONE, SKILLS, type AttackDef, type BurstKind, type CrescentShape, type GroundEffectDef, type HitShape, type StarfallShape, type VolleyShape } from './Skills';
 import { comboTiming, cutSpan, heavyTiming, heroClipsOf, moveCut, skillTiming, spellCut } from '../characters/heroClips';
 import { atkMult, hpMult } from '../game/Progress';
@@ -2807,6 +2807,12 @@ export class CombatSystem {
       if (!m) break;
       marks.push(m);
       seen.add(m.id);
+    }
+    // Aimed: the volley homes on what is in the crosshair's cone (about 20 degrees either side), nearest the line first.
+    const ray = this.d.aimRay?.();
+    if (ray && marks.length < 3) {
+      const cone = nearRay(c.pos, ray.d, this.enemies.filter((e) => e.alive && !seen.has(e.id)).map((e) => ({ x: e.pos.x, z: e.pos.z, e })), shape.range, 0.35);
+      for (const p of cone.slice(0, 3 - marks.length)) { marks.push(p.e); seen.add(p.e.id); }
     }
     const sky = marks.length ? null : this.aimTarget(from, c.yaw);
     // (No ribbons while the trip volley's fly: see nextArrowTrail.)

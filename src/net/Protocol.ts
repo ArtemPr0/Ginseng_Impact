@@ -131,6 +131,8 @@ export type GameMsg =
   | { t: 'board'; l: unknown[]; ask?: 1 }
   /** A house lifted whole (telekinesis), and where it was set down. */
   | { t: 'lift'; k: string }
+  /** Host, every few seconds: every house down now (a guest puts its world right by it). */
+  | { t: 'bset'; k: string[] }
   | { t: 'land'; k: string; at: V3 }
   /** Guest → host: I hit this mob. */
   | { t: 'hit'; id: number; dmg: number; kb: number; dir: [number, number]; el: string | null; heavy: 0 | 1; crit: 0 | 1; at: V3 }

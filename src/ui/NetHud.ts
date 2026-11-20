@@ -365,7 +365,8 @@ export class NetHud {
       const dist = this.camera.position.distanceTo(this.v.set(t.x, t.y, t.z));
       this.v.set(t.x, t.y + 2.35, t.z).project(this.camera);
       const at = edgeArrow(this.v.x, this.v.y, this.v.z > 1, w, h, 48);
-      if ((at.edge && !t.edge) || (!at.edge && dist > 140)) { d.style.display = 'none'; return; }
+      // (PvP tags only near and on screen; a co-op friend is always findable, near or far, ahead or behind.)
+      if (!t.edge && (at.edge || dist > 140)) { d.style.display = 'none'; return; }
       d.style.display = 'block';
       d.style.left = `${at.x}px`;
       d.style.top = `${at.y}px`;
@@ -375,7 +376,7 @@ export class NetHud {
       const arrow = d.children[4] as HTMLElement;
       if (at.edge) arrow.style.transform = `rotate(${at.angle}rad)`;
       const pr = d.children[3] as HTMLElement;
-      const pt = t.prompt ?? (at.edge ? `${Math.round(dist)} m` : '');
+      const pt = t.prompt ?? (at.edge || dist > 60 ? `${Math.round(dist)} m` : '');
       if (pr.textContent !== pt) pr.textContent = pt;
       d.classList.toggle('down', !!t.down);
       const rank = d.children[0] as HTMLElement, name = d.children[1] as HTMLElement, fill = (d.children[2] as HTMLElement).firstChild as HTMLElement;

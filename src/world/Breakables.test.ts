@@ -770,4 +770,50 @@ describe('the same broken world on every screen (playtest 2026-11-20)', () => {
     expect((h.added[0] as { x: number }).x).toBeCloseTo(x0 + 10);
     expect(e.x).toBeCloseTo(20);
   });
+
+  it('a guest\'s rubble the host does not have goes back up once the host\'s list says so (review 2026-11-20)', () => {
+    const h = world();
+    const b = new Breakables(h);
+    const { target } = house();
+    h.add(...target.footprints);
+    const e = b.register(target);
+    b.damageAt(10, 2.4, 10, 3.2, 'burst');
+    expect(e.state).toBe('rubble');
+    b.shared(true, true);
+    b.update(2, { x: 999, z: 999 }, () => false);
+    // (The host has it standing: its list of what is down leaves it out.)
+    b.reconcile([]);
+    expect(e.state).toBe('intact');
+    expect(h.added).toContain(target.footprints[0]);
+    b.reconcile([b.keyOf(e)]);
+    expect(e.state).toBe('rubble');
+  });
+
+  it('two things at the same spot have different names', () => {
+    const h = world();
+    const b = new Breakables(h);
+    const one = house(), two = house();
+    two.target.id = 'lantern';
+    const a = b.register(one.target), c = b.register(two.target);
+    expect(b.keyOf(a)).not.toBe(b.keyOf(c));
+    expect(b.find(b.keyOf(a))).toBe(a);
+    expect(b.find(b.keyOf(c))).toBe(c);
+  });
+
+  it('a house another player was holding is set back down where it was when they go', () => {
+    const h = world();
+    const b = new Breakables(h);
+    b.shared(true, true);
+    const { target } = house();
+    h.add(...target.footprints);
+    const e = b.register(target);
+    const x0 = target.footprints[0].x;
+    b.remoteLift(b.keyOf(e), 2);
+    expect(h.added.length).toBe(0);
+    b.releaseFrom(2);
+    expect(h.added.length).toBe(1);
+    expect((h.added[0] as { x: number }).x).toBeCloseTo(x0);
+    expect(target.object.visible).toBe(true);
+  });
 });
+

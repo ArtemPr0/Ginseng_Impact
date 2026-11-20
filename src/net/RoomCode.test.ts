@@ -46,3 +46,11 @@ describe('codeFromText (playtest 2026-11-20: pasting the invite link into the co
     expect(codeFromText('hello there')).toBeNull();
   });
 });
+
+describe('codeFromText on a broken link (review 2026-11-20)', () => {
+  it('a bad escape is just not a code', async () => {
+    const { codeFromText } = await import('./RoomCode');
+    expect(codeFromText('https://x/?room=AB%E0CD')).toBeNull();
+    expect(codeFromText('https://x/?room=%')).toBeNull();
+  });
+});

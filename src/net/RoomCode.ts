@@ -44,5 +44,6 @@ export function inviteUrl(page: string, code: string): string {
 export function codeFromText(input: string): string | null {
   const t = input.trim();
   const q = t.match(/[?&]room=([^&#\s]+)/i);
-  return q ? normalizeCode(decodeURIComponent(q[1])) : normalizeCode(t);
+  if (!q) return normalizeCode(t);
+  try { return normalizeCode(decodeURIComponent(q[1])); } catch { return null; }
 }

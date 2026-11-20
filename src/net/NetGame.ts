@@ -35,6 +35,8 @@ const MOB_REFRESH = 1000;
 const MOBS_PER_MSG = 70;
 export const REVIVE_HOLD = 3;
 export const REVIVE_RANGE = 2.6;
+/** How often the host sends its whole list of houses down (ms). */
+const BSET_EVERY = 5000;
 export const COOP_DOWN = 30;
 const STORM_EVERY = 0.5;
 /** A blow from another player this recent gets the credit for a fall, a storm death. */
@@ -72,7 +74,9 @@ export interface NetWorld {
   remoteDig(m: GameMsgOf<'dig'>): void;
   /** The host's word on a house (down, or standing again). */
   remoteState(key: string, state: 'rubble' | 'intact'): void;
-  remoteLift(key: string): void;
+  remoteLift(key: string, by: number): void;
+  /** The host's list of every house down now. */
+  reconcile(keys: string[]): void;
   remoteLand(key: string, at: Pt): void;
   /** Host: the houses down now (told to a player who joins late). */
   brokenKeys(): string[];
@@ -121,6 +125,7 @@ export class NetGame implements CombatNet {
   private readonly sent = new Map<number, { key: string; at: number }>();
   private poseAt = 0;
   private mobsAt = 0;
+  private bsetAt = 0;
   private matchAt = 0;
   private lastHit: { by: number; spell: string; at: number } | null = null;
   /** Co-op: downed (seconds left before getting up next to the host), or null. */
@@ -212,10 +217,12 @@ export class NetGame implements CombatNet {
     if (now - this.poseAt >= POSE_EVERY) { this.poseAt = now; this.sendPose(); }
     if (this.role === 'host') {
       if (!this.versus && now - this.mobsAt >= MOBS_EVERY) { this.mobsAt = now; this.sendMobs(now); }
+      if (now - this.bsetAt >= BSET_EVERY) { this.bsetAt = now; this.s.send({ t: 'bset', k: this.w.brokenKeys() }); }
       if (this.match) {
         // (Health left decides a round that runs out of time.)
+        const mine = this.w.pose();
         for (const m of this.s.members) {
-          const p = m.slot === this.slot ? this.w.pose() : this.poses.get(m.slot);
+          const p = m.slot === this.slot ? mine : this.poses.get(m.slot);
           if (p) this.match.setHp(m.slot, p.max > 0 ? Math.max(0, p.hp) / p.max : 0);
         }
         this.match.update(dt);
@@ -334,6 +341,8 @@ export class NetGame implements CombatNet {
   /** The local hero fell. True: held down here until a respawn or a revive (no party switch, no wipe). */
   down(): boolean {
     if (!this.versus) {
+      // (Alone: nobody to revive you, an ordinary death.)
+      if (this.s.members.length < 2) return false;
       // (One hero each: no switching to the next on a death; a friend revives you, or you get up by the host.)
       this.downFor = COOP_DOWN;
       this.s.send({ t: 'downed', slot: this.slot, on: 1 });
@@ -419,7 +428,8 @@ export class NetGame implements CombatNet {
         if (m.ask) this.s.sendTo(from, { t: 'board', l: this.w.boardOut() });
         break;
       case 'bstate': if (from === 0 && this.role !== 'host') this.w.remoteState(m.k, m.st); break;
-      case 'lift': this.w.remoteLift(m.k); break;
+      case 'lift': this.w.remoteLift(m.k, from); break;
+      case 'bset': if (from === 0 && this.role !== 'host' && Array.isArray(m.k)) this.w.reconcile(m.k.slice(0, 2000).map(String)); break;
       case 'land': this.w.remoteLand(m.k, { x: m.at[0], y: m.at[1], z: m.at[2] }); break;
       case 'hit': {
         if (this.role !== 'host') return;

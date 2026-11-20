@@ -40,6 +40,22 @@ export function aimYaw(me: { x: number; z: number }, look: P, lock: { x: number;
 }
 
 /** A body a shot can meet: its feet at (x, y, z), radius r, height h. */
+/**
+ * What a homing shot marks when aimed down the crosshair (Moon Volley): bodies within `range` and within `maxAngle`
+ * (radians) of the camera's look laid flat, the ones nearest the line first. None behind, none wide.
+ */
+export function nearRay<T extends { x: number; z: number }>(me: { x: number; z: number }, look: P, list: readonly T[], range: number, maxAngle: number): T[] {
+  const yaw = Math.atan2(look.z, look.x);
+  const out: Array<{ b: T; a: number }> = [];
+  for (const b of list) {
+    const dx = b.x - me.x, dz = b.z - me.z;
+    if (Math.hypot(dx, dz) > range) continue;
+    const a = Math.abs(Math.atan2(Math.sin(Math.atan2(dz, dx) - yaw), Math.cos(Math.atan2(dz, dx) - yaw)));
+    if (a <= maxAngle) out.push({ b, a });
+  }
+  return out.sort((p, q) => p.a - q.a).map((p) => p.b);
+}
+
 export interface AimBody { x: number; y: number; z: number; r: number; h: number }
 
 /**

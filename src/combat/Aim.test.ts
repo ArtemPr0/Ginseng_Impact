@@ -54,3 +54,14 @@ describe('aimed attacks (playtest 2026-11-20: strikes go where the camera looks,
     expect(g.x).toBeGreaterThan(3); expect(g.x).toBeLessThan(4.6); expect(g.y).toBeCloseTo(0);
   });
 });
+
+describe('nearRay: what a homing volley marks when aimed (review 2026-11-20)', () => {
+  it('takes bodies inside the crosshair cone, nearest the line first; none behind or wide', async () => {
+    const { nearRay } = await import('./Aim');
+    const me = { x: 0, z: 0 };
+    const look = { x: 1, y: 0, z: 0 };
+    const list = [{ id: 1, x: 10, z: 0.5 }, { id: 2, x: 8, z: 3 }, { id: 3, x: -6, z: 0 }, { id: 4, x: 5, z: 9 }];
+    expect(nearRay(me, look, list, 30, 0.4).map((b) => b.id)).toEqual([1, 2]);
+    expect(nearRay(me, look, list, 9, 0.4).map((b) => b.id)).toEqual([2]);
+  });
+});

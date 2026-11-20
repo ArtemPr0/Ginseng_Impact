@@ -74,6 +74,7 @@ class FakeWorld implements NetWorld {
   remoteDig(m: { d?: number }): void { this.log.push(`dig ${m.d ?? '?'}`); }
   remoteState(k: string, st: string): void { this.log.push(`state ${k} ${st}`); }
   remoteLift(k: string): void { this.log.push(`lift ${k}`); }
+  reconcile(keys: string[]): void { this.log.push(`reconcile ${keys.join(',')}`); }
   remoteLand(k: string, at: Pt): void { this.log.push(`land ${k} ${at.x}`); }
   broken: string[] = [];
   brokenKeys(): string[] { return this.broken; }
@@ -375,6 +376,18 @@ describe('the same world on every screen (playtest 2026-11-20)', () => {
     run(400);
     expect(worlds[0].log).toContain('lift 100:20');
     expect(worlds[2].log).toContain('land 100:20 30');
+  });
+
+  it('alone in a co-op session a death is an ordinary one (nobody to revive you; review 2026-11-20)', () => {
+    const { games } = party(0);
+    expect(games[0].down()).toBe(false);
+  });
+
+  it('the host tells everyone what is down every few seconds, so a missed word is put right', () => {
+    const { worlds, run } = party(1);
+    worlds[0].broken = ['7:7'];
+    run(6000);
+    expect(worlds[1].log).toContain('reconcile 7:7');
   });
 
   it('a crater is dug as deep on every screen', () => {

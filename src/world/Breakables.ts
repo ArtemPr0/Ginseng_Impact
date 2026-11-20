@@ -267,7 +267,7 @@ export class Breakables {
   private followHost = false;
   private solo: { variants: number; blockScale: number } | null = null;
   private readonly byHome = new Map<string, Breakable>();
-  private readonly held = new Map<string, ReturnType<Breakables['hold']>>();
+  private readonly held = new Map<string, { h: ReturnType<Breakables['hold']>; by: number }>();
   /** Whether a spot is on screen (the camera's view); rebuilds wait for out of view. */
   inView: (x: number, z: number, r: number) => boolean = () => true;
   /** Where fractures come from (main swaps in the worker). */
@@ -303,7 +303,7 @@ export class Breakables {
     const b: Breakable = {
       target: t, hp: breakHp(t.size), maxHp: breakHp(t.size), state: 'intact', brokeAt: 0,
       x: p.x, z: p.z, r: t.size / 2, chunks: [], adjacent: [], group: null, batch: null, live: t.footprints.slice(), rubble: new Map(),
-      pending: [], variant: 0, home: homeOf(p.x, p.z),
+      pending: [], variant: 0, home: homeOf(p.x, p.z, t.id),
     };
     b.variant = this.isShared ? seedVariant(t.id, b.home) : Math.floor(Math.random() * 3);
     this.entries.push(b);
@@ -790,7 +790,7 @@ export class Breakables {
   find(key: string): Breakable | undefined {
     const hit = this.byHome.get(key);
     if (hit) return hit;
-    const [x, z] = key.split(':').map((v) => Number(v) / 10);
+    const [x, z] = key.split(':').slice(0, 2).map((v) => Number(v) / 10);
     if (!Number.isFinite(x) || !Number.isFinite(z)) return undefined;
     this.near(x, z, 0.5);
     return this.byHome.get(key);
@@ -814,16 +814,33 @@ export class Breakables {
   }
 
   /** Another player lifted `key` whole: it leaves the ground here too (out of sight while it flies on their screen). */
-  remoteLift(key: string): void {
+  remoteLift(key: string, by = -1): void {
     const b = this.find(key);
     if (!b || b.state !== 'intact' || this.lifted.has(b) || !b.target.object.parent) return;
-    this.held.set(key, this.hold(b));
+    this.held.set(key, { h: this.hold(b), by });
     b.target.object.visible = false;
+  }
+
+  /** Player `by` left (or the round ended) holding houses: each goes back down where it stood. */
+  releaseFrom(by?: number): void {
+    for (const [k, v] of [...this.held]) if (by === undefined || v.by === by) this.remoteLand(k, v.h.x, v.h.y, v.h.z);
+  }
+
+  /**
+   * The host's list of what is down now (every few seconds): a guest brings those down, and puts back up any rubble of
+   * its own the host does not have (from before the session, or a blow the host never had), once it is a moment old.
+   */
+  reconcile(keys: string[]): void {
+    const down = new Set(keys);
+    for (const k of keys) this.setState(k, 'rubble');
+    for (const b of this.entries) {
+      if (b.state === 'rubble' && !down.has(b.home) && !this.lifted.has(b) && this.now - b.brokeAt > RECONCILE_GRACE) this.rebuild(b);
+    }
   }
 
   /** ...and set it down at (x, y, z), its colliders with it. */
   remoteLand(key: string, x: number, y: number, z: number): void {
-    const h = this.held.get(key);
+    const h = this.held.get(key)?.h;
     const b = this.byHome.get(key);
     if (!h || !b) return;
     this.held.delete(key);
@@ -832,10 +849,13 @@ export class Breakables {
   }
 }
 
-/** A thing's name in a session: where it was registered, to a decimetre. */
-function homeOf(x: number, z: number): string {
-  return `${Math.round(x * 10)}:${Math.round(z * 10)}`;
+/** A thing's name in a session: where it was registered, to a decimetre, and what it is (two things share a spot). */
+function homeOf(x: number, z: number, id: string): string {
+  return `${Math.round(x * 10)}:${Math.round(z * 10)}:${id}`;
 }
+
+/** How old a guest's own rubble must be before the host's list can put it back up (its blow may still be on the way). */
+const RECONCILE_GRACE = 1.5;
 
 /** Which of its three ways a thing breaks first in a session: from its name and place, the same on every machine. */
 function seedVariant(id: string, home: string): number {

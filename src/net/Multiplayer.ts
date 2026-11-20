@@ -52,7 +52,9 @@ export interface MpDeps {
     shared(on: boolean, followHost?: boolean): void;
     keyOf(b: never): string;
     setState(key: string, state: 'rubble' | 'intact'): void;
-    remoteLift(key: string): void;
+    remoteLift(key: string, by?: number): void;
+    reconcile(keys: string[]): void;
+    releaseFrom(by?: number): void;
     remoteLand(key: string, x: number, y: number, z: number): void;
     entries: ReadonlyArray<{ state: string; home: string }>;
     onState?: (b: { state: string; home: string }) => void;
@@ -212,6 +214,7 @@ export class Multiplayer {
 
   private teardown(): void {
     this.release();
+    this.victory = null;
     this.net?.end();
     this.d.combat.net = null;
     this.d.game.online = false;
@@ -240,6 +243,7 @@ export class Multiplayer {
 
   private toLobby(): void {
     this.release();
+    this.victory = null;
     this.net?.end();
     this.d.combat.net = null;
     this.hud.podium(null);
@@ -252,6 +256,7 @@ export class Multiplayer {
    */
   private shareWorld(role: 'host' | 'guest' | null): void {
     const b = this.d.breakables;
+    b.releaseFrom();
     b.shared(role !== null, role === 'guest');
     if (role === null) { b.onState = undefined; b.onLift = undefined; b.onLanded = undefined; b.others = () => []; return; }
     b.onState = (x) => { if (this.playing && (x.state === 'rubble' || x.state === 'intact')) this.net?.houseState(x.home, x.state); };
@@ -333,6 +338,8 @@ export class Multiplayer {
   // ---- the match on screen ----
   private drawMatch(ms: MatchState | null): void {
     const s = this.session!;
+    // (The winner's moment has the screen to itself.)
+    if (this.victory) { this.hud.match(null); this.hud.board(null); this.hud.storm(false); return; }
     if (!ms) { this.hud.match(null); this.hud.countdown(null); this.hud.death(null); this.hud.board(null); this.hud.storm(false); return; }
     const me = ms.p[s.slot];
     const nm = (slot: number) => s.member(slot)?.name ?? `P${slot + 1}`;
@@ -419,7 +426,7 @@ export class Multiplayer {
     // (A remote winner keeps moving a little: the camera follows where they are drawn.)
     const r = this.remotes.get(v.slot);
     if (r?.last) { v.v.at.x = r.at.x; v.v.at.y = r.at.y; v.v.at.z = r.at.z; }
-    if (v.v.done) { this.victory = null; this.showPodium(v.ms); }
+    if (v.v.done) { this.victory = null; if (this.session) this.showPodium(v.ms); }
   }
 
   /** The victory's camera over the game's, while it plays. */
@@ -540,7 +547,7 @@ export class Multiplayer {
           if (!(n.mode === 'duo' && mine === theirs)) r.rival = d.combat.addRival(slot, r.name, 1000, 0.55, 1.8);
         }
       },
-      remoteGone(slot) { const r = self.remotes.get(slot); if (r) { self.dropRemote(r); self.remotes.delete(slot); } },
+      remoteGone(slot) { const r = self.remotes.get(slot); if (r) { self.dropRemote(r); self.remotes.delete(slot); } d.breakables.releaseFrom(slot); },
       remoteCast(slot, m) {
         const r = self.remote(slot);
         const hero = ROSTER[r.hero]?.id ?? 'knight';
@@ -552,7 +559,8 @@ export class Multiplayer {
       remoteBreak(m) { applyBreak(d.breakables, m); },
       remoteDig(m) { d.dig(m.at[0], m.at[2], m.r, m.d ?? 0.6, m.sc); },
       remoteState: (k, st) => d.breakables.setState(k, st),
-      remoteLift: (k) => d.breakables.remoteLift(k),
+      remoteLift: (k, by) => d.breakables.remoteLift(k, by),
+      reconcile: (k) => d.breakables.reconcile(k),
       remoteLand: (k, at) => d.breakables.remoteLand(k, at.x, at.y, at.z),
       brokenKeys: () => d.breakables.entries.filter((e) => e.state === 'rubble').map((e) => e.home),
       boardOut: () => { this.ladder.touch(this.name, this.rank.rank, this.rank.tier); return this.ladder.share(); },
@@ -703,6 +711,7 @@ export class BotWorld implements NetWorld {
   remoteDig(): void {}
   remoteState(): void {}
   remoteLift(): void {}
+  reconcile(): void {}
   remoteLand(): void {}
   brokenKeys(): string[] { return []; }
   boardOut(): unknown[] { return [{ id: `bot-${this.i}`, name: `Bot ${this.i + 1}`, rank: 1 + this.i * 7, tier: '', wins: this.i, rounds: this.i * 3, kills: this.i * 4, matches: this.i + 1, seen: Date.now() }]; }
