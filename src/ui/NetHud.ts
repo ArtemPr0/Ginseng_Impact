@@ -397,8 +397,13 @@ export class NetHud {
 
   countdown(n: string | null): void {
     this.countEl.classList.toggle('on', !!n);
+    // (A banner, not a digit: one line, smaller, not pulsing.)
+    this.countEl.classList.toggle('long', !!n && n.length > 3);
     if (n && this.countEl.textContent !== n) this.countEl.textContent = n;
   }
+
+  /** The winner's moment: nothing else on screen (no streak calls over VICTORY). */
+  cinematic(on: boolean): void { this.root.classList.toggle('cinematic', on); }
 
   call(text: string, sub = ''): void {
     this.callEl.replaceChildren(document.createTextNode(text));

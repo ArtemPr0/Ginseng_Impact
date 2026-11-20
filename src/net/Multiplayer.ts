@@ -215,6 +215,7 @@ export class Multiplayer {
   private teardown(): void {
     this.release();
     this.victory = null;
+    this.hud.cinematic(false);
     this.net?.end();
     this.d.combat.net = null;
     this.d.game.online = false;
@@ -244,6 +245,7 @@ export class Multiplayer {
   private toLobby(): void {
     this.release();
     this.victory = null;
+    this.hud.cinematic(false);
     this.net?.end();
     this.d.combat.net = null;
     this.hud.podium(null);
@@ -339,6 +341,7 @@ export class Multiplayer {
   private drawMatch(ms: MatchState | null): void {
     const s = this.session!;
     // (The winner's moment has the screen to itself.)
+    this.hud.cinematic(!!this.victory);
     if (this.victory) { this.hud.match(null); this.hud.board(null); this.hud.storm(false); return; }
     if (!ms) { this.hud.match(null); this.hud.countdown(null); this.hud.death(null); this.hud.board(null); this.hud.storm(false); return; }
     const me = ms.p[s.slot];

@@ -83,6 +83,8 @@
 .nh-count { position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%); font-family: var(--font-title); font-size: 120px; color: #fff;
   text-shadow: 0 0 30px var(--electric), 0 0 60px var(--cobalt); display: none; }
 .nh-count.on { display: block; animation: nh-pop 0.9s ease-out infinite; }
+.nh-count.long { font-size: clamp(22px, 4.4vw, 46px); letter-spacing: 0.16em; white-space: nowrap; top: 40%; animation: none; }
+#net-hud.cinematic :is(.nh-call, .nh-feed, .nh-tag, .nh-count, .nh-death, .nh-match) { display: none !important; }
 @keyframes nh-pop { 0% { transform: translate(-50%, -50%) scale(1.5); opacity: 0.2; } 30% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { opacity: 0.85; } }
 .nh-call { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); font-family: var(--font-title); font-size: 40px; letter-spacing: 0.2em; color: #ffd060;
   text-shadow: 0 0 16px rgba(255, 140, 40, 0.8), 0 2px 2px #000; opacity: 0; transition: opacity 0.2s; white-space: nowrap; }
