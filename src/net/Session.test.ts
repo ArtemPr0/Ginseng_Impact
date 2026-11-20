@@ -53,27 +53,35 @@ describe('a multiplayer session', () => {
     expect(g.endReason).toBe('not-found');
   });
 
-  it('carries heroes, ready ticks and map votes to the host; the host picks the mode and starts when all are ready', () => {
+  it('the host picks everything (mode, arena) and starts when they like; each player picks their own hero (playtest 2026-11-20)', () => {
     const { host, guests, run } = rig(2);
     run();
     guests[0].setHero(2);
     guests[0].vote('throne');
-    guests[1].vote('throne');
     host.setMode('ffa');
+    host.setArena('bridge');
     run();
     expect(host.members[1].hero).toBe(2);
     expect(guests[1].mode).toBe('ffa');
-    expect(host.canStart).toBe(false);
-    for (const g of guests) g.setReady(true);
-    run();
+    expect(guests[1].arenaPick).toBe('bridge');
+    // (No ready ticks to wait for.)
     expect(host.canStart).toBe(true);
+    expect(guests[0].canStart).toBe(false);
     let started: unknown = null;
     guests[1].onStart((s) => { started = s; });
     host.start();
     run();
     expect(host.phase).toBe('playing');
     expect(guests[0].phase).toBe('playing');
-    expect(started).toMatchObject({ mode: 'ffa', arena: 'throne' });
+    expect(started).toMatchObject({ mode: 'ffa', arena: 'bridge' });
+  });
+
+  it('a guest cannot pick the arena', () => {
+    const { host, guests, run } = rig(1);
+    run();
+    guests[0].setArena('throne');
+    run();
+    expect(host.arenaPick).toBe('pit');
   });
 
   it('splits 2v2 teams evenly, and the host can move people across', () => {

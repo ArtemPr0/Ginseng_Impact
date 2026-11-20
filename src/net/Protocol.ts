@@ -127,6 +127,8 @@ export type GameMsg =
   | { t: 'dig'; at: V3; r: number; d?: number; sc?: 'burnt' | 'frozen' }
   /** Host: a house (Breakables.keyOf) came down or stands again; everyone follows. */
   | { t: 'bstate'; k: string; st: 'rubble' | 'intact' }
+  /** A player's leaderboard (Board.share): their own line and the best they know; `ask`: send yours back. */
+  | { t: 'board'; l: unknown[]; ask?: 1 }
   /** A house lifted whole (telekinesis), and where it was set down. */
   | { t: 'lift'; k: string }
   | { t: 'land'; k: string; at: V3 }

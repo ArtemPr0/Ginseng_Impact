@@ -76,6 +76,9 @@ export interface NetWorld {
   remoteLand(key: string, at: Pt): void;
   /** Host: the houses down now (told to a player who joins late). */
   brokenKeys(): string[];
+  /** The leaderboard lines this player shares, and lines another brought (Board). */
+  boardOut(): unknown[];
+  boardIn(lines: unknown[]): void;
   /** A remote player's position as drawn. */
   remoteAt(slot: number): Pt | null;
   // ---- mobs ----
@@ -411,6 +414,10 @@ export class NetGame implements CombatNet {
       case 'shot': this.w.remoteShot(m); break;
       case 'break': this.w.remoteBreak(m); break;
       case 'dig': this.w.remoteDig(m); break;
+      case 'board':
+        this.w.boardIn(Array.isArray(m.l) ? m.l.slice(0, 60) : []);
+        if (m.ask) this.s.sendTo(from, { t: 'board', l: this.w.boardOut() });
+        break;
       case 'bstate': if (from === 0 && this.role !== 'host') this.w.remoteState(m.k, m.st); break;
       case 'lift': this.w.remoteLift(m.k); break;
       case 'land': this.w.remoteLand(m.k, { x: m.at[0], y: m.at[1], z: m.at[2] }); break;
@@ -645,6 +652,8 @@ export class NetGame implements CombatNet {
   private joined(slot: number): void {
     const m = this.s.member(slot);
     this.w.toast(`${m?.name ?? 'A friend'} joined`, m?.color);
+    // (Boards swap on meeting: the leaderboard spreads player to player.)
+    this.s.sendTo(slot, { t: 'board', l: this.w.boardOut(), ask: 1 });
     // (A late joiner learns which houses are down: what blocks them is what blocks everyone.)
     if (this.role === 'host') for (const k of this.w.brokenKeys()) this.s.sendTo(slot, { t: 'bstate', k, st: 'rubble' });
     if (this.role === 'host' && this.s.phase === 'playing') {

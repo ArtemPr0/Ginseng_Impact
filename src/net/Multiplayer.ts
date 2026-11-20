@@ -22,7 +22,9 @@ import { PeerTransport } from './PeerTransport';
 import { MODE_NAMES, NET_VERSION, type ArenaId, SLOT_COLORS, TEAM_COLORS, TEAM_NAMES, type GameMsgOf, type PoseMsg } from './Protocol';
 import { RemotePlayer } from './RemotePlayers';
 import { PVP } from './PvpTuning';
-import { codeFromSearch, inviteUrl, makeCode, normalizeCode, peerIdFor } from './RoomCode';
+import { codeFromSearch, codeFromText, inviteUrl, makeCode, peerIdFor } from './RoomCode';
+import { Board } from './Board';
+import { copyText } from '../ui/copyText';
 import { Session, type EndReason } from './Session';
 import { LoopbackHub, type Transport } from './Transport';
 import { Match, ROUND_TIME, stormRadius, type MatchState } from './Match';
@@ -77,6 +79,8 @@ export interface MpDeps {
 export class Multiplayer {
   readonly hud: NetHud;
   readonly rank = new ArenaRank(safeStorage());
+  /** Everyone this player has played with (and everyone they had met): the leaderboard. */
+  readonly ladder = new Board(safeStorage());
   session: Session | null = null;
   net: NetGame | null = null;
   private stage: 'home' | 'connecting' | 'lobby' = 'home';
@@ -122,12 +126,11 @@ export class Multiplayer {
     h.onLeave = () => this.leave();
     h.onStart = () => this.session?.start();
     h.onMode = (m) => this.session?.setMode(m);
-    h.onArena = (a) => this.session?.vote(a);
+    h.onArena = (a) => this.session?.setArena(a);
     h.onHero = (i) => this.session?.setHero(i);
-    h.onReady = (on) => this.session?.setReady(on);
     h.onTeam = (slot, t) => this.session?.setTeam(slot, t);
     h.onKick = (slot) => this.session?.kick(slot);
-    h.onCopy = () => { void navigator.clipboard?.writeText(inviteUrl(location.href, this.code)).catch(() => {}); };
+    h.onCopy = (what) => copyText(what === 'code' ? this.code : this.invite);
     h.onChat = (t) => this.net?.say(t);
     h.onRematch = () => this.net?.voteAgain();
     h.onToLobby = () => { this.session?.toLobby(); this.toLobby(); };
@@ -135,6 +138,9 @@ export class Multiplayer {
     const room = codeFromSearch(location.search);
     if (room) { this.code = room; this.hud.openLobby(); }
   }
+
+  /** The link a friend opens to join this room. */
+  get invite(): string { return inviteUrl(location.href, this.code); }
 
   get online(): boolean { return !!this.session && this.session.phase !== 'ended'; }
   get playing(): boolean { return this.session?.phase === 'playing'; }
@@ -155,7 +161,7 @@ export class Multiplayer {
 
   private join(raw: string, name: string): void {
     this.setName(name);
-    const code = normalizeCode(raw);
+    const code = codeFromText(raw);
     if (!code) { this.error = 'A room code is 5 letters'; return; }
     this.code = code;
     this.stage = 'connecting';
@@ -291,6 +297,9 @@ export class Multiplayer {
         stage: this.stage, code: this.code, isHost: !!s?.isHost, members: s?.members ?? [], mySlot: s?.slot ?? -1, mode: s?.mode ?? 'coop',
         canStart: !!s?.canStart && (s.mode === 'coop' || s.members.length >= 2), rank: { rank: this.rank.rank, tier: this.rank.tier, toNext: this.rank.toNext },
         error: this.error || (s?.phase === 'connecting' ? '' : ''), name: this.name,
+        arena: s?.arenaPick ?? 'pit', hostName: s?.member(0)?.name ?? 'the host', invite: this.code ? this.invite : '',
+        board: this.ladder.top(12).map((e) => ({ name: e.name, rank: e.rank, tier: e.tier, wins: e.wins, matches: e.matches, me: e.id === this.ladder.me.id })),
+        boardSize: this.ladder.size,
       });
     }
     if (!s || !this.net) return;
@@ -361,6 +370,10 @@ export class Multiplayer {
     const awards = Match.from(structuredClone(ms)).podium().awards.map((a) => ({ ...a, name: nm(a.slot), color: col(a.slot) }));
     const me = ms.p[s.slot];
     const r = me ? this.rank.record({ won, kills: me.kills, assists: me.assists, awards: awards.filter((a) => a.slot === s.slot).length, mode: ms.mode }) : null;
+    if (me) {
+      const rounds = ms.mode === 'duo' ? ms.roundWins[s.member(s.slot)?.team ?? 0] ?? 0 : me.score;
+      this.ladder.recordMatch({ name: this.name, rank: this.rank.rank, tier: this.rank.tier, won, rounds, kills: me.kills });
+    }
     this.hud.podium({
       title: ms.mode === 'duo' ? `TEAM ${TEAM_NAMES[s.member(win[0] ?? 0)?.team ?? 0].toUpperCase()} WINS` : won ? 'VICTORY' : `${nm(win[0] ?? order[0]).toUpperCase()} WINS`,
       places: order.slice(0, 3).map((slot) => ({ name: nm(slot), color: col(slot), line: `${ms.p[slot].kills} kills · ${Math.round(ms.p[slot].damage)} dmg` })),
@@ -533,6 +546,8 @@ export class Multiplayer {
       remoteLift: (k) => d.breakables.remoteLift(k),
       remoteLand: (k, at) => d.breakables.remoteLand(k, at.x, at.y, at.z),
       brokenKeys: () => d.breakables.entries.filter((e) => e.state === 'rubble').map((e) => e.home),
+      boardOut: () => { this.ladder.touch(this.name, this.rank.rank, this.rank.tier); return this.ladder.share(); },
+      boardIn: (l) => this.ladder.merge(l),
       remoteAt(slot) { const r = self.remotes.get(slot); return r?.last ? r.at : null; },
       mobs: () => d.combat.enemies,
       enemyByNet: (id) => d.combat.enemyByNet(id),
@@ -616,8 +631,7 @@ export class Multiplayer {
       const s = this.session;
       if (!s || s.members.length < n + 1) { setTimeout(go, 200); return; }
       s.setMode(mode);
-      if (arena) s.vote(arena);
-      for (const b of this.bots) b.s.setReady(true);
+      if (arena) s.setArena(arena);
       setTimeout(() => this.session?.start(), 400);
     };
     setTimeout(go, 300);
@@ -682,6 +696,8 @@ export class BotWorld implements NetWorld {
   remoteLift(): void {}
   remoteLand(): void {}
   brokenKeys(): string[] { return []; }
+  boardOut(): unknown[] { return [{ id: `bot-${this.i}`, name: `Bot ${this.i + 1}`, rank: 1 + this.i * 7, tier: '', wins: this.i, rounds: this.i * 3, kills: this.i * 4, matches: this.i + 1, seen: Date.now() }]; }
+  boardIn(): void {}
   remoteAt(slot: number): Pt | null { return this.at.get(slot) ?? null; }
   mobs(): Enemy[] { return this.enemies; }
   enemyByNet(): Enemy | undefined { return undefined; }

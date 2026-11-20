@@ -35,3 +35,14 @@ describe('room codes', () => {
     expect(url).toBe('https://artempr0.itch.io/cobalt-reverie?x=1&room=ABCDE');
   });
 });
+
+describe('codeFromText (playtest 2026-11-20: pasting the invite link into the code box)', () => {
+  it('takes a code, or the room out of a whole invite link', async () => {
+    const { codeFromText } = await import('./RoomCode');
+    expect(codeFromText('abcde')).toBe('ABCDE');
+    expect(codeFromText('https://html.itch.zone/html/123/index.html?room=QWERT')).toBe('QWERT');
+    expect(codeFromText('  https://x.io/game?at=1&room=zxcvb#top ')).toBe('ZXCVB');
+    expect(codeFromText('https://x.io/game')).toBeNull();
+    expect(codeFromText('hello there')).toBeNull();
+  });
+});

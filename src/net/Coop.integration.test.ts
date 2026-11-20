@@ -77,6 +77,10 @@ class FakeWorld implements NetWorld {
   remoteLand(k: string, at: Pt): void { this.log.push(`land ${k} ${at.x}`); }
   broken: string[] = [];
   brokenKeys(): string[] { return this.broken; }
+  boardLines: unknown[] = [{ id: 'own' }];
+  boardsIn: unknown[][] = [];
+  boardOut(): unknown[] { return this.boardLines; }
+  boardIn(l: unknown[]): void { this.boardsIn.push(l); }
   remoteAt(slot: number): Pt | null { return this.remotes.get(slot) ?? null; }
   mobs(): Enemy[] { return this.enemies; }
   enemyByNet(id: number): Enemy | undefined { return this.enemies.find((e) => e.netId === id); }
@@ -392,6 +396,15 @@ describe('the same world on every screen (playtest 2026-11-20)', () => {
     for (let t = 0; t < 600; t += 1000 / 60) { hub.advance(1000 / 60); g.update(1 / 60); }
     expect(w.log).toContain('state 100:20 rubble');
     void sessions;
+  });
+});
+
+describe('the leaderboard spreads by meeting (playtest 2026-11-20)', () => {
+  it('everyone in a session swaps their board with everyone else', () => {
+    const { worlds } = party(2);
+    worlds.forEach((w, i) => { w.boardLines = [{ id: `p${i}` }]; });
+    // (Each machine hears once from each of the other two.)
+    for (const w of worlds) expect(w.boardsIn.length).toBe(2);
   });
 });
 

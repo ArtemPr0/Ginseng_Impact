@@ -32,6 +32,13 @@ export interface LobbyView {
   rank: { rank: number; tier: string; toNext: number };
   error: string;
   name: string;
+  /** The host's picks, shown to everyone. */
+  arena: ArenaId;
+  hostName: string;
+  invite: string;
+  /** The leaderboard (Board.top): you and everyone you have played with. */
+  board: Array<{ name: string; rank: number; tier: string; wins: number; matches: number; me: boolean }>;
+  boardSize: number;
 }
 
 export interface TagView { x: number; y: number; z: number; name: string; color: number; hp: number; max: number; rank?: number; bounty?: boolean; down?: boolean; show: boolean }
@@ -76,6 +83,8 @@ export class NetHud {
   private lastPodium = '';
   private nameDraft = '';
   private codeDraft = '';
+  private boardOpen = false;
+  private copied: 'link' | 'code' | 'failed' | null = null;
 
   onHost?: (name: string) => void;
   onJoin?: (code: string, name: string) => void;
@@ -84,10 +93,10 @@ export class NetHud {
   onMode?: (m: GameMode) => void;
   onArena?: (a: ArenaId) => void;
   onHero?: (h: number) => void;
-  onReady?: (on: boolean) => void;
   onTeam?: (slot: number, team: 0 | 1) => void;
   onKick?: (slot: number) => void;
-  onCopy?: () => void;
+  /** Copies the invite link (or the code): whether it reached the clipboard. */
+  onCopy?: (what: 'link' | 'code') => boolean;
   onClose?: () => void;
   onChat?: (text: string) => void;
   onRematch?: () => void;
@@ -124,6 +133,7 @@ export class NetHud {
   openLobby(): void {
     this.lobby.classList.add('open');
     this.lastLobby = '';
+    this.copied = null;
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
@@ -147,8 +157,15 @@ export class NetHud {
     if (keepCode !== undefined) this.codeDraft = keepCode;
     c.replaceChildren();
     c.append(el('div', 'nh-h1', 'PLAY WITH FRIENDS'), el('div', 'nh-sub', 'Co-op adventure · Free-for-all · 2v2 rounds · up to 4 players'));
-    c.append(el('div', 'nh-rankline', `Arena rank ${v.rank.rank} · ${v.rank.tier} · ${Math.round(v.rank.toNext * 100)}% to next`));
+    const rankRow = el('div', 'nh-row nh-rankrow');
+    rankRow.append(el('div', 'nh-rankline', `Arena rank ${v.rank.rank} · ${v.rank.tier} · ${Math.round(v.rank.toNext * 100)}% to next`));
+    const boardBtn = el('button', `nh-btn small${this.boardOpen ? ' on' : ''}`, this.boardOpen ? 'HIDE LEADERBOARD' : `LEADERBOARD (${v.boardSize})`);
+    boardBtn.addEventListener('click', () => { this.boardOpen = !this.boardOpen; this.lastLobby = ''; this.renderLobby(v); });
+    rankRow.append(boardBtn);
+    c.append(rankRow);
+    if (this.boardOpen) c.append(this.leaderboard(v));
     if (v.stage === 'home') {
+      c.append(el('div', 'nh-steps', '1 · Host a room    2 · Send your friends the code or the link    3 · Everyone picks a hero    4 · The host starts'));
       const name = el('input', 'nh-input name');
       name.value = this.nameDraft || v.name;
       name.maxLength = 16;
@@ -158,10 +175,11 @@ export class NetHud {
       const host = el('button', 'nh-btn hot', 'HOST A ROOM');
       host.addEventListener('click', () => this.onHost?.(name.value.trim() || v.name));
       const code = el('input', 'nh-input code');
-      code.maxLength = 7;
-      code.placeholder = 'CODE';
+      // (A whole invite link can be pasted here too.)
+      code.maxLength = 300;
+      code.placeholder = 'CODE OR LINK';
       code.value = this.codeDraft || v.code;
-      code.addEventListener('input', () => { code.value = code.value.toUpperCase(); });
+      code.addEventListener('input', () => { if (!code.value.includes('/')) code.value = code.value.toUpperCase(); });
       const join = el('button', 'nh-btn', 'JOIN');
       const doJoin = () => this.onJoin?.(code.value, name.value.trim() || v.name);
       join.addEventListener('click', doJoin);
@@ -182,22 +200,41 @@ export class NetHud {
       const r = el('div', 'nh-row'); r.append(cancel); c.append(r);
       return;
     }
-    // In the lobby.
-    c.append(el('div', 'nh-label', 'ROOM CODE'), el('div', 'nh-code', v.code));
+    // In the lobby: the code, and ways to send it.
+    const codeBox = el('div', 'nh-codebox');
+    codeBox.append(el('div', 'nh-label', 'ROOM CODE'), el('div', 'nh-code', v.code));
     const rowC = el('div', 'nh-row');
-    const copy = el('button', 'nh-btn', 'COPY INVITE LINK');
-    copy.addEventListener('click', () => { this.onCopy?.(); copy.textContent = 'COPIED'; });
-    rowC.append(copy);
-    c.append(rowC);
-    // Mode.
-    c.append(el('div', 'nh-label', v.isHost ? 'MODE' : 'MODE (THE HOST PICKS)'));
+    const copyLink = el('button', 'nh-btn', this.copied === 'link' ? 'LINK COPIED ✓' : 'COPY INVITE LINK');
+    const copyCode = el('button', 'nh-btn', this.copied === 'code' ? 'CODE COPIED ✓' : 'COPY CODE');
+    const copy = (what: 'link' | 'code') => {
+      this.copied = this.onCopy?.(what) ? what : 'failed';
+      this.lastLobby = '';
+      this.renderLobby(v);
+      if (this.copied === 'failed') (this.card.querySelector('input.nh-link') as HTMLInputElement | null)?.select();
+    };
+    copyLink.addEventListener('click', () => copy('link'));
+    copyCode.addEventListener('click', () => copy('code'));
+    rowC.append(copyLink, copyCode);
+    codeBox.append(rowC);
+    if (this.copied === 'failed' && v.invite) {
+      // (Nothing could copy: the link, selected, for Ctrl/Cmd+C.)
+      const link = el('input', 'nh-input nh-link');
+      link.readOnly = true;
+      link.value = v.invite;
+      link.addEventListener('focus', () => link.select());
+      codeBox.append(el('div', 'nh-err', 'Your browser blocked copying: press Ctrl+C (Cmd+C on a Mac) to copy the link'), link);
+    }
+    c.append(codeBox);
+    // Mode: the host picks.
+    c.append(el('div', 'nh-label', v.isHost ? 'MODE' : `MODE · ${v.hostName.toUpperCase()} PICKS`));
     const modes = el('div', 'nh-modes');
     const blurbs: Record<GameMode, string> = {
       coop: 'Explore the kingdom together. Tougher mobs, everyone gets their own loot, revive fallen friends.',
-      ffa: 'Everyone for themselves. First to 15 kills. Throw houses at your friends.',
-      duo: 'Two teams of two. Last team standing takes the round. First to 4 rounds.',
+      ffa: 'Everyone for themselves. One life a round: last one standing takes it. First to 3 rounds.',
+      duo: 'Two teams of two. Revive your teammate; last team standing takes the round. First to 3 rounds.',
     };
     for (const m of ['coop', 'ffa', 'duo'] as GameMode[]) {
+      if (!v.isHost && v.mode !== m) continue;
       const card = el('div', `nh-card${v.mode === m ? ' on' : ''}${v.isHost ? '' : ' locked'}`);
       card.append(el('div', 'nh-card-t', MODE_NAMES[m].toUpperCase()), el('div', 'nh-card-b', blurbs[m]));
       if (v.isHost) card.addEventListener('click', () => this.onMode?.(m));
@@ -205,32 +242,32 @@ export class NetHud {
     }
     c.append(modes);
     if (v.mode !== 'coop') {
-      c.append(el('div', 'nh-label', 'ARENA (VOTE)'));
+      c.append(el('div', 'nh-label', v.isHost ? 'ARENA' : `ARENA · ${v.hostName.toUpperCase()} PICKS`));
       const arenas = el('div', 'nh-arenas');
-      const me = v.members.find((m) => m.slot === v.mySlot);
       for (const id of ARENA_ORDER) {
+        if (!v.isHost && v.arena !== id) continue;
         const a = ARENAS[id];
-        const votes = v.members.filter((m) => m.vote === id).length;
-        const card = el('div', `nh-card${me?.vote === id ? ' on' : ''}`);
-        card.append(el('div', 'nh-card-t', a.name.toUpperCase()), el('div', 'nh-card-b', a.blurb), el('div', 'nh-votes', votes ? `${votes} vote${votes > 1 ? 's' : ''}` : ''));
-        card.addEventListener('click', () => this.onArena?.(id));
+        const card = el('div', `nh-card${v.arena === id ? ' on' : ''}${v.isHost ? '' : ' locked'}`);
+        card.append(el('div', 'nh-card-t', a.name.toUpperCase()), el('div', 'nh-card-b', a.blurb));
+        if (v.isHost) card.addEventListener('click', () => this.onArena?.(id));
         arenas.appendChild(card);
       }
       c.append(arenas);
     }
-    // Players.
-    c.append(el('div', 'nh-label', 'PLAYERS'));
+    // Players: everyone picks their own hero (kept all game: no swapping while playing together).
+    c.append(el('div', 'nh-label', `PLAYERS · ${v.members.length}/4 · PICK YOUR HERO`));
     const slots = el('div', 'nh-slots');
     for (let s = 0; s < 4; s++) {
       const m = v.members.find((x) => x.slot === s);
       if (!m) { slots.appendChild(el('div', 'nh-slot empty', 'WAITING FOR A FRIEND')); continue; }
-      const box = el('div', 'nh-slot');
+      const box = el('div', `nh-slot${m.slot === v.mySlot ? ' me' : ''}`);
       const nm = el('div', 'nh-slot-name');
       const dot = el('span', 'nh-dot');
       const color = v.mode === 'duo' ? TEAM_COLORS[m.team] : m.color;
       dot.style.color = hex(color);
-      nm.append(dot, el('span', '', m.name + (m.slot === v.mySlot ? ' (you)' : '')));
-      box.append(nm, el('div', 'nh-slot-meta', `${ROSTER[m.hero]?.name ?? ''} · rank ${m.rank}${m.slot === 0 ? ' · host' : ` · ${m.ping} ms`}${m.ready ? ' · READY' : ''}`));
+      nm.append(dot, el('span', 'nh-slot-who', m.name + (m.slot === v.mySlot ? ' (you)' : '')));
+      box.append(nm, el('div', 'nh-slot-hero', ROSTER[m.hero]?.name ?? ''),
+        el('div', 'nh-slot-meta', `Rank ${m.rank}${m.slot === 0 ? ' · host' : ` · ${m.ping} ms`}`));
       if (m.slot === v.mySlot) {
         const heroes = el('div', 'nh-heroes');
         ROSTER.forEach((h, i) => {
@@ -240,36 +277,49 @@ export class NetHud {
         });
         box.append(heroes);
       }
+      const tools = el('div', 'nh-heroes');
       if (v.mode === 'duo') {
         const t = el('button', 'nh-btn nh-hero', `TEAM ${TEAM_NAMES[m.team].toUpperCase()}`);
         t.style.color = hex(TEAM_COLORS[m.team]);
         if (v.isHost) t.addEventListener('click', () => this.onTeam?.(m.slot, m.team === 0 ? 1 : 0)); else t.disabled = true;
-        box.append(t);
+        tools.append(t);
       }
       if (v.isHost && m.slot !== 0) {
         const k = el('button', 'nh-btn nh-hero', 'KICK');
         k.addEventListener('click', () => this.onKick?.(m.slot));
-        box.append(k);
+        tools.append(k);
       }
+      if (tools.childElementCount) box.append(tools);
       slots.appendChild(box);
     }
     c.append(slots);
-    const me = v.members.find((m) => m.slot === v.mySlot);
     const rowA = el('div', 'nh-row');
     if (v.isHost) {
-      const start = el('button', 'nh-btn hot', v.members.length < 2 && v.mode !== 'coop' ? 'NEED 2 PLAYERS' : v.canStart ? 'START' : 'WAITING FOR READY');
-      start.disabled = !v.canStart || (v.mode !== 'coop' && v.members.length < 2);
+      const need = v.mode !== 'coop' && v.members.length < 2;
+      const start = el('button', 'nh-btn hot', need ? 'NEED 2 PLAYERS' : 'START');
+      start.disabled = !v.canStart || need;
       start.addEventListener('click', () => this.onStart?.());
       rowA.append(start);
-    } else {
-      const ready = el('button', `nh-btn ${me?.ready ? 'on' : 'hot'}`, me?.ready ? 'READY ✓' : 'READY');
-      ready.addEventListener('click', () => this.onReady?.(!me?.ready));
-      rowA.append(ready);
-    }
+    } else rowA.append(el('div', 'nh-wait', `Waiting for ${v.hostName} to start…`));
     const leave = el('button', 'nh-btn', 'LEAVE');
     leave.addEventListener('click', () => this.onLeave?.());
     rowA.append(leave);
     c.append(rowA, el('div', 'nh-err', v.error));
+  }
+
+  /** The leaderboard: you and everyone you have played with (and everyone they had met). */
+  private leaderboard(v: LobbyView): HTMLElement {
+    const box = el('div', 'nh-ladder');
+    box.append(el('div', 'nh-card-b', 'You and everyone you have played with (and everyone they had met), swapped whenever you play together.'));
+    const t = el('div', 'nh-ladder-rows');
+    v.board.forEach((e, i) => {
+      const r = el('div', `nh-ladder-row${e.me ? ' me' : ''}`);
+      r.append(el('span', 'nh-ladder-n', `${i + 1}`), el('span', 'nh-ladder-name', e.name + (e.me ? ' (you)' : '')),
+        el('span', '', `Rank ${e.rank}${e.tier ? ` ${e.tier}` : ''}`), el('span', '', `${e.wins} wins`), el('span', '', `${e.matches} played`));
+      t.append(r);
+    });
+    box.append(t);
+    return box;
   }
 
   // ---- in game ----

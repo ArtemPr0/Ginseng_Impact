@@ -39,7 +39,7 @@ type Wire =
   | { t: 'hello'; ver: string; name: string; hero: number; rank: number }
   | { t: 'welcome'; slot: number }
   | { t: 'deny'; why: EndReason }
-  | { t: 'roster'; members: Member[]; mode: GameMode }
+  | { t: 'roster'; members: Member[]; mode: GameMode; arena?: ArenaId }
   | { t: 'prefs'; hero?: number; ready?: boolean; vote?: ArenaId; name?: string }
   | { t: 'start'; info: StartInfo }
   | { t: 'lobby' }
@@ -57,6 +57,8 @@ export class Session {
   slot = -1;
   members: Member[] = [];
   mode: GameMode = 'coop';
+  /** The arena the host picked (PvP). */
+  arenaPick: ArenaId = ARENAS[0];
   phase: Phase = 'connecting';
   endReason: EndReason | null = null;
   started: StartInfo | null = null;
@@ -85,7 +87,8 @@ export class Session {
 
   get isHost(): boolean { return this.role === 'host'; }
   get me(): Member | undefined { return this.members.find((m) => m.slot === this.slot); }
-  get canStart(): boolean { return this.isHost && this.phase === 'lobby' && this.members.every((m) => m.ready); }
+  /** The host starts when they like (playtest 2026-11-20: the host picks everything; no ready ticks to wait on). */
+  get canStart(): boolean { return this.isHost && this.phase === 'lobby'; }
   member(slot: number): Member | undefined { return this.members.find((m) => m.slot === slot); }
 
   onGame(fn: (from: number, m: GameMsg, chan: Chan) => void): void { this.fns.game.push(fn); }
@@ -108,6 +111,13 @@ export class Session {
     this.shareRoster();
   }
 
+  /** The host picks the arena (no votes). */
+  setArena(a: ArenaId): void {
+    if (!this.isHost || this.phase !== 'lobby' || !ARENAS.includes(a)) return;
+    this.arenaPick = a;
+    this.shareRoster();
+  }
+
   setTeam(slot: number, team: 0 | 1): void {
     if (!this.isHost) return;
     const m = this.member(slot);
@@ -123,14 +133,9 @@ export class Session {
     this.dropPeer(peer);
   }
 
-  /** The arena with the most votes (ties: the host's vote, then the first listed). */
+  /** The arena the match is in: the host's pick. */
   arena(): ArenaId {
-    const n = new Map<ArenaId, number>();
-    for (const m of this.members) if (m.vote) n.set(m.vote, (n.get(m.vote) ?? 0) + 1);
-    let best: ArenaId = this.members[0]?.vote ?? ARENAS[0];
-    let bestN = n.get(best) ?? 0;
-    for (const a of ARENAS) if ((n.get(a) ?? 0) > bestN) { best = a; bestN = n.get(a)!; }
-    return best;
+    return this.arenaPick;
   }
 
   start(): void {
@@ -204,7 +209,7 @@ export class Session {
   }
 
   private shareRoster(): void {
-    const msg: Wire = { t: 'roster', members: this.members, mode: this.mode };
+    const msg: Wire = { t: 'roster', members: this.members, mode: this.mode, arena: this.arenaPick };
     for (const peer of this.peerOf.values()) this.t.send(peer, 'r', msg);
     for (const f of this.fns.change) f();
   }
@@ -286,6 +291,7 @@ export class Session {
         for (const slot of was) if (!now.has(slot) && slot !== this.slot) for (const f of this.fns.leave) f(slot);
         this.members = w.members;
         this.mode = w.mode;
+        if (w.arena && ARENAS.includes(w.arena)) this.arenaPick = w.arena;
         if (!first) for (const slot of now) if (!was.has(slot) && slot !== this.slot) for (const f of this.fns.join) f(slot);
         for (const f of this.fns.change) f();
         break;

@@ -39,3 +39,10 @@ export function inviteUrl(page: string, code: string): string {
   u.searchParams.set('room', code);
   return u.toString();
 }
+
+/** A code typed or pasted: the code itself, or the room out of a whole invite link. */
+export function codeFromText(input: string): string | null {
+  const t = input.trim();
+  const q = t.match(/[?&]room=([^&#\s]+)/i);
+  return q ? normalizeCode(decodeURIComponent(q[1])) : normalizeCode(t);
+}
