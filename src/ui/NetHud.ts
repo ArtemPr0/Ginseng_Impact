@@ -7,6 +7,7 @@
 import './net.css';
 import { Vector3, type PerspectiveCamera } from 'three';
 import { ARENAS, ARENA_ORDER } from '../data/arenas';
+import { edgeArrow } from './edgeArrow';
 import { ROSTER } from '../characters/roster';
 import { MODE_NAMES, TEAM_COLORS, TEAM_NAMES, type ArenaId, type GameMode } from '../net/Protocol';
 import type { Member } from '../net/Session';
@@ -41,7 +42,13 @@ export interface LobbyView {
   boardSize: number;
 }
 
-export interface TagView { x: number; y: number; z: number; name: string; color: number; hp: number; max: number; rank?: number; bounty?: boolean; down?: boolean; show: boolean }
+export interface TagView {
+  x: number; y: number; z: number; name: string; color: number; hp: number; max: number; rank?: number; bounty?: boolean; down?: boolean; show: boolean;
+  /** Co-op: held at the screen's edge with an arrow when they are off screen (never in PvP). */
+  edge?: boolean;
+  /** A line under the name (a downed friend: how to revive them). */
+  prompt?: string;
+}
 
 export interface MatchView { mode: GameMode; line: string; clock: string }
 
@@ -84,6 +91,8 @@ export class NetHud {
   private nameDraft = '';
   private codeDraft = '';
   private boardOpen = false;
+  private readonly leaveBtn = el('button', 'hud-new-game hud-friends', 'LEAVE SESSION');
+  private friendsBtn: HTMLButtonElement | null = null;
   private copied: 'link' | 'code' | 'failed' | null = null;
 
   onHost?: (name: string) => void;
@@ -124,7 +133,20 @@ export class NetHud {
       b.type = 'button';
       b.addEventListener('click', (e) => { e.stopPropagation(); this.openLobby(); });
       if (quality?.nextSibling) prompt.insertBefore(b, quality.nextSibling); else prompt.appendChild(b);
+      // (On the pause screen while together: the way out of the session.)
+      this.leaveBtn.type = 'button';
+      this.leaveBtn.style.display = 'none';
+      this.leaveBtn.addEventListener('click', (e) => { e.stopPropagation(); this.onLeave?.(); });
+      b.after(this.leaveBtn);
+      this.friendsBtn = b;
     }
+  }
+
+  /** In a session or not: the pause screen's buttons follow. */
+  setOnline(on: boolean): void {
+    const v = on ? '' : 'none';
+    if (this.leaveBtn.style.display !== v) this.leaveBtn.style.display = v;
+    if (this.friendsBtn) { const t = on ? 'SESSION' : 'PLAY WITH FRIENDS'; if (this.friendsBtn.textContent !== t) this.friendsBtn.textContent = t; }
   }
 
   get lobbyOpen(): boolean { return this.lobby.classList.contains('open'); }
@@ -331,7 +353,7 @@ export class NetHud {
   tags(list: TagView[]): void {
     while (this.tagEls.length < list.length) {
       const d = el('div', 'nh-tag');
-      d.append(el('div', 'nh-tag-rank'), el('div', 'nh-tag-name'), el('div', 'nh-tag-bar'));
+      d.append(el('div', 'nh-tag-rank'), el('div', 'nh-tag-name'), el('div', 'nh-tag-bar'), el('div', 'nh-tag-prompt'), el('div', 'nh-tag-arrow', '➤'));
       (d.children[2] as HTMLElement).appendChild(el('div', 'nh-tag-fill'));
       this.tagLayer.appendChild(d);
       this.tagEls.push(d);
@@ -340,15 +362,21 @@ export class NetHud {
     this.tagEls.forEach((d, i) => {
       const t = list[i];
       if (!t || !t.show) { d.style.display = 'none'; return; }
-      this.v.set(t.x, t.y + 2.35, t.z).project(this.camera);
       const dist = this.camera.position.distanceTo(this.v.set(t.x, t.y, t.z));
       this.v.set(t.x, t.y + 2.35, t.z).project(this.camera);
-      if (this.v.z > 1 || dist > 140) { d.style.display = 'none'; return; }
+      const at = edgeArrow(this.v.x, this.v.y, this.v.z > 1, w, h, 48);
+      if ((at.edge && !t.edge) || (!at.edge && dist > 140)) { d.style.display = 'none'; return; }
       d.style.display = 'block';
-      d.style.left = `${((this.v.x + 1) / 2) * w}px`;
-      d.style.top = `${((1 - this.v.y) / 2) * h}px`;
+      d.style.left = `${at.x}px`;
+      d.style.top = `${at.y}px`;
       d.style.color = hex(t.color);
-      d.style.opacity = String(Math.max(0.45, 1 - dist / 160));
+      d.style.opacity = at.edge ? '0.9' : String(Math.max(0.45, 1 - dist / 160));
+      d.classList.toggle('edge', at.edge);
+      const arrow = d.children[4] as HTMLElement;
+      if (at.edge) arrow.style.transform = `rotate(${at.angle}rad)`;
+      const pr = d.children[3] as HTMLElement;
+      const pt = t.prompt ?? (at.edge ? `${Math.round(dist)} m` : '');
+      if (pr.textContent !== pt) pr.textContent = pt;
       d.classList.toggle('down', !!t.down);
       const rank = d.children[0] as HTMLElement, name = d.children[1] as HTMLElement, fill = (d.children[2] as HTMLElement).firstChild as HTMLElement;
       const rt = t.rank ? `RANK ${t.rank}` : '';

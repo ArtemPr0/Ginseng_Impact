@@ -66,6 +66,14 @@
 .nh-tag-rank { font-size: 10px; font-weight: 400; opacity: 0.85; }
 .nh-tag-crown { color: #ffd060; font-size: 14px; }
 .nh-tag.down .nh-tag-name::after { content: ' · DOWN'; color: #ff8a8a; }
+.nh-tag-prompt { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; margin-top: 2px; }
+.nh-tag-prompt:empty { display: none; }
+.nh-tag.down .nh-tag-prompt { color: #ffd060; animation: nh-pulse 1s ease-in-out infinite alternate; }
+@keyframes nh-pulse { from { opacity: 0.55; } to { opacity: 1; } }
+.nh-tag-arrow { display: none; font-size: 16px; margin: 2px auto 0; width: 16px; }
+.nh-tag.edge { transform: translate(-50%, -50%); background: rgba(5, 6, 15, 0.55); padding: 3px 8px; border-radius: 2px; }
+.nh-tag.edge .nh-tag-arrow { display: block; }
+.nh-tag.edge .nh-tag-rank { display: none; }
 
 /* Match */
 .nh-match { position: absolute; top: 150px; left: 50%; transform: translateX(-50%); text-align: center; display: none; }

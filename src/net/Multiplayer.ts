@@ -17,7 +17,8 @@ import { ARENAS, type Arena } from '../data/arenas';
 import { REALMS } from '../data/world';
 import { voiceUrl } from '../data/voices';
 import { ArenaRank } from './ArenaRank';
-import { NetGame, type LocalPose, type NetWorld } from './NetGame';
+import { NetGame, REVIVE_RANGE, type LocalPose, type NetWorld } from './NetGame';
+import { coopHpScale } from './Scaling';
 import { PeerTransport } from './PeerTransport';
 import { MODE_NAMES, NET_VERSION, type ArenaId, SLOT_COLORS, TEAM_COLORS, TEAM_NAMES, type GameMsgOf, type PoseMsg } from './Protocol';
 import { RemotePlayer } from './RemotePlayers';
@@ -292,6 +293,7 @@ export class Multiplayer {
 
   render(dt: number): void {
     const s = this.session;
+    this.hud.setOnline(this.online);
     if (this.hud.lobbyOpen) {
       this.hud.renderLobby({
         stage: this.stage, code: this.code, isHost: !!s?.isHost, members: s?.members ?? [], mySlot: s?.slot ?? -1, mode: s?.mode ?? 'coop',
@@ -309,10 +311,17 @@ export class Multiplayer {
       r.render(now, dt);
       const m = s.member(r.slot);
       const color = this.net.mode === 'duo' && m ? TEAM_COLORS[m.team] : r.color;
-      tags.push({ x: r.at.x, y: r.at.y, z: r.at.z, name: r.name, color, hp: r.hp, max: r.max, rank: r.last?.rk, bounty: !!(r.flags & 4), down: r.down, show: !!r.last && !(r.flags & 8) });
+      // (Co-op: friends off screen are pointed to at the edge, a downed one says how to help; a downed teammate in 2v2 too.)
+      const mate = !this.net.versus || (this.net.mode === 'duo' && m?.team === s.me?.team);
+      tags.push({
+        x: r.at.x, y: r.at.y, z: r.at.z, name: r.name, color, hp: r.hp, max: r.max, rank: r.last?.rk, bounty: !!(r.flags & 4), down: r.down,
+        show: !!r.last && !(r.flags & 8), edge: !this.net.versus,
+        prompt: r.down && mate ? (Math.hypot(r.at.x - this.d.controller.pos.x, r.at.z - this.d.controller.pos.z) < REVIVE_RANGE ? 'HOLD F TO REVIVE' : 'DOWN · GO HELP') : undefined,
+      });
     }
     this.hud.tags(tags);
-    this.hud.badge(this.playing ? `${MODE_NAMES[this.net.mode].toUpperCase()} · ROOM ${this.code} · ${s.members.length}/4${s.isHost ? '' : ` · ${s.me?.ping ?? 0} ms`}` : null);
+    const scale = !this.net.versus && s.members.length > 1 ? ` · MOBS ×${coopHpScale(s.members.length, false).toFixed(1)} HP` : '';
+    this.hud.badge(this.playing ? `${MODE_NAMES[this.net.mode].toUpperCase()} · ROOM ${this.code} · ${s.members.length}/4${scale}${s.isHost ? '' : ` · ${s.me?.ping ?? 0} ms`}` : null);
     this.drawMatch(this.net.matchState);
   }
 
