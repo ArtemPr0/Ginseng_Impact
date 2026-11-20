@@ -147,7 +147,7 @@ const AT = {
   /** Where the desert's sand meets the south-east cliff: the shore she walks to (sand and land both ~1 here). */
   shore: mark({ x: 56, z: 68 }, 'island'),
   frogGod: mark(spawn('dmt-entity'), 'dream'),
-  yungLean: mark(anchor('yunglean'), 'galaxy'),
+  yungLean: mark(anchor('yunglean'), 'lune-castle'),
   /** The far lean cup where the lost sound hums in the mist (world/Kingdom.ts soundAt). */
   farCup: mark({ x: 1080, z: 5.45 }, 'galaxy'),
   skeletonKing: mark(anchor('skeleton-king'), 'galaxy'),

@@ -4,7 +4,7 @@
  * F does before the usual targets (loot, talk). The conversations come from the Story once main.ts attaches one.
  */
 import { Group, Vector3 } from 'three';
-import { DREAM, GALAXY, GRAVE_RING, GRAVEYARD, LAYOUT } from '../data/world';
+import { DREAM, GRAVE_RING, GRAVEYARD, LAYOUT, LUNE_CASTLE } from '../data/world';
 import type { EnemyKind } from '../data/enemies';
 import type { Enemy } from '../combat/Enemy';
 import { MODELS } from '../data/models';
@@ -255,7 +255,8 @@ export class Adventures {
     if (!f) return;
     f.t += dt;
     const c = this.d.controller;
-    const left = Math.hypot(c.pos.x - GALAXY.x, c.pos.z - GALAXY.z) > GALAXY.radius || f.e.returning;
+    // (He fights in his castle's throne room: leaving it is leaving the fight.)
+    const left = Math.hypot(c.pos.x - LUNE_CASTLE.x, c.pos.z - LUNE_CASTLE.z) > LUNE_CASTLE.radius || f.e.returning;
     if (f.e.alive && !left) return;
     if (!f.e.alive) { f.beatenFor += dt; if (f.beatenFor < 2.5) return; }
     // Beaten or left: he sits back down.

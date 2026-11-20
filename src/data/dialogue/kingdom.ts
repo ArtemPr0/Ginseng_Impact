@@ -24,7 +24,7 @@ export const KINGDOM: DialogueBook = {
     persona: {
       id: 'watcher-knight', district: 'galaxy', knows: ['island'], rumourDelay: 120, tone: 'dry',
       gag: "Whatever the hero does, he didn't know they were chill like that; by the end it is his whole vocabulary.",
-      about: "The chain-mail guard at the door of Yung Lune's porcelain hall; he keeps the snow out and steps aside for anyone chill enough.",
+      about: "The chain-mail guard at the door of the Galaxy King's river hall (Yung Lune moved into the moonsap castle); he keeps the snow out and steps aside for anyone chill enough.",
     },
     lines: [
       { id: 'watcher-knight.greet.first', slot: 'greet', text: "I stepped aside. I didn't know you were chill like that. I'm still not sure. The step's done.", when: { metMax: 0 } },
@@ -110,6 +110,43 @@ export const KINGDOM: DialogueBook = {
       { id: 'watcher-mage.bark.flakes', slot: 'bark', text: "Square flakes." },
       { id: 'watcher-mage.bark.breathe', slot: 'bark', text: "The houses breathe." },
       { id: 'watcher-mage.bark.step', slot: 'bark', text: "Don't step on that one." },
+    ],
+  },
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The Galaxy King, back on the river hall's marble throne since Yung Lune moved into the moonsap castle (2026-11-20).
+  'galaxy-king': {
+    persona: {
+      id: 'galaxy-king', district: 'galaxy', knows: ['island', 'lune-castle'], rumourDelay: 120, tone: 'dry',
+      gag: "He lent Yung Lune his throne for a winter and has been waiting for the winter to end ever since.",
+      about: "The crowned king with starlit eyes on the marble throne of the river hall, which he has back now that Yung Lune lives in the moonsap castle across the moat.",
+    },
+    lines: [
+      { id: 'galaxy-king.greet.first', slot: 'greet', text: "Looking for Yung Lune? He moved into the castle across the moat, where the moonsap falls.", when: { metMax: 0 } },
+      { id: 'galaxy-king.greet.again', slot: 'greet', text: "Back in my hall. The river remembers your boots. It complains, quietly, the way rivers do.", when: { metMin: 1, metMax: 2 } },
+      { id: 'galaxy-king.greet.regular', slot: 'greet', text: "Sit by the river if you like. Not on the throne. I only just got it back.", when: { metMin: 3 } },
+
+      { id: 'galaxy-king.react.ghoul', slot: 'react', text: "A ghoul fell on the plaza. Its cup rolled all the way to my river. The river kept it.", when: { event: 'kill', enemy: 'styro-ghoul' } },
+      { id: 'galaxy-king.react.lune', slot: 'react', text: "You floored Yung Lune in his own castle. The stars in my floor blinked. I didn't.", when: { event: 'kill', enemy: 'rift-king' }, weight: 2 },
+      { id: 'galaxy-king.react.hurt', slot: 'react', text: "You're dripping on the stars in my floor. Sit by the river. It heals the patient ones.", when: { event: 'hurt' } },
+      { id: 'galaxy-king.react.down', slot: 'react', text: "You fell. The river carried your shadow to the door and left it there. Go and fetch it.", when: { event: 'down' } },
+      { id: 'galaxy-king.react.galaxy-knight', slot: 'react', text: "A galaxy knight down. He wore my colours once. The skeletons pay better. Everyone says so.", when: { event: 'kill', enemy: 'galaxy-knight' } },
+      { id: 'galaxy-king.react.chucker', slot: 'react', text: "The Sap-Chucker stopped throwing. My river is clearer already. Thank you, I suppose.", when: { event: 'kill', enemy: 'lean-chucker' } },
+      { id: 'galaxy-king.react.bubble', slot: 'react', text: "A moonsap bubble popped. It sounded like a star going out. It wasn't. I checked.", when: { event: 'kill', enemy: 'lean-bubble' } },
+      { id: 'galaxy-king.react.bucket', slot: 'react', text: "A bucket mimic, emptied. They used to steal water from my river. Now they steal nothing.", when: { event: 'kill', enemy: 'bucket' } },
+      { id: 'galaxy-king.react.mail', slot: 'react', text: "A mail knight fell on Bucket Street. Dunmar will want his mail. Dunmar wants everything.", when: { event: 'kill', enemy: 'mail-knight' } },
+      { id: 'galaxy-king.react.sentry', slot: 'react', text: "A crystal sentry broke. The crystals in my ceiling felt it. They hum about it still.", when: { event: 'kill', enemy: 'crystalsentry' } },
+
+      { id: 'galaxy-king.topic.lune', slot: 'topic', ask: 'Where is Yung Lune?', text: "Across the moat, in the castle with the moonsap pouring off it. Climb its stairs and push the door." },
+      { id: 'galaxy-king.topic.throne', slot: 'topic', ask: 'Why did he leave your throne?', text: "He said my river was too loud to be sad by. His castle has falls. They are louder. Kings." },
+      { id: 'galaxy-king.topic.river', slot: 'topic', ask: 'Where does your river go?', text: "From the stars in the back wall to the door, and then nowhere. Like most things in this kingdom." },
+
+      { id: 'galaxy-king.bye.river', slot: 'bye', text: "Go on. Keep out of the river; it is deeper than it looks." },
+      { id: 'galaxy-king.bye.lune', slot: 'bye', text: "Tell Yung Lune the throne is warm. He won't come back for it. Tell him anyway." },
+
+      { id: 'galaxy-king.bark.stars', slot: 'bark', text: "The stars are out." },
+      { id: 'galaxy-king.bark.river', slot: 'bark', text: "Mind the river." },
+      { id: 'galaxy-king.bark.throne', slot: 'bark', text: "My throne. Mine again." },
     ],
   },
 
@@ -234,9 +271,9 @@ export const KINGDOM: DialogueBook = {
   // Cup and 800), the signing for Glintgrin's 'lean', and the challenge fight ('crown' marks the first win).
   yunglean: {
     persona: {
-      id: 'yunglean', district: 'galaxy', knows: ['island', 'treehouse'], rumourDelay: 180, tone: 'sleepy',
+      id: 'yunglean', district: 'lune-castle', knows: ['galaxy', 'island', 'treehouse'], rumourDelay: 180, tone: 'sleepy',
       gag: "Everything is bittersweet; he asks for iced tea; he never gets up, except to fight.",
-      about: "The sad king on the porcelain throne at the north end of the plaza, who wants the Lost Sound back from the mist and signs any cup because it is all the same cup.",
+      about: "The sad king on the marble throne in the moonsap castle across the moat, who wants the Lost Sound back from the mist and signs any cup because it is all the same cup.",
     },
     lines: [
       { id: 'yunglean.greet.first', slot: 'greet', text: "Welcome to the palace. Keep your boots clean, the porcelain cracks easily... What brings you to the sad side of the world?", when: { metMax: 0 }, voice: 'lean-greet' },

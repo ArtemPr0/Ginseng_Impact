@@ -35,6 +35,7 @@ import { witchStream } from './Stream';
 import { stoneHeadEyes } from './StoneHead';
 import { buildCryptRoom, buildTavernRoom, CHAPEL_DOOR, VALE_TAVERN_DOOR } from './Interiors';
 import { buildCastleHall } from './CastleHall';
+import { buildLuneCastle } from './LuneCastle';
 import { landableIsland } from './Islands';
 import { CARRIAGE } from './Carriage';
 import { buildTreeHouse } from './TreeHouse';
@@ -921,6 +922,8 @@ export class World {
     this.interactables.push(...buildTavernRoom(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
     // Inside the island castle, by its gate: the Moon Throne Hall.
     this.interactables.push(...buildCastleHall(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name), (what, line) => this.hooks.reward?.(what, line), h, (out) => this.hooks.crownSeat?.(out) ?? false));
+    // Yung Lune's throne room inside the Lune Quarter's moonsap castle.
+    this.interactables.push(...buildLuneCastle(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
     // The crypt bar under the Lune Quarter's snow chapel.
     this.interactables.push(...buildCryptRoom(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
     buildDream(realmApi);

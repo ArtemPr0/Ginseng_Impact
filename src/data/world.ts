@@ -222,7 +222,11 @@ export const ANCHORS: Record<string, { x: number; z: number; dy?: number; y?: nu
   // barrel against the east counter facing them; Sir Gilt before the back counter's skulls.
   'crypt-red': { x: -1001.9, z: 1299.6 }, 'crypt-witch': { x: -1001.9, z: 1301.3 }, 'crypt-bones': { x: -998.7, z: 1300.6, dy: 0.02 },
   'gold-knight': { x: -1000.4, z: 1297.4 },
-  yunglean: { x: 1000, z: -47.15, dy: 0.8 },
+  // On the marble throne in his castle's throne room (LuneCastle.ts: the throne at (-1000, 1893.4) on its step, the
+  // floor at 0.15), seated as he sat in the river hall: 0.4 m in front of it, 0.8 over its foot.
+  yunglean: { x: -1000, z: 1893.8, y: 1.25 },
+  // The river hall's own king (Dd0wR9Jh2lH) back on its marble throne, where Yung Lune sat before he moved.
+  'galaxy-king': { x: 1000, z: -47.15, dy: 0.8 },
   // By the ring portals (Realms.ts), 4 m in front of the east one.
   'void-monk': { x: 1008, z: 32.5 },
   // Behind their stalls between the purple houses of the bucket street (LeanQuarter.ts places the stalls).
@@ -343,6 +347,8 @@ export const ZONE_LIGHT: Record<string, ZoneLight> = {
   'crypt-room': { sky: 0x3a3048, ground: 0x0a0806, hemi: 0.6, moon: 0, fill: 0.7, fillColor: 0xffc890, cameraFill: 1 },
   // The castle hall: cobalt under its captive moon (its own light), blue flames between the pillars.
   'castle-hall': { sky: 0x2a3a9a, ground: 0x0a0c1e, hemi: 0.75, moon: 0, fill: 0.8, fillColor: 0xb8c8ff, cameraFill: 1 },
+  // Yung Lune's throne room: violet under its moonsap falls (their glow and the purple braziers light it).
+  'lune-castle': { sky: 0x5a2a9a, ground: 0x10061e, hemi: 0.75, moon: 0, fill: 0.8, fillColor: 0xd8b8ff, cameraFill: 1 },
 };
 /** The sunken city under the lake (DeVj-Z8POjl). */
 export const SUNKEN: RealmDef = { id: 'sunken', name: 'The Sunken City', x: -1000, z: 0, y: -48, radius: 160, fog: { color: 0x0a3a4e, density: 0.024 }, underwater: true };
@@ -384,7 +390,12 @@ export const CRYPT_ROOM: RealmDef = { id: 'crypt-room', name: 'The Crypt Bar', x
  * the Moon Throne Hall (world/CastleHall.ts), a pillared vault with an empty throne under a captive moon.
  */
 export const CASTLE_HALL: RealmDef = { id: 'castle-hall', name: 'The Moon Throne Hall', x: -1000, z: 1600, y: 0, radius: 40, fog: { color: 0x070a1e, density: 0.028 }, ownSky: true, indoors: true };
-export const REALMS: readonly RealmDef[] = [GALAXY, SUNKEN, TREEHOUSE_ROOM, DREAM, GRAVEYARD, VALE, TAVERN_ROOM, CRYPT_ROOM, CASTLE_HALL];
+/**
+ * Inside the Lune Quarter's moonsap castle (playtest 2026-11-20: "click F and enter the lean castle that has lean river
+ * next to it ... put yung lean in there"): Yung Lune's throne room (world/LuneCastle.ts).
+ */
+export const LUNE_CASTLE: RealmDef = { id: 'lune-castle', name: "Yung Lune's Throne Room", x: -1000, z: 1900, y: 0, radius: 40, fog: { color: 0x12061e, density: 0.026 }, ownSky: true, indoors: true };
+export const REALMS: readonly RealmDef[] = [GALAXY, SUNKEN, TREEHOUSE_ROOM, DREAM, GRAVEYARD, VALE, TAVERN_ROOM, CRYPT_ROOM, CASTLE_HALL, LUNE_CASTLE];
 
 /** How far past its radius a realm still holds you once you are in it (a throw, a dash or a blink past the edge must
  *  not switch the whole place off and leave the frame empty fog: the playtest of 2026-11-18, round 4). */
@@ -413,7 +424,7 @@ export function keepInRealm(p: { x: number; z: number }, realm: RealmDef | undef
  */
 export const CLOUD_LEVEL: Record<Zone, number | null> = {
   island: LAYOUT.cloudSea.y, galaxy: -16, vale: -30, graveyard: -30, dream: -40,
-  sunken: null, treehouse: null, 'tavern-room': null, 'crypt-room': null, 'castle-hall': null,
+  sunken: null, treehouse: null, 'tavern-room': null, 'crypt-room': null, 'castle-hall': null, 'lune-castle': null,
 };
 
 /** A sky as reflected in water and polished ground (SKY_SHARED's horizon, mid, zenith and cloud colours). */
@@ -434,6 +445,7 @@ export const REALM_SKY: Partial<Record<Zone, RealmSky>> = {
   'tavern-room': { horizon: 0x2a1408, mid: 0x180a04, zenith: 0x0a0402, cloud: 0x6a3a1c },
   'crypt-room': { horizon: 0x1c1824, mid: 0x100c14, zenith: 0x060508, cloud: 0x3a3048 },
   'castle-hall': { horizon: 0x141c48, mid: 0x0a1030, zenith: 0x04060f, cloud: 0x3a4a9a },
+  'lune-castle': { horizon: 0x2a1048, mid: 0x180a30, zenith: 0x08040f, cloud: 0x5a2a9a },
 };
 
 /** Portal ends on the island. */

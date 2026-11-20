@@ -39,6 +39,7 @@ const OWN: Record<string, Partial<BabbleVoice>> = {
   croak: { wave: 'square', pitch: 230, spread: 5, formant: 900, wobble: 0.45, rate: 14 },
   'cup-gnome': { wave: 'triangle', pitch: 330, spread: 6, formant: 1600, wobble: 0.1, rate: 15 },
   yunglean: { wave: 'sine', pitch: 140, spread: 1, formant: 700, wobble: 0.35, rate: 7, breath: 0.1 },
+  'galaxy-king': { wave: 'triangle', pitch: 95, spread: 2, formant: 900, wobble: 0.12, rate: 8, breath: 0.2 },
   'skeleton-king': { wave: 'square', pitch: 120, spread: 4, formant: 1200, wobble: 0.05, rate: 11, breath: 0.45 },
   'skeleton-lord': { wave: 'square', pitch: 150, spread: 5, formant: 1500, wobble: 0.05, rate: 12, breath: 0.5 },
   'crypt-bones': { wave: 'triangle', pitch: 200, spread: 7, formant: 1900, wobble: 0, rate: 13, breath: 0.55 },

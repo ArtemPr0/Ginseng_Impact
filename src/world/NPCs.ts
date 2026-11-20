@@ -246,6 +246,14 @@ export const NPC_DEFS: NpcDef[] = [
     behaviour: { kind: 'stand', pose: 'throne', yaw: Math.PI / 2 },
     shop: [{ itemId: 'moon-dew', price: 26 }, { itemId: 'star-chart', price: 200 }],
   },
+  {
+    // The river hall's own king (Dd0wR9Jh2lH), back on its marble throne since Yung Lune moved into the moonsap castle
+    // across the moat (playtest 2026-11-20).
+    id: 'galaxy-king', name: 'The Galaxy King', title: 'Lord of the River Hall', weapon: 'staff',
+    model: 'galaxy-king', accent: PALETTE.electric,
+    lines: ['The river in my hall runs from the stars to the door. Mind your step: it is deeper than it looks.', 'Yung Lune? He moved across the moat, into the castle where the moonsap falls. He took the good cups.', 'I lent him this throne for a winter. The winter lasted a long time.'],
+    behaviour: { kind: 'stand', pose: 'throne', yaw: Math.PI / 2 },
+  },
   // (Old Hollowstaff, the skeleton wizard of the bucket street, is a boss now: data/enemies 'diamond-wizard'.)
   {
     id: 'galaxy-wizard', name: 'The Star Brewer', title: 'Wizard of the Round Tower', weapon: 'staff',
