@@ -447,6 +447,7 @@ const combat = new CombatSystem({
   },
   // Spells land where the crosshair meets the ground (at most 25 m off; Aim.ts).
   aim: () => spellAim(castRange).at,
+  aimRay: () => ({ o: camera.position.clone(), d: camera.getWorldDirection(new Vector3()) }),
   debris: () => [area.breakables.sim, ejecta.sim],
   // A house, a stall, a tree or a rock under the crosshair that Orlan can tear up whole (not a castle, not a flower).
   building: (x, z) => {

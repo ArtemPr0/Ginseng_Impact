@@ -36,7 +36,7 @@ import {
 import { chainTo, steer, type Homing, type NearestQuarry } from './Homing';
 import { LootField, rollDrops } from './Loot';
 import { dressLoot } from './LootLooks';
-import { starfallAt } from './Aim';
+import { aimYaw, rayTarget, starfallAt } from './Aim';
 import { BURST, COMBO, CYCLONE, SKILLS, type AttackDef, type BurstKind, type CrescentShape, type GroundEffectDef, type HitShape, type StarfallShape, type VolleyShape } from './Skills';
 import { comboTiming, cutSpan, heavyTiming, heroClipsOf, moveCut, skillTiming, spellCut } from '../characters/heroClips';
 import { atkMult, hpMult } from '../game/Progress';
@@ -246,6 +246,11 @@ export interface CombatDeps {
   dig?: (x: number, z: number, r: number, depth: number, scorch?: 'burnt' | 'frozen') => void;
   /** Where the crosshair points on the ground (spells land there; Aim.ts). */
   aim?: () => Vector3;
+  /**
+   * The camera's ray through the crosshair (playtest 2026-11-20: aimed attacks). Given, a strike faces where the
+   * camera looks and a shot flies down the ray (the Tab lock still wins); without it, the old snap to the nearest.
+   */
+  aimRay?: () => { o: Vector3; d: Vector3 };
   /** Every live debris sim (rubble, body parts), for spells that move pieces. */
   debris?: () => DebrisSim[];
   /** A small standing building at (x, z) that Orlan can tear up (CarrySystem), with its middle and reach. */
@@ -895,10 +900,15 @@ export class CombatSystem {
     return this.tmp.set(p.x, p.y, p.z);
   }
 
-  /** Turns the hero to the enemy to strike: the locked-on one (wherever it is), else the nearest within `range`. */
+  /**
+   * Turns the hero to strike: where the camera looks (aimRay), or at the locked-on enemy wherever it is; without a
+   * camera ray (tests, bots), the nearest within `range`.
+   */
   private softLock(range: number): void {
     const c = this.d.controller;
     const lock = this.lockTarget;
+    const ray = this.d.aimRay?.();
+    if (ray) { c.yaw = aimYaw(c.pos, ray.d, lock?.alive ? lock.pos : null, c.yaw); return; }
     if (lock?.alive) { c.yaw = Math.atan2(lock.pos.z - c.pos.z, lock.pos.x - c.pos.x); return; }
     let best: Enemy | null = null;
     let bestD = range;
@@ -2506,6 +2516,21 @@ export class CombatSystem {
     }
   }
 
+  /** Where the crosshair's ray first meets a living body or the ground (Aim.rayTarget), or null without a camera ray. */
+  private crosshairPoint(): { x: number; y: number; z: number } | null {
+    const ray = this.d.aimRay?.();
+    if (!ray) return null;
+    const bodies = this.enemies.filter((e) => e.alive && e.object.visible).map((e) => {
+      const sc = e.def.scale ?? 1;
+      return { x: e.pos.x, y: e.pos.y, z: e.pos.z, r: e.def.bodyRadius * sc + 0.2, h: e.def.height * sc };
+    });
+    // (From where the ray passes the hero: nothing between the camera and her back is a mark.)
+    const c = this.d.controller.pos, d = ray.d, len = Math.hypot(d.x, d.y, d.z) || 1;
+    const t = Math.max(0, ((c.x - ray.o.x) * d.x + (c.y + 1.4 - ray.o.y) * d.y + (c.z - ray.o.z) * d.z) / len);
+    const o = { x: ray.o.x + (d.x / len) * t, y: ray.o.y + (d.y / len) * t, z: ray.o.z + (d.z / len) * t };
+    return rayTarget(o, d, bodies, (x, z, y) => this.d.world.heightAt(x, z, y), 90);
+  }
+
   private nearestEnemy(x: number, z: number, range: number, exclude?: ReadonlySet<number>): Enemy | null {
     let best: Enemy | null = null;
     let bestD = range;
@@ -2524,6 +2549,8 @@ export class CombatSystem {
   private markFor(range: number, x = this.d.controller.pos.x, z = this.d.controller.pos.z, exclude?: ReadonlySet<number>): Enemy | null {
     const lt = this.lockTarget;
     if (lt?.alive && !exclude?.has(lt.id) && Math.hypot(lt.pos.x - x, lt.pos.z - z) <= range) return lt;
+    // Aimed (a camera ray): only the lock is a mark; the shot goes down the crosshair.
+    if (this.d.aimRay) return null;
     return this.nearestEnemy(x, z, range, exclude);
   }
 
@@ -2700,8 +2727,11 @@ export class CombatSystem {
     const target = this.markFor(shape.range);
     const from = this.d.muzzle?.(me) ?? new Vector3(c.pos.x + Math.cos(c.yaw) * 0.6, c.pos.y + 1.3, c.pos.z + Math.sin(c.yaw) * 0.6);
     const aimY = target ? target.pos.y + Math.min(0.5, target.def.height * (target.def.scale ?? 1) * 0.45) + (target.def.flying ? target.def.height * (target.def.scale ?? 1) * 0.3 : 0) : 0;
+    // No lock: down the crosshair, to the first body or ground the camera ray meets.
+    const along = target ? null : this.crosshairPoint();
     const dir = target
       ? new Vector3(target.pos.x - from.x, aimY - from.y, target.pos.z - from.z).normalize()
+      : along ? new Vector3(along.x - from.x, along.y - from.y, along.z - from.z).normalize()
       : new Vector3(Math.cos(c.yaw), 0.05, Math.sin(c.yaw));
     const arrow = me.weapon === 'bow';
     const heavy = phase === 'heavy';
@@ -2712,9 +2742,9 @@ export class CombatSystem {
     if (arrow && c.mode === 'fly') {
       // Off the bow she rides: the arrow drops out under her, then finds its way (down, across, or back up).
       // (No enemy in range: a sky eye ahead is the mark, else the ground ahead.)
-      const sky = target ? null : this.aimTarget(from, c.yaw);
-      const ahead = target ? null : sky ? sky.pos.clone() : new Vector3(c.pos.x + Math.cos(c.yaw) * 22, 0, c.pos.z + Math.sin(c.yaw) * 22);
-      if (ahead && !sky) ahead.y = this.d.world.heightAt(ahead.x, ahead.z, c.pos.y);
+      const sky = target || along ? null : this.aimTarget(from, c.yaw);
+      const ahead = target ? null : along ? new Vector3(along.x, along.y, along.z) : sky ? sky.pos.clone() : new Vector3(c.pos.x + Math.cos(c.yaw) * 22, 0, c.pos.z + Math.sin(c.yaw) * 22);
+      if (ahead && !sky && !along) ahead.y = this.d.world.heightAt(ahead.x, ahead.z, c.pos.y);
       const down = new Vector3(Math.cos(c.yaw) * 0.35, -1, Math.sin(c.yaw) * 0.35).normalize().multiplyScalar(18);
       const shot = this.spawnProjectile(from, down, 'player', atk, def.mult, element, 1.0, color, shape.chains, shape.chainRange, def.knockback, def.hitStop, size, kind, {
         homing: { target, point: ahead, delay: 0.07, turn: 9, age: 0 }, ...look,
@@ -2724,7 +2754,7 @@ export class CombatSystem {
       return;
     }
     // Nothing to fight in range: a shot fired while facing a sky eye flies at it.
-    const sky = target ? null : this.aimTarget(from, c.yaw);
+    const sky = target || along ? null : this.aimTarget(from, c.yaw);
     if (sky) dir.copy(sky.pos).sub(from).normalize();
     const speed = arrow ? 26 : 22;
     const shot = this.spawnProjectile(from, dir.multiplyScalar(speed), 'player', atk, def.mult, element, 1.0, color, shape.chains, shape.chainRange, def.knockback, def.hitStop, size, kind, look);

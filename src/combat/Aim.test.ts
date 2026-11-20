@@ -23,3 +23,34 @@ describe('SpellBuffer (review 2026-11-16)', () => {
     expect(b.peek(0.2)).toBeNull();
   });
 });
+
+describe('aimed attacks (playtest 2026-11-20: strikes go where the camera looks, not at the nearest mob)', () => {
+  it('aimYaw faces the camera look on the ground, or the Tab lock while one is live', async () => {
+    const { aimYaw } = await import('./Aim');
+    const me = { x: 0, z: 0 };
+    expect(aimYaw(me, { x: 0, y: -0.3, z: 1 }, null)).toBeCloseTo(Math.PI / 2);
+    expect(aimYaw(me, { x: -1, y: 0, z: 0 }, null)).toBeCloseTo(Math.PI);
+    expect(aimYaw(me, { x: 0, y: 0, z: 1 }, { x: 5, z: 0 })).toBeCloseTo(0);
+  });
+
+  it('aimYaw looking straight down keeps the yaw it is given', async () => {
+    const { aimYaw } = await import('./Aim');
+    expect(aimYaw({ x: 0, z: 0 }, { x: 0, y: -1, z: 0 }, null, 1.2)).toBeCloseTo(1.2);
+  });
+
+  it('rayTarget stops at the first body on the ray, else the ground, else the far end', async () => {
+    const { rayTarget } = await import('./Aim');
+    const flat = () => 0;
+    const o = { x: 0, y: 2, z: 0 }, d = { x: 1, y: 0, z: 0 };
+    // A body 10 m down the ray, one off to the side, one nearer but behind.
+    const bodies = [{ x: 10, y: 1, z: 0.3, r: 0.6, h: 2 }, { x: 5, y: 1, z: 4, r: 0.6, h: 2 }, { x: -3, y: 1, z: 0, r: 0.6, h: 2 }];
+    const hit = rayTarget(o, d, bodies, flat, 80);
+    expect(hit.x).toBeGreaterThan(9); expect(hit.x).toBeLessThan(10.5);
+    // Nothing on it: a level ray runs out to the far end.
+    const far = rayTarget(o, d, [], flat, 80);
+    expect(far.x).toBeCloseTo(80, 0);
+    // Looking down: the ground.
+    const g = rayTarget(o, { x: 1, y: -0.5, z: 0 }, [], flat, 80);
+    expect(g.x).toBeGreaterThan(3); expect(g.x).toBeLessThan(4.6); expect(g.y).toBeCloseTo(0);
+  });
+});

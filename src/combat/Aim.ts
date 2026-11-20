@@ -29,6 +29,48 @@ export function aimPoint(o: P, d: P, heightAt: (x: number, z: number, y: number)
   return { x, y: heightAt(x, z, o.y + 2), z };
 }
 
+/**
+ * Aimed attacks (playtest 2026-11-20): the yaw a strike faces, the Tab lock's bearing while one is live, else the
+ * camera's look laid flat on the ground (`keep` when it looks straight down).
+ */
+export function aimYaw(me: { x: number; z: number }, look: P, lock: { x: number; z: number } | null, keep = 0): number {
+  if (lock) return Math.atan2(lock.z - me.z, lock.x - me.x);
+  if (Math.hypot(look.x, look.z) < 1e-4) return keep;
+  return Math.atan2(look.z, look.x);
+}
+
+/** A body a shot can meet: its feet at (x, y, z), radius r, height h. */
+export interface AimBody { x: number; y: number; z: number; r: number; h: number }
+
+/**
+ * Where a shot fired down the crosshair goes: the first body the camera ray (`o` along `d`) meets, else the ground,
+ * else the ray's far end `max` metres out.
+ */
+export function rayTarget(o: P, d: P, bodies: readonly AimBody[], heightAt: (x: number, z: number, y: number) => number, max = 80): P {
+  const len = Math.hypot(d.x, d.y, d.z) || 1;
+  const ux = d.x / len, uy = d.y / len, uz = d.z / len;
+  // The nearest body: the ray's closest pass to its axis within its radius, and between its feet and its head.
+  let best = max;
+  for (const b of bodies) {
+    const bx = b.x - o.x, bz = b.z - o.z;
+    const flat = Math.hypot(ux, uz);
+    if (flat < 1e-4) continue;
+    const t = (bx * ux + bz * uz) / (flat * flat);
+    if (t <= 0 || t >= best) continue;
+    const px = o.x + ux * t, pz = o.z + uz * t, py = o.y + uy * t;
+    if (Math.hypot(px - b.x, pz - b.z) > b.r) continue;
+    if (py < b.y - 0.3 || py > b.y + b.h + 0.3) continue;
+    best = t;
+  }
+  // The ground before it, in 0.5 m steps.
+  for (let t = 0.5; t < best; t += 0.5) {
+    const x = o.x + ux * t, y = o.y + uy * t, z = o.z + uz * t;
+    const g = heightAt(x, z, y + 1);
+    if (y <= g) return { x, y: g, z };
+  }
+  return { x: o.x + ux * best, y: o.y + uy * best, z: o.z + uz * best };
+}
+
 /** A spell released while the hero was busy (mid-swing): offered to combat each frame until cast, at most 0.6 s. */
 export class SpellBuffer {
   private slot: number | null = null;
