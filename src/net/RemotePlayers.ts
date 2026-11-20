@@ -136,7 +136,9 @@ export class RemotePlayer {
       dead: (p.fl & (POSE.DEAD | POSE.DOWN)) !== 0,
       holding: p.hold ?? 0,
       flick: p.fk ? { t: p.fk[0] + age, x: p.fk[1], z: p.fk[2] } : undefined,
+      pose: p.em,
     };
+    if (p.lf) rig.root.position.y += p.lf;
     if (p.mode === 'ground') rig.slope(0, 0, s.yaw, speed, dt);
     else rig.slope(null, 0, s.yaw, 0, dt);
     rig.animate(pose, dt);
@@ -148,6 +150,8 @@ export class RemotePlayer {
       this.rival.hp = this.alive ? Math.max(1, p.hp) : 0;
       if (!this.alive && this.rival.alive) this.rival.brain.state = 'dead';
       else if (this.alive && !this.rival.alive) this.rival.brain.state = 'idle';
+      // (A dead rival is no mark: lock-on and the crosshair skip what is not shown.)
+      this.rival.object.visible = this.alive;
     }
   }
 

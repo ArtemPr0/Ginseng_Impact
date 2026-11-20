@@ -1,22 +1,32 @@
 /**
  * The rules of a PvP match, run by the host (guests get its state whole, `s`, and draw from it).
  *
- * Free-for-all: 3-2-1 FIGHT, a kill is a point (dying to the world costs one), the dead respawn after RESPAWN behind a
- * SHIELD, first to the kill goal or the most points when time runs out.
- * 2v2 Rounds: everyone fights once per round; a downed player bleeds out unless their teammate revives them; the last
- * team standing takes the round; first to the round goal wins. Teammates can never hurt each other.
+ * Both modes are rounds with one life each (the playtest of 2026-11-20): 3-2-1 FIGHT, the dead watch until the round
+ * ends, the last one (free-for-all) or the last team (2v2) standing takes the round, first to ROUNDS wins. A round
+ * runs ROUND_TIME at most: from STORM_CLOSE the storm closes in to STORM_MIN, and at the end the most health left wins.
+ * In 2v2 a downed player bleeds out unless their teammate revives them; teammates can never hurt each other.
  *
  * It also keeps the ledger the podium's awards are read from (damage, fire damage, houses thrown, longest throw...).
  */
-import { underdog } from './Streaks';
 
 export const COUNTDOWN = 3.2;
-export const RESPAWN = 4;
 export const SHIELD = 2;
 export const BLEED_OUT = 8;
 export const ROUND_BREAK = 4;
-export const ROUND_TIME = 150;
+export const ROUND_TIME = 90;
+export const ROUNDS = 3;
+/** Seconds into a round the storm starts closing, and the ring it closes to (metres). */
+export const STORM_CLOSE = 60;
+export const STORM_MIN = 8;
 const ASSIST_WINDOW = 8;
+
+/** The storm ring's radius in match state `s` for an arena of radius `r` (Match.stormR). */
+export function stormRadius(s: { phase: string; rt?: number }, r: number): number {
+  const rt = s.rt ?? 0;
+  if (s.phase !== 'live' || rt <= STORM_CLOSE) return r;
+  const k = Math.min(1, (rt - STORM_CLOSE) / (ROUND_TIME - STORM_CLOSE - 2));
+  return r + (Math.min(r, STORM_MIN) - r) * k;
+}
 
 export type MatchPhase = 'countdown' | 'live' | 'round-over' | 'over';
 
@@ -49,22 +59,24 @@ export interface MatchCfg {
   mode: 'ffa' | 'duo';
   slots: number[];
   teams: Record<number, 0 | 1>;
-  killGoal?: number;
-  timeLimit?: number;
   roundsToWin?: number;
 }
 
 export interface MatchState {
   mode: 'ffa' | 'duo';
-  killGoal: number;
-  timeLimit: number;
   roundsToWin: number;
+  /** Seconds into the live round. */
+  rt: number;
   phase: MatchPhase;
   t: number;
   clock: number;
   round: number;
+  /** 2v2: rounds each team has won (free-for-all: each player's `score`). */
   roundWins: [number, number];
-  lastRound: 0 | 1 | -1 | null;
+  /** Who took the last round: a team (2v2), a slot (free-for-all), -1 a draw. */
+  lastRound: number | null;
+  /** Health left per slot (0..1), the host's latest, for a round that runs out. */
+  hp: Record<number, number>;
   winner: number[] | null;
   p: Record<number, PlayerState>;
 }
@@ -84,15 +96,15 @@ export class Match {
   /** A player is back in the fight (respawned, or a new round): put them at a spawn with full health. */
   onRespawn?: (slot: number) => void;
   /** A round or the match ended. */
-  onRound?: (winnerTeam: 0 | 1 | -1) => void;
+  onRound?: (side: number) => void;
   onOver?: (winners: number[]) => void;
 
   constructor(cfg: MatchCfg) {
     const p: Record<number, PlayerState> = {};
     for (const slot of cfg.slots) p[slot] = fresh(cfg.teams[slot] ?? 0);
     this.s = {
-      mode: cfg.mode, killGoal: cfg.killGoal ?? 15, timeLimit: cfg.timeLimit ?? 360, roundsToWin: cfg.roundsToWin ?? 4,
-      phase: 'countdown', t: 0, clock: 0, round: 1, roundWins: [0, 0], lastRound: null, winner: null, p,
+      mode: cfg.mode, roundsToWin: cfg.roundsToWin ?? ROUNDS, rt: 0,
+      phase: 'countdown', t: 0, clock: 0, round: 1, roundWins: [0, 0], lastRound: null, hp: {}, winner: null, p,
     };
   }
 
@@ -132,9 +144,14 @@ export class Match {
     else p[what] += value;
   }
 
-  addScore(slot: number, n: number): void {
-    const p = this.s.p[slot];
-    if (p) { p.score += n; this.checkGoal(); }
+  /** The host's latest health for `slot` (0..1). */
+  setHp(slot: number, frac: number): void {
+    this.s.hp[slot] = frac;
+  }
+
+  /** The storm ring's radius for an arena of radius `r`: closing from STORM_CLOSE to STORM_MIN by the round's end. */
+  stormR(r: number): number {
+    return stormRadius(this.s, r);
   }
 
   /** `victim` was killed by `by` (-1: the world, the storm, a fall). */
@@ -145,22 +162,14 @@ export class Match {
     v.deaths++;
     v.lastKiller = by;
     const killer = by >= 0 && by !== victim ? this.s.p[by] : undefined;
-    if (killer) { killer.kills++; killer.score++; }
-    else if (this.s.mode === 'ffa') v.score--;
+    if (killer) killer.kills++;
     for (const [k, t] of Object.entries(v.hurtBy)) {
       const s = Number(k);
       if (s !== by && s !== victim && this.s.clock - t <= ASSIST_WINDOW && this.s.p[s]) this.s.p[s].assists++;
     }
     v.hurtBy = {};
-    if (this.s.mode === 'ffa') {
-      const dog = underdog(Object.fromEntries(this.players.map(([s, p]) => [s, p.score])));
-      v.respawnIn = RESPAWN * (dog === victim ? 0.85 : 1);
-      this.checkGoal();
-    } else {
-      v.down = true;
-      v.bleed = BLEED_OUT;
-      this.checkRound();
-    }
+    if (this.s.mode === 'duo') { v.down = true; v.bleed = BLEED_OUT; }
+    this.checkRound();
   }
 
   revive(victim: number, by: number): void {
@@ -178,7 +187,7 @@ export class Match {
     p.present = true;
     p.team = team;
     this.s.p[slot] = p;
-    if (this.s.mode === 'duo' && this.s.phase !== 'countdown') { p.spectator = true; p.alive = false; }
+    if (this.s.phase !== 'countdown') { p.spectator = true; p.alive = false; }
     else { p.spectator = false; p.alive = true; p.shield = SHIELD; }
   }
 
@@ -188,7 +197,7 @@ export class Match {
     p.present = false;
     p.alive = false;
     p.down = false;
-    if (this.s.mode === 'duo') this.checkRound();
+    this.checkRound();
     if (this.players.length < 2 && this.s.phase !== 'over') this.finish(this.players.map(([s]) => s));
   }
 
@@ -222,24 +231,25 @@ export class Match {
       return;
     }
     s.clock += dt;
-    for (const [slot, p] of this.players) {
+    s.rt += dt;
+    for (const [, p] of this.players) {
       if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
-      if (s.mode === 'ffa' && !p.alive && !p.spectator) {
-        p.respawnIn -= dt;
-        if (p.respawnIn <= 0) { p.alive = true; p.shield = SHIELD; this.onRespawn?.(slot); }
-      }
       if (p.down) {
         p.bleed -= dt;
         if (p.bleed <= 0) { p.down = false; p.bleed = 0; }
       }
     }
-    if (s.mode === 'ffa' && s.clock >= s.timeLimit) {
-      const top = Math.max(...this.players.map(([, p]) => p.score));
-      this.finish(this.players.filter(([, p]) => p.score === top).map(([k]) => k));
-    }
-    if (s.mode === 'duo' && s.clock >= ROUND_TIME * s.round) {
-      const up = (team: 0 | 1) => this.players.filter(([, p]) => p.team === team && p.alive).length;
-      this.endRound(up(0) > up(1) ? 0 : up(1) > up(0) ? 1 : -1);
+    if (s.rt >= ROUND_TIME) {
+      // Time: the most health left (2v2: the team's living members added up).
+      const left = (slot: number, p: PlayerState) => (p.alive ? s.hp[slot] ?? 1 : 0);
+      const sides = new Map<number, number>();
+      for (const [slot, p] of this.players) {
+        if (p.spectator) continue;
+        const side = s.mode === 'duo' ? p.team : slot;
+        sides.set(side, (sides.get(side) ?? 0) + left(slot, p));
+      }
+      const ranked = [...sides].sort((a, b) => b[1] - a[1]);
+      this.endRound(ranked.length && (ranked.length < 2 || ranked[0][1] > ranked[1][1] + 1e-6) ? ranked[0][0] : -1);
     }
   }
 
@@ -269,27 +279,30 @@ export class Match {
     return { order, awards };
   }
 
-  private checkGoal(): void {
-    if (this.s.mode !== 'ffa' || this.s.phase !== 'live') return;
-    const done = this.players.filter(([, p]) => p.score >= this.s.killGoal);
-    if (done.length) this.finish(done.map(([k]) => k));
-  }
-
   private checkRound(): void {
-    if (this.s.mode !== 'duo' || this.s.phase !== 'live') return;
+    if (this.s.phase !== 'live') return;
+    if (this.s.mode === 'ffa') {
+      const up = this.players.filter(([, p]) => p.alive && !p.spectator);
+      if (up.length <= 1) this.endRound(up.length ? up[0][0] : -1);
+      return;
+    }
     const standing = (team: 0 | 1) => this.players.some(([, p]) => p.team === team && p.alive && !p.spectator);
     const a = standing(0), b = standing(1);
     if (a && b) return;
     this.endRound(a ? 0 : b ? 1 : -1);
   }
 
-  private endRound(team: 0 | 1 | -1): void {
+  /** `side` took the round: a team in 2v2, a slot in free-for-all, -1 nobody. */
+  private endRound(side: number): void {
     const s = this.s;
-    s.lastRound = team;
-    if (team !== -1) s.roundWins[team]++;
-    this.onRound?.(team);
-    if (team !== -1 && s.roundWins[team] >= s.roundsToWin) {
-      this.finish(this.players.filter(([, p]) => p.team === team).map(([k]) => k));
+    s.lastRound = side;
+    if (s.mode === 'duo') {
+      if (side === 0 || side === 1) s.roundWins[side]++;
+    } else if (side >= 0 && s.p[side]) s.p[side].score++;
+    this.onRound?.(side);
+    const won = side < 0 ? false : s.mode === 'duo' ? s.roundWins[side as 0 | 1] >= s.roundsToWin : (s.p[side]?.score ?? 0) >= s.roundsToWin;
+    if (won) {
+      this.finish(s.mode === 'duo' ? this.players.filter(([, p]) => p.team === side).map(([k]) => k) : [side]);
       return;
     }
     s.phase = 'round-over';
@@ -301,6 +314,8 @@ export class Match {
     s.round++;
     s.phase = 'countdown';
     s.t = 0;
+    s.rt = 0;
+    s.hp = {};
     for (const [slot, p] of this.players) {
       p.alive = true; p.down = false; p.bleed = 0; p.spectator = false; p.shield = 0; p.respawnIn = 0; p.hurtBy = {};
       this.onRespawn?.(slot);

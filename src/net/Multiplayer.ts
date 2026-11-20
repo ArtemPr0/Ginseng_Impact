@@ -25,7 +25,8 @@ import { PVP } from './PvpTuning';
 import { codeFromSearch, inviteUrl, makeCode, normalizeCode, peerIdFor } from './RoomCode';
 import { Session, type EndReason } from './Session';
 import { LoopbackHub, type Transport } from './Transport';
-import { Match, type MatchState } from './Match';
+import { Match, ROUND_TIME, stormRadius, type MatchState } from './Match';
+import { Victory } from './Victory';
 
 type Pt = { x: number; y: number; z: number };
 type BlowKind = Parameters<MpDeps['breakables']['damageAt']>[4];
@@ -51,14 +52,14 @@ export interface MpDeps {
   rigPose(): Pick<PoseMsg, 'atk' | 'ak' | 'sp' | 'ad' | 'ch' | 'bu' | 'hu' | 'dg' | 'hold' | 'fk' | 'ld' | 'cr'>;
   heroIndex(): number;
   canSwitch(): boolean;
+  /** Puts the local player on hero `i` (the lobby's pick; it stays for the whole game). */
+  setHero(i: number): void;
   /** Opens the panel menus (the pause stays open over a running world online). */
   locked(): boolean;
   /** Loads the save now if it hasn't been (a match places you after it). */
   resume(): void;
 }
 
-/** Elements by name, for the replays (the remote caster's colour follows its hero). */
-const HERO_ELEMENT: Record<string, Element> = { knight: 'lunar', wren: 'tide', orlan: 'blood' };
 
 export class Multiplayer {
   readonly hud: NetHud;
@@ -78,6 +79,10 @@ export class Multiplayer {
   private flingSpeed = 0;
   /** Co-op guests: H takes you to the host (every JOIN_EVERY seconds). */
   private joinIn = 0;
+  /** The winner's moment, playing (then the podium). */
+  private victory: { v: Victory; slot: number; ms: MatchState } | null = null;
+  /** Dead in a round: whose fight the camera follows (Space for the next). */
+  private watching = -1;
 
   private joinHost(): void {
     const n = this.net;
@@ -223,8 +228,10 @@ export class Multiplayer {
   }
 
   // ---- per step / frame ----
-  update(dt: number, input: { locked: boolean; fHeld: boolean; tabHeld: boolean; enter: boolean; join: boolean }): void {
+  update(dt: number, input: { locked: boolean; fHeld: boolean; tabHeld: boolean; enter: boolean; join: boolean; next?: boolean }): void {
     const n = this.net;
+    this.stepVictory(dt);
+    if (input.next) this.watchNext();
     for (const b of this.bots) b.step(dt);
     this.hub?.advance(dt * 1000);
     if (!n || !this.session) return;
@@ -283,9 +290,10 @@ export class Multiplayer {
     let line: string;
     if (ms.mode === 'ffa') {
       const top = Object.entries(ms.p).filter(([, p]) => p.present).sort((a, b) => b[1].score - a[1].score);
-      line = `${me?.score ?? 0} · LEAD ${top[0] ? `${nm(Number(top[0][0]))} ${top[0][1].score}` : '-'} / ${ms.killGoal}`;
+      const up = Object.values(ms.p).filter((p) => p.present && p.alive).length;
+      line = `ROUND ${ms.round} · YOU ${me?.score ?? 0} · LEAD ${top[0] ? `${nm(Number(top[0][0]))} ${top[0][1].score}` : '-'} / ${ms.roundsToWin} · ${up} LEFT`;
     } else line = `${TEAM_NAMES[0].toUpperCase()} ${ms.roundWins[0]}  ·  ${ms.roundWins[1]} ${TEAM_NAMES[1].toUpperCase()}   (ROUND ${ms.round})`;
-    const left = ms.mode === 'ffa' ? Math.max(0, ms.timeLimit - ms.clock) : Math.max(0, 150 * ms.round - ms.clock);
+    const left = Math.max(0, ROUND_TIME - (ms.rt ?? 0));
     this.hud.match({ mode: ms.mode, line, clock: `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` });
     if (ms.phase !== this.lastPhase) {
       if (ms.phase === 'live' && this.lastPhase === 'countdown') { this.say('call-fight'); this.d.audio.stomp(); }
@@ -294,16 +302,19 @@ export class Multiplayer {
     this.hud.countdown(ms.phase === 'countdown' ? (ms.t < 1 ? '3' : ms.t < 2 ? '2' : ms.t < 3 ? '1' : 'FIGHT') : null);
     if (me && !me.alive && ms.phase === 'live') {
       const killer = me.lastKiller >= 0 ? nm(me.lastKiller) : null;
-      this.hud.death(killer ? `KILLED BY ${killer.toUpperCase()}` : 'YOU FELL', ms.mode === 'ffa' ? `Back in ${Math.max(0, me.respawnIn).toFixed(1)} s` : me.down ? 'Your teammate can pick you up (F)' : 'Out until the next round');
+      const w = this.watching >= 0 ? nm(this.watching) : null;
+      this.hud.death(killer ? `KILLED BY ${killer.toUpperCase()}` : me.spectator ? 'WATCHING' : 'YOU FELL',
+        me.down ? 'Your teammate can pick you up (F)' : `Out until the next round${w ? ` · watching ${w} (Space: next)` : ''}`);
     } else this.hud.death(null);
+    if (ms.phase === 'round-over' && ms.lastRound !== null && ms.lastRound >= 0 && ms.mode === 'ffa') this.hud.countdown(`${nm(ms.lastRound).toUpperCase()} TAKES ROUND ${ms.round}`);
     const a = this.net!.arenaDef, c = this.d.controller;
-    this.hud.storm(ms.phase === 'live' && Math.hypot(c.pos.x - a.x, c.pos.z - a.z) > a.r * 0.92);
+    this.hud.storm(ms.phase === 'live' && Math.hypot(c.pos.x - a.x, c.pos.z - a.z) > stormRadius(ms, a.r) * 0.92);
     if (this.board) {
       const rows: BoardRow[] = Object.entries(ms.p).filter(([, p]) => p.present).sort((x, y) => y[1].score - x[1].score).map(([k, p]) => {
         const slot = Number(k), m = s.member(slot);
-        return { name: nm(slot), color: ms.mode === 'duo' && m ? TEAM_COLORS[m.team] : SLOT_COLORS[slot], cells: [p.score, p.kills, p.deaths, p.assists, Math.round(p.damage), slot === 0 ? '-' : (m?.ping ?? 0)] };
+        return { name: nm(slot), color: ms.mode === 'duo' && m ? TEAM_COLORS[m.team] : SLOT_COLORS[slot], cells: [ms.mode === 'duo' ? ms.roundWins[m?.team ?? 0] : p.score, p.kills, p.deaths, p.assists, Math.round(p.damage), slot === 0 ? '-' : (m?.ping ?? 0)] };
       });
-      this.hud.board(['PLAYER', 'SCORE', 'K', 'D', 'A', 'DMG', 'PING'], rows);
+      this.hud.board(['PLAYER', 'ROUNDS', 'K', 'D', 'A', 'DMG', 'PING'], rows);
     } else this.hud.board(null);
   }
 
@@ -326,8 +337,75 @@ export class Multiplayer {
       xp: r ? { gained: r.xp, rank: r.rankAfter, tier: this.rank.tier, toNext: this.rank.toNext, unlocked: r.unlocked.map((u) => u.name) } : null,
       host: s.isHost, votes: '',
     });
+  }
+
+  // ---- the winner's moment, and watching while dead ----
+  /** The match is won: the cinematic on the winner first, the podium after it. */
+  private startVictory(ms: MatchState): void {
+    const s = this.session!;
+    const slot = ms.winner?.[0] ?? -1;
+    const c = this.d.controller;
+    const r = slot === s.slot ? null : this.remotes.get(slot);
+    if (slot < 0 || (slot !== s.slot && !r?.last)) { this.showPodium(ms); return; }
+    const at = r ? { x: r.at.x, y: r.at.y, z: r.at.z } : { x: c.pos.x, y: c.pos.y, z: c.pos.z };
+    const hero = ROSTER[r ? r.hero : this.d.heroIndex()]?.id ?? 'knight';
+    this.victory = { v: new Victory(at, r ? r.at.yaw : c.yaw, hero), slot, ms };
+    const name = s.member(slot)?.name ?? '';
+    this.d.hud.announce(slot === s.slot ? 'VICTORY' : `${name.toUpperCase()} WINS`, { seconds: 3.5 });
     this.d.audio.fanfare();
-    this.say(won ? 'call-victory' : 'call-defeat');
+    this.say(slot === s.slot || (ms.winner ?? []).includes(s.slot) ? 'call-victory' : 'call-defeat');
+    this.hud.match(null);
+    this.hud.death(null);
+    this.hud.countdown(null);
+  }
+
+  private stepVictory(dt: number): void {
+    const v = this.victory;
+    if (!v) return;
+    v.v.update(dt);
+    // (A remote winner keeps moving a little: the camera follows where they are drawn.)
+    const r = this.remotes.get(v.slot);
+    if (r?.last) { v.v.at.x = r.at.x; v.v.at.y = r.at.y; v.v.at.z = r.at.z; }
+    if (v.v.done) { this.victory = null; this.showPodium(v.ms); }
+  }
+
+  /** The victory's camera over the game's, while it plays. */
+  cinematic(camera: PerspectiveCamera): boolean {
+    const v = this.victory?.v;
+    if (!v) return false;
+    const c = v.camera();
+    camera.position.set(c.pos.x, c.pos.y, c.pos.z);
+    camera.lookAt(c.look.x, c.look.y, c.look.z);
+    return true;
+  }
+
+  /** The local hero's victory emote and float (for main.ts's rig and the pose others get), or null. */
+  winnerPose(): { emote: 'cheer' | 'dance' | null; lift: number } | null {
+    const v = this.victory;
+    if (!v || v.slot !== this.session?.slot) return null;
+    return { emote: v.v.emote, lift: v.v.lift };
+  }
+
+  /** Dead in a live round: the living player the camera follows, or null. */
+  watchFocus(): Pt | null {
+    const n = this.net, s = this.session, ms = n?.matchState;
+    const me = s && ms ? ms.p[s.slot] : undefined;
+    if (!n || !s || !ms || !me || me.alive || ms.phase !== 'live' || this.victory) { this.watching = -1; return null; }
+    const alive = (slot: number) => slot !== s.slot && !!ms.p[slot]?.alive && !!this.remotes.get(slot)?.last;
+    if (!alive(this.watching)) {
+      const pick = alive(me.lastKiller) ? me.lastKiller : Object.keys(ms.p).map(Number).find(alive);
+      this.watching = pick ?? -1;
+    }
+    const r = this.remotes.get(this.watching);
+    return r?.last ? r.at : null;
+  }
+
+  private watchNext(): void {
+    const s = this.session, ms = this.net?.matchState;
+    if (!s || !ms || this.watching < 0) return;
+    const up = Object.keys(ms.p).map(Number).filter((k) => k !== s.slot && ms.p[k]?.alive && this.remotes.get(k)?.last).sort((a, b) => a - b);
+    if (!up.length) return;
+    this.watching = up[(up.indexOf(this.watching) + 1) % up.length];
   }
 
   private say(voice: string): void {
@@ -376,6 +454,7 @@ export class Multiplayer {
         return {
           x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: c.yaw, vx: c.vel.x, vy: c.vel.y, vz: c.vel.z, mode: c.mode,
           hero: d.heroIndex(), zone: zoneOf(c.pos.x, c.pos.z), hp: hp.hp, max: hp.max, rk: self.rank.rank, ...d.rigPose(),
+          ...winnerBits(self.winnerPose()),
         };
       },
       heroDown: () => d.combat.isDown,
@@ -411,7 +490,7 @@ export class Multiplayer {
       remoteCast(slot, m) {
         const r = self.remote(slot);
         const hero = ROSTER[r.hero]?.id ?? 'knight';
-        r.cast(m.hero, m.slot, m.from, m.yaw, m.aim, !!m.kick, () => HERO_ELEMENT[hero] ?? 'lunar', self.aimV);
+        r.cast(m.hero, m.slot, m.from, m.yaw, m.aim, !!m.kick, () => (ROSTER.find((h) => h.id === hero)?.element ?? 'lunar') as Element, self.aimV);
       },
       remoteShot(m) {
         d.combat.ghostShot(self.tmp.set(m.from[0], m.from[1], m.from[2]), new Vector3(m.v[0], m.v[1], m.v[2]), m.owner, m.kind, m.color, m.size, m.trail, m.g);
@@ -455,7 +534,8 @@ export class Multiplayer {
       chat(slot, text) { const m = self.session?.member(slot); self.hud.toast(`${m?.name ?? '?'}: ${text}`, m?.color); },
       hitmark: (kill) => self.hud.hitmark(kill),
       matchChanged: () => {},
-      over: (ms) => self.showPodium(ms),
+      over: (ms) => self.startVictory(ms),
+      setHero: (i) => d.setHero(i),
       reviving(slot, t) {
         if (slot === null) return;
         // (setInteract writes HTML: a player's name is escaped.)
@@ -549,6 +629,7 @@ export class BotWorld implements NetWorld {
   pvpHurt(dmg: number): boolean { this.pvpTaken.push(dmg); this.hp -= dmg; return true; }
   fling(): void {}
   freeze(): void {}
+  setHero(): void {}
   remotePose(slot: number, p: PoseMsg): void { this.at.set(slot, { x: p.x, y: p.y, z: p.z }); }
   remoteGone(): void {}
   remoteCast(): void {}
@@ -596,6 +677,11 @@ function applyBreak(b: MpDeps['breakables'], m: GameMsgOf<'break'>): void {
   if (m.kind === 'impact') b.impact(x, y, z, m.r, m.dir?.[0] ?? 0, m.dir?.[1] ?? 0);
   else if (m.kind.startsWith('tear:')) b.tear(x, z, m.r, Number(m.kind.slice(5)) || 1);
   else b.damageAt(x, y, z, m.r, m.kind as never as BlowKind as never);
+}
+
+function winnerBits(w: { emote: 'cheer' | 'dance' | null; lift: number } | null): { em?: 'cheer' | 'dance'; lf?: number } {
+  if (!w) return {};
+  return { ...(w.emote ? { em: w.emote } : {}), ...(w.lift > 0.01 ? { lf: w.lift } : {}) };
 }
 
 function escapeHtml(t: string): string {

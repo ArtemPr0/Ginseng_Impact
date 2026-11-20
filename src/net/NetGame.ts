@@ -16,7 +16,7 @@ import type { Element } from '../combat/Elements';
 import type { Aura } from '../combat/Elements';
 import { ARENAS, type Arena } from '../data/arenas';
 import { INTERP_DELAY, SnapBuffer } from './Interp';
-import { Match, type MatchState } from './Match';
+import { Match, stormRadius, type MatchState } from './Match';
 import { POSE, lostParts, packMob, roundPose, unpackMob, type ArenaId, type GameMode, type GameMsg, type GameMsgOf, type MobSnap, type PoseMsg } from './Protocol';
 import { PVP, pvpDamage } from './PvpTuning';
 import { SHARE_RANGE, coopHpScale } from './Scaling';
@@ -61,6 +61,8 @@ export interface NetWorld {
   fling(v: Pt): void;
   /** Movement held (the 3-2-1). */
   freeze(on: boolean): void;
+  /** Puts the local player on hero `i` (the one they picked in the lobby; it stays for the whole game). */
+  setHero(i: number): void;
   // ---- others ----
   remotePose(slot: number, p: PoseMsg): void;
   remoteGone(slot: number): void;
@@ -150,13 +152,19 @@ export class NetGame implements CombatNet {
     this.downed.clear();
     this.downFor = null;
     this.lastHit = null;
+    // (Everyone plays the hero they picked in the lobby, and only that one: playtest 2026-11-20.)
+    const mine = this.s.me?.hero;
+    if (mine !== undefined) this.w.setHero(mine);
     if (this.versus) {
       if (this.role === 'host') {
         const slots = this.s.members.map((m) => m.slot);
         const teams = Object.fromEntries(this.s.members.map((m) => [m.slot, m.team])) as Record<number, 0 | 1>;
         this.match = new Match({ mode: this.mode as 'ffa' | 'duo', slots, teams });
         this.match.onRespawn = (slot) => this.place(slot, 1);
-        this.match.onRound = (team) => this.broadcastCall({ text: team === -1 ? 'Round drawn' : `Team ${team === 0 ? 'Blue' : 'Red'} takes the round`, voice: team === -1 ? 'call-draw' : `call-round-${team === 0 ? 'blue' : 'red'}`, big: true });
+        this.match.onRound = (side) => this.broadcastCall(
+          side === -1 ? { text: 'Round drawn', voice: 'call-draw', big: true }
+          : this.mode === 'duo' ? { text: `Team ${side === 0 ? 'Blue' : 'Red'} takes the round`, voice: `call-round-${side === 0 ? 'blue' : 'red'}`, big: true }
+          : { text: `${this.name(side)} takes the round`, voice: 'call-last', slot: side, big: true });
         this.match.onOver = () => this.shareMatch();
         // Everyone at their spawn for the 3-2-1.
         for (const m of this.s.members) this.place(m.slot, 1);
@@ -194,6 +202,11 @@ export class NetGame implements CombatNet {
     if (this.role === 'host') {
       if (!this.versus && now - this.mobsAt >= MOBS_EVERY) { this.mobsAt = now; this.sendMobs(now); }
       if (this.match) {
+        // (Health left decides a round that runs out of time.)
+        for (const m of this.s.members) {
+          const p = m.slot === this.slot ? this.w.pose() : this.poses.get(m.slot);
+          if (p) this.match.setHp(m.slot, p.max > 0 ? Math.max(0, p.hp) / p.max : 0);
+        }
         this.match.update(dt);
         if (now - this.matchAt >= MATCH_EVERY) { this.matchAt = now; this.shareMatch(); }
       }
@@ -310,7 +323,7 @@ export class NetGame implements CombatNet {
   /** The local hero fell. True: held down here until a respawn or a revive (no party switch, no wipe). */
   down(): boolean {
     if (!this.versus) {
-      if (this.w.partyCanSwitch() || this.s.members.length < 2) return false;
+      // (One hero each: no switching to the next on a death; a friend revives you, or you get up by the host.)
       this.downFor = COOP_DOWN;
       this.s.send({ t: 'downed', slot: this.slot, on: 1 });
       this.w.toast('You are down: a friend can hold F next to you to revive you', 0xff8a8a);
@@ -496,8 +509,6 @@ export class NetGame implements CombatNet {
     if (!wasLive) return;
     if (this.mode === 'ffa') {
       const calls = this.streaks.kill(m.by, m.slot, match.s.clock);
-      const bonus = this.streaks.bonus(calls);
-      if (bonus && m.by >= 0) match.addScore(m.by, bonus);
       for (const c of calls) this.broadcastCall(calloutMsg(c, this.name(c.slot)));
     } else {
       const calls = this.streaks.kill(m.by, m.slot, match.s.clock).filter((c) => c.id !== 'spree' && c.id !== 'rampage');
@@ -592,7 +603,7 @@ export class NetGame implements CombatNet {
     if (ms.phase !== 'live' || this.w.heroDown()) { this.stormT = 0; return; }
     const a = this.arenaDef, p = this.w.pose();
     const d = Math.hypot(p.x - a.x, p.z - a.z);
-    if (d <= a.r) { this.stormT = 0; return; }
+    if (d <= stormRadius(ms, a.r)) { this.stormT = 0; return; }
     this.stormT += dt;
     if (this.stormT < STORM_EVERY) return;
     this.stormT = 0;

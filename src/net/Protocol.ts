@@ -48,6 +48,8 @@ export interface PoseMsg {
   ld?: number; cr?: number;
   /** Arena rank and worn glow colour (PvP), for the name tag. */
   rk?: number; gl?: number;
+  /** The winner's victory: their emote, and Orlan's float (metres). */
+  em?: 'cheer' | 'dance'; lf?: number;
 }
 
 export function roundPose(p: PoseMsg): PoseMsg {
@@ -67,6 +69,8 @@ export function roundPose(p: PoseMsg): PoseMsg {
   if (p.cr) o.cr = r2(p.cr);
   if (p.rk) o.rk = p.rk;
   if (p.gl) o.gl = p.gl;
+  if (p.em) o.em = p.em;
+  if (p.lf) o.lf = r2(p.lf);
   return o;
 }
 

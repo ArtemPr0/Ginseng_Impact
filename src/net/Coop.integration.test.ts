@@ -42,6 +42,8 @@ class FakeWorld implements NetWorld {
   respawns: Array<{ share: number; at?: Pt }> = [];
   arenaOn = false;
   overs = 0;
+  readonly heroes: number[] = [];
+  setHero(i: number): void { this.heroes.push(i); }
   revivingT = 0;
 
   constructor(readonly now0: () => number, x = 0, z = 0) {
@@ -195,6 +197,14 @@ describe('co-op over the wire', () => {
     expect(worlds[1].down).toBe(false);
   });
 
+  it('never swaps a fallen hero for another: down, even with the party\'s others standing (playtest 2026-11-20)', () => {
+    const { worlds, games } = party(1);
+    expect(worlds[1].heroes.at(-1)).toBe(1);
+    worlds[1].canSwitch = true;
+    worlds[1].down = true;
+    expect(games[1].down()).toBe(true);
+  });
+
   it('ends the session for the guests when the host leaves', () => {
     const { sessions, run, worlds } = party(1);
     sessions[0].leave();
@@ -252,15 +262,30 @@ describe('PvP over the wire', () => {
     expect(host.matchState?.p[0].longestThrow).toBeGreaterThan(0);
   });
 
-  it('respawns a dead player after the timer, at a spawn, full health', () => {
-    const { worlds, run, games } = party(1, 'ffa');
+  it('one life a round: the dead stay down until the round ends, then everyone is back at a spawn, full health', () => {
+    const { worlds, run, games, host } = party(2, 'ffa');
     run(3600);
     worlds[1].down = true;
     games[1].down();
     const before = worlds[1].respawns.length;
-    run(4800);
+    run(6000);
+    expect(worlds[1].respawns.length).toBe(before);
+    expect(host.matchState?.phase).toBe('live');
+    worlds[2].down = true;
+    games[2].down();
+    run(400);
+    expect(host.matchState?.phase).toBe('round-over');
+    expect(host.matchState?.p[0].score).toBe(1);
+    run(4400);
     expect(worlds[1].respawns.length).toBe(before + 1);
     expect(worlds[1].respawns.at(-1)?.share).toBe(1);
+  });
+
+  it('puts every player on the hero they picked in the lobby', () => {
+    const { worlds } = party(2, 'ffa');
+    expect(worlds[0].heroes.at(-1)).toBe(0);
+    expect(worlds[1].heroes.at(-1)).toBe(1);
+    expect(worlds[2].heroes.at(-1)).toBe(1);
   });
 
   it('forgets a finished match when the next game starts (no second podium, no storm in co-op)', () => {

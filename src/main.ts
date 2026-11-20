@@ -1081,6 +1081,13 @@ mp = new Multiplayer({
   },
   heroIndex: () => party.activeIndex,
   canSwitch: () => fallen().some((f, i) => !f && i !== party.activeIndex),
+  setHero: (i) => {
+    if (i === party.activeIndex || !ROSTER[i]) return;
+    // (A fallen pick is up again for the game: the session's respawn refills the party anyway.)
+    if (fallen()[i]) combat.netRespawn(1);
+    party.update(Party.cooldown);
+    switchTo(i);
+  },
   locked: () => input.locked,
   resume: () => { if (!debugAt) resume(); },
 });
@@ -1099,7 +1106,11 @@ game
       if (input.locked) tpc.rotate(dx, dy);
       party.update(dt);
       // F1-F3 switch hero; 1-7 pick a slot on the bar; right click casts it at the crosshair, left click is the weapon.
-      if (input.locked) for (let i = 0; i < ROSTER.length; i++) if (input.justPressed(`F${i + 1}`)) switchTo(i);
+      // (Playing together, everyone keeps the hero they picked in the lobby: playtest 2026-11-20.)
+      if (input.locked) for (let i = 0; i < ROSTER.length; i++) if (input.justPressed(`F${i + 1}`)) {
+        if (mp?.playing) hud.announce('Your hero is locked while playing together (pick in the lobby)', { seconds: 2 });
+        else switchTo(i);
+      }
       if (input.locked) for (let k = 1; k <= 7; k++) {
         // (Shift+1-7: the second page, the reel moves.)
         if (input.justPressed(`Digit${k}`)) spellBar.select(party.active.id, barKey(`Digit${k}`, input.isDown('ShiftLeft') || input.isDown('ShiftRight'))!);
@@ -1254,7 +1265,7 @@ game
       // Online: the session's step (poses, mobs, the match), after the hero moved. Z pings where the crosshair is.
       if (mp) {
         if (input.locked && mp.net && input.justPressed('KeyZ')) mp.net.ping(spellAim(60).at, 'go');
-        mp.update(dt, { locked: input.locked, fHeld: input.isDown('KeyF'), tabHeld: input.isDown('Tab'), enter: input.justPressed('Enter'), join: input.justPressed('KeyH') });
+        mp.update(dt, { locked: input.locked, fHeld: input.isDown('KeyF'), tabHeld: input.isDown('Tab'), enter: input.justPressed('Enter'), join: input.justPressed('KeyH'), next: input.justPressed('Space') && combat.isDown });
       }
       input.endStep();
     },
@@ -1301,7 +1312,9 @@ game
         dead: combat.dead,
         holding: combat.carry.hand ? Math.min(1, combat.carry.hand.t / 0.2) : 0,
         flick: combat.caster.handFlick() ?? undefined,
+        pose: mp?.winnerPose()?.emote ?? undefined,
       }, animDt);
+      { const lift = mp?.winnerPose()?.lift ?? 0; if (lift > 0) rig.root.position.y += lift; }
       // Each foot on its own ground across a slope or a step (FootIK).
       rig.plantFeet((x, z, y) => world.heightAt(x, z, y), animDt);
       lastClimbY = controller.pos.y;
@@ -1335,6 +1348,8 @@ game
         hud.announce('Quality lowered for a smoother frame rate (ESC to change)');
       }
       focus.set(drawPos.x, drawPos.y + 1.4, drawPos.z);
+      // Out of a PvP round: the camera follows a friend's fight instead.
+      { const w = mp?.watchFocus(); if (w) focus.set(w.x, w.y + 1.4, w.z); }
       if (!input.locked && hud.panel === 'none') {
         if (REALMS.some((r) => Math.hypot(drawPos.x - r.x, drawPos.z - r.z) < r.radius)) {
           // Inside a realm the island (and the causeway the dolly rides) is hidden: circle the hero slowly instead, on
@@ -1376,6 +1391,8 @@ game
         tilt += ((combat.slowed > 0 ? 0.07 + Math.sin(performance.now() / 700) * 0.025 : 0) - tilt) * Math.min(1, dt * 3);
         if (Math.abs(tilt) > 1e-4) camera.rotateZ(tilt);
       }
+      // The winner's moment: every camera on them.
+      mp?.cinematic(camera);
       playerPos.set(controller.pos.x, controller.pos.y, controller.pos.z);
       // The ground's level of detail follows the camera; its splat shader's clock runs with the frame.
       terrain.update(camera.position);
