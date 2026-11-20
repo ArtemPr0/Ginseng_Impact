@@ -23,6 +23,12 @@ export class Game {
   hitStop = 0;
   /** Seconds (real) of slow motion remaining: a boss's death (Juice.slowMoScale sets the speed). */
   slowMo = 0;
+  /**
+   * In a multiplayer session: the world is shared, so it never stops or slows for one player (a menu, a hit-stop and
+   * slow motion are only how this screen draws it), and a hidden tab keeps it going on a background timer.
+   */
+  online = false;
+  private ticker: Worker | null = null;
 
   add(system: System): this {
     this.systems.push(system);
@@ -45,6 +51,33 @@ export class Game {
     for (let i = 0; i < steps; i++) for (const s of this.systems) s.update?.(FIXED_DT);
   }
 
+  /** Runs `seconds` of the world without drawing it (a hidden host tab): at most a second at once. */
+  tick(seconds: number): void {
+    this.accumulator += Math.min(1, Math.max(0, seconds));
+    while (this.accumulator >= FIXED_DT - 1e-9) {
+      for (const s of this.systems) s.update?.(FIXED_DT);
+      this.accumulator -= FIXED_DT;
+    }
+  }
+
+  /**
+   * While online and hidden, a Worker's timer (not throttled like the page's) keeps the world running at ~30 Hz: the
+   * host's mobs, the match clock and the messages don't stop when its player looks at another tab.
+   */
+  background(on: boolean): void {
+    if (!on) { this.ticker?.terminate(); this.ticker = null; return; }
+    if (this.ticker || typeof Worker === 'undefined') return;
+    const src = 'setInterval(() => postMessage(0), 33);';
+    this.ticker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    let last = performance.now();
+    this.ticker.onmessage = () => {
+      const now = performance.now();
+      const dt = (now - last) / 1000;
+      last = now;
+      if (document.hidden && this.online) { this.tick(dt); this.last = 0; }
+    };
+  }
+
   private frame = (now: number): void => {
     if (!this.running) return;
     if (this.last === 0) this.last = now;
@@ -54,10 +87,11 @@ export class Game {
     // (Slow motion slows the world and its animation alike; it runs out in real time.)
     const scale = slowMoScale(this.slowMo);
     if (this.slowMo > 0) this.slowMo -= frameDt;
-    const dt = frameDt * scale;
-    if (this.hitStop > 0) {
+    const dt = this.online ? frameDt : frameDt * scale;
+    if (this.hitStop > 0 && !this.online) {
       this.hitStop -= frameDt;
-    } else if (!this.paused) {
+    } else if (!this.paused || this.online) {
+      if (this.hitStop > 0) this.hitStop -= frameDt;
       this.accumulator += dt;
       while (this.accumulator >= FIXED_DT) {
         for (const s of this.systems) s.update?.(FIXED_DT);

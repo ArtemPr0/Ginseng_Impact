@@ -1,0 +1,170 @@
+/**
+ * Everyone else in the session, as this machine draws them: their hero (a Rig of their own, driven from their 20 Hz
+ * poses, interpolated a little in the past), a coloured ring under their feet, their spells replayed (a SpellCast
+ * of their own that strikes nothing), and a stand-in controller whose position the host's mobs aim at.
+ */
+import { AdditiveBlending, DoubleSide, Mesh, MeshBasicMaterial, RingGeometry, type Object3D, type Scene } from 'three';
+import { ROSTER } from '../characters/roster';
+import { Rig, type RigPose } from '../characters/Rig';
+import { yawToRotation } from '../models/ModelRig';
+import { createControllerState, type ControllerState } from '../player/CharacterController';
+import type { SpellCast } from '../combat/SpellCast';
+import type { Element } from '../combat/Elements';
+import type { Enemy } from '../combat/Enemy';
+import { SnapBuffer, INTERP_DELAY } from './Interp';
+import { POSE, type PoseMsg } from './Protocol';
+
+export interface RemoteHost {
+  scene: Scene;
+  adopt(zone: string | null, o: Object3D): void;
+  heightAt(x: number, z: number, y?: number): number;
+  replay(ctrl: ControllerState, element: () => Element): SpellCast;
+  /** A sound from another player's hero (their cup), as loud as they are near. */
+  slurp(gain: number): void;
+  hearAt(x: number, z: number): number;
+}
+
+export class RemotePlayer {
+  readonly buf = new SnapBuffer<PoseMsg>();
+  readonly ctrl: ControllerState = createControllerState({ x: 0, y: -1000, z: 0 });
+  private readonly rigs = new Map<number, Rig>();
+  private shown: Rig | null = null;
+  private zone: string | null | undefined = undefined;
+  readonly ring: Mesh;
+  caster: SpellCast | null = null;
+  /** PvP: their body as everything here can hit (CombatSystem.addRival). */
+  rival: Enemy | null = null;
+  last: PoseMsg | null = null;
+  /** The drawn pose this frame (for the name tag, the minimap). */
+  readonly at = { x: 0, y: -1000, z: 0, yaw: 0 };
+  hp = 1;
+  max = 1;
+  hero = 0;
+  flags = 0;
+  name: string;
+  color: number;
+  team: 0 | 1 = 0;
+  leftAt = -1;
+  /** When it was last drawn (a hidden tab draws nothing: `at` follows the poses then). */
+  private drawnAt = -1e9;
+
+  constructor(readonly slot: number, name: string, color: number, private readonly h: RemoteHost) {
+    this.name = name;
+    this.color = color;
+    this.ring = new Mesh(new RingGeometry(0.55, 0.75, 40), new MeshBasicMaterial({ color, transparent: true, opacity: 0.75, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
+    this.ring.rotation.x = -Math.PI / 2;
+    this.ring.renderOrder = 2;
+  }
+
+  get alive(): boolean { return this.last !== null && !(this.flags & (POSE.DEAD | POSE.DOWN)) && !(this.flags & POSE.SPECTATE); }
+  get down(): boolean { return (this.flags & POSE.DOWN) !== 0; }
+  get zoneId(): string { return this.last?.zone ?? 'island'; }
+
+  setColor(c: number): void {
+    this.color = c;
+    (this.ring.material as MeshBasicMaterial).color.setHex(c);
+  }
+
+  push(p: PoseMsg): void {
+    this.buf.push(p.ts, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, data: p });
+    this.last = p;
+    this.hp = p.hp;
+    this.max = Math.max(1, p.max);
+    this.flags = p.fl;
+    this.ctrl.pos = { x: p.x, y: p.y, z: p.z };
+    this.ctrl.yaw = p.yaw;
+    this.ctrl.vel = { x: p.vx, y: p.vy, z: p.vz };
+    this.ctrl.mode = p.mode;
+    if (performance.now() - this.drawnAt > 250) { this.at.x = p.x; this.at.y = p.y; this.at.z = p.z; this.at.yaw = p.yaw; }
+  }
+
+  private rigFor(hero: number): Rig {
+    let r = this.rigs.get(hero);
+    if (!r) {
+      r = new Rig(ROSTER[hero] ?? ROSTER[0]);
+      // Their cup is theirs: heard as near as they are, and never a feat of yours.
+      r.sound = { slurp: (g) => this.h.slurp(g * this.h.hearAt(this.at.x, this.at.z)) };
+      r.root.visible = false;
+      this.rigs.set(hero, r);
+    }
+    return r;
+  }
+
+  /** Draws them at host time `now` (ms). */
+  render(now: number, dt: number): void {
+    const s = this.buf.sample(now);
+    if (!s) return;
+    this.drawnAt = performance.now();
+    const p = s.data;
+    if (p.hero !== this.hero || !this.shown) {
+      this.hero = p.hero;
+      const r = this.rigFor(p.hero);
+      if (this.shown && this.shown !== r) { this.shown.root.visible = false; this.shown.trailObject.visible = false; }
+      this.shown = r;
+      this.zone = undefined;
+    }
+    const rig = this.shown;
+    const zone = p.zone === 'island' ? null : p.zone;
+    if (zone !== this.zone) {
+      this.zone = zone;
+      this.h.adopt(zone, rig.root);
+      this.h.adopt(zone, rig.trailObject);
+      this.h.adopt(zone, this.ring);
+    }
+    const spectating = (p.fl & POSE.SPECTATE) !== 0;
+    rig.root.visible = !spectating;
+    rig.trailObject.visible = !spectating;
+    this.ring.visible = !spectating && !(p.fl & POSE.DEAD);
+    this.at.x = s.x; this.at.y = s.y; this.at.z = s.z; this.at.yaw = s.yaw;
+    rig.root.position.set(s.x, s.y, s.z);
+    rig.root.rotation.y = yawToRotation(s.yaw);
+    const ground = this.h.heightAt(s.x, s.z, s.y + 0.5);
+    this.ring.position.set(s.x, Math.max(ground, s.y - 0.3) + 0.06, s.z);
+    (this.ring.material as MeshBasicMaterial).opacity = p.fl & POSE.SHIELD ? 0.35 + 0.35 * Math.sin(now / 60) : 0.75;
+    // Ages in the pose were taken at its send time: add what has passed since, as drawn.
+    const age = Math.max(0, (now - INTERP_DELAY - p.ts) / 1000);
+    const speed = Math.hypot(p.vx, p.vz);
+    const pose: RigPose = {
+      mode: p.mode, speed,
+      attack: p.atk !== undefined ? Math.min(1, p.atk + (p.ad ? age / p.ad : 0)) : undefined,
+      attackKind: p.ak, spellId: p.sp, attackDuration: p.ad, charging: !!p.ch,
+      landed: (p.ld ?? 5) + age,
+      burst: p.bu ? { kind: p.bu[0] as never, t: p.bu[1] + age } : undefined,
+      climbRate: p.cr ?? 0,
+      hurt: p.hu ? { t: p.hu[0] + age, big: p.hu[1] === 1 } : undefined,
+      dodge: p.dg !== undefined ? { t: p.dg + age } : undefined,
+      dead: (p.fl & (POSE.DEAD | POSE.DOWN)) !== 0,
+      holding: p.hold ?? 0,
+      flick: p.fk ? { t: p.fk[0] + age, x: p.fk[1], z: p.fk[2] } : undefined,
+    };
+    if (p.mode === 'ground') rig.slope(0, 0, s.yaw, speed, dt);
+    else rig.slope(null, 0, s.yaw, 0, dt);
+    rig.animate(pose, dt);
+    rig.plantFeet((x, z, y) => this.h.heightAt(x, z, y), dt);
+    this.caster?.update(dt);
+    if (this.rival) {
+      this.rival.pos.x = s.x; this.rival.pos.y = s.y; this.rival.pos.z = s.z;
+      this.rival.yaw = s.yaw;
+      this.rival.hp = this.alive ? Math.max(1, p.hp) : 0;
+      if (!this.alive && this.rival.alive) this.rival.brain.state = 'dead';
+      else if (this.alive && !this.rival.alive) this.rival.brain.state = 'idle';
+    }
+  }
+
+  /** Their spell, cast where they stood when they cast it. */
+  cast(hero: string, slot: number, from: [number, number, number], yaw: number, aim: [number, number, number], kick: boolean, element: () => Element, aimV: { set(x: number, y: number, z: number): unknown }): void {
+    if (!this.caster) this.caster = this.h.replay(this.ctrl, element);
+    this.ctrl.pos = { x: from[0], y: from[1], z: from[2] };
+    this.ctrl.yaw = yaw;
+    aimV.set(aim[0], aim[1], aim[2]);
+    if (kick) this.caster.kickWall(aimV as never);
+    else this.caster.cast(hero, slot, aimV as never);
+  }
+
+  dispose(): void {
+    for (const r of this.rigs.values()) { r.root.removeFromParent(); r.trailObject.removeFromParent(); }
+    this.ring.removeFromParent();
+    this.rigs.clear();
+    this.shown = null;
+  }
+}

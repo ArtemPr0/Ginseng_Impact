@@ -4,7 +4,7 @@ import { SKILLS } from './combat/Skills';
 import { aimPoint, AIM_RANGE, SpellBuffer, spellRange, AimHold, aimShape, holeLift } from './combat/Aim';
 import { AimPreview } from './render/AimPreview';
 import { SPELLS } from './combat/Spells';
-import { BAR, barActs, barKey, chargeMove, LmbGesture, SpellBar } from './combat/SpellBar';
+import { BAR, barActs, barKey, chargeMove, LmbGesture, shootsOnTheMove, SpellBar } from './combat/SpellBar';
 import { LiftGlow } from './render/LiftGlow';
 import { MindBeam } from './render/MindBeam';
 import { Color, DirectionalLight, FogExp2, Frustum, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
@@ -27,7 +27,7 @@ import { Rig } from './characters/Rig';
 import { ROSTER } from './characters/roster';
 import { CombatSystem } from './combat/CombatSystem';
 import { Game } from './core/Game';
-import { Input } from './core/Input';
+import { Input, isTyping } from './core/Input';
 import { CLOUD_LEVEL, DISTRICT_AIR, GALAXY, LAYOUT, leanDistrict, keepInRealm, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
 import { kingdomNight, kingdomSkyColors } from './world/Kingdom';
 import { Inventory } from './items/Inventory';
@@ -77,6 +77,7 @@ import { rollDrops, type Pickup } from './combat/Loot';
 import { levelSpot } from './world/LevelSpot';
 import { modelLandmark } from './world/ModelLandmark';
 import { type NpcDef } from './world/NPCs';
+import { Multiplayer } from './net/Multiplayer';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const game = new Game();
@@ -173,7 +174,7 @@ spellModel('giant-mushroom');
 function growShrooms(dt: number): void {
   const p = controller.pos;
   const wren = party.active.id === 'archer';
-  const can = wren && input.locked && !combat.busy && (controller.mode === 'ground' || controller.mode === 'air');
+  const can = wren && input.locked && (!combat.busy || (shootsOnTheMove('archer', fungus.walking) && !combat.isDown)) && (controller.mode === 'ground' || controller.mode === 'air');
   // (The ground under the wall: the terrain, not the wall itself.)
   fungus.update(dt, {
     up: can && input.isDown('Space'),
@@ -421,6 +422,8 @@ let playTime = 0;
 const openedAt = new Map<string, number>();
 let freshStart = false;
 const cameraBob = new CameraBob();
+/** Multiplayer (net/): the lobby and, in a session, the game with friends. Made once the loop's parts exist. */
+let mp: Multiplayer | null = null;
 const combat = new CombatSystem({
   scene, world, sky, hud, camera, game, audio, inventory, controller, party, spawn: SPAWN, events, fx: combatFx,
   onForceSwitch: (i) => { party.update(Party.cooldown); switchTo(i); },
@@ -433,10 +436,12 @@ const combat = new CombatSystem({
   takeBuilding: (x, z) => area.breakables.takeWhole(x, z),
   onTrip: (strength, seconds) => renderer.trip(strength, seconds),
   onInk: () => inkSplat.splash(),
-  breakAt: (x, y, z, radius, kind) => area.breakables.damageAt(x, y, z, radius, kind),
-  impact: (x, y, z, radius, dx, dz) => area.breakables.impact(x, y, z, radius, dx, dz),
-  tear: (x, z, radius, count) => area.breakables.tear(x, z, radius, count),
+  // (Online, what breaks here breaks on everyone's screen: Multiplayer sends it.)
+  breakAt: (x, y, z, radius, kind) => { mp?.breakAt(x, y, z, radius, kind); return area.breakables.damageAt(x, y, z, radius, kind); },
+  impact: (x, y, z, radius, dx, dz) => { mp?.breakAt(x, y, z, radius, 'impact', dx, dz); return area.breakables.impact(x, y, z, radius, dx, dz); },
+  tear: (x, z, radius, count) => { mp?.breakAt(x, 0, z, radius, `tear:${count}`); return area.breakables.tear(x, z, radius, count); },
   dig: (x, z, r, depth, scorch) => {
+    if (depth > 0) mp?.dug(x, 0, z, r);
     if (depth > 0 && area.craters.crater(x, z, r, depth)) ejecta.spawn(x, world.heightAt(x, z), z, r, depth);
     if (scorch) area.craters.scorch(x, z, r * 1.1, scorch);
   },
@@ -472,7 +477,8 @@ const combat = new CombatSystem({
   },
   muzzle: () => rigs[party.activeIndex].muzzle(new Vector3()),
   // The companions are fought too: the mobs go for the nearest of them and the hero, every blow lands on whoever is in it.
-  allies: () => companions,
+  // (Online, on the host: the other players too; their own games take the blows.)
+  allies: () => (mp?.net ? [...companions, ...mp.net.allies()] : companions),
   // A wipe also ends the frog's dream (otherwise its clock would run on, and block the portals, back on the island).
   // (Everyone stands again after a wipe: the portraits lose their `down`.)
   onWipe: () => { adventures.riding = null; wasLocked = false; if (adventures.dreamLeft > 0) adventures.wake(); hud.setParty(ROSTER, party.activeIndex, fallen(), progress.level); },
@@ -770,6 +776,12 @@ function applySave(s: SaveV1): void {
   teleport(s.pos.x, s.pos.y, s.pos.z, s.yaw);
 }
 let resumed = false;
+/** The save comes back on the first click into the game, or when a multiplayer match starts (before it places you). */
+function resume(): void {
+  if (resumed) return;
+  resumed = true;
+  if (!freshStart) { const stored = save.load(); if (stored) applySave(stored); }
+}
 
 function chestReady(id: string): boolean {
   const at = openedAt.get(id);
@@ -917,7 +929,8 @@ events.on('quest', () => { if (resumed) save.write(snapshot()); });
 
 window.addEventListener('keydown', (e) => {
   // (Held keys repeat: a held digit would pick choice after choice, a held I would flicker the bag.)
-  if (e.repeat) return;
+  // (Typing a room code or a chat line is not pressing N for a new game.)
+  if (e.repeat || isTyping(e)) return;
   if (e.code === 'KeyN' && !input.locked) { startNewGame(); return; }
   const digit = /^Digit([1-9])$/.exec(e.code);
   if (digit && hud.pickChoice(Number(digit[1]))) return;
@@ -1041,6 +1054,42 @@ const focus = new Vector3();
 /** Where the camera looks on the ground (Tab's "in front"), and the locked-on target's middle. */
 const lookAhead = new Vector3();
 const lockAt = new Vector3();
+mp = new Multiplayer({
+  scene, camera, game, hud, audio, combat, controller,
+  heightAt: (x, z, y) => world.heightAt(x, z, y),
+  adopt: (zone, o) => area.adopt(zone, o),
+  breakables: area.breakables as never,
+  dig: (x, z, r, depth, scorch) => { if (depth > 0 && area.craters.crater(x, z, r, depth)) ejecta.spawn(x, world.heightAt(x, z), z, r, depth); if (scorch) area.craters.scorch(x, z, r * 1.1, scorch); },
+  teleport: (x, y, z, yaw) => teleport(x, y, z, yaw),
+  rigPose: () => {
+    const atk = combat.attackProgress;
+    const fk = combat.caster.handFlick();
+    const hurt = combat.hurtState, dodge = combat.dodgeState, burst = combat.burstState;
+    const landed = performance.now() / 1000 - landedAt;
+    return {
+      ...(atk !== undefined ? { atk, ak: combat.attackKind, sp: combat.castSpellId, ad: combat.attackDuration } : {}),
+      ...(combat.charging > 0 ? { ch: 1 as const } : {}),
+      ...(burst ? { bu: [burst.kind, burst.t] as [string, number] } : {}),
+      ...(hurt ? { hu: [hurt.t, hurt.big ? 1 : 0] as [number, 0 | 1] } : {}),
+      ...(dodge ? { dg: dodge.t } : {}),
+      ...(combat.carry.hand ? { hold: Math.min(1, combat.carry.hand.t / 0.2) } : {}),
+      ...(fk ? { fk: [fk.t, fk.x, fk.z] as [number, number, number] } : {}),
+      ...(landed < 2 ? { ld: landed } : {}),
+      ...(controller.mode === 'climb' ? { cr: 1 } : {}),
+    };
+  },
+  heroIndex: () => party.activeIndex,
+  canSwitch: () => fallen().some((f, i) => !f && i !== party.activeIndex),
+  locked: () => input.locked,
+  resume: () => { if (!debugAt) resume(); },
+});
+{
+  const q = new URLSearchParams(location.search);
+  const bots = Number(q.get('mpbots'));
+  const m = q.get('mode');
+  const ar = q.get('arena');
+  if (bots > 0) mp.startBots(Math.min(3, bots), m === 'ffa' || m === 'duo' ? m : 'coop', ar === 'throne' || ar === 'plaza' || ar === 'bridge' ? ar : undefined);
+}
 game
   .add({
     update(dt) {
@@ -1096,8 +1145,10 @@ game
       const cs = controller;
       mindBeam.update(dt, held ? { from: handAt.set(cs.pos.x + Math.cos(cs.yaw) * 0.5, cs.pos.y + 1.55, cs.pos.z + Math.sin(cs.yaw) * 0.5), to: held.to, r: held.r } : null);
       // (Winding up a heavy he stands; Wren walks slowly with her bow drawn: chargeMove.)
-      const chargeK = chargeMove(party.active.id, combat.charging > 0);
-      const move = input.locked && !combat.busy && chargeK > 0 ? tpc.moveToWorld(input.moveAxis()) : { x: 0, z: 0 };
+      const chargeK = chargeMove(party.active.id, combat.charging > 0, fungus.walking);
+      // (Wren on her mushroom walk keeps going while she shoots.)
+      const onTheMove = shootsOnTheMove(party.active.id, fungus.walking) && !combat.isDown;
+      const move = input.locked && (!combat.busy || onTheMove) && chargeK > 0 ? tpc.moveToWorld(input.moveAxis()) : { x: 0, z: 0 };
       const space = input.locked && input.justPressed('Space');
       adventures.update(dt);
       worldState.setShards(inventory.shards);
@@ -1199,6 +1250,11 @@ game
         for (const p of combat.loot.touching(interactAt.set(controller.pos.x, controller.pos.y, controller.pos.z))) takeItem(p);
       }
       if (interactIn <= 0) { interactIn = 0.1; const t = interactTarget(); hud.setInteract(t ? t.label : null); }
+      // Online: the session's step (poses, mobs, the match), after the hero moved. Z pings where the crosshair is.
+      if (mp) {
+        if (input.locked && mp.net && input.justPressed('KeyZ')) mp.net.ping(spellAim(60).at, 'go');
+        mp.update(dt, { locked: input.locked, fHeld: input.isDown('KeyF'), tabHeld: input.isDown('Tab'), enter: input.justPressed('Enter'), join: input.justPressed('KeyH') });
+      }
       input.endStep();
     },
     render(alpha, dt) {
@@ -1250,6 +1306,7 @@ game
       lastClimbY = controller.pos.y;
       // Benched party members are hidden: no need to animate them (companions animate in the fixed step, which hit-stop pauses).
       combat.render(animDt);
+      mp?.render(dt);
       lightBudget.update(playerPos, dt);
       ejecta.update(dt);
       billow.update(dt);
@@ -1395,12 +1452,9 @@ game
         hud.setSavePresent(hasSave);
       }
       if (titleMusic && input.locked) { audio.title(false); titleMusic = false; }
-      if (input.locked && !resumed && !debugAt) {
-        resumed = true;
-        if (!freshStart) { const stored = save.load(); if (stored) applySave(stored); }
-      }
+      if (input.locked && !resumed && !debugAt) resume();
       game.paused = !input.locked;
-      minimap.draw(controller.pos.x, controller.pos.z, tpc.yaw, combat.enemies.map((e) => ({ x: e.pos.x, z: e.pos.z, alive: e.alive, aggro: e.aggro, boss: !!e.def.boss })), inventory.reveals(), area.npcs.map((n) => ({ x: n.pos.x, z: n.pos.z })), objective());
+      minimap.draw(controller.pos.x, controller.pos.z, tpc.yaw, combat.enemies.map((e) => ({ x: e.pos.x, z: e.pos.z, alive: e.alive, aggro: e.aggro, boss: !!e.def.boss })), inventory.reveals(), [...area.npcs.map((n) => ({ x: n.pos.x, z: n.pos.z })), ...(mp?.dots() ?? [])], objective());
       // The fight's effects run on real time (they keep moving through a hit-stop), after the camera has moved.
       combatFx.update(dt, camera);
       renderer.render(scene, camera);
@@ -1431,12 +1485,14 @@ declare global {
       realms: typeof REALMS;
       /** Headless play checks: the game's own move (portals, doors and the dream use it), the carriage, the world state, the story. */
       teleport: typeof teleport; carriage: typeof CARRIAGE; worldState: WorldState; story: Story;
+      /** Multiplayer: the lobby, the session, the loopback bots (?mpbots=N&mode=). */
+      mp: Multiplayer;
       /** The model loader, for the headless character lineup (scripts/perf/anim/lineup.mjs). */
       models: { load: typeof loadModel; ModelRig: typeof ModelRig; MODELS: typeof MODELS };
     };
   }
 }
-window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, worldState, story };
+window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, worldState, story, mp: mp! };
 
 /** Where the crosshair meets the ground, at most AIM_RANGE metres off (`far`: it was clamped to that edge). */
 function spellAim(range = AIM_RANGE): { at: Vector3; far: boolean } {

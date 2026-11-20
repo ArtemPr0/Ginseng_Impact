@@ -1,0 +1,664 @@
+/**
+ * A running multiplayer game: what this machine says and does with what the others say. It sits between the Session
+ * (who is here, the wire) and the game (a NetWorld port main.ts implements), and it is the CombatSystem's `net`.
+ *
+ * Who decides what:
+ * - everyone: their own movement, health, hits (what you see is what you hit), spells; a pose 20 times a second;
+ * - the host: the mobs (AI, health, deaths, dynamic spawns: 10 Hz snapshots), the PvP match (Match.ts), streaks, who
+ *   gets to hurt whom (teams, shields), PvP damage (PvpTuning), respawns.
+ * A guest's blow on a mob is felt at once and resolved by the host; a blow on another player goes through the host to
+ * that player, whose game applies it. Deaths of mobs come from the host to everyone.
+ */
+import type { CombatNet } from '../combat/CombatSystem';
+import type { Enemy } from '../combat/Enemy';
+import type { EnemyState } from '../combat/EnemyBrain';
+import type { Element } from '../combat/Elements';
+import type { Aura } from '../combat/Elements';
+import { ARENAS, type Arena } from '../data/arenas';
+import { INTERP_DELAY, SnapBuffer } from './Interp';
+import { Match, type MatchState } from './Match';
+import { POSE, lostParts, packMob, roundPose, unpackMob, type ArenaId, type GameMode, type GameMsg, type GameMsgOf, type MobSnap, type PoseMsg } from './Protocol';
+import { PVP, pvpDamage } from './PvpTuning';
+import { SHARE_RANGE, coopHpScale } from './Scaling';
+import type { Session, StartInfo } from './Session';
+import { Streaks, underdog, type Callout } from './Streaks';
+
+type V3 = [number, number, number];
+type Pt = { x: number; y: number; z: number };
+
+export const POSE_EVERY = 50;
+export const MOBS_EVERY = 100;
+export const MATCH_EVERY = 250;
+export const MOB_RANGE = 130;
+/** A mob that hasn't changed is still sent this often (the 'u' channel loses some). */
+const MOB_REFRESH = 1000;
+const MOBS_PER_MSG = 70;
+export const REVIVE_HOLD = 3;
+export const REVIVE_RANGE = 2.6;
+export const COOP_DOWN = 30;
+const STORM_EVERY = 0.5;
+/** A blow from another player this recent gets the credit for a fall, a storm death. */
+const CREDIT = 6;
+
+/** The local player as the pose says it (without its header and flags). */
+export type LocalPose = Omit<PoseMsg, 't' | 'ts' | 'fl'>;
+
+/** What the game does for the session (main.ts; a fake in the tests). */
+export interface NetWorld {
+  now(): number;
+  pose(): LocalPose;
+  /** The local hero is down (fallen, waiting). */
+  heroDown(): boolean;
+  /** Another hero of this party can still take over (co-op: no down while there is). */
+  partyCanSwitch(): boolean;
+  /** Back up with `share` of health, at `at` if given (respawn, a revive). */
+  respawn(share: number, at?: Pt, yaw?: number): void;
+  /** A mob's blow from the host. */
+  hurt(atk: number, element: Element | null, by: string, kb?: { x: number; z: number }): void;
+  /** A blow from another player, tuned. */
+  pvpHurt(dmg: number, kb: { x: number; z: number }, strength: number, by: string): boolean;
+  /** Thrown by another player. */
+  fling(v: Pt): void;
+  /** Movement held (the 3-2-1). */
+  freeze(on: boolean): void;
+  // ---- others ----
+  remotePose(slot: number, p: PoseMsg): void;
+  remoteGone(slot: number): void;
+  remoteCast(slot: number, m: GameMsgOf<'cast'>): void;
+  remoteShot(m: GameMsgOf<'shot'>): void;
+  remoteBreak(m: GameMsgOf<'break'>): void;
+  remoteDig(m: GameMsgOf<'dig'>): void;
+  /** A remote player's position as drawn. */
+  remoteAt(slot: number): Pt | null;
+  // ---- mobs ----
+  mobs(): Enemy[];
+  enemyByNet(id: number): Enemy | undefined;
+  netHit(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, element: Element | null, heavy: boolean, crit: boolean, by: number, at: Pt): void;
+  netKilled(e: Enemy, near: boolean, by: number): void;
+  netSpawn(id: number, kind: string, x: number, z: number, yaw: number, summoned: boolean): void;
+  despawn(e: Enemy): void;
+  sever(e: Enemy, part: string): void;
+  setCoopScale(scale: (boss: boolean) => number): void;
+  // ---- PvP ----
+  /** Into the arena (mobs put away, rivals made) or out of it (null). */
+  arena(a: Arena | null, rivals: Array<{ slot: number; name: string }>): void;
+  // ---- the screen ----
+  feed(killer: number, spell: string, victim: number): void;
+  call(c: { text: string; voice?: string; slot?: number; big?: boolean }): void;
+  toast(text: string, color?: number): void;
+  mark(slot: number, at: Pt, kind: 'go' | 'enemy' | 'loot'): void;
+  chat(slot: number, text: string): void;
+  hitmark(kill: boolean): void;
+  matchChanged(s: MatchState | null): void;
+  /** The session ended for this match: the podium (s), or back to the lobby (null). */
+  over(s: MatchState): void;
+  /** Revive progress over a teammate (0..1), or null. */
+  reviving(slot: number | null, t: number): void;
+}
+
+interface MobBuf { buf: SnapBuffer<MobSnap>; lost: number }
+
+export class NetGame implements CombatNet {
+  readonly role: 'host' | 'guest';
+  mode: GameMode = 'coop';
+  arenaId: ArenaId = 'plaza';
+  match: Match | null = null;
+  streaks = new Streaks();
+  private readonly mobBufs = new Map<number, MobBuf>();
+  private readonly sent = new Map<number, { key: string; at: number }>();
+  private poseAt = 0;
+  private mobsAt = 0;
+  private matchAt = 0;
+  private lastHit: { by: number; spell: string; at: number } | null = null;
+  /** Co-op: downed (seconds left before getting up next to the host), or null. */
+  downFor: number | null = null;
+  /** Who is down, as the others say (co-op and 2v2: who can be revived). */
+  readonly downed = new Set<number>();
+  private reviveT = 0;
+  private reviveOf = -1;
+  private stormT = 0;
+  private wasCountdown = false;
+  private overShown = false;
+  readonly again = new Set<number>();
+  private readonly poses = new Map<number, PoseMsg>();
+
+  constructor(readonly s: Session, readonly w: NetWorld) {
+    this.role = s.role;
+    s.onGame((from, m) => this.receive(from, m));
+    s.onLeave((slot) => this.left(slot));
+    s.onJoin((slot) => this.joined(slot));
+  }
+
+  get slot(): number { return this.s.slot; }
+  get versus(): boolean { return this.mode !== 'coop'; }
+  get arenaDef(): Arena { return ARENAS[this.arenaId]; }
+  private hostNow(): number { return this.role === 'host' ? this.w.now() : this.s.clock.hostNow(this.w.now()); }
+  private name(slot: number): string { return this.s.member(slot)?.name ?? (slot < 0 ? 'The storm' : `Player ${slot + 1}`); }
+
+  /** The match started (or a late join into one). */
+  begin(info: StartInfo): void {
+    this.mode = info.mode;
+    this.arenaId = info.arena;
+    this.overShown = false;
+    // (Nothing of the last match carries over: its state, its streaks, the 3-2-1 hold, the mobs' buffers.)
+    this.matchState = null;
+    this.wasCountdown = false;
+    this.streaks = new Streaks();
+    this.mobBufs.clear();
+    this.sent.clear();
+    this.again.clear();
+    this.downed.clear();
+    this.downFor = null;
+    this.lastHit = null;
+    if (this.versus) {
+      if (this.role === 'host') {
+        const slots = this.s.members.map((m) => m.slot);
+        const teams = Object.fromEntries(this.s.members.map((m) => [m.slot, m.team])) as Record<number, 0 | 1>;
+        this.match = new Match({ mode: this.mode as 'ffa' | 'duo', slots, teams });
+        this.match.onRespawn = (slot) => this.place(slot, 1);
+        this.match.onRound = (team) => this.broadcastCall({ text: team === -1 ? 'Round drawn' : `Team ${team === 0 ? 'Blue' : 'Red'} takes the round`, voice: team === -1 ? 'call-draw' : `call-round-${team === 0 ? 'blue' : 'red'}`, big: true });
+        this.match.onOver = () => this.shareMatch();
+        // Everyone at their spawn for the 3-2-1.
+        for (const m of this.s.members) this.place(m.slot, 1);
+        this.shareMatch();
+      } else this.match = null;
+      const rivals = this.s.members.filter((m) => m.slot !== this.slot && !(this.mode === 'duo' && m.team === this.s.me?.team)).map((m) => ({ slot: m.slot, name: m.name }));
+      this.w.arena(this.arenaDef, rivals);
+    } else {
+      this.match = null;
+      this.w.arena(null, []);
+      if (this.role === 'host') this.rescale();
+    }
+  }
+
+  /** Out of the match (back to the lobby, the session over). */
+  end(): void {
+    this.match = null;
+    this.matchState = null;
+    this.wasCountdown = false;
+    this.mobBufs.clear();
+    this.downed.clear();
+    this.downFor = null;
+    this.w.arena(null, []);
+    this.w.freeze(false);
+    this.w.matchChanged(null);
+    if (this.role === 'host') this.w.setCoopScale(() => 1);
+  }
+
+  // ---- per fixed step ----
+  update(dt: number): void {
+    this.s.tick();
+    const now = this.w.now();
+    if (this.s.phase !== 'playing') return;
+    if (now - this.poseAt >= POSE_EVERY) { this.poseAt = now; this.sendPose(); }
+    if (this.role === 'host') {
+      if (!this.versus && now - this.mobsAt >= MOBS_EVERY) { this.mobsAt = now; this.sendMobs(now); }
+      if (this.match) {
+        this.match.update(dt);
+        if (now - this.matchAt >= MATCH_EVERY) { this.matchAt = now; this.shareMatch(); }
+      }
+    }
+    const ms = this.matchState;
+    if (ms) {
+      const cd = ms.phase === 'countdown';
+      if (cd !== this.wasCountdown) { this.wasCountdown = cd; this.w.freeze(cd); }
+      if (ms.phase === 'over' && !this.overShown) { this.overShown = true; this.w.over(ms); }
+      this.storm(dt, ms);
+      // (Bled out, or the round ended: no longer someone to pick up.)
+      for (const slot of this.downed) if (!ms.p[slot]?.down) this.downed.delete(slot);
+    }
+    if (this.downFor !== null) {
+      this.downFor -= dt;
+      if (this.downFor <= 0) this.getUp(0.5, true);
+    }
+    this.reviveStep(dt);
+  }
+
+  /** The match as this machine knows it (the host's, or its latest copy). */
+  matchState: MatchState | null = null;
+
+  private sendPose(): void {
+    const p = this.w.pose();
+    let fl = 0;
+    if (this.w.heroDown()) fl |= this.downFor !== null || this.matchState?.p[this.slot]?.down ? POSE.DOWN : POSE.DEAD;
+    const me = this.matchState?.p[this.slot];
+    if (me?.shield) fl |= POSE.SHIELD;
+    if (me?.spectator) fl |= POSE.SPECTATE;
+    if (this.versus && this.streaks.bounty(this.slot)) fl |= POSE.BOUNTY;
+    this.s.send(roundPose({ ...p, t: 'pose', ts: this.hostNow(), fl }), 'u');
+  }
+
+  private sendMobs(now: number): void {
+    const players: Pt[] = [this.w.pose()];
+    for (const m of this.s.members) if (m.slot !== 0) { const a = this.w.remoteAt(m.slot); if (a) players.push(a); }
+    if (players.length < 2) return;
+    const out = [];
+    for (const e of this.w.mobs()) {
+      if (e.netId < 0 || e.rival >= 0) continue;
+      if (!players.some((p) => Math.hypot(p.x - e.pos.x, p.z - e.pos.z) < MOB_RANGE)) continue;
+      const t = packMob({
+        id: e.netId, x: e.pos.x, y: e.pos.y, z: e.pos.z, yaw: e.yaw, state: e.brain.state as MobSnap['state'], hp: e.hp,
+        aura: (e.aura?.element as MobSnap['aura']) ?? null, gauge: e.aura?.gauge ?? 0, lost: lostMask(e.lost), carried: !!e.held,
+      });
+      const key = t.join(',');
+      const last = this.sent.get(e.netId);
+      if (last && last.key === key && now - last.at < MOB_REFRESH) continue;
+      this.sent.set(e.netId, { key, at: now });
+      out.push(t);
+      if (out.length >= MOBS_PER_MSG) break;
+    }
+    if (out.length) this.s.send({ t: 'mobs', ts: now, m: out }, 'u');
+  }
+
+  private shareMatch(): void {
+    if (!this.match) return;
+    this.matchState = this.match.s;
+    this.s.send({ t: 'match', s: this.match.s });
+    this.w.matchChanged(this.match.s);
+  }
+
+  // ---- CombatNet ----
+  puppet(e: Enemy, dt: number): void {
+    const b = this.mobBufs.get(e.netId);
+    const s = b?.buf.sample(this.hostNow());
+    if (!b || !s) { e.netDrive(e.pos.x, e.pos.y, e.pos.z, e.yaw, e.brain.state, e.hp, e.aura, false, dt); return; }
+    const d = s.data;
+    const aura: Aura | null = d.aura ? ({ ...(e.aura ?? {}), element: d.aura, gauge: d.gauge } as Aura) : null;
+    e.netDrive(s.x, s.y, s.z, s.yaw, d.state as EnemyState, d.hp, aura, d.carried, dt);
+    if (d.lost !== b.lost) {
+      for (const part of lostParts(d.lost & ~b.lost)) this.w.sever(e, part);
+      b.lost = d.lost;
+    }
+  }
+
+  hit(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, element: Element | null, heavy: boolean, crit: boolean, at: Pt): void {
+    this.s.sendTo(0, { t: 'hit', id: e.netId, dmg: Math.round(dmg), kb: r2(strength), dir: [r2(kb.x), r2(kb.z)], el: element, heavy: heavy ? 1 : 0, crit: crit ? 1 : 0, at: v3(at) });
+  }
+
+  pvp(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, spell: string, element: Element | null): void {
+    const m: GameMsgOf<'pvp'> = { t: 'pvp', victim: e.rival, dmg: Math.round(dmg), kb: r2(strength), dir: [r2(kb.x), r2(kb.z)], spell, el: element };
+    if (this.role === 'host') this.resolvePvp(0, m);
+    else this.s.sendTo(0, m);
+  }
+
+  killed(e: Enemy, by: number): void {
+    const near: number[] = [];
+    for (const m of this.s.members) {
+      const at = m.slot === this.slot ? this.w.pose() : this.w.remoteAt(m.slot);
+      if (at && Math.hypot(at.x - e.pos.x, at.z - e.pos.z) <= SHARE_RANGE) near.push(m.slot);
+    }
+    this.s.send({ t: 'kill', id: e.netId, by, near, boss: e.def.boss ? 1 : 0, kind: e.def.kind, at: [r2(e.pos.x), r2(e.pos.y), r2(e.pos.z)] });
+  }
+
+  spawned(e: Enemy): void {
+    this.s.send({ t: 'spawn', id: e.netId, kind: e.def.kind, at: [r2(e.pos.x), r2(e.pos.y), r2(e.pos.z)], yaw: r2(e.yaw), summoned: e.summoned ? 1 : 0 });
+  }
+
+  despawned(e: Enemy): void {
+    this.s.send({ t: 'despawn', id: e.netId });
+  }
+
+  cast(hero: string, slot: number, aim: Pt, kick: boolean): void {
+    const p = this.w.pose();
+    this.s.send({ t: 'cast', hero, slot, from: [r2(p.x), r2(p.y), r2(p.z)], yaw: r2(p.yaw), aim: v3(aim), ...(kick ? { kick: 1 as const } : {}) });
+  }
+
+  shot(from: Pt, vel: Pt, owner: 'player' | 'enemy', kind: string, color: number, size: number, trail: string | undefined, gravity: number): void {
+    this.s.send({ t: 'shot', from: v3(from), v: v3(vel), owner, kind, color, size: r2(size), ...(trail ? { trail } : {}), g: r2(gravity) });
+  }
+
+  /** The local hero fell. True: held down here until a respawn or a revive (no party switch, no wipe). */
+  down(): boolean {
+    if (!this.versus) {
+      if (this.w.partyCanSwitch() || this.s.members.length < 2) return false;
+      this.downFor = COOP_DOWN;
+      this.s.send({ t: 'downed', slot: this.slot, on: 1 });
+      this.w.toast('You are down: a friend can hold F next to you to revive you', 0xff8a8a);
+      return true;
+    }
+    const credit = this.lastHit && this.w.now() - this.lastHit.at < CREDIT * 1000 ? this.lastHit : null;
+    const m: GameMsgOf<'down'> = { t: 'down', slot: this.slot, by: credit?.by ?? -1, spell: credit?.spell ?? 'the fall' };
+    this.lastHit = null;
+    if (this.role === 'host') { this.s.send(m); this.died(m); }
+    // (The host relays it to the others, never back: this player's own feed shows it here.)
+    else { this.s.send(m); this.w.feed(m.by, m.spell, m.slot); }
+    return true;
+  }
+
+  fling(e: Enemy, v: Pt): void {
+    if (e.rival < 0) return;
+    const m: GameMsgOf<'fling'> = { t: 'fling', victim: e.rival, v: v3(v), by: this.slot };
+    if (this.role === 'host') this.applyFling(0, m); else this.s.sendTo(0, m);
+  }
+
+  // ---- outgoing, the game's ----
+  breakAt(m: GameMsgOf<'break'>): void { this.s.send(m); }
+  dig(m: GameMsgOf<'dig'>): void { this.s.send(m); }
+  say(text: string): void { const t = text.slice(0, 80); this.s.send({ t: 'chat', text: t }); this.w.chat(this.slot, t); }
+  ping(at: Pt, kind: 'go' | 'enemy' | 'loot'): void { this.s.send({ t: 'mark', at: v3(at), kind }); this.w.mark(this.slot, at, kind); }
+  voteAgain(): void {
+    if (this.matchState?.phase !== 'over') return;
+    if (this.role === 'host') { this.again.add(0); this.checkAgain(); } else this.s.sendTo(0, { t: 'again', yes: 1 });
+  }
+
+  /** The host's remote players as the mobs' allies: a blow on one goes to that player's game. */
+  allies(): Array<{ pos: Pt; hp: number; hurt(n: number): boolean; blow(atk: number, el: Element | null, by: string, from: { x: number; z: number }): boolean }> {
+    if (this.role !== 'host' || this.versus || this.s.phase !== 'playing') return [];
+    const out = [];
+    for (const m of this.s.members) {
+      if (m.slot === 0) continue;
+      const pose = this.poses.get(m.slot);
+      const at = this.w.remoteAt(m.slot);
+      if (!pose || !at || pose.fl & (POSE.DOWN | POSE.DEAD | POSE.SPECTATE)) continue;
+      const slot = m.slot;
+      out.push({
+        pos: at, hp: pose.hp,
+        hurt: () => false,
+        blow: (atk: number, el: Element | null, by: string, from: { x: number; z: number }) => {
+          const dx = at.x - from.x, dz = at.z - from.z, l = Math.hypot(dx, dz) || 1;
+          this.s.sendTo(slot, { t: 'hurt', atk: Math.round(atk), el, by, kb: [r2(dx / l), r2(dz / l)] });
+          return true;
+        },
+      });
+    }
+    return out;
+  }
+
+  // ---- incoming ----
+  private receive(from: number, m: GameMsg): void {
+    if (!m || typeof m !== 'object') return;
+    switch (m.t) {
+      case 'pose':
+        if (from === this.slot) return;
+        this.poses.set(from, m);
+        this.w.remotePose(from, m);
+        break;
+      case 'mobs':
+        if (from !== 0 || this.role === 'host') return;
+        for (const t of m.m) {
+          const s = unpackMob(t);
+          let b = this.mobBufs.get(s.id);
+          if (!b) { b = { buf: new SnapBuffer<MobSnap>(), lost: 0 }; this.mobBufs.set(s.id, b); }
+          b.buf.push(m.ts, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, data: s });
+        }
+        break;
+      case 'cast': this.w.remoteCast(from, m); break;
+      case 'shot': this.w.remoteShot(m); break;
+      case 'break': this.w.remoteBreak(m); break;
+      case 'dig': this.w.remoteDig(m); break;
+      case 'hit': {
+        if (this.role !== 'host') return;
+        const e = this.w.enemyByNet(m.id);
+        if (e) this.w.netHit(e, m.dmg, { x: m.dir[0], z: m.dir[1] }, m.kb, (m.el as Element) ?? null, !!m.heavy, !!m.crit, from, { x: m.at[0], y: m.at[1], z: m.at[2] });
+        break;
+      }
+      case 'kill': {
+        if (this.role === 'host' || from !== 0) return;
+        const e = this.w.enemyByNet(m.id);
+        if (e) this.w.netKilled(e, m.near.includes(this.slot), m.by);
+        if (m.by === this.slot) this.w.hitmark(true);
+        if (m.boss) this.w.toast(`${m.by >= 0 ? this.name(m.by) : 'The party'} felled the ${m.kind}`, 0xffd060);
+        break;
+      }
+      case 'spawn':
+        if (this.role === 'host' || from !== 0) return;
+        this.w.netSpawn(m.id, m.kind, m.at[0], m.at[2], m.yaw, !!m.summoned);
+        break;
+      case 'despawn': {
+        if (this.role === 'host' || from !== 0) return;
+        const e = this.w.enemyByNet(m.id);
+        if (e) this.w.despawn(e);
+        this.mobBufs.delete(m.id);
+        break;
+      }
+      case 'hurt':
+        if (from !== 0) return;
+        this.w.hurt(m.atk, (m.el as Element) ?? null, m.by, m.kb ? { x: m.kb[0], z: m.kb[1] } : undefined);
+        break;
+      case 'pvp':
+        if (this.role === 'host') this.resolvePvp(from, m);
+        else if (from === 0 && m.victim === this.slot) this.takePvp(m);
+        break;
+      case 'fling':
+        if (this.role === 'host') this.applyFling(from, m);
+        else if (from === 0 && m.victim === this.slot) {
+          this.lastHit = { by: m.by ?? -1, spell: 'a throw', at: this.w.now() };
+          this.w.fling({ x: m.v[0], y: m.v[1], z: m.v[2] });
+        }
+        break;
+      case 'down':
+        if (this.role === 'host') this.died(m);
+        else this.w.feed(m.by, m.spell, m.slot);
+        break;
+      case 'downed':
+        if (m.on) this.downed.add(m.slot); else this.downed.delete(m.slot);
+        if (m.on) this.w.toast(`${this.name(m.slot)} is down! Hold F next to them`, 0xff8a8a);
+        break;
+      case 'revive': this.revived(from, m); break;
+      case 'place':
+        if (from !== 0) return;
+        this.getUp(m.share, false, { x: m.at[0], y: m.at[1], z: m.at[2] }, m.yaw);
+        break;
+      case 'match':
+        if (from !== 0 || this.role === 'host') return;
+        this.matchState = m.s as MatchState;
+        this.w.matchChanged(this.matchState);
+        break;
+      case 'call':
+        if (from !== 0) return;
+        this.w.call({ text: m.text, voice: m.voice, slot: m.slot, big: !!m.big });
+        break;
+      case 'again':
+        if (this.role !== 'host' || this.matchState?.phase !== 'over') return;
+        if (m.yes) this.again.add(from); else this.again.delete(from);
+        this.checkAgain();
+        break;
+      case 'mark': this.w.mark(from, { x: m.at[0], y: m.at[1], z: m.at[2] }, m.kind); break;
+      case 'chat': this.w.chat(from, String(m.text).slice(0, 80)); break;
+      default: break;
+    }
+  }
+
+  /** Host: player `by` says they hit player `m.victim`. */
+  private resolvePvp(by: number, m: GameMsgOf<'pvp'>): void {
+    const match = this.match;
+    if (!match || !match.canHurt(by, m.victim)) return;
+    const victimMax = this.maxOf(m.victim);
+    const dog = underdog(Object.fromEntries(Object.entries(match.s.p).filter(([, p]) => p.present).map(([k, p]) => [k, p.score])));
+    const dmg = Math.round(pvpDamage(m.dmg, victimMax, m.spell) * (dog === by ? 1.1 : 1));
+    match.damage(by, m.victim, dmg, { fire: isFire(m.spell, m.el) });
+    const out: GameMsgOf<'pvp'> = { ...m, dmg, by };
+    if (m.victim === this.slot) this.takePvp(out);
+    else this.s.sendTo(m.victim, out);
+  }
+
+  private takePvp(m: GameMsgOf<'pvp'>): void {
+    const by = m.by ?? -1;
+    if (this.w.pvpHurt(m.dmg, { x: m.dir[0], z: m.dir[1] }, m.kb, this.name(by))) this.lastHit = { by, spell: m.spell, at: this.w.now() };
+  }
+
+  private applyFling(by: number, m: GameMsgOf<'fling'>): void {
+    if (!this.match?.canHurt(by, m.victim)) return;
+    const speed = Math.hypot(m.v[0], m.v[2]);
+    this.match.stat(by, 'longestThrow', Math.round(speed * 1.2));
+    const out: GameMsgOf<'fling'> = { ...m, by };
+    if (m.victim === this.slot) { this.lastHit = { by, spell: 'a throw', at: this.w.now() }; this.w.fling({ x: m.v[0], y: m.v[1], z: m.v[2] }); }
+    else this.s.sendTo(m.victim, out);
+  }
+
+  /** Host: a player died (PvP). */
+  private died(m: GameMsgOf<'down'>): void {
+    const match = this.match;
+    this.w.feed(m.by, m.spell, m.slot);
+    if (!match) return;
+    const wasLive = match.s.phase === 'live';
+    match.kill(m.slot, m.by, m.spell);
+    if (!wasLive) return;
+    if (this.mode === 'ffa') {
+      const calls = this.streaks.kill(m.by, m.slot, match.s.clock);
+      const bonus = this.streaks.bonus(calls);
+      if (bonus && m.by >= 0) match.addScore(m.by, bonus);
+      for (const c of calls) this.broadcastCall(calloutMsg(c, this.name(c.slot)));
+    } else {
+      const calls = this.streaks.kill(m.by, m.slot, match.s.clock).filter((c) => c.id !== 'spree' && c.id !== 'rampage');
+      for (const c of calls) this.broadcastCall(calloutMsg(c, this.name(c.slot)));
+      const v = match.s.p[m.slot];
+      if (v?.down) { this.downed.add(m.slot); this.s.send({ t: 'downed', slot: m.slot, on: 1 }); }
+    }
+    const killer = match.s.p[m.by];
+    const victimHp = m.by === this.slot ? this.w.pose().hp : this.poses.get(m.by)?.hp ?? Infinity;
+    const killerMax = m.by >= 0 ? this.maxOf(m.by) : 1;
+    if (killer && victimHp / killerMax < 0.05) match.stat(m.by, 'closeCall', 1);
+    this.shareMatch();
+  }
+
+  private broadcastCall(c: { text: string; voice?: string; slot?: number; big?: boolean }): void {
+    this.s.send({ t: 'call', text: c.text, ...(c.voice ? { voice: c.voice } : {}), ...(c.slot !== undefined ? { slot: c.slot } : {}), ...(c.big ? { big: 1 as const } : {}) });
+    this.w.call(c);
+  }
+
+  /** Host: puts `slot` at its spawn (the arena's farthest from its enemies). */
+  private place(slot: number, share: number): void {
+    if (!this.match) return;
+    const a = this.arenaDef;
+    const at = new Map<number, { x: number; z: number }>();
+    for (const m of this.s.members) {
+      const p = m.slot === this.slot ? this.w.pose() : this.w.remoteAt(m.slot);
+      if (p && m.slot !== slot) at.set(m.slot, p);
+    }
+    const sp = this.match.spawnFor(slot, a.spawns, at);
+    const yaw = Math.atan2(a.x - sp.x, a.z - sp.z);
+    // (Everyone hears they are up, whoever they are.)
+    this.downed.delete(slot);
+    this.s.send({ t: 'downed', slot, on: 0 });
+    if (slot === this.slot) this.getUp(share, false, { x: sp.x, y: NaN, z: sp.z }, yaw);
+    else this.s.sendTo(slot, { t: 'place', at: [r2(sp.x), 0, r2(sp.z)], yaw: r2(yaw), share });
+  }
+
+  private getUp(share: number, nearHost: boolean, at?: Pt, yaw?: number): void {
+    if (this.downFor !== null || this.downed.has(this.slot)) this.s.send({ t: 'downed', slot: this.slot, on: 0 });
+    this.downFor = null;
+    this.downed.delete(this.slot);
+    if (nearHost && this.role !== 'host') {
+      const h = this.w.remoteAt(0);
+      this.w.respawn(share, h ? { x: h.x + 1.5, y: NaN, z: h.z + 1.5 } : undefined);
+    } else this.w.respawn(share, at && Number.isNaN(at.y) ? { x: at.x, y: NaN, z: at.z } : at, yaw);
+  }
+
+  // ---- revives ----
+  /** Called each step: the local player holding F (`holding`) next to a downed friend. */
+  holdingF = false;
+
+  private reviveStep(dt: number): void {
+    if (!this.holdingF || this.w.heroDown() || !this.downed.size) { if (this.reviveOf >= 0) this.w.reviving(null, 0); this.reviveOf = -1; this.reviveT = 0; return; }
+    const me = this.w.pose();
+    let best = -1, bd = REVIVE_RANGE;
+    for (const slot of this.downed) {
+      if (slot === this.slot) continue;
+      if (this.mode === 'duo' && this.s.member(slot)?.team !== this.s.me?.team) continue;
+      const at = this.w.remoteAt(slot);
+      const d = at ? Math.hypot(at.x - me.x, at.z - me.z) : Infinity;
+      if (d < bd) { bd = d; best = slot; }
+    }
+    if (best !== this.reviveOf) { this.reviveOf = best; this.reviveT = 0; }
+    if (best < 0) { this.w.reviving(null, 0); return; }
+    this.reviveT += dt;
+    this.w.reviving(best, Math.min(1, this.reviveT / REVIVE_HOLD));
+    if (this.reviveT >= REVIVE_HOLD) {
+      const m: GameMsgOf<'revive'> = { t: 'revive', slot: best, by: this.slot };
+      this.reviveOf = -1; this.reviveT = 0;
+      // (2v2: the host checks the rules first, then tells everyone; co-op: straight to everyone.)
+      if (this.mode === 'duo') { if (this.role === 'host') this.revived(this.slot, m); else this.s.sendTo(0, m); }
+      else { this.s.send(m); this.revived(this.slot, m); }
+    }
+  }
+
+  private revived(from: number, m: GameMsgOf<'revive'>): void {
+    if (this.mode === 'duo') {
+      if (this.role === 'host') {
+        if (!this.match?.canRevive(m.by, m.slot)) return;
+        this.match.revive(m.slot, m.by);
+        this.s.send(m);
+        this.shareMatch();
+      } else if (from !== 0) return;
+    }
+    this.downed.delete(m.slot);
+    if (m.slot === this.slot) { this.getUp(0.4, false); this.w.call({ text: `${this.name(m.by)} picked you up`, big: false }); }
+    else this.w.toast(`${this.name(m.by)} revived ${this.name(m.slot)}`, 0x7dff6a);
+  }
+
+  // ---- the storm wall ----
+  private storm(dt: number, ms: MatchState): void {
+    if (ms.phase !== 'live' || this.w.heroDown()) { this.stormT = 0; return; }
+    const a = this.arenaDef, p = this.w.pose();
+    const d = Math.hypot(p.x - a.x, p.z - a.z);
+    if (d <= a.r) { this.stormT = 0; return; }
+    this.stormT += dt;
+    if (this.stormT < STORM_EVERY) return;
+    this.stormT = 0;
+    const inward = { x: (a.x - p.x) / d, z: (a.z - p.z) / d };
+    this.w.pvpHurt(Math.max(1, Math.round(p.max * PVP.storm * STORM_EVERY)), inward, 3, 'The storm');
+  }
+
+  // ---- roster ----
+  private joined(slot: number): void {
+    const m = this.s.member(slot);
+    this.w.toast(`${m?.name ?? 'A friend'} joined`, m?.color);
+    if (this.role === 'host' && this.s.phase === 'playing') {
+      if (this.versus && this.match) { this.match.join(slot, m?.team ?? 0); this.place(slot, 1); this.shareMatch(); }
+      else this.rescale();
+    }
+  }
+
+  private left(slot: number): void {
+    this.w.toast(`${this.name(slot)} left`, 0x8899cc);
+    this.w.remoteGone(slot);
+    this.poses.delete(slot);
+    this.downed.delete(slot);
+    this.again.delete(slot);
+    if (this.role === 'host') {
+      if (this.match) { this.match.leave(slot); this.shareMatch(); }
+      else this.rescale();
+    }
+  }
+
+  private rescale(): void {
+    const n = this.s.members.length;
+    this.w.setCoopScale((boss) => coopHpScale(n, boss));
+  }
+
+  private checkAgain(): void {
+    if (this.again.size * 2 > this.s.members.length) {
+      this.again.clear();
+      const next = this.s.arena();
+      this.s.toLobby();
+      // (The lobby keeps everyone's slot; the host starts straight away with the same mode.)
+      for (const m of this.s.members) m.ready = true;
+      void next;
+      this.s.start();
+    }
+  }
+
+  private maxOf(slot: number): number {
+    return slot === this.slot ? this.w.pose().max : this.poses.get(slot)?.max ?? 1000;
+  }
+}
+
+const r2 = (v: number): number => Math.round(v * 100) / 100;
+const v3 = (p: Pt): V3 => [r2(p.x), r2(p.y), r2(p.z)];
+
+function lostMask(lost: Set<string> | Iterable<string>): number {
+  let b = 0;
+  const parts = ['head', 'leftArm', 'rightArm', 'leftHand', 'rightHand', 'leftLeg', 'rightLeg'];
+  for (const p of lost) { const i = parts.indexOf(p); if (i >= 0) b |= 1 << i; }
+  return b;
+}
+
+const FIRE = /fire|flame|meteor|burn|inferno|blaze|ember|sun/;
+const isFire = (spell: string, el: string | null | undefined): boolean => FIRE.test(spell) || el === 'blood';
+
+function calloutMsg(c: Callout, name: string): { text: string; voice?: string; slot?: number; big?: boolean } {
+  return { text: c.id === 'shutdown' || c.id === 'revenge' ? `${c.text}! · ${name}` : `${c.text} · ${name}`, voice: c.voice, slot: c.slot, big: c.big };
+}
+
+export { INTERP_DELAY };

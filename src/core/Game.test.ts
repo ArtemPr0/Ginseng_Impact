@@ -44,3 +44,31 @@ describe('Game slow motion', () => {
     expect(h.updates - before).toBe(18);
   });
 });
+
+describe('Game online (a shared world)', () => {
+  it('keeps the world at full speed through slow motion and hit-stop, which stay visual', () => {
+    const h = harness();
+    h.game.online = true;
+    h.game.slowMo = 1.2;
+    h.game.hitStop = 0.2;
+    for (let i = 0; i < 6; i++) h.step(50);
+    expect(h.updates).toBe(18);
+  });
+
+  it('keeps simulating while paused (a menu over a running world)', () => {
+    const h = harness();
+    h.game.online = true;
+    h.game.paused = true;
+    for (let i = 0; i < 6; i++) h.step(50);
+    expect(h.updates).toBe(18);
+  });
+
+  it('catches up by real time on a background tick (a hidden tab), at most a second at once', () => {
+    const h = harness();
+    h.game.online = true;
+    h.game.tick(0.5);
+    expect(h.updates).toBe(30);
+    h.game.tick(5);
+    expect(h.updates).toBe(90);
+  });
+});

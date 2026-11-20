@@ -53,7 +53,7 @@ import { blowKindOf, breaksThings, coneSmash } from './Smash';
 import { Gore } from './Gore';
 import type { DebrisSim } from '../world/Debris';
 import type { SpellLights } from './SpellCast';
-import { pickPart, boneSnap, severRoll, wearCrossed, wearPart } from './Sever';
+import { pickPart, boneSnap, severRoll, wearCrossed, wearPart, type Part } from './Sever';
 import { blowMult } from './Stance';
 import { StuckArrows, entryPoint } from './StuckArrows';
 import { CarrySystem, type CarryHost } from './CarrySystem';
@@ -65,6 +65,8 @@ import { CONTROLLER, rolling, startLeap, startLunge } from '../player/CharacterC
 
 interface Projectile {
   pos: Vector3; vel: Vector3; life: number; owner: 'player' | 'enemy';
+  /** Another player's shot replayed here (multiplayer): it flies and bursts, but strikes nothing and breaks nothing. */
+  ghost?: boolean;
   /** A hero's shot: the move that loosed it (a combo hit, the heavy, the skill), for its comic word. */
   blow?: number | 'heavy' | 'skill';
   /** The enemy kind that shot it (named in the hurt it does); null for a shot from the world (witches, the snail). */
@@ -139,7 +141,11 @@ interface GroundZone { pos: Vector3; def: GroundEffectDef; left: number; tick: n
  * A companion the enemies fight as well as the hero (world/Companion; main passes its list): where it stands, its HP,
  * and an enemy's blow on it (false when the blow found it covered or already down).
  */
-export interface CombatAlly { readonly pos: { x: number; y: number; z: number }; readonly hp: number; hurt(amount: number): boolean }
+export interface CombatAlly {
+  readonly pos: { x: number; y: number; z: number }; readonly hp: number; hurt(amount: number): boolean;
+  /** Takes the blow's attack itself (another player: their own game works out the damage); true if it landed. */
+  blow?(atk: number, element: Element | null, by: string, from: { x: number; z: number }): boolean;
+}
 
 /**
  * A ground warning the fight drives a step at a time (CombatFx.driveTelegraph): its slot id, which of its move's
@@ -406,7 +412,41 @@ export interface ShotTarget {
 }
 
 /** Owns enemies, projectiles, ground zones, VFX, loot, player HP and the attack/skill/burst flow. */
+/**
+ * Multiplayer hooks (net/NetGame): unset in single player, where everything works exactly as before.
+ * Host: it runs the mobs; remote players are allies (CombatAlly.blow); it reports deaths and dynamic spawns.
+ * Guest: the host's mobs are puppets (`puppet` drives them from snapshots), blows on them are reported (`hit`), their
+ * deaths come from the host (netKilled). Anyone: local casts and shots are reported so they replay elsewhere; in PvP
+ * the other players are rivals (Enemy.rival) whose hits are reported (`pvp`).
+ */
+export interface CombatNet {
+  readonly role: 'host' | 'guest';
+  /** This player's slot (the host is 0). */
+  readonly slot: number;
+  puppet(e: Enemy, dt: number): void;
+  hit(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, element: Element | null, heavy: boolean, crit: boolean, at: Vector3): void;
+  pvp(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, spell: string, element: Element | null): void;
+  killed(e: Enemy, by: number): void;
+  spawned(e: Enemy): void;
+  despawned(e: Enemy): void;
+  cast(hero: string, slot: number, aim: Vector3, kick: boolean): void;
+  shot(from: Vector3, vel: Vector3, owner: 'player' | 'enemy', kind: string, color: number, size: number, trail: string | undefined, gravity: number): void;
+  /** The local hero fell. True: the session takes it from here (no party switch, no wipe: PvP, co-op downs). */
+  down(): boolean;
+  /** A rival grabbed (telekinesis, the knight's fist): thrown at `v` instead of held. */
+  fling(e: Enemy, v: { x: number; y: number; z: number }): void;
+}
+
 export class CombatSystem {
+  /** Multiplayer (net/NetGame); null in single player. */
+  net: CombatNet | null = null;
+  /** Network ids: spawn order (the static table is the same on every machine), then the host's dynamic spawns. */
+  private nextNetId = 0;
+  private built = false;
+  /** Who landed the blow being resolved (a player slot; 0 the host itself), for the kill credit. */
+  private blowBy = 0;
+  /** The session holds the fallen hero (net.down): no party switch until netRespawn. */
+  private netHeld = false;
   enemies: Enemy[] = [];
   /** Shootable things that are not enemies (World registers them). */
   readonly targets: ShotTarget[] = [];
@@ -604,6 +644,7 @@ export class CombatSystem {
       this.hp.set(c.id, c.maxHp);
       this.times.set(c.id, moveTimes(c.id));
     }
+    this.built = true;
   }
 
   /** A hero's move timings and blade windows (built on first use for anyone not in the party at the start). */
@@ -713,6 +754,9 @@ export class CombatSystem {
     };
     this.enemies.push(e);
     this.d.scene.add(e.object);
+    // (A guest's own late spawns are local-only: the host's arrive by net.spawned → netSpawn with the host's id.)
+    e.netId = this.built && this.net?.role === 'guest' ? -1 : this.nextNetId++;
+    if (this.built && this.net?.role === 'host') this.net.spawned(e);
     return e;
   }
 
@@ -921,7 +965,7 @@ export class CombatSystem {
     if (this.dodge) { this.dodge.t += dt; if (this.dodge.t > 1) this.dodge = null; }
     if (this.downed) {
       this.downed.t += dt;
-      if (this.downed.t >= DOWN_HOLD) { this.downed = null; this.finishDown(); return; }
+      if (this.downed.t >= DOWN_HOLD && !this.netHeld) { this.downed = null; this.finishDown(); return; }
     }
     const down = this.downed !== null;
     for (const cd of this.cooldowns.values()) cd.update(dt);
@@ -1135,7 +1179,9 @@ export class CombatSystem {
     if (press === 'kick' && !this.busy) {
       // Sir Aldric throws his standing Stone Wall at the crosshair (locked on, at the target).
       const lock = this.lockPoint(new Vector3());
-      this.caster.kickWall(lock ? new Vector3(lock.x, d.world.heightAt(lock.x, lock.z, lock.y + 1), lock.z) : d.aim?.() ?? undefined);
+      const kickAt = lock ? new Vector3(lock.x, d.world.heightAt(lock.x, lock.z, lock.y + 1), lock.z) : d.aim?.() ?? undefined;
+      this.caster.kickWall(kickAt);
+      this.net?.cast(me.id, -1, kickAt ?? this.ahead(8), true);
       this.spellsCast++;
       this.feel.punch = true;
       this.sfx.effort(me.id);
@@ -1157,6 +1203,7 @@ export class CombatSystem {
         const lock = this.lockPoint(new Vector3());
         const aim = lock ? new Vector3(lock.x, d.world.heightAt(lock.x, lock.z, lock.y + 1), lock.z) : this.casting.aim!;
         this.caster.cast(this.casting.def.id, this.casting.spell, aim);
+        this.net?.cast(this.casting.def.id, this.casting.spell, aim, false);
         this.feel.punch = true;
       }
       if (this.casting.t >= timing.duration) this.casting = null;
@@ -1238,7 +1285,23 @@ export class CombatSystem {
     // A boss in the fight, for the score: one after the hero, or one the smoke turned on its own for a while (the boss
     // layer plays on through its brawl instead of fading out and back in).
     let bossFight = false;
+    const guest = this.net?.role === 'guest';
     for (const e of this.enemies) {
+      // Another player (PvP): their own game moves them. Thrown here (telekinesis, a grab, a tornado, the black hole's
+      // blast): the throw goes to their game instead.
+      if (e.rival >= 0) {
+        if (e.thrown) { this.net?.fling(e, { x: e.thrown.vx, y: e.thrown.vy, z: e.thrown.vz }); e.thrown = null; e.onThrownLand = undefined; }
+        continue;
+      }
+      // A guest's view of the host's mob: drawn from the host's snapshots, no AI here.
+      if (guest && e.netId >= 0) {
+        this.net!.puppet(e, dt);
+        const boss = !!e.def.boss && e.aggro && e.alive;
+        bossFight ||= boss;
+        if (boss) bossNear = bossNear ?? e;
+        anyAggro ||= e.aggro;
+        continue;
+      }
       // Turned on its own by Orlan's smoke: it goes for another mob (and cannot see the hero at all).
       if (e.status.brawl > 0 && !e.brawling) e.brawlTarget = this.brawlFoe(e);
       const foe = e.brawling ? e.brawlTarget : null;
@@ -1374,7 +1437,9 @@ export class CombatSystem {
           dead = p.pos.y < d.world.heightAt(p.pos.x, p.pos.z, p.pos.y - 1.8) - 0.2;
         }
       }
-      if (p.owner === 'player') {
+      if (p.ghost) {
+        // (Someone else's shot, drawn here: theirs to resolve.)
+      } else if (p.owner === 'player') {
         // (A shot can still strike on the step it dies: an arrow at a mob's feet meets the mob and the ground at once.)
         for (const e of this.enemies) {
           if (!e.alive || p.hit.has(e.id)) continue;
@@ -1421,14 +1486,15 @@ export class CombatSystem {
         // A companion in its way takes it instead (the blow only: webs, poison and the trip are the hero's).
         for (const a of this.allies) {
           if (a.hp <= 0 || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) >= p.radius + BODY_REACH || Math.abs(a.pos.y + 1 - p.pos.y) >= 1.6 + p.radius) continue;
-          this.hurtAlly(a, p.atk * p.mult);
+          this.hurtAlly(a, p.atk * p.mult, p.element, p.by ?? 'hazard', p.pos);
           dead = true;
           break;
         }
       }
       if (dead) {
         // Where it ends it breaks things: a hero's shot by its blow, a boss's log, barrel or rock as a stomp.
-        if (p.owner === 'player') this.smash(p.pos.x, p.pos.y, p.pos.z, Math.max(0.9, p.aoe), p.aoe > 0 ? 'skill' : blowKindOf(p.blow));
+        if (p.ghost) { /* broken by its owner, and sent as a break */ }
+        else if (p.owner === 'player') this.smash(p.pos.x, p.pos.y, p.pos.z, Math.max(0.9, p.aoe), p.aoe > 0 ? 'skill' : blowKindOf(p.blow));
         else if (p.kind === 'log' || p.kind === 'prop' || p.look?.burst === 'crater') this.smash(p.pos.x, p.pos.y, p.pos.z, 2.2, 'stomp');
         if (p.look?.burst === 'crater') this.d.dig?.(p.pos.x, p.pos.z, 2.8, 1.1);
         else if (p.look?.burst === 'frost') this.d.dig?.(p.pos.x, p.pos.z, 1.2, 0, 'frozen');
@@ -1845,12 +1911,13 @@ export class CombatSystem {
     // well; Stance.blowMult.)
     const maim = blowMult(e.lost);
     if (inside(c.pos.x, c.pos.z, c.pos.y, true)) { this.damagePlayer(e.def.atk * mult * maim, e.def.element, e.def.kind); n++; }
-    for (const a of this.allies) if (a.hp > 0 && inside(a.pos.x, a.pos.z, a.pos.y, false)) { this.hurtAlly(a, e.def.atk * mult * maim); n++; }
+    for (const a of this.allies) if (a.hp > 0 && inside(a.pos.x, a.pos.z, a.pos.y, false)) { this.hurtAlly(a, e.def.atk * mult * maim, e.def.element, e.def.kind, e.pos); n++; }
     return n;
   }
 
   /** An enemy's blow on a companion: as much as the hero would take, a flash and the number over it. */
-  private hurtAlly(a: CombatAlly, atk: number): void {
+  private hurtAlly(a: CombatAlly, atk: number, element: Element | null = null, by = 'hazard', from?: { x: number; z: number }): void {
+    if (a.blow) { a.blow(atk * this.plus, element, by, from ?? a.pos); return; }
     const dmg = computeDamage({ atk, multiplier: 1, defense: PLAYER_DEF });
     if (!a.hurt(dmg)) return;
     const at = _v.set(a.pos.x, a.pos.y + 1.8, a.pos.z);
@@ -2822,7 +2889,23 @@ export class CombatSystem {
     const kb = { x: kdx / kl, z: kdz / kl };
     const bossKb = e.def.boss ? 0.15 : 1;
     const hpBefore = e.hp;
-    const died = e.takeDamage(dmg, kb, (knockback + (reaction ? REACTIONS[reaction].knockback : 0)) * bossKb);
+    const strength = (knockback + (reaction ? REACTIONS[reaction].knockback : 0)) * bossKb;
+    // Another player (PvP): reported, never resolved here; their game takes the blow.
+    if (e.rival >= 0) {
+      this.net?.pvp(e, dmg, kb, strength, this.casting?.spellId ?? (typeof o.blow === 'string' ? o.blow : 'attack'), element);
+      const ra = new Vector3(e.pos.x, e.pos.y + 1.4, e.pos.z);
+      this.fx.flash(ra, _col.set(element ? ELEMENT_COLOR[element] : PALETTE.cloth).multiplyScalar(0.7), 1.2);
+      this.fx.sparks(ra, _w.set(kb.x, 0.35, kb.z), 12, element ? ELEMENT_COLOR[element] : PALETTE.cloth, 7, 0.5);
+      this.showNumber(_v.copy(ra).add(_w.set(0, 0.6, 0)), dmg, crit ? PALETTE.moon : 0xffffff, false, e.id, crit);
+      this.sfx.hit('flesh', heavy, element !== null);
+      if (own) { this.kick(e.pos.x, e.pos.z, 0.1); this.streak.hit(); }
+      this.d.game.hitStop = Math.max(this.d.game.hitStop, Math.min(0.06, hitStop));
+      return;
+    }
+    // A guest's blow on the host's mob: felt here at once, resolved by the host (its health comes back in snapshots).
+    const remote = this.net?.role === 'guest' && e.netId >= 0;
+    if (remote) this.net!.hit(e, dmg, kb, strength, element, heavy, crit, o.at ?? new Vector3(e.pos.x, e.pos.y + 1, e.pos.z));
+    const died = remote ? (e.takeDamage(Math.max(0, Math.min(dmg, e.hp - 1)), kb, 0), false) : e.takeDamage(dmg, kb, strength);
     // Enough punishment in a short time breaks a boss's stance: it reels, and that is the opening.
     if (!died && e.def.boss && e.def.kind !== 'hollowking') {
       const p = this.poise.get(e.id) ?? { hits: 0, at: 0, broke: -Infinity };
@@ -2887,7 +2970,7 @@ export class CombatSystem {
     if (reaction) { this.applyReaction(e, reaction, dmg, at, pierceStop(REACTION_STOP, nth)); this.d.audio.reaction(); }
     // Torn apart: a limb or the head off a strong blow, a skeleton into its bones (Gore, Sever).
     let apart = false;
-    if (!dot && !o.companion) apart = this.tearApart(e, { crit, heavy, skill: o.blow === 'skill' || o.blow === undefined, share: dmg / (e.def.maxHp * e.hpScale), died, hpBefore }, hitAt, kb);
+    if (!dot && !o.companion && !remote) apart = this.tearApart(e, { crit, heavy, skill: o.blow === 'skill' || o.blow === undefined, share: dmg / (e.def.maxHp * e.hpScale), died, hpBefore }, hitAt, kb);
     if (died) {
       // Blown far past dead: thrown off its feet along the blow (Yeet.ts).
       if (!apart && own && isOverkill(dmg, hpBefore, e.def.maxHp) && e.launchFrom(kb.x, kb.z)) {
@@ -2950,24 +3033,28 @@ export class CombatSystem {
     return false;
   }
 
-  private onEnemyDeath(e: Enemy, at: Vector3): void {
+  private onEnemyDeath(e: Enemy, at: Vector3, o: { remote?: boolean; loot?: boolean } = {}): void {
+    if (this.net?.role === 'host') this.net.killed(e, this.blowBy);
+    // (The host's world doesn't freeze for a friend's kill far away.)
+    const mine = !o.remote && this.blowBy === (this.net?.slot ?? 0);
     // The killing blow lands a beat harder; kills close together are named (Hype.kill).
-    this.d.game.hitStop = Math.max(this.d.game.hitStop, e.def.boss ? 0.3 : 0.05);
+    if (mine || o.loot) this.d.game.hitStop = Math.max(this.d.game.hitStop, e.def.boss ? 0.3 : 0.05);
     const chain = this.hype.kill(this.time);
     if (chain) { this.d.hud.hype(chain.text, chain.tier + 1); this.d.audio.multiKill(chain.tier); }
     this.fx.sparks(at, UP, 24, PALETTE.moon, 7, 1.1);
     this.fx.shock(_v.set(e.pos.x, e.pos.y, e.pos.z), ELEMENT_COLOR[e.def.element], e.def.boss ? 14 : 5);
     this.d.hud.removeEnemyBar(e.id);
     this.d.audio.kill(!!e.def.boss);
-    this.d.onKill?.(e.def.kind);
+    // (In co-op a kill far away is not yours: no XP, no quest count.)
+    if (o.loot ?? true) this.d.onKill?.(e.def.kind);
     this.d.events?.emit({ kind: 'kill', enemy: e.def.kind, boss: !!e.def.boss, at: { x: at.x, y: at.y, z: at.z } });
     this.voiceClock = 0;
     this.say(e, e.def.voices?.death);
     this.burstEnergy = Math.min(BURST_MAX, this.burstEnergy + 18);
     // Under the Blood Moon every kill gives back 3 % of the hero's health.
     if (this.bloodMoon > 0) this.healActive(this.maxOf(this.active) * 0.03);
-    // Summoned mobs drop nothing (they would be an endless farm).
-    if (!e.summoned) {
+    // Summoned mobs drop nothing (they would be an endless farm). (In co-op everyone near rolls their own loot.)
+    if (!e.summoned && (o.loot ?? true)) {
       // A flyer killed over a drop (the Blood Eye over the chasm) leaves its loot where the hero can reach it.
       const gy = this.d.world.heightAt(e.pos.x, e.pos.z, e.pos.y + 1);
       const c = this.d.controller;
@@ -2975,8 +3062,9 @@ export class CombatSystem {
       this.loot.spawn(rollDrops(e.def.drops, e.def.shards), at);
     }
     if (e.def.boss) {
-      // The boss goes down in slow motion (Juice.SLOW_MO), the world easing back after.
-      this.d.game.slowMo = SLOW_MO.seconds;
+      // The boss goes down in slow motion (Juice.SLOW_MO), the world easing back after. (Not on a host: its slow
+      // motion would slow every friend's mobs too.)
+      if (this.net?.role !== 'host') this.d.game.slowMo = SLOW_MO.seconds;
       this.d.hud.announce(`${e.def.name} falls`);
       this.d.onShake?.(1);
       this.feel.pulse = Math.max(this.feel.pulse, 0.35);
@@ -3241,6 +3329,11 @@ export class CombatSystem {
       look: extra.look ?? null, trailAcc: 0, flames, spinner,
     };
     this.projectiles.push(p);
+    p.ghost = this.ghosting;
+    // Multiplayer: the shot flies on everyone else's screen too (the host's mobs' shots; anyone's own shots).
+    if (this.net && !this.ghosting && !extra.look && !extra.model && kind !== 'prop' && (owner === 'player' || this.net.role === 'host')) {
+      this.net.shot(from, vel, owner, kind, color, size, extra.trail, extra.gravity ?? 0);
+    }
     // A ribbon id is one shot's at a time: the shot that had it lets go (its ribbon fades) and this one starts afresh.
     // An id not drawn yet starts only while fewer than SHOT_RIBBONS shots draw one (a switch from Wren's volley to
     // Orlan's bolt and stars would make six ids for four slots): past that, the shot flies without.
@@ -3367,6 +3460,8 @@ export class CombatSystem {
    * cleared away; leaving the alley lays the rest back down.
    */
   private updateGraveRising(dt: number): void {
+    // (The host raises the dead for everyone.)
+    if (this.net?.role === 'guest') return;
     const c = this.d.controller;
     const R = GRAVEYARD;
     const inAlley = Math.abs(c.pos.x - R.x) < 25 && c.pos.z < R.z + 82 && c.pos.z > R.z - 44;
@@ -3422,6 +3517,7 @@ export class CombatSystem {
 
   /** Takes an enemy out of the world for good (its own material copies freed; the shared geometry stays cached). */
   despawn(e: Enemy): void {
+    if (this.net?.role === 'host' && e.netId >= 0 && e.rival < 0) this.net.despawned(e);
     this.d.scene.remove(e.object);
     disposeObject(e.object, true);
     this.d.hud.removeEnemyBar(e.id);
@@ -3561,6 +3657,7 @@ export class CombatSystem {
   private onCharacterDown(): void {
     if (this.downed) return;
     this.downed = { t: 0 };
+    this.netHeld = this.net?.down() ?? false;
     this.casting = null;
     this.heavy = null;
     this.heavyCharge = 0;
@@ -3626,6 +3723,182 @@ export class CombatSystem {
     const x = (this.screen.x + 1) / 2 * window.innerWidth;
     const y = (1 - this.screen.y) / 2 * window.innerHeight;
     this.d.hud.damageNumber(x, y, value, color, big, targetId, crit);
+  }
+
+  // ---- multiplayer (net/NetGame) ----
+  private ghosting = false;
+
+  enemyByNet(id: number): Enemy | undefined {
+    for (const e of this.enemies) if (e.netId === id) return e;
+    return undefined;
+  }
+
+  /** Host: a guest's blow on one of its mobs (`by`: the guest's slot), resolved as if it landed here. */
+  netHit(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, element: Element | null, heavy: boolean, crit: boolean, by: number, at: Vector3): void {
+    if (!e.alive || e.rival >= 0) return;
+    e.aura = applyElement(e.aura, element).aura;
+    const hpBefore = e.hp;
+    const died = e.takeDamage(dmg, kb, strength);
+    const color = element ? ELEMENT_COLOR[element] : PALETTE.cloth;
+    this.fx.flash(at, _col.set(color).multiplyScalar(0.6), 0.9 + Math.min(1.4, dmg / 250));
+    this.fx.sparks(at, _w.set(kb.x, 0.35, kb.z), 10, color, 6, 0.5);
+    this.showNumber(_v.copy(at).add(_w.set(0, 0.5, 0)), dmg, crit ? PALETTE.moon : color, false, e.id, crit);
+    this.sfx.hit(hitMaterial(e.def.kind), heavy, element !== null);
+    const sc = e.def.scale ?? 1;
+    const mid = new Vector3(e.pos.x, e.pos.y + e.def.height * sc * 0.5, e.pos.z);
+    this.tearApart(e, { crit, heavy, skill: heavy, share: dmg / (e.def.maxHp * e.hpScale), died, hpBefore }, at, kb);
+    if (died) {
+      this.blowBy = by;
+      this.onEnemyDeath(e, mid);
+      this.blowBy = 0;
+    }
+  }
+
+  /** Guest: the host says this mob died (`near`: close enough to share the kill: its loot roll, its XP). */
+  netKilled(e: Enemy, near: boolean, by: number): void {
+    if (e.alive) e.takeDamage(e.hp + 1, { x: 0, z: 0 }, 0);
+    const sc = e.def.scale ?? 1;
+    const at = new Vector3(e.pos.x, e.pos.y + e.def.height * sc * 0.5, e.pos.z);
+    this.blowBy = by;
+    this.onEnemyDeath(e, at, { remote: by !== this.net?.slot, loot: near });
+    this.blowBy = 0;
+  }
+
+  /** Guest: one of the host's dynamic spawns (summons, grave risers), with the host's id. */
+  netSpawn(id: number, kind: string, x: number, z: number, yaw: number, summoned: boolean): Enemy | null {
+    const def = ENEMY_DEFS[kind as EnemyKind];
+    if (!def || this.enemyByNet(id)) return null;
+    const e = this.spawnEnemy(def, x, z, true, { yaw });
+    e.netId = id;
+    e.summoned = summoned;
+    return e;
+  }
+
+  /** Host: every mob's life for `players` in the party (Scaling.coopHpScale); health keeps its share. */
+  setCoopScale(scale: (boss: boolean) => number): void {
+    for (const e of this.enemies) {
+      if (e.rival >= 0) continue;
+      const k = scale(!!e.def.boss) * this.plus;
+      const share = e.hp / Math.max(1, e.def.maxHp * e.hpScale);
+      e.hpScale = k;
+      if (e.alive) e.hp = Math.max(1, Math.round(share * e.def.maxHp * k));
+    }
+  }
+
+  /** PvP: another player as something every blow and spell can hit (a proxy body; their Rig is drawn elsewhere). */
+  addRival(slot: number, name: string, maxHp: number, radius: number, height: number): Enemy {
+    const def = { ...ENEMY_DEFS.moonsnail, kind: 'moonsnail' as EnemyKind, name, title: undefined, maxHp, def: PLAYER_DEF, atk: 0, bodyRadius: radius, height,
+      boss: false, passive: true, neutral: false, body: 'proxy' as const, respawn: 1e9, drops: [], shards: [0, 0] as [number, number], voices: undefined };
+    const e = new Enemy(def as EnemyDef, { x: 0, z: 0 }, this.d.world);
+    e.rival = slot;
+    e.netId = -1;
+    this.enemies.push(e);
+    this.d.scene.add(e.object);
+    return e;
+  }
+
+  removeRival(e: Enemy): void {
+    if (this.enemies.includes(e)) this.despawn(e);
+  }
+
+  /** A mob's blow (or the arena's storm) on this player, from the host: damage worked out here (armour, i-frames). */
+  netHurt(atk: number, element: Element | null, by: string, kb?: { x: number; z: number }): void {
+    this.damagePlayer(atk, element, by);
+    if (kb && (kb.x || kb.z) && this.downed === null) startLunge(this.d.controller, kb, 1.6);
+  }
+
+  /** A hit by another player (PvP), already tuned: straight off this hero's health. */
+  pvpHurt(dmg: number, kb: { x: number; z: number }, strength: number, by: string): boolean {
+    if (this.iframes > 0 || this.downed) return false;
+    const me = this.active;
+    const hp = Math.max(0, this.hp.get(me.id)! - dmg);
+    this.hp.set(me.id, hp);
+    this.iframes = 0.12;
+    const big = dmg >= this.maxOf(me) * BIG_HIT;
+    this.hurt = { t: 0, big };
+    const at = this.playerPos().clone().add(new Vector3(0, 1.9, 0));
+    this.showNumber(at, dmg, PALETTE.blood, false);
+    this.fx.flash(at, PALETTE.blood, 1.4);
+    this.d.hud.flashDamage();
+    this.d.audio.hurt(me.id);
+    this.d.onShake?.(big ? 0.6 : 0.3);
+    if (strength > 0.2 && (kb.x || kb.z)) startLunge(this.d.controller, kb, Math.min(4, 0.6 + strength * 0.5));
+    this.d.events?.emit({ kind: 'hurt', amount: dmg, by });
+    if (hp <= 0) this.onCharacterDown();
+    return true;
+  }
+
+  /** Back in the fight after the session held a fall (PvP respawn, a co-op revive): health `share`, here. */
+  netRespawn(share: number, at?: { x: number; y: number; z: number }, all = true): void {
+    for (const m of this.d.party.members) if (all || m === this.active) this.hp.set(m.id, Math.max(1, Math.round(this.maxOf(m) * share)));
+    this.downed = null;
+    this.netHeld = false;
+    this.hurt = null;
+    this.iframes = 1.5;
+    this.poisonLeft = 0; this.slowLeft = 0; this.webLeft = 0; this.grab = null; this.mireLeft = 0;
+    if (at) {
+      const c = this.d.controller;
+      c.pos = { x: at.x, y: at.y, z: at.z };
+      c.vel = { x: 0, y: 0, z: 0 };
+      c.mode = 'ground';
+      c.flung = 0;
+    }
+  }
+
+  /** Health of the hero in play now, and its most. */
+  get heroHp(): { hp: number; max: number } {
+    const me = this.active;
+    return { hp: this.hp.get(me.id) ?? 0, max: this.maxOf(me) };
+  }
+
+  private stash: Enemy[] | null = null;
+
+  /** PvP: every mob put away (out of the scene and the fights) until restoreMobs. */
+  stashMobs(): void {
+    if (this.stash) return;
+    this.stash = this.enemies.filter((e) => e.rival < 0);
+    for (const e of this.stash) { this.d.scene.remove(e.object); this.d.hud.removeEnemyBar(e.id); }
+    const keep = this.enemies.filter((e) => e.rival >= 0);
+    this.enemies.length = 0;
+    this.enemies.push(...keep);
+    for (const p of this.projectiles.filter((q) => q.owner === 'enemy')) this.removeProjectile(p);
+    this.lockTarget = null;
+    this.grab = null;
+  }
+
+  restoreMobs(): void {
+    if (!this.stash) return;
+    for (const e of this.stash) { this.enemies.push(e); this.d.scene.add(e.object); e.disengage(); }
+    this.stash = null;
+  }
+
+  /** Guest: the host's mob lost a part (its snapshot says so). */
+  netSever(e: Enemy, part: string): void {
+    if (e.lost.has(part) || !e.model) return;
+    if (this.gore.sever(e, part as Part, { x: 0, z: 0 }, 1)) this.d.audio.sever();
+  }
+
+  /** Another player's shot, drawn here (strikes nothing). */
+  ghostShot(from: Vector3, vel: Vector3, owner: 'player' | 'enemy', kind: string, color: number, size: number, trail: string | undefined, gravity: number): void {
+    this.ghosting = true;
+    try {
+      this.spawnProjectile(from, vel, owner, 0, 0, null, 0.3, color, 0, 0, 0, 0, size, kind as ProjectileKind, { trail, gravity, trailW: kind === 'arrow' ? 0.05 : 0.09 });
+    } finally { this.ghosting = false; }
+  }
+
+  /** A spell caster for another player's casts: the same visuals, against nobody, breaking nothing. */
+  replayCaster(controller: ControllerState, element: () => Element): SpellCast {
+    const d = this.d;
+    const self = this;
+    return new SpellCast({
+      enemies: [], controller, fx: this.fx, audio: d.audio, scene: d.scene, element,
+      hit: () => {}, burn: () => {}, reachable: () => false, smash: () => {}, tear: () => 0, dig: () => {},
+      shake: (n) => { const k = Math.hypot(controller.pos.x - d.controller.pos.x, controller.pos.z - d.controller.pos.z); if (k < 25) d.onShake?.(n * (1 - k / 25) * 0.6); },
+      heightAt: (x, z, y) => d.world.heightAt(x, z, y),
+      debris: () => [self.gore.sim, ...(d.debris?.() ?? [])],
+      bloodMoon: () => {}, armor: () => {}, announce: () => {}, tip: () => {},
+      sprout: d.sprout, lights: d.lights, smoke: d.smoke, model: d.model,
+    });
   }
 
   /** Per-frame: enemy animation and HUD projection. */

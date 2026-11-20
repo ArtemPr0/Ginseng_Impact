@@ -1,0 +1,332 @@
+/**
+ * One host and guests on a loopback wire (80 ms each way), each with its own NetGame over a fake game: the routes a
+ * real session takes, end to end (poses, a guest's blow on a host mob, the kill coming back, a mob's blow on a guest,
+ * PvP blows through the host with team rules, throws, deaths into the match, revives, the host leaving).
+ */
+import { describe, expect, it } from 'vitest';
+import type { Enemy } from '../combat/Enemy';
+import { LoopbackHub } from './Transport';
+import { Session } from './Session';
+import { NetGame, REVIVE_HOLD, type LocalPose, type NetWorld } from './NetGame';
+import type { GameMode } from './Protocol';
+
+type Pt = { x: number; y: number; z: number };
+
+function fakeMob(netId: number, x: number, z: number, hp = 100): Enemy {
+  return {
+    netId, rival: -1, pos: { x, y: 0, z }, yaw: 0, hp, aura: null, held: false, lost: new Set<string>(), summoned: false,
+    brain: { state: 'idle' }, def: { kind: 'ghoul', boss: false, maxHp: 100 }, alive: true,
+    netDrive(this: Enemy & { alive: boolean }, nx: number, ny: number, nz: number, yaw: number, state: string, nhp: number) {
+      this.pos.x = nx; this.pos.y = ny; this.pos.z = nz; this.yaw = yaw; (this.brain as { state: string }).state = state; this.hp = nhp;
+    },
+  } as unknown as Enemy;
+}
+
+class FakeWorld implements NetWorld {
+  t = 0;
+  me: LocalPose;
+  hp = 1000;
+  max = 1000;
+  down = false;
+  canSwitch = false;
+  frozen = false;
+  readonly log: string[] = [];
+  readonly remotes = new Map<number, Pt & { hp: number }>();
+  readonly enemies: Enemy[] = [];
+  readonly hurts: Array<{ atk: number; by: string }> = [];
+  readonly pvps: Array<{ dmg: number; by: string }> = [];
+  readonly flings: Pt[] = [];
+  readonly feeds: string[] = [];
+  readonly calls: string[] = [];
+  readonly kills: Array<{ id: number; near: boolean; by: number }> = [];
+  respawns: Array<{ share: number; at?: Pt }> = [];
+  arenaOn = false;
+  overs = 0;
+  revivingT = 0;
+
+  constructor(readonly now0: () => number, x = 0, z = 0) {
+    this.me = { x, y: 0, z, yaw: 0, vx: 0, vy: 0, vz: 0, mode: 'ground', hero: 0, zone: 'island', hp: 1000, max: 1000 };
+  }
+
+  now(): number { return this.now0(); }
+  pose(): LocalPose { return { ...this.me, hp: this.hp, max: this.max }; }
+  heroDown(): boolean { return this.down; }
+  partyCanSwitch(): boolean { return this.canSwitch; }
+  respawn(share: number, at?: Pt): void { if (at) { this.me.x = at.x; this.me.z = at.z; } this.down = false; this.hp = Math.round(this.max * share); this.respawns.push({ share, at }); }
+  hurt(atk: number, _el: unknown, by: string): void { this.hurts.push({ atk, by }); this.hp -= atk; }
+  pvpHurt(dmg: number, _kb: unknown, _s: number, by: string): boolean {
+    if (this.down) return false;
+    this.pvps.push({ dmg, by });
+    this.hp -= dmg;
+    return true;
+  }
+  fling(v: Pt): void { this.flings.push(v); }
+  freeze(on: boolean): void { this.frozen = on; }
+  remotePose(slot: number, p: { x: number; y: number; z: number; hp: number }): void { this.remotes.set(slot, { x: p.x, y: p.y, z: p.z, hp: p.hp }); }
+  remoteGone(slot: number): void { this.remotes.delete(slot); this.log.push(`gone ${slot}`); }
+  remoteCast(slot: number, m: { hero: string }): void { this.log.push(`cast ${slot} ${m.hero}`); }
+  remoteShot(): void { this.log.push('shot'); }
+  remoteBreak(): void { this.log.push('break'); }
+  remoteDig(): void { this.log.push('dig'); }
+  remoteAt(slot: number): Pt | null { return this.remotes.get(slot) ?? null; }
+  mobs(): Enemy[] { return this.enemies; }
+  enemyByNet(id: number): Enemy | undefined { return this.enemies.find((e) => e.netId === id); }
+  netHit(e: Enemy, dmg: number, _kb: unknown, _s: number, _el: unknown, _h: boolean, _c: boolean, by: number): void {
+    e.hp -= dmg;
+    this.log.push(`netHit ${e.netId} ${dmg} by ${by}`);
+    if (e.hp <= 0) { (e as unknown as { alive: boolean }).alive = false; net(this)?.killed(e, by); }
+  }
+  netKilled(e: Enemy, near: boolean, by: number): void { this.kills.push({ id: e.netId, near, by }); (e as unknown as { alive: boolean }).alive = false; }
+  netSpawn(id: number, kind: string, x: number, z: number): void { this.enemies.push(fakeMob(id, x, z)); this.log.push(`spawn ${id} ${kind}`); }
+  despawn(e: Enemy): void { this.enemies.splice(this.enemies.indexOf(e), 1); }
+  sever(_e: Enemy, part: string): void { this.log.push(`sever ${part}`); }
+  scale = 1;
+  setCoopScale(f: (boss: boolean) => number): void { this.scale = f(false); }
+  arena(a: unknown): void { this.arenaOn = !!a; }
+  feed(killer: number, spell: string, victim: number): void { this.feeds.push(`${killer} ${spell} ${victim}`); }
+  call(c: { text: string }): void { this.calls.push(c.text); }
+  readonly toasts: string[] = [];
+  toast(text: string): void { this.toasts.push(text); }
+  mark(slot: number, _at: Pt, kind: string): void { this.log.push(`mark ${slot} ${kind}`); }
+  chat(slot: number, text: string): void { this.log.push(`chat ${slot} ${text}`); }
+  hitmark(): void {}
+  matchChanged(): void {}
+  over(): void { this.overs++; }
+  reviving(_slot: number | null, t: number): void { this.revivingT = t; }
+}
+
+const nets = new WeakMap<FakeWorld, NetGame>();
+const net = (w: FakeWorld) => nets.get(w);
+
+function party(n: number, mode: GameMode = 'coop', opts: { teams?: Array<0 | 1> } = {}) {
+  const hub = new LoopbackHub({ latency: 80 });
+  const now = () => hub.now;
+  const hostS = new Session({ transport: hub.listen('H'), role: 'host', ver: 'v', me: { name: 'Host', hero: 0, rank: 1 }, now });
+  const worlds: FakeWorld[] = [new FakeWorld(now, 0, 0)];
+  const sessions = [hostS];
+  for (let i = 0; i < n; i++) {
+    sessions.push(new Session({ transport: hub.connect(`G${i}`, 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: `G${i}`, hero: 1, rank: 1 }, now }));
+    worlds.push(new FakeWorld(now, 3 + i * 2, 0));
+  }
+  const games = sessions.map((s, i) => { const g = new NetGame(s, worlds[i]); nets.set(worlds[i], g); s.onStart((info) => g.begin(info)); return g; });
+  const run = (ms = 400) => { for (let t = 0; t < ms; t += 1000 / 60) { hub.advance(1000 / 60); for (const g of games) g.update(1 / 60); } };
+  run();
+  hostS.setMode(mode);
+  if (opts.teams) opts.teams.forEach((t, slot) => hostS.setTeam(slot, t));
+  for (const s of sessions.slice(1)) s.setReady(true);
+  run();
+  hostS.start();
+  run(600);
+  return { hub, worlds, sessions, games, run, host: games[0], hostW: worlds[0] };
+}
+
+describe('co-op over the wire', () => {
+  it('shows everyone where everyone is (20 Hz poses)', () => {
+    const { worlds, run } = party(2);
+    worlds[1].me.x = 12; worlds[1].me.z = -4;
+    run(500);
+    expect(worlds[0].remoteAt(1)).toMatchObject({ x: 12, z: -4 });
+    expect(worlds[2].remoteAt(1)).toMatchObject({ x: 12, z: -4 });
+    expect(worlds[1].remoteAt(0)).toMatchObject({ x: 0, z: 0 });
+  });
+
+  it('scales the host\'s mobs for three players', () => {
+    const { hostW } = party(2);
+    expect(hostW.scale).toBeCloseTo(2.2);
+  });
+
+  it('sends the host\'s mobs to the guests, who draw them where the host has them', () => {
+    const { worlds, run, games } = party(1);
+    const hm = fakeMob(7, 10, 10);
+    worlds[0].enemies.push(hm);
+    const gm = fakeMob(7, 10, 10);
+    worlds[1].enemies.push(gm);
+    hm.pos.x = 20;
+    (hm.brain as { state: string }).state = 'chase';
+    run(800);
+    games[1].puppet(gm, 1 / 60);
+    expect(gm.pos.x).toBeCloseTo(20, 0);
+    expect(gm.brain.state).toBe('chase');
+  });
+
+  it('resolves a guest\'s blow on the host\'s mob and tells every machine it died (loot for those near)', () => {
+    const { worlds, run, games } = party(2);
+    for (const w of worlds) w.enemies.push(fakeMob(3, 4, 4, 60));
+    worlds[2].me.x = 500; // far away: no share
+    run(300);
+    games[1].hit(worlds[1].enemies[0], 70, { x: 1, z: 0 }, 1, null, false, false, { x: 4, y: 1, z: 4 });
+    run(600);
+    expect(worlds[0].log).toContain('netHit 3 70 by 1');
+    expect(worlds[1].kills).toEqual([{ id: 3, near: true, by: 1 }]);
+    expect(worlds[2].kills).toEqual([{ id: 3, near: false, by: 1 }]);
+  });
+
+  it('lands a host mob\'s blow on a guest through the guest\'s own game', () => {
+    const { worlds, run, host } = party(1);
+    run(300);
+    const allies = host.allies();
+    expect(allies.length).toBe(1);
+    allies[0].blow(120, null, 'Ghoul', { x: 0, z: 0 });
+    run(300);
+    expect(worlds[1].hurts).toEqual([{ atk: 120, by: 'Ghoul' }]);
+  });
+
+  it('replays casts, shots and breaks on the others', () => {
+    const { worlds, run, games } = party(2);
+    games[2].cast('orlan', 3, { x: 1, y: 0, z: 1 }, false);
+    games[2].shot({ x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 10 }, 'player', 'arrow', 0xffffff, 0.2, undefined, 0);
+    games[2].breakAt({ t: 'break', at: [1, 0, 1], r: 2, kind: 'smash' });
+    run(400);
+    for (const w of [worlds[0], worlds[1]]) expect(w.log).toEqual(expect.arrayContaining(['cast 2 orlan', 'shot', 'break']));
+    expect(worlds[2].log).not.toContain('cast 2 orlan');
+  });
+
+  it('downs a player whose whole party fell, and a friend holding F for 3 s picks them up', () => {
+    const { worlds, run, games } = party(1);
+    worlds[1].down = true;
+    expect(games[1].down()).toBe(true);
+    run(400);
+    expect(games[0].downed.has(1)).toBe(true);
+    worlds[0].me.x = worlds[1].me.x + 1;
+    run(300);
+    games[0].holdingF = true;
+    run(REVIVE_HOLD * 1000 + 400);
+    expect(worlds[1].respawns.at(-1)?.share).toBe(0.4);
+    expect(worlds[1].down).toBe(false);
+  });
+
+  it('ends the session for the guests when the host leaves', () => {
+    const { sessions, run, worlds } = party(1);
+    sessions[0].leave();
+    run(400);
+    expect(sessions[1].phase).toBe('ended');
+    expect(sessions[1].endReason).toBe('host-left');
+    void worlds;
+  });
+});
+
+describe('PvP over the wire', () => {
+  it('counts down 3-2-1 with everyone held, then lets them fight', () => {
+    const { worlds, run, host } = party(1, 'ffa');
+    expect(worlds[1].frozen).toBe(true);
+    expect(worlds[1].arenaOn).toBe(true);
+    expect(worlds[1].respawns.length).toBeGreaterThan(0);
+    run(3600);
+    expect(host.matchState?.phase).toBe('live');
+    expect(worlds[1].frozen).toBe(false);
+  });
+
+  it('carries a blow through the host, tuned and capped, to the victim; the kill goes into the match and the feed', () => {
+    const { worlds, run, games, host } = party(1, 'ffa');
+    run(3600);
+    const rival = { rival: 0 } as unknown as Enemy;
+    games[1].pvp(rival, 5000, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[0].pvps).toEqual([{ dmg: 400, by: 'G0' }]);
+    worlds[0].hp = 0;
+    worlds[0].down = true;
+    expect(games[0].down()).toBe(true);
+    run(400);
+    expect(host.matchState?.p[1].kills).toBe(1);
+    expect(host.matchState?.p[1].score).toBe(1);
+    expect(worlds[1].feeds).toContain('1 attack 0');
+    expect(worlds[0].feeds).toContain('1 attack 0');
+    expect(worlds[1].calls.some((c) => c.startsWith('First Blood'))).toBe(true);
+  });
+
+  it('never lets teammates hurt each other in 2v2', () => {
+    const { worlds, run, games } = party(3, 'duo', { teams: [0, 1, 0, 1] });
+    run(3600);
+    games[2].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    games[1].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[0].pvps.map((p) => p.by)).toEqual(['G0']);
+  });
+
+  it('throws a rival (telekinesis) and credits the thrower', () => {
+    const { worlds, run, games, host } = party(1, 'ffa');
+    run(3600);
+    games[0].fling({ rival: 1 } as unknown as Enemy, { x: 20, y: 8, z: 0 });
+    run(400);
+    expect(worlds[1].flings).toEqual([{ x: 20, y: 8, z: 0 }]);
+    expect(host.matchState?.p[0].longestThrow).toBeGreaterThan(0);
+  });
+
+  it('respawns a dead player after the timer, at a spawn, full health', () => {
+    const { worlds, run, games } = party(1, 'ffa');
+    run(3600);
+    worlds[1].down = true;
+    games[1].down();
+    const before = worlds[1].respawns.length;
+    run(4800);
+    expect(worlds[1].respawns.length).toBe(before + 1);
+    expect(worlds[1].respawns.at(-1)?.share).toBe(1);
+  });
+
+  it('forgets a finished match when the next game starts (no second podium, no storm in co-op)', () => {
+    const { run, games, hostW, sessions } = party(1, 'ffa');
+    run(3600);
+    games[0].matchState = { ...games[0].matchState!, phase: 'over' };
+    games[0].end();
+    expect(games[0].matchState).toBeNull();
+    sessions[0].toLobby();
+    sessions[0].setMode('coop');
+    sessions[1].setReady(true);
+    run(400);
+    sessions[0].start();
+    run(600);
+    expect(games[0].matchState).toBeNull();
+    expect(hostW.overs).toBe(0);
+  });
+
+  it('starts each match with fresh streaks (first blood again after a rematch)', () => {
+    const { run, games } = party(1, 'ffa');
+    const before = games[0].streaks;
+    games[0].begin({ mode: 'ffa', arena: 'plaza', seed: 1, late: false });
+    run(100);
+    expect(games[0].streaks).not.toBe(before);
+  });
+
+  it('ignores rematch votes while the match is still live', () => {
+    const { run, games, host } = party(1, 'ffa');
+    run(3600);
+    games[1].voteAgain();
+    games[0].voteAgain();
+    run(400);
+    expect(host.matchState?.phase).toBe('live');
+    expect(host.matchState?.clock).toBeGreaterThan(0.2);
+  });
+});
+
+describe('the roster over the wire', () => {
+  it('tells the other guests when a guest leaves, by name', () => {
+    const { worlds, sessions, run } = party(2);
+    run(300);
+    sessions[2].leave();
+    run(600);
+    expect(worlds[1].log).toContain('gone 2');
+    expect(worlds[0].toasts).toContain('G1 left');
+    expect(worlds[1].toasts).toContain('G1 left');
+  });
+
+  it('tells everyone a downed host is back up after a respawn', () => {
+    const { worlds, run, games } = party(1, 'duo', { teams: [0, 0] });
+    void worlds;
+    games[1].downed.add(0);
+    games[0].downed.add(0);
+    games[0].begin({ mode: 'duo', arena: 'throne', seed: 1, late: false });
+    run(400);
+    expect(games[1].downed.has(0)).toBe(false);
+  });
+
+  it('shows a guest its own death in the feed', () => {
+    const { worlds, run, games } = party(1, 'ffa');
+    run(3600);
+    games[0].pvp({ rival: 1 } as unknown as Enemy, 5000, { x: 1, z: 0 }, 1, 'meteor', null);
+    run(300);
+    worlds[1].down = true;
+    games[1].down();
+    run(300);
+    expect(worlds[1].feeds.filter((f) => f === '0 meteor 1').length).toBe(1);
+  });
+});

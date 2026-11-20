@@ -9,6 +9,8 @@ export interface VoiceLine { text: string; voice: string; rate: number; pitch: n
 const STONE = 'lowpass=f=2400,aecho=0.8:0.88:140|290:0.35|0.22';
 /** A royal hall: a little room. */
 const HALL = 'aecho=0.8:0.7:60:0.18';
+/** The arena announcer: a big hall, a little grit. */
+const ARENA = 'aecho=0.8:0.75:90|200:0.3|0.18,acompressor=threshold=-18dB:ratio=4';
 /** Frogs: a throaty wobble. */
 const CROAK = 'vibrato=f=11:d=0.25';
 /** Yung Lune's hall: soft, wide, a long tail. */
@@ -63,6 +65,24 @@ export const VOICES: Record<string, VoiceLine> = {
   'ghoul-win-2': { text: 'Drowned in the sauce!', voice: 'Junior', rate: 190, pitch: 1.55, fx: TUNE },
   'ghoul-death-1': { text: 'The cup... is empty...', voice: 'Junior', rate: 150, pitch: 1.4, fx: TUNE + ',atempo=0.85' },
   'ghoul-death-2': { text: 'Spilled... the whole thing...', voice: 'Junior', rate: 150, pitch: 1.4, fx: TUNE + ',atempo=0.85' },
+  // The arena announcer (multiplayer PvP: net/Streaks callouts, rounds, the podium).
+  'call-first-blood': { text: 'First blood!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-double': { text: 'Double kill!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-triple': { text: 'Triple kill!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-quad': { text: 'Quad kill!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-spree': { text: 'Killing spree!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-rampage': { text: 'Rampage!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-unstoppable': { text: 'Unstoppable!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-moonlike': { text: 'Moonlike!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-shutdown': { text: 'Shutdown!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-revenge': { text: 'Revenge!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-victory': { text: 'Victory!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-defeat': { text: 'Defeat.', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-draw': { text: 'Round drawn.', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-round-blue': { text: 'Blue team takes the round!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-round-red': { text: 'Red team takes the round!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-fight': { text: 'Fight!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
+  'call-last': { text: 'Last one standing!', voice: 'Ralph', rate: 150, pitch: 0.9, fx: ARENA },
 };
 
 /** URL of a rendered line. */

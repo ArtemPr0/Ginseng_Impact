@@ -28,7 +28,7 @@ const UNDERWATER_HZ = 900;
 /** A song (or a chain of them) playing through its own fader. */
 interface Playing { gain: GainNode; sources: AudioBufferSourceNode[] }
 /** Who a recorded line belongs to: a new line on a channel takes over from the one still playing there. */
-export type VoiceChannel = 'npc' | 'mob' | 'head';
+export type VoiceChannel = 'npc' | 'mob' | 'head' | 'announcer';
 /** Seconds a line takes to fade out when another takes its channel. */
 const VOICE_FADE = 0.06;
 

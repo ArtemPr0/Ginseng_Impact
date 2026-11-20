@@ -170,6 +170,10 @@ export class Enemy {
   private dive = 0;
   private heroY = 0;
   readonly id = nextId++;
+  /** Its id across machines in multiplayer (CombatSystem sets it; -1: this machine's alone). */
+  netId = -1;
+  /** In PvP: the player slot this body stands for (their own game moves it; -1: a mob). */
+  rival = -1;
   readonly object = new Group();
   readonly brain: EnemyBrain;
   pos: { x: number; y: number; z: number };
@@ -931,6 +935,28 @@ export class Enemy {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Multiplayer, on a guest: the host's mob as its snapshot says (already interpolated): where, facing, what its brain
+   * is doing, its health and aura. Death comes by the host's kill message (CombatSystem.netKilled), so a body never
+   * dies of a snapshot; a living snapshot of a dead body is its respawn.
+   */
+  netDrive(x: number, y: number, z: number, yaw: number, state: EnemyState, hp: number, aura: Aura | null, carried: boolean, dt: number): void {
+    this.time += dt;
+    this.flashLeft = Math.max(0, this.flashLeft - dt);
+    if (!this.alive) {
+      this.deadFor += dt;
+      if (state !== 'dead' && this.deadFor > 1.5) { this.respawn(); this.hp = hp; }
+      return;
+    }
+    this.pos.x = x; this.pos.y = y; this.pos.z = z;
+    this.yaw = yaw;
+    this.held = carried;
+    if (state !== 'dead' && state !== this.brain.state) { this.brain.state = state; this.brain.stateTime = 0; }
+    else this.brain.stateTime += dt;
+    this.hp = Math.min(hp, this.def.maxHp * this.hpScale * 4);
+    this.aura = aura;
   }
 
   private respawn(): void {

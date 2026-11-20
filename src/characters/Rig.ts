@@ -311,6 +311,9 @@ export class Rig {
   private airSwing: AnimationAction | null = null;
   /** Sounds the rig asks for (set by main). */
   static sound: { slurp(gain: number): void; rustle?(): void; munch?(): void } | null = null;
+  /** This body's own sounds instead of the shared ones (a remote player's hero: positional, and never a feat); null: silent. */
+  sound: typeof Rig.sound | undefined = undefined;
+  private get voice(): typeof Rig.sound { return this.sound === undefined ? Rig.sound : this.sound; }
   /** Bones turned procedurally this frame, with their clip pose (see turn). */
   private readonly turned: Array<{ bone: Object3D; q: Quaternion }> = [];
   private bones: Record<'hips' | 'spine0' | 'spine' | 'spine2' | 'neck' | 'head' | 'lArm' | 'rArm' | 'lForeArm' | 'rForeArm' | 'lUpLeg' | 'rUpLeg' | 'lLeg' | 'rLeg' | 'lFoot' | 'rFoot', Object3D | null> | null = null;
@@ -456,7 +459,7 @@ export class Rig {
       const done = !calm || k >= 1;
       s.w += ((done ? 0 : 1) - s.w) * Math.min(1, dt * (calm ? 5 : 25));
       s.action.setEffectiveWeight(s.w * SIP.weight);
-      if (!s.slurped && k >= SIP.slurpAt) { s.slurped = true; Rig.sound?.slurp(1); }
+      if (!s.slurped && k >= SIP.slurpAt) { s.slurped = true; this.voice?.slurp(1); }
       if (done && s.w < 0.02) { s.action.stop(); this.sip = null; }
       lead = s.w;
     }
@@ -799,7 +802,7 @@ export class Rig {
     if (!this.snack) this.relaxHands(pose);
     if (!this.snack) {
       this.snackIn -= dt;
-      if (this.snackIn <= 0 && calm) { this.snack = { t: 0 }; Rig.sound?.rustle?.(); }
+      if (this.snackIn <= 0 && calm) { this.snack = { t: 0 }; this.voice?.rustle?.(); }
       if (this.snackIn <= 0) this.snackIn = SHROOM.every[0] + Math.random() * (SHROOM.every[1] - SHROOM.every[0]);
     }
     if (this.snack) {
@@ -836,7 +839,7 @@ export class Rig {
             this.pinch(w, toLips, up);
           }
         }
-        if (t > 2.3 && this.tripLeft <= 0) { this.tripLeft = 6; Rig.sound?.munch?.(); }
+        if (t > 2.3 && this.tripLeft <= 0) { this.tripLeft = 6; this.voice?.munch?.(); }
       }
     }
     // After a mushroom: little rainbow sparkles drift around her head for a while.

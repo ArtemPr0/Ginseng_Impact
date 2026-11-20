@@ -24,7 +24,7 @@ export class Input {
   constructor(private readonly canvas: HTMLCanvasElement, private readonly free = false) {
     this.locked = free;
     window.addEventListener('keydown', (e) => {
-      if (e.repeat) return;
+      if (e.repeat || isTyping(e)) return;
       this.down.add(e.code);
       // Presses only count in play: a key pressed in a dialogue or the bag must not fire once the game resumes.
       if (this.locked && !this.uiOpen) this.pressed.add(e.code);
@@ -127,4 +127,10 @@ export class Input {
     this.mousePressed.clear();
     this.mouseReleased.clear();
   }
+}
+
+/** A key pressed while typing into a text field (the lobby's room code, a name, chat): not a game key. */
+export function isTyping(e: Event): boolean {
+  const t = e.target as { tagName?: string; isContentEditable?: boolean } | null;
+  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable === true);
 }
