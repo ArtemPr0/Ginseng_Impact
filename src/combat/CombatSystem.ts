@@ -3944,7 +3944,8 @@ export class CombatSystem {
       heightAt: (x, z, y) => d.world.heightAt(x, z, y),
       debris: () => [self.gore.sim, ...(d.debris?.() ?? [])],
       bloodMoon: () => {}, armor: () => {}, announce: () => {}, tip: () => {},
-      sprout: d.sprout, lights: d.lights, smoke: d.smoke, model: d.model,
+      // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
+      sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
     });
   }
 

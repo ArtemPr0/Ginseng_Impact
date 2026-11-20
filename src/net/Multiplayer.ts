@@ -45,6 +45,17 @@ export interface MpDeps {
     damageAt(x: number, y: number, z: number, r: number, kind: never): number;
     impact(x: number, y: number, z: number, r: number, dx?: number, dz?: number): unknown;
     tear(x: number, z: number, r: number, count: number): number;
+    // (A session: the same broken world everywhere; Breakables.shared.)
+    shared(on: boolean, followHost?: boolean): void;
+    keyOf(b: never): string;
+    setState(key: string, state: 'rubble' | 'intact'): void;
+    remoteLift(key: string): void;
+    remoteLand(key: string, x: number, y: number, z: number): void;
+    entries: ReadonlyArray<{ state: string; home: string }>;
+    onState?: (b: { state: string; home: string }) => void;
+    onLift?: (b: { home: string }) => void;
+    onLanded?: (b: { home: string }, x: number, y: number, z: number) => void;
+    others: () => Array<{ x: number; z: number }>;
   };
   dig(x: number, z: number, r: number, depth: number, scorch?: 'burnt' | 'frozen'): void;
   teleport(x: number, y: number, z: number, yaw: number): void;
@@ -164,6 +175,7 @@ export class Multiplayer {
       this.d.resume();
       this.d.combat.net = n;
       this.d.game.online = true;
+      this.shareWorld(role);
       this.d.game.background(true);
       n.begin(info);
       this.hud.closeLobby();
@@ -197,6 +209,7 @@ export class Multiplayer {
     this.d.combat.net = null;
     this.d.game.online = false;
     this.d.game.background(false);
+    this.shareWorld(null);
     for (const r of this.remotes.values()) this.dropRemote(r);
     this.remotes.clear();
     this.frozenAt = null;
@@ -224,6 +237,20 @@ export class Multiplayer {
     this.d.combat.net = null;
     this.hud.podium(null);
     this.hud.openLobby();
+  }
+
+  /**
+   * Into a session (role) or out (null): the same broken world on every screen. The host says when a house is down or
+   * back; whoever throws a house tells the others where it landed; nobody rebuilds near any player.
+   */
+  private shareWorld(role: 'host' | 'guest' | null): void {
+    const b = this.d.breakables;
+    b.shared(role !== null, role === 'guest');
+    if (role === null) { b.onState = undefined; b.onLift = undefined; b.onLanded = undefined; b.others = () => []; return; }
+    b.onState = (x) => { if (this.playing && (x.state === 'rubble' || x.state === 'intact')) this.net?.houseState(x.home, x.state); };
+    b.onLift = (x) => { if (this.playing) this.net?.lifted(x.home); };
+    b.onLanded = (x, px, py, pz) => { if (this.playing) this.net?.landed(x.home, { x: px, y: py, z: pz }); };
+    b.others = () => [...this.remotes.values()].filter((r) => r.last).map((r) => r.at);
   }
 
   private setName(n: string): void {
@@ -501,7 +528,11 @@ export class Multiplayer {
         d.combat.ghostShot(self.tmp.set(m.from[0], m.from[1], m.from[2]), new Vector3(m.v[0], m.v[1], m.v[2]), m.owner, m.kind, m.color, m.size, m.trail, m.g);
       },
       remoteBreak(m) { applyBreak(d.breakables, m); },
-      remoteDig(m) { d.dig(m.at[0], m.at[2], m.r, 0.6); },
+      remoteDig(m) { d.dig(m.at[0], m.at[2], m.r, m.d ?? 0.6, m.sc); },
+      remoteState: (k, st) => d.breakables.setState(k, st),
+      remoteLift: (k) => d.breakables.remoteLift(k),
+      remoteLand: (k, at) => d.breakables.remoteLand(k, at.x, at.y, at.z),
+      brokenKeys: () => d.breakables.entries.filter((e) => e.state === 'rubble').map((e) => e.home),
       remoteAt(slot) { const r = self.remotes.get(slot); return r?.last ? r.at : null; },
       mobs: () => d.combat.enemies,
       enemyByNet: (id) => d.combat.enemyByNet(id),
@@ -560,8 +591,8 @@ export class Multiplayer {
     this.net?.breakAt({ t: 'break', at: [r2(x), r2(y), r2(z)], r: r2(r), kind, ...(dx !== undefined ? { dir: [r2(dx), r2(dz ?? 0)] as [number, number] } : {}) });
   }
 
-  dug(x: number, y: number, z: number, r: number): void {
-    if (this.playing) this.net?.dig({ t: 'dig', at: [r2(x), r2(y), r2(z)], r: r2(r) });
+  dug(x: number, y: number, z: number, r: number, depth = 0.6, scorch?: 'burnt' | 'frozen'): void {
+    if (this.playing) this.net?.dig({ t: 'dig', at: [r2(x), r2(y), r2(z)], r: r2(r), d: r2(depth), ...(scorch ? { sc: scorch } : {}) });
   }
 
   // ---- loopback bots (?mpbots=N&mode=coop|ffa|duo): headless checks of the whole guest path in one page ----
@@ -647,6 +678,10 @@ export class BotWorld implements NetWorld {
   remoteShot(): void {}
   remoteBreak(): void {}
   remoteDig(): void {}
+  remoteState(): void {}
+  remoteLift(): void {}
+  remoteLand(): void {}
+  brokenKeys(): string[] { return []; }
   remoteAt(slot: number): Pt | null { return this.at.get(slot) ?? null; }
   mobs(): Enemy[] { return this.enemies; }
   enemyByNet(): Enemy | undefined { return undefined; }

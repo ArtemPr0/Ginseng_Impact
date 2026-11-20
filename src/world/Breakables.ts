@@ -197,6 +197,8 @@ export interface Breakable {
   pending: Array<[number, number, number, number, BlowKind, { x: number; y: number; z: number }?]>;
   /** Which of its three ways to break it takes this time. */
   variant: number;
+  /** Where it was registered, the same on every machine: its name in a session (Breakables.keyOf). */
+  home: string;
 }
 
 export interface HeightsLike {
@@ -253,6 +255,19 @@ export class Breakables {
   /** A chunk gave way in a collapse (a crack, dust off it). */
   onFail?: (x: number, y: number, z: number, size: number, material: BreakKind) => void;
   onRebuild?: (b: Breakable) => void;
+  /** A house came down or went back up (a session's host tells the others: setState). */
+  onState?: (b: Breakable) => void;
+  /** A house was lifted whole here, or set down (a session tells the others: remoteLift, remoteLand). */
+  onLift?: (b: Breakable) => void;
+  onLanded?: (b: Breakable, x: number, y: number, z: number) => void;
+  /** The other players (a session): no rebuild while any of them is near either. */
+  others: () => Array<{ x: number; z: number }> = () => [];
+  /** In a session: cuts and variants the same everywhere, no solid rubble; `followHost`: collapse and rebuild as told. */
+  private isShared = false;
+  private followHost = false;
+  private solo: { variants: number; blockScale: number } | null = null;
+  private readonly byHome = new Map<string, Breakable>();
+  private readonly held = new Map<string, ReturnType<Breakables['hold']>>();
   /** Whether a spot is on screen (the camera's view); rebuilds wait for out of view. */
   inView: (x: number, z: number, r: number) => boolean = () => true;
   /** Where fractures come from (main swaps in the worker). */
@@ -288,9 +303,11 @@ export class Breakables {
     const b: Breakable = {
       target: t, hp: breakHp(t.size), maxHp: breakHp(t.size), state: 'intact', brokeAt: 0,
       x: p.x, z: p.z, r: t.size / 2, chunks: [], adjacent: [], group: null, batch: null, live: t.footprints.slice(), rubble: new Map(),
-      pending: [], variant: Math.floor(Math.random() * 3),
+      pending: [], variant: 0, home: homeOf(p.x, p.z),
     };
+    b.variant = this.isShared ? seedVariant(t.id, b.home) : Math.floor(Math.random() * 3);
     this.entries.push(b);
+    this.byHome.set(b.home, b);
     if (t.key !== undefined) this.byKey.set(t.key, b);
     return b;
   }
@@ -309,6 +326,13 @@ export class Breakables {
       if (d < bd) { bd = d; b = e; }
     }
     if (!b) return null;
+    const h = this.hold(b);
+    this.onLift?.(b);
+    return { ...h, land: (px, py, pz) => { h.land(px, py, pz); this.onLanded?.(b!, px, py, pz); } };
+  }
+
+  /** Takes `b` whole off its footing (takeWhole, or another player's throw: remoteLift). */
+  private hold(b: Breakable): { x: number; y: number; z: number; r: number; height: number; move(x: number, y: number, z: number, tx: number, tz: number): void; land(x: number, y: number, z: number): void } {
     const it = b, o = it.target.object, parent = o.parent!;
     o.updateMatrixWorld(true);
     const start = o.getWorldPosition(new Vector3());
@@ -489,10 +513,11 @@ export class Breakables {
         if (k >= 1) { o.c.mesh.visible = false; this.sim.remove(p); }
         continue;
       }
-      // Rubble that settles becomes solid; a piece that moves again lets go.
+      // Rubble that settles becomes solid; a piece that moves again lets go. (Not in a session: where a piece settles
+      // differs machine to machine, and one player must never be blocked by what another can walk through.)
       const foot = o.b.rubble.get(p);
       const big = Math.max(p.hx, p.hy, p.hz) >= SMALL;
-      if (!p.awake && !foot && big) {
+      if (!p.awake && !foot && big && !this.isShared) {
         const f = rubbleFootprint(p);
         o.b.rubble.set(p, f);
         this.heights.add(f);
@@ -516,9 +541,12 @@ export class Breakables {
       if (foot) { this.heights.remove(foot); o.b.rubble.delete(p); }
       o.c.mesh.visible = false; this.owner.delete(p); this.restSince.delete(p);
     }
+    // (A guest rebuilds when the host says; the host waits until no player at all is near.)
+    const others = this.followHost ? [] : this.others();
     for (const b of this.entries) {
-      if (b.state === 'intact' || this.lifted.has(b)) continue;
-      const d = Math.hypot(b.x - hero.x, b.z - hero.z);
+      if (this.followHost || b.state === 'intact' || this.lifted.has(b)) continue;
+      let d = Math.hypot(b.x - hero.x, b.z - hero.z);
+      for (const o of others) d = Math.min(d, Math.hypot(b.x - o.x, b.z - o.z));
       if (rebuildDue({ brokeAt: b.brokeAt, quick: !!b.target.quick }, this.now, d, inView(b.x, b.z, b.r))) this.rebuild(b);
     }
     for (const b of this.entries) if (b.batch && b.group?.visible !== false) b.batch.update();
@@ -679,6 +707,7 @@ export class Breakables {
     b.state = 'rubble';
     b.brokeAt = this.now;
     this.onCollapse?.(b);
+    this.onState?.(b);
   }
 
   /** Cuts the collider down to the chunks still standing. */
@@ -732,7 +761,87 @@ export class Breakables {
     b.variant = (b.variant + 1) % this.variants;
     this.cut.delete(b);
     this.onRebuild?.(b);
+    this.onState?.(b);
   }
+
+  // ---- a session: the same world on every screen (playtest 2026-11-20) ----
+
+  /**
+   * Into a session (or out): every machine cuts the same blocks the same way (fixed variants and block count, whatever
+   * the quality; each thing's variant from its name and place), and settled rubble is never solid. `followHost`: a
+   * guest, which collapses and rebuilds only as the host says (setState).
+   */
+  shared(on: boolean, followHost = false): void {
+    if (on && !this.solo) { this.solo = { variants: this.variants, blockScale: this.blockScale }; this.variants = 3; this.blockScale = 1; }
+    if (!on && this.solo) { this.variants = this.solo.variants; this.blockScale = this.solo.blockScale; this.solo = null; }
+    this.isShared = on;
+    this.followHost = on && followHost;
+    if (on) {
+      for (const b of this.entries) { b.variant = seedVariant(b.target.id, b.home); this.cut.delete(b); }
+      // (Solid rubble from before the session goes: the others never had it.)
+      for (const b of this.entries) { for (const f of b.rubble.values()) this.heights.remove(f); b.rubble.clear(); }
+    }
+  }
+
+  /** The name of `b` every machine knows it by. */
+  keyOf(b: Breakable): string { return b.home; }
+
+  /** The thing called `key`, registering it if a provider has it (flora is registered on its first blow). */
+  find(key: string): Breakable | undefined {
+    const hit = this.byHome.get(key);
+    if (hit) return hit;
+    const [x, z] = key.split(':').map((v) => Number(v) / 10);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return undefined;
+    this.near(x, z, 0.5);
+    return this.byHome.get(key);
+  }
+
+  /** The host's word: `key` is down (rubble) or standing again (intact). */
+  setState(key: string, state: 'rubble' | 'intact'): void {
+    const b = this.find(key);
+    if (!b || b.state === state || this.lifted.has(b)) return;
+    if (state === 'intact') { this.rebuild(b); return; }
+    if (b.state === 'intact' && !this.shatter(b)) {
+      // (Not cut yet: it goes at once, its colliders with it; the pieces come with the next blow or the rebuild.)
+      this.heights.remove(...b.live);
+      b.live = [];
+      b.state = 'rubble';
+      b.brokeAt = this.now;
+      b.target.object.visible = false;
+      return;
+    }
+    this.collapse(b, b.x, b.chunks[0]?.y ?? 0, b.z, 0, 0);
+  }
+
+  /** Another player lifted `key` whole: it leaves the ground here too (out of sight while it flies on their screen). */
+  remoteLift(key: string): void {
+    const b = this.find(key);
+    if (!b || b.state !== 'intact' || this.lifted.has(b) || !b.target.object.parent) return;
+    this.held.set(key, this.hold(b));
+    b.target.object.visible = false;
+  }
+
+  /** ...and set it down at (x, y, z), its colliders with it. */
+  remoteLand(key: string, x: number, y: number, z: number): void {
+    const h = this.held.get(key);
+    const b = this.byHome.get(key);
+    if (!h || !b) return;
+    this.held.delete(key);
+    h.land(x, y, z);
+    b.target.object.visible = this.shownNow(b.target.object);
+  }
+}
+
+/** A thing's name in a session: where it was registered, to a decimetre. */
+function homeOf(x: number, z: number): string {
+  return `${Math.round(x * 10)}:${Math.round(z * 10)}`;
+}
+
+/** Which of its three ways a thing breaks first in a session: from its name and place, the same on every machine. */
+function seedVariant(id: string, home: string): number {
+  let h = 2166136261;
+  for (const ch of `${id}@${home}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return (h >>> 0) % 3;
 }
 
 /** A box collider over a resting piece: its world box's footprint (along its longest level axis), as high as its top. */

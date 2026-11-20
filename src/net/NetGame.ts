@@ -70,6 +70,12 @@ export interface NetWorld {
   remoteShot(m: GameMsgOf<'shot'>): void;
   remoteBreak(m: GameMsgOf<'break'>): void;
   remoteDig(m: GameMsgOf<'dig'>): void;
+  /** The host's word on a house (down, or standing again). */
+  remoteState(key: string, state: 'rubble' | 'intact'): void;
+  remoteLift(key: string): void;
+  remoteLand(key: string, at: Pt): void;
+  /** Host: the houses down now (told to a player who joins late). */
+  brokenKeys(): string[];
   /** A remote player's position as drawn. */
   remoteAt(slot: number): Pt | null;
   // ---- mobs ----
@@ -349,6 +355,10 @@ export class NetGame implements CombatNet {
   // ---- outgoing, the game's ----
   breakAt(m: GameMsgOf<'break'>): void { this.s.send(m); }
   dig(m: GameMsgOf<'dig'>): void { this.s.send(m); }
+  /** A house came down or went back up here: the host's word goes to everyone (a guest's is its own business). */
+  houseState(k: string, st: 'rubble' | 'intact'): void { if (this.role === 'host') this.s.send({ t: 'bstate', k, st }); }
+  lifted(k: string): void { this.s.send({ t: 'lift', k }); }
+  landed(k: string, at: Pt): void { this.s.send({ t: 'land', k, at: v3(at) }); }
   say(text: string): void { const t = text.slice(0, 80); this.s.send({ t: 'chat', text: t }); this.w.chat(this.slot, t); }
   ping(at: Pt, kind: 'go' | 'enemy' | 'loot'): void { this.s.send({ t: 'mark', at: v3(at), kind }); this.w.mark(this.slot, at, kind); }
   voteAgain(): void {
@@ -401,6 +411,9 @@ export class NetGame implements CombatNet {
       case 'shot': this.w.remoteShot(m); break;
       case 'break': this.w.remoteBreak(m); break;
       case 'dig': this.w.remoteDig(m); break;
+      case 'bstate': if (from === 0 && this.role !== 'host') this.w.remoteState(m.k, m.st); break;
+      case 'lift': this.w.remoteLift(m.k); break;
+      case 'land': this.w.remoteLand(m.k, { x: m.at[0], y: m.at[1], z: m.at[2] }); break;
       case 'hit': {
         if (this.role !== 'host') return;
         const e = this.w.enemyByNet(m.id);
@@ -632,6 +645,8 @@ export class NetGame implements CombatNet {
   private joined(slot: number): void {
     const m = this.s.member(slot);
     this.w.toast(`${m?.name ?? 'A friend'} joined`, m?.color);
+    // (A late joiner learns which houses are down: what blocks them is what blocks everyone.)
+    if (this.role === 'host') for (const k of this.w.brokenKeys()) this.s.sendTo(slot, { t: 'bstate', k, st: 'rubble' });
     if (this.role === 'host' && this.s.phase === 'playing') {
       if (this.versus && this.match) { this.match.join(slot, m?.team ?? 0); this.place(slot, 1); this.shareMatch(); }
       else this.rescale();

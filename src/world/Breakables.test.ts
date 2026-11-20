@@ -673,3 +673,101 @@ describe('standingReach (review: trimmed colliders sank 0.7 m under a tall thin 
     expect(g.base + g.data[(k * g.nx + i) * 3 + 2] * g.unit).toBeGreaterThan(2.9);
   });
 });
+
+describe('the same broken world on every screen (playtest 2026-11-20)', () => {
+  const trimmed = (h: ReturnType<typeof world>) => JSON.stringify(h.added);
+
+  it('two machines given the same blows on the same house keep the same colliders', () => {
+    const run = () => {
+      const h = world();
+      const b = new Breakables(h);
+      b.shared(true);
+      const { target } = house();
+      h.add(...target.footprints);
+      b.register(target);
+      b.damageAt(10, 1, 12, 1.5, 'spell');
+      b.damageAt(11, 2, 10, 1.2, 'skill');
+      return trimmed(h);
+    };
+    expect(run()).toBe(run());
+  });
+
+  it('rubble is never solid in a session: what is the same everywhere is all that can block', () => {
+    const h = world();
+    const b = new Breakables(h);
+    b.shared(true);
+    const { target } = house();
+    h.add(...target.footprints);
+    b.register(target);
+    for (let i = 0; i < 3; i++) b.damageAt(10, 3, 10, 6, 'burst');
+    for (let t = 0; t < 12; t += 0.05) b.update(0.05, { x: 0, z: 0 });
+    expect(h.added.filter((f) => (f as { rubble?: boolean }).rubble).length).toBe(0);
+  });
+
+  it('the host says when a house is down or back: a guest follows, and rebuilds nothing on its own', () => {
+    const h = world();
+    const b = new Breakables(h);
+    b.shared(true, true);
+    const { target } = house();
+    h.add(...target.footprints);
+    const e = b.register(target);
+    const states: string[] = [];
+    b.onState = (x) => states.push(x.state);
+    b.setState(b.keyOf(e), 'rubble');
+    expect(e.state).toBe('rubble');
+    expect(h.added.length).toBe(0);
+    for (let t = 0; t < 400; t += 1) b.update(1, { x: 999, z: 999 }, () => false);
+    expect(e.state).toBe('rubble');
+    b.setState(b.keyOf(e), 'intact');
+    expect(e.state).toBe('intact');
+    expect(h.added).toContain(target.footprints[0]);
+  });
+
+  it('the host tells the others whenever a house comes down or goes back up', () => {
+    const h = world();
+    const b = new Breakables(h);
+    b.shared(true);
+    const { target } = house();
+    h.add(...target.footprints);
+    b.register(target);
+    const seen: string[] = [];
+    b.onState = (x) => seen.push(x.state);
+    b.damageAt(10, 2.4, 10, 3.2, 'burst');
+    expect(seen).toEqual(['rubble']);
+    for (let t = 0; t < 400; t += 1) b.update(1, { x: 999, z: 999 }, () => false);
+    expect(seen).toEqual(['rubble', 'intact']);
+  });
+
+  it('rebuilds wait until no player at all is near', () => {
+    const h = world();
+    const b = new Breakables(h);
+    b.shared(true);
+    b.others = () => [{ x: 12, z: 10 }];
+    const { target } = house();
+    h.add(...target.footprints);
+    const e = b.register(target);
+    b.damageAt(10, 2.4, 10, 3.2, 'burst');
+    for (let t = 0; t < 400; t += 1) b.update(1, { x: 999, z: 999 }, () => false);
+    expect(e.state).toBe('rubble');
+    b.others = () => [];
+    b.update(1, { x: 999, z: 999 }, () => false);
+    expect(e.state).toBe('intact');
+  });
+
+  it('a house thrown on one machine lands in the same place on the others', () => {
+    const h = world();
+    const b = new Breakables(h);
+    b.shared(true, true);
+    const { target } = house();
+    h.add(...target.footprints);
+    const e = b.register(target);
+    const key = b.keyOf(e);
+    const x0 = target.footprints[0].x;
+    b.remoteLift(key);
+    expect(h.added.length).toBe(0);
+    b.remoteLand(key, 20, 0, 14);
+    expect(h.added.length).toBe(1);
+    expect((h.added[0] as { x: number }).x).toBeCloseTo(x0 + 10);
+    expect(e.x).toBeCloseTo(20);
+  });
+});

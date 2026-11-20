@@ -441,7 +441,7 @@ const combat = new CombatSystem({
   impact: (x, y, z, radius, dx, dz) => { mp?.breakAt(x, y, z, radius, 'impact', dx, dz); return area.breakables.impact(x, y, z, radius, dx, dz); },
   tear: (x, z, radius, count) => { mp?.breakAt(x, 0, z, radius, `tear:${count}`); return area.breakables.tear(x, z, radius, count); },
   dig: (x, z, r, depth, scorch) => {
-    if (depth > 0) mp?.dug(x, 0, z, r);
+    if (depth > 0 || scorch) mp?.dug(x, 0, z, r, depth, scorch);
     if (depth > 0 && area.craters.crater(x, z, r, depth)) ejecta.spawn(x, world.heightAt(x, z), z, r, depth);
     if (scorch) area.craters.scorch(x, z, r * 1.1, scorch);
   },

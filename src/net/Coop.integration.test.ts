@@ -71,7 +71,12 @@ class FakeWorld implements NetWorld {
   remoteCast(slot: number, m: { hero: string }): void { this.log.push(`cast ${slot} ${m.hero}`); }
   remoteShot(): void { this.log.push('shot'); }
   remoteBreak(): void { this.log.push('break'); }
-  remoteDig(): void { this.log.push('dig'); }
+  remoteDig(m: { d?: number }): void { this.log.push(`dig ${m.d ?? '?'}`); }
+  remoteState(k: string, st: string): void { this.log.push(`state ${k} ${st}`); }
+  remoteLift(k: string): void { this.log.push(`lift ${k}`); }
+  remoteLand(k: string, at: Pt): void { this.log.push(`land ${k} ${at.x}`); }
+  broken: string[] = [];
+  brokenKeys(): string[] { return this.broken; }
   remoteAt(slot: number): Pt | null { return this.remotes.get(slot) ?? null; }
   mobs(): Enemy[] { return this.enemies; }
   enemyByNet(id: number): Enemy | undefined { return this.enemies.find((e) => e.netId === id); }
@@ -344,6 +349,49 @@ describe('PvP over the wire', () => {
     run(400);
     expect(host.matchState?.phase).toBe('live');
     expect(host.matchState?.clock).toBeGreaterThan(0.2);
+  });
+});
+
+describe('the same world on every screen (playtest 2026-11-20)', () => {
+  it('the host tells everyone when a house is down or back; a guest\'s word on it counts for nothing', () => {
+    const { worlds, run, games } = party(2);
+    games[0].houseState('100:20', 'rubble');
+    games[1].houseState('5:5', 'rubble');
+    run(400);
+    expect(worlds[1].log).toContain('state 100:20 rubble');
+    expect(worlds[2].log).toContain('state 100:20 rubble');
+    expect(worlds[2].log).not.toContain('state 5:5 rubble');
+  });
+
+  it('a house thrown by one player is lifted and set down on the others\' screens', () => {
+    const { worlds, run, games } = party(2);
+    games[1].lifted('100:20');
+    run(200);
+    games[1].landed('100:20', { x: 30, y: 0, z: 4 });
+    run(400);
+    expect(worlds[0].log).toContain('lift 100:20');
+    expect(worlds[2].log).toContain('land 100:20 30');
+  });
+
+  it('a crater is dug as deep on every screen', () => {
+    const { worlds, run, games } = party(1);
+    games[0].dig({ t: 'dig', at: [1, 0, 1], r: 2, d: 1.4 });
+    run(300);
+    expect(worlds[1].log).toContain('dig 1.4');
+  });
+
+  it('a player who joins late is told which houses are down', () => {
+    const { worlds, run, sessions, hub } = party(1);
+    worlds[0].broken = ['100:20'];
+    const late = new Session({ transport: hub.connect('LATE', 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'Late', hero: 2, rank: 1 }, now: () => hub.now });
+    const w = new FakeWorld(() => hub.now, 9, 9);
+    const g = new NetGame(late, w);
+    late.onStart((info) => g.begin(info));
+    for (let t = 0; t < 1200; t += 1000 / 60) { hub.advance(1000 / 60); g.update(1 / 60); run(0); }
+    run(400);
+    for (let t = 0; t < 600; t += 1000 / 60) { hub.advance(1000 / 60); g.update(1 / 60); }
+    expect(w.log).toContain('state 100:20 rubble');
+    void sessions;
   });
 });
 

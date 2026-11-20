@@ -124,7 +124,12 @@ export type GameMsg =
   | { t: 'swing'; kind: string; at: V3; yaw: number }
   /** The world broke here (applied by everyone but the sender). */
   | { t: 'break'; at: V3; r: number; kind: string; dir?: [number, number] }
-  | { t: 'dig'; at: V3; r: number }
+  | { t: 'dig'; at: V3; r: number; d?: number; sc?: 'burnt' | 'frozen' }
+  /** Host: a house (Breakables.keyOf) came down or stands again; everyone follows. */
+  | { t: 'bstate'; k: string; st: 'rubble' | 'intact' }
+  /** A house lifted whole (telekinesis), and where it was set down. */
+  | { t: 'lift'; k: string }
+  | { t: 'land'; k: string; at: V3 }
   /** Guest → host: I hit this mob. */
   | { t: 'hit'; id: number; dmg: number; kb: number; dir: [number, number]; el: string | null; heavy: 0 | 1; crit: 0 | 1; at: V3 }
   /** Host → all: a mob died (by: slot of the killer, -1 none; near: slots near enough to share it). */
