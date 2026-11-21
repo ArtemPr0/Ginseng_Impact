@@ -66,6 +66,9 @@ Gotchas
   (after `window.__stretchKind = '<kind>'`) lists triangles stretched far past their bind size; cut the web with
   `node scripts/model-tools.mjs cut-triangles in.glb out.glb list.json`, and damp arm swings that drag fused fur
   (`armDamp` in data/models.ts).
+- Two windows (co-op probes) or a sleeping display: Chrome throttles background timers to once a minute and every
+  probe call times out. Launch with `--disable-background-timer-throttling --disable-renderer-backgrounding
+  --disable-backgrounding-occluded-windows` too. A launch is blocked while one runs: `pkill` in its own call first.
 - Bone tweaks on top of a clip (`turnBone`) must be undone before the next mixer update: three's PropertyMixer only
   rewrites a bone whose track value changed, so on a frozen (`paused`) or constant track the tweak piles up each
   frame (Rig.turn records and restores them).

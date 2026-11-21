@@ -512,3 +512,19 @@ describe('Gale Shot shows its wind (critic round 3: the cone was invisible but f
   });
 });
 
+
+describe('Orlan\'s tree heals (round 2 of the co-op playtest, 2026-11-21)', () => {
+  it('for its 20 s life it heals whoever stands within 6 m of it: 2% of their health a second', () => {
+    const heals: Array<{ x: number; z: number; r: number; share: number }> = [];
+    const { host } = fakeHost({ heal: (at: Vector3, r: number, share: number) => { heals.push({ x: at.x, z: at.z, r, share }); } } as never);
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 3, new Vector3(0, 0, 8));
+    for (let i = 0; i < 250; i++) sc.update(0.1);
+    expect(heals.length).toBeGreaterThan(10);
+    expect(heals.every((h) => h.r === 6 && Math.hypot(h.x, h.z - 8) < 0.01)).toBe(true);
+    // Over the tree's life: 2% a second, 20 seconds (40% in all), no more.
+    const total = heals.reduce((n, h) => n + h.share, 0);
+    expect(total).toBeGreaterThan(0.36);
+    expect(total).toBeLessThanOrEqual(0.4 + 1e-9);
+  });
+});

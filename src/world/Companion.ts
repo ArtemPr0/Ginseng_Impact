@@ -135,6 +135,12 @@ export class Companion {
    * An enemy's blow (CombatSystem): its HP falls by `amount` (never below 0) and its body is told (RigPose.hurt). At 0
    * it is done fighting: main sends it home. False when the blow found it covered (GUARD) or already down.
    */
+  /** Healed by `share` of its health (Orlan's tree), never past full or back from the dead. */
+  mend(share: number): void {
+    const max = this.def.hire!.maxHp;
+    if (this.hp > 0) this.hp = Math.min(max, this.hp + max * share);
+  }
+
   hurt(amount: number): boolean {
     if (this.hp <= 0 || this.guard > 0 || !(amount > 0)) return false;
     this.hp = Math.max(0, this.hp - amount);

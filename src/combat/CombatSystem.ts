@@ -24,7 +24,7 @@ import { surface } from '../render/Materials';
 import type { Sky } from '../render/Sky';
 import type { Hud } from '../ui/Hud';
 import { glowSprite } from '../render/Glow';
-import { bossFirstSight, CastCharge, fightHere, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
+import { bossFirstSight, groveMend, CastCharge, fightHere, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
 import { ELEMENT_COLOR, REACTIONS, applyElement, type Element, type ReactionId } from './Elements';
 import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type Mark } from './Enemy';
 import { AttackTokens } from './EnemyBrain';
@@ -143,6 +143,8 @@ interface GroundZone { pos: Vector3; def: GroundEffectDef; left: number; tick: n
  */
 export interface CombatAlly {
   readonly pos: { x: number; y: number; z: number }; readonly hp: number; hurt(amount: number): boolean;
+  /** Healed by `share` of its health (Orlan's tree). */
+  mend?(share: number): void;
   /** Takes the blow's attack itself (another player: their own game works out the damage); true if it landed. */
   blow?(atk: number, element: Element | null, by: string, from: { x: number; z: number }): boolean;
 }
@@ -618,6 +620,7 @@ export class CombatSystem {
       armor: (seconds) => { self.armorLeft = Math.max(self.armorLeft, seconds); },
       announce: (text) => d.hud.announce(text),
       tip: (text) => d.hud.announce(text, { seconds: 1.2 }),
+      heal: (at, r, share) => this.groveHeal(at, r, share),
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
       pulse: (strength) => d.onPulse?.(strength),
     });
@@ -901,6 +904,23 @@ export class CombatSystem {
     this.dodge = null;
     this.downed = null;
     for (const c of this.combos.values()) { c.swinging = false; c.swingTime = 0; }
+  }
+
+  /** Orlan's tree (SpellCast's groves, this player's or a friend's): the hero and companions within `r` heal. */
+  groveHeal(at: Vector3, r: number, share: number): void {
+    const versus = !!this.net?.versus;
+    if (versus) return;
+    const me = this.active;
+    const hp = this.hp.get(me.id) ?? 0;
+    const p = this.d.controller.pos;
+    const gain = groveMend(p, at, r, hp, this.maxOf(me), share, versus, !!this.downed || this.isDown);
+    if (gain > 0) {
+      this.hp.set(me.id, hp + gain);
+      const up = _v.set(p.x, p.y + 1, p.z);
+      this.fx.sparks(up, UP, 4, 0x6dff9a, 1.6, 1.1);
+      this.showNumber(up.setY(p.y + 2.1), `+${Math.round(gain)}`, 0x6dff9a, false, -77);
+    }
+    for (const a of this.d.allies?.() ?? []) if (a.mend && a.hp > 0 && Math.hypot(a.pos.x - at.x, a.pos.z - at.z) < r) a.mend(share);
   }
 
   healActive(amount: number): void {
@@ -3997,6 +4017,8 @@ export class CombatSystem {
       debris: () => [self.gore.sim, ...(d.debris?.() ?? [])],
       bloodMoon: (seconds) => { self.friendsMoon = Math.max(self.friendsMoon, friendMoon(controller.pos, d.controller.pos, seconds)); },
       armor: () => {}, announce: () => {}, tip: () => {},
+      // (Their tree heals this hero too, if near it: each game heals its own.)
+      heal: (at, r, share) => self.groveHeal(at, r, share),
       // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
     });

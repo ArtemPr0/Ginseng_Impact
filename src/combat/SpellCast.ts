@@ -71,6 +71,8 @@ export interface SpellHost {
   sprout?(ids: string[]): { object: Group; scale: number } | null;
   /** A loaded Meshy model by id (the Stone Wall's stone), or null while it loads (asking starts the load). */
   model?(id: string): Object3D | null;
+  /** Orlan's tree heals (2026-11-21): everyone this game looks after within `r` of `at` gets `share` of their health back. */
+  heal?(at: Vector3, r: number, share: number): void;
   /** A solid trunk at (x, z) while a grown tree stands; returns its remover. */
   solid?(x: number, z: number, r: number, top: number): () => void;
   lights?: SpellLights;
@@ -114,6 +116,10 @@ const TORNADO_RUN = 18;
 const STORM_S = 6;
 const STORM_RUN = 6;
 const PLANT_LIFE = 20;
+/** Orlan's tree heals within this many metres, this share of health a second, given every GROVE_TICK s. */
+const GROVE_R = 6;
+const GROVE_HEAL = 0.02;
+const GROVE_TICK = 0.5;
 
 const _v = new Vector3();
 const _v2 = new Vector3();
@@ -187,6 +193,8 @@ export class SpellCast {
   private readonly holeBursts: HoleBurstFx[] = [];
   private readonly tornados: Tornado[] = [];
   private readonly plants: Plant[] = [];
+  /** Overgrowth's healing groves: where, seconds lived, and the next half-second tick. */
+  private readonly groves: Array<{ at: Vector3; t: number; tick: number }> = [];
   private readonly rooted: Rooted[] = [];
   private slam: Slam | null = null;
   private charge: Charge | null = null;
@@ -405,6 +413,13 @@ export class SpellCast {
       r.left -= dt; r.tick -= dt;
       if (r.tick <= 0 && r.e.alive) { r.tick = 0.18; h.fx.sparks(_v.set(r.e.pos.x, r.e.pos.y + 0.2, r.e.pos.z), UP, 3, 0x6dff9a, 1.6, 0.8); }
       if (r.left <= 0 || !r.e.alive) this.rooted.splice(i, 1);
+    }
+    // Orlan's tree heals all round it: 2% of health a second over its life, given every half second.
+    for (let i = this.groves.length - 1; i >= 0; i--) {
+      const g = this.groves[i];
+      g.t += dt;
+      while (g.t >= g.tick && g.tick < PLANT_LIFE) { g.tick += GROVE_TICK; h.heal?.(g.at, GROVE_R, GROVE_HEAL * GROVE_TICK); }
+      if (g.t >= PLANT_LIFE) this.groves.splice(i, 1);
     }
     for (let i = this.plants.length - 1; i >= 0; i--) {
       const p = this.plants[i];
@@ -1214,6 +1229,7 @@ export class SpellCast {
       h.scene.add(f.object);
       this.plants.push({ obj: f.object, to: f.scale, t: -0.1 * i, grow: 0.7, life: PLANT_LIFE - 2 + Math.random() * 3 });
     }
+    this.groves.push({ at: at.clone(), t: 0, tick: GROVE_TICK });
     // Glowing roots hold every body near for three seconds.
     for (const e of this.blast(at, s.radius, s.mult, 0, 0.03)) {
       if (!e.alive || e.def.boss) continue;
