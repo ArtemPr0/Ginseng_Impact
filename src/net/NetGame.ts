@@ -835,6 +835,14 @@ export class NetGame implements CombatNet {
     }
   }
 
+  /** This player's own hired soldier got them up (co-op): up here, and off everyone's down list. */
+  reviveSelf(by: string): void {
+    if (this.versus || !this.w.heroDown()) return;
+    this.s.send({ t: 'revive', slot: this.slot, by: this.slot });
+    this.getUp(0.35, false);
+    this.w.call({ text: `${by.slice(0, 24)} picked you up`, big: false });
+  }
+
   private revived(from: number, m: GameMsgOf<'revive'>): void {
     if (this.mode === 'duo') {
       if (this.role === 'host') {
@@ -846,7 +854,7 @@ export class NetGame implements CombatNet {
     }
     this.downed.delete(m.slot);
     if (m.slot === this.slot) { this.getUp(0.4, false); this.w.call({ text: `${this.name(m.by)} picked you up`, big: false }); }
-    else this.w.toast(`${this.name(m.by)} revived ${this.name(m.slot)}`, 0x7dff6a);
+    else this.w.toast(m.by === m.slot ? `${this.name(m.slot)} is back up` : `${this.name(m.by)} revived ${this.name(m.slot)}`, 0x7dff6a);
   }
 
   // ---- the storm wall ----

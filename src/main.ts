@@ -498,6 +498,7 @@ const combat = new CombatSystem({
   // The companions are fought too: the mobs go for the nearest of them and the hero, every blow lands on whoever is in it.
   // (Online, on the host: the other players too; their own games take the blows.)
   allies: () => (mp?.net ? [...companions, ...mp.net.allies()] : companions),
+  medic: () => !mp?.versus && companions.some((c) => c.hp > 0),
   // A wipe also ends the frog's dream (otherwise its clock would run on, and block the portals, back on the island).
   // (Everyone stands again after a wipe: the portraits lose their `down`.)
   onWipe: () => { adventures.riding = null; wasLocked = false; if (adventures.dreamLeft > 0) adventures.wake(); hud.setParty(ROSTER, party.activeIndex, fallen(), progress.level); },
@@ -1375,8 +1376,10 @@ game
         // (Not in a PvP match: they wait out of sight.)
         c.rig.root.visible = !mp?.versus;
         if (mp?.versus) continue;
-        const strike = c.update(dt, playerPos, controller.yaw, targets);
+        const strike = c.update(dt, playerPos, controller.yaw, targets, combat.isDown);
         if (strike !== null) { combat.companionStrike(strike, c.def.hire!.atk); audio.swing(false); }
+        // Knelt by the fallen hero long enough: up again (2026-11-21).
+        if (c.takeRevive()) combat.companionRevive(c.def.name);
       }
       // Beaten down to 0 HP by the mobs, a companion leaves the fight and goes home.
       for (let i = companions.length - 1; i >= 0; i--) if (companions[i].down) dismiss(companions[i], true);

@@ -422,6 +422,20 @@ describe('co-op over the wire', () => {
     expect(worlds[0].toasts.join(' ')).not.toMatch(/hold F/i);
   });
 
+  it('a downed player\'s own hired soldier gets them up: up on their screen, off the down list everywhere (2026-11-21)', () => {
+    const { worlds, run, games } = party(1);
+    worlds[1].down = true;
+    games[1].down();
+    run(400);
+    expect(games[0].downLeft(1)).not.toBeNull();
+    const ups = worlds[1].respawns.length;
+    games[1].reviveSelf('Sir Hired');
+    run(400);
+    expect(worlds[1].respawns.length).toBe(ups + 1);
+    expect(games[0].downLeft(1)).toBeNull();
+    expect(worlds[0].toasts.join(' ')).toMatch(/back up/i);
+  });
+
   it('knows how long a downed friend has left (the help sign counts it down)', () => {
     const { worlds, run, games } = party(1);
     worlds[1].down = true;

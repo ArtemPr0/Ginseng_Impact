@@ -4,6 +4,7 @@ import {
   LOCK_RANGE, lockHolds, LockOn, PATCH_DROP, patchHeight, PIERCE_STOP, pickLockTarget, pierceStop, RIDE_DROP, RIDE_UP, rideBase, rollHit,
   UNLOCK_RANGE, bossFirstSight, fightHere, FIGHT_NEAR,
   groveMend,
+  downHold,
 } from './Combat';
 
 describe('computeDamage', () => {
@@ -429,5 +430,14 @@ describe('Orlan\'s tree heals (2026-11-21)', () => {
     expect(groveMend({ x: 1, z: 0 }, { x: 0, z: 0 }, 6, 995, 1000, 0.01, false, false)).toBe(5);
     expect(groveMend({ x: 1, z: 0 }, { x: 0, z: 0 }, 6, 500, 1000, 0.01, true, false)).toBe(0);
     expect(groveMend({ x: 1, z: 0 }, { x: 0, z: 0 }, 6, 0, 1000, 0.01, false, true)).toBe(0);
+  });
+});
+
+describe('falling with a hired soldier near (2026-11-21)', () => {
+  it('alone, a hero with a soldier who can reach them stays down 20 s for the revive; else the party moves on at once', () => {
+    expect(downHold(true, true)).toBe(20);
+    expect(downHold(true, false)).toBeCloseTo(1.2);
+    // (In a session the session decides how long you lie there.)
+    expect(downHold(false, true)).toBeCloseTo(1.2);
   });
 });

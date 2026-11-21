@@ -24,7 +24,7 @@ import { surface } from '../render/Materials';
 import type { Sky } from '../render/Sky';
 import type { Hud } from '../ui/Hud';
 import { glowSprite } from '../render/Glow';
-import { bossFirstSight, groveMend, CastCharge, fightHere, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
+import { bossFirstSight, DOWN_HOLD, downHold, groveMend, CastCharge, fightHere, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
 import { ELEMENT_COLOR, REACTIONS, applyElement, type Element, type ReactionId } from './Elements';
 import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type Mark } from './Enemy';
 import { AttackTokens } from './EnemyBrain';
@@ -238,6 +238,8 @@ export interface CombatDeps {
   rnd?: () => number;
   /** The companions following the hero: the enemies fight them too (main passes its list). */
   allies?: () => ReadonlyArray<CombatAlly>;
+  /** A hired soldier still standing who can come and get a fallen hero up (2026-11-21). */
+  medic?: () => boolean;
   /** A blow breaks the world there (World.breakables): returns how many things it broke. */
   breakAt?: (x: number, y: number, z: number, radius: number, kind: BlowKind) => number;
   /** A thrown body into what stands there (Breakables.impact). */
@@ -317,7 +319,6 @@ const BURST_MAX = 100;
 /** A reaction's freeze of the fight (on a piercing shot's bodies past its first, Combat.pierceStop's cut of it). */
 const REACTION_STOP = 0.1;
 /** Seconds a fallen hero lies there (dying_backwards is down by then) before the party switches or wipes. */
-const DOWN_HOLD = 1.2;
 /** A hit of this share of max HP or more throws the whole body (the full Hit_Reaction); less is a flinch. */
 const BIG_HIT = 0.15;
 /**
@@ -435,6 +436,8 @@ export interface CombatNet {
   pvp(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, spell: string, element: Element | null): void;
   /** Holding rival `e` (Aldric's fist, Orlan's mind) at `at`: their own game pins them there. */
   hold(e: Enemy, at: { x: number; y: number; z: number }): void;
+  /** Co-op: this player's own hired soldier got them up (`by`: its name). */
+  reviveSelf?(by: string): void;
   /** A guest holding / throwing the host's mob `e`: the host pins it at the grip, then flies the throw. */
   holdMob(e: Enemy, at: { x: number; y: number; z: number }): void;
   flingMob(e: Enemy, v: { x: number; y: number; z: number }, at: { x: number; y: number; z: number }): void;
@@ -506,7 +509,7 @@ export class CombatSystem {
   private hurt: { t: number; big: boolean } | null = null;
   private dodge: { t: number } | null = null;
   /** Down: the death clip plays for DOWN_HOLD seconds before the next hero takes over (or the fog takes the party). */
-  private downed: { t: number } | null = null;
+  private downed: { t: number; hold: number } | null = null;
   private readonly clouds: SmokeCloud[] = [];
   /** When each boss last fought the hero (its entrance plays after a long enough gap), and its broken stance. */
   private readonly bossMet = new Map<number, number>();
@@ -1022,7 +1025,7 @@ export class CombatSystem {
     if (this.dodge) { this.dodge.t += dt; if (this.dodge.t > 1) this.dodge = null; }
     if (this.downed) {
       this.downed.t += dt;
-      if (this.downed.t >= DOWN_HOLD && !this.netHeld) { this.downed = null; this.finishDown(); return; }
+      if (this.downed.t >= this.downed.hold && !this.netHeld) { this.downed = null; this.finishDown(); return; }
     }
     const down = this.downed !== null;
     for (const cd of this.cooldowns.values()) cd.update(dt);
@@ -3755,8 +3758,10 @@ export class CombatSystem {
   /** The active hero falls: everything they were doing stops and the death clip plays (finishDown follows). */
   private onCharacterDown(): void {
     if (this.downed) return;
-    this.downed = { t: 0 };
+    this.downed = { t: 0, hold: DOWN_HOLD };
     this.netHeld = this.net?.down() ?? false;
+    // (Alone with a hired soldier standing: you lie there a while for them to come and get you up.)
+    this.downed.hold = downHold(!this.netHeld, this.d.medic?.() ?? false);
     this.casting = null;
     this.heavy = null;
     this.heavyCharge = 0;
@@ -3764,7 +3769,7 @@ export class CombatSystem {
     this.grab = null;
     this.carry.drop();
     for (const cb of this.combos.values()) { cb.swinging = false; cb.swingTime = 0; }
-    this.iframes = DOWN_HOLD + 1;
+    this.iframes = this.downed.hold + 1;
     // Out of flight (or off a wall): the body falls straight to the ground (the playtest of 2026-11-21).
     fallDown(this.d.controller);
     this.d.events?.emit({ kind: 'down', hero: this.active.id as HeroId });
@@ -3776,6 +3781,15 @@ export class CombatSystem {
     if (gloat) { this.voiceClock = 0; this.say(gloat, gloat.def.voices!.win); }
     // And everything nearby that was fighting dances on the spot.
     for (const e of this.enemies) if (e.alive && e.aggro && Math.hypot(e.pos.x - c.pos.x, e.pos.z - c.pos.z) < 20) e.taunt(3.5);
+  }
+
+  /** A hired soldier knelt by the fallen hero and got them up: back on their feet at 35% (2026-11-21). */
+  companionRevive(name: string): void {
+    if (!this.downed) return;
+    if (this.netHeld) { this.net?.reviveSelf?.(name); return; }
+    this.netRespawn(0.35, undefined, false, 2);
+    this.d.hud.announce(`${name} gets you back up`);
+    this.d.audio.heal();
   }
 
   /** After the fall's hold: the next hero takes over, or, with nobody left, the fog takes the party. */

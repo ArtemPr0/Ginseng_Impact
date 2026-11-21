@@ -320,3 +320,13 @@ export function groveMend(p: { x: number; z: number }, at: { x: number; z: numbe
   if (versus || down || hp <= 0 || Math.hypot(p.x - at.x, p.z - at.z) >= r) return 0;
   return Math.max(0, Math.min(max - hp, max * share));
 }
+
+/** How long a fallen hero lies there before the party moves on (s). */
+export const DOWN_HOLD = 1.2;
+/** Alone with a hired soldier still standing: how long you lie there for them to come and get you up (s). */
+export const MEDIC_WAIT = 20;
+
+/** How long the fallen hero lies there: `solo` (no session), `medic` (a hired soldier who can come). */
+export function downHold(solo: boolean, medic: boolean): number {
+  return solo && medic ? MEDIC_WAIT : DOWN_HOLD;
+}

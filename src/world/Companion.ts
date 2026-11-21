@@ -135,6 +135,13 @@ export class Companion {
    * An enemy's blow (CombatSystem): its HP falls by `amount` (never below 0) and its body is told (RigPose.hurt). At 0
    * it is done fighting: main sends it home. False when the blow found it covered (GUARD) or already down.
    */
+  /** Seconds knelt by its fallen hero (MEDIC.hold gets them up). */
+  reviveT = 0;
+  private revived = false;
+
+  /** True once, the step it got its fallen hero up. */
+  takeRevive(): boolean { const r = this.revived; this.revived = false; return r; }
+
   /** Healed by `share` of its health (Orlan's tree), never past full or back from the dead. */
   mend(share: number): void {
     const max = this.def.hire!.maxHp;
@@ -157,9 +164,22 @@ export class Companion {
   }
 
   /** Returns the enemy id to strike this step, or null. */
-  update(dt: number, player: Vector3, playerYaw: number, enemies: CompanionTarget[]): number | null {
+  update(dt: number, player: Vector3, playerYaw: number, enemies: CompanionTarget[], ownerDown = false): number | null {
     this.guard = Math.max(0, this.guard - dt);
     this.hurtT += dt;
+    // Its hero is down: it drops the fight, runs over and kneels to get them up (2026-11-21).
+    if (ownerDown && this.hp > 0) {
+      if (reviveStep(this, dt, player)) this.revived = true;
+      const ground = this.heightAt(this.pos.x, this.pos.z, this.pos.y);
+      this.pos.y += (ground - this.pos.y) * Math.min(1, dt * 10);
+      this.rig.root.position.copy(this.pos);
+      this.rig.root.rotation.y = yawToRotation(this.yaw);
+      const kneeling = this.reviveT > 0;
+      this.rig.animate({ mode: 'ground', speed: kneeling ? 0 : MEDIC.run, ...(kneeling ? { pose: 'kneel' as const } : {}) }, dt);
+      this.attacking = false;
+      return null;
+    }
+    this.reviveT = 0;
     let target: CompanionTarget | null = null;
     let bd = 14;
     for (const e of enemies) {
@@ -220,4 +240,23 @@ export class Companion {
     }, dt);
     return strike;
   }
+}
+
+/** A hired soldier reviving its fallen hero: its run, how close it kneels, and how long it kneels (s). */
+export const MEDIC = { run: 7, reach: 1.3, hold: 3, slack: 0.5 } as const;
+
+/** One step of a soldier going to its fallen hero at `hero`: runs over, kneels; true the step it gets them up. */
+export function reviveStep(m: { pos: { x: number; z: number }; yaw: number; reviveT: number }, dt: number, hero: { x: number; z: number }): boolean {
+  const dx = hero.x - m.pos.x, dz = hero.z - m.pos.z, d = Math.hypot(dx, dz);
+  if (d > 1e-6) m.yaw = Math.atan2(dz, dx);
+  // He closes to his reach; he kneels once within `slack` of it (a body or the rounding can hold him a hair outside).
+  if (d > MEDIC.reach) {
+    const step = Math.min(d - MEDIC.reach, MEDIC.run * dt);
+    m.pos.x += (dx / d) * step; m.pos.z += (dz / d) * step;
+  }
+  if (d > MEDIC.reach + MEDIC.slack) { m.reviveT = 0; return false; }
+  m.reviveT += dt;
+  if (m.reviveT < MEDIC.hold) return false;
+  m.reviveT = 0;
+  return true;
 }

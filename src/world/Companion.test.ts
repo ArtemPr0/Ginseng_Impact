@@ -254,3 +254,44 @@ describe('followStep — walking up to a companion', () => {
     expect(dist(f.pos, slotAt(0, h))).toBeLessThanOrEqual(0.8);
   });
 });
+
+describe('a hired soldier revives the hero who fell (round 2 of the co-op playtest, 2026-11-21)', () => {
+  it('runs to the fallen hero, kneels three seconds beside them, and gets them up once', async () => {
+    const { reviveStep, MEDIC } = await import('./Companion');
+    const m = { pos: { x: 10, z: 0 }, yaw: 0, reviveT: 0 };
+    let done = 0, t = 0;
+    while (t < 8 && !done) { if (reviveStep(m, DT, { x: 0, z: 0 })) done++; t += DT; }
+    expect(done).toBe(1);
+    expect(m.reviveT).toBe(0);
+    expect(Math.hypot(m.pos.x, m.pos.z)).toBeLessThanOrEqual(MEDIC.reach + 1e-9);
+    // (10 m at its run takes under 2 s; then the 3 s kneel: up before 5 s, not before 3.)
+    const m2 = { pos: { x: 10, z: 0 }, yaw: 0, reviveT: 0 };
+    let at = -1; t = 0;
+    while (t < 8 && at < 0) { if (reviveStep(m2, DT, { x: 0, z: 0 })) at = t; t += DT; }
+    expect(at).toBeGreaterThan(3);
+    expect(at).toBeLessThan(5);
+    expect(MEDIC.hold).toBe(3);
+  });
+});
+
+describe('the soldier\'s revive from any distance (play check 2026-11-21: stuck a hair outside his reach)', () => {
+  it('kneels once arrived, whatever rounding the run left', async () => {
+    const { reviveStep } = await import('./Companion');
+    for (const [x, z] of [[10.1234567, 3.3], [-7.77, 0.01], [3.3, -9.91]]) {
+      const m = { pos: { x, z }, yaw: 0, reviveT: 0 };
+      let up = false;
+      for (let t = 0; t < 8 && !up; t += 0.1) up = reviveStep(m, 0.1, { x: 0.37, z: -0.21 });
+      expect(up).toBe(true);
+    }
+  });
+});
+
+describe('the soldier kneels a hair outside his reach (play check 2026-11-21)', () => {
+  it('pushed back to 1.4 m each step (a body in the way), he still kneels and gets them up', async () => {
+    const { reviveStep } = await import('./Companion');
+    const m = { pos: { x: 1.4, z: 0 }, yaw: 0, reviveT: 0 };
+    let up = false;
+    for (let t = 0; t < 5 && !up; t += 0.1) { up = reviveStep(m, 0.1, { x: 0, z: 0 }); m.pos.x = 1.4; m.pos.z = 0; }
+    expect(up).toBe(true);
+  });
+});
