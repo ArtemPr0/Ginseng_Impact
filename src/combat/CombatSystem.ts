@@ -431,6 +431,8 @@ export interface CombatNet {
   puppet(e: Enemy, dt: number): void;
   hit(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, element: Element | null, heavy: boolean, crit: boolean, at: Vector3): void;
   pvp(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, spell: string, element: Element | null): void;
+  /** Holding rival `e` (Aldric's fist, Orlan's mind) at `at`: their own game pins them there. */
+  hold(e: Enemy, at: { x: number; y: number; z: number }): void;
   killed(e: Enemy, by: number): void;
   /** Rolls for a kill's shared pile (one per player near it), and the pile sent to every guest (host). */
   lootRolls(e: Enemy): number;
@@ -1323,6 +1325,7 @@ export class CombatSystem {
       // blast): the throw goes to their game instead.
       if (e.rival >= 0) {
         if (e.thrown) { this.net?.fling(e, { x: e.thrown.vx, y: e.thrown.vy, z: e.thrown.vz }); e.thrown = null; e.onThrownLand = undefined; }
+        else if (e.held) this.net?.hold(e, e.pos);
         continue;
       }
       // A guest's view of the host's mob: drawn from the host's snapshots, no AI here.
@@ -3859,7 +3862,7 @@ export class CombatSystem {
   addRival(slot: number, name: string, maxHp: number, radius: number, height: number): Enemy {
     // (speed > 0: throws, hooks and lifts take a player too; a rival never walks by itself, its pose moves it.)
     const def = { ...ENEMY_DEFS.moonsnail, kind: 'moonsnail' as EnemyKind, name, title: undefined, maxHp, def: PLAYER_DEF, atk: 0, bodyRadius: radius, height, speed: 4,
-      boss: false, passive: true, neutral: false, body: 'proxy' as const, respawn: 1e9, drops: [], shards: [0, 0] as [number, number], voices: undefined };
+      boss: false, passive: true, neutral: false, body: 'proxy' as const, player: true, respawn: 1e9, drops: [], shards: [0, 0] as [number, number], voices: undefined };
     const e = new Enemy(def as EnemyDef, { x: 0, z: 0 }, this.d.world);
     e.rival = slot;
     e.netId = -1;

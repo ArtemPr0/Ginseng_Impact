@@ -74,3 +74,15 @@ describe('throwing', () => {
     expect(impactDamage(3, 10)).toBeGreaterThan(impactDamage(1, 10));
   });
 });
+
+describe('another player in PvP can be grabbed and lifted (2026-11-21: Aldric\'s G and Orlan\'s mind did nothing to them)', () => {
+  // The rival's stand-in: a body drawn by the remote player (a proxy), a person's height.
+  const rival = { height: 1.8, speed: 4, body: 'proxy', player: true };
+  it('a rival player is taken one-handed and by the mind', () => {
+    expect(canHandGrab(rival)).toBe(true);
+    expect(canLift(rival)).toBe(true);
+  });
+  it('a proxy body that is not a player (the moon-shell snail) still is not', () => {
+    expect(canHandGrab({ height: 1.8, speed: 4, body: 'proxy' })).toBe(false);
+  });
+});

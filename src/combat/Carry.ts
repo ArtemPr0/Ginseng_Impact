@@ -9,17 +9,21 @@
 export interface Liftable {
   height: number; scale?: number; boss?: boolean; flying?: boolean; speed: number;
   body?: unknown; eye?: unknown; seated?: boolean; floatAt?: number;
+  /** Another player (PvP): drawn by their own rig, but a person to grab and throw like any. */
+  player?: boolean;
 }
 
 const tall = (d: Liftable) => d.height * (d.scale ?? 1);
 
 /** One-handed: up to troll size (under ~3.2 m), on its feet, not a boss. */
 export function canHandGrab(d: Liftable): boolean {
+  if (d.player) return true;
   return !d.boss && !d.flying && d.speed > 0 && !d.body && !d.eye && !d.seated && d.floatAt === undefined && tall(d) < 3.2;
 }
 
 /** By the mind: anything not a boss up to 6 m, flyers too. */
 export function canLift(d: Liftable): boolean {
+  if (d.player) return true;
   return !d.boss && !d.body && !d.eye && tall(d) <= 6;
 }
 

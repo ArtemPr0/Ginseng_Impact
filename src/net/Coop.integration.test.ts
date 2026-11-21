@@ -70,6 +70,9 @@ class FakeWorld implements NetWorld {
   }
   fling(v: Pt): void { this.flings.push(v); }
   freeze(on: boolean): void { this.frozen = on; }
+  /** Held in another player's hand or mind (PvP): where, or null when let go. */
+  heldAt: Pt3 | null = null;
+  held(at: Pt3 | null): void { this.heldAt = at; }
   readonly gear = new Map<number, number>();
   readonly wevs: string[] = [];
   worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null, from: number): void { this.wevs.push(`${from} ${k} ${st}${at ? ' ' + at.join(',') : ''}${zone ? ' ' + zone : ''}`); }
@@ -129,6 +132,7 @@ class FakeWorld implements NetWorld {
   lootTaken(id: number, mine: boolean): void { if (this.lying.delete(id) && mine) this.gotLoot.push(id); }
 }
 
+type Pt3 = { x: number; y: number; z: number };
 const nets = new WeakMap<FakeWorld, NetGame>();
 const net = (w: FakeWorld) => nets.get(w);
 
@@ -547,6 +551,31 @@ describe('PvP over the wire', () => {
     run(400);
     expect(worlds[1].flings).toEqual([{ x: 20, y: 8, z: 0 }]);
     expect(host.matchState?.p[0].longestThrow).toBeGreaterThan(0);
+  });
+
+  it('a rival held in another player\'s hand is pinned there on their own screen, and let go when thrown (2026-11-21)', () => {
+    const { worlds, run, games } = party(1, 'ffa');
+    run(3600);
+    const rival = { rival: 1 } as unknown as Enemy;
+    games[0].hold(rival, { x: 3, y: 2.5, z: 4 });
+    run(300);
+    expect(worlds[1].heldAt).toEqual({ x: 3, y: 2.5, z: 4 });
+    games[0].hold(rival, { x: 3.5, y: 2.6, z: 4 });
+    run(300);
+    expect(worlds[1].heldAt).toEqual({ x: 3.5, y: 2.6, z: 4 });
+    games[0].fling(rival, { x: 12, y: 6, z: 0 });
+    run(300);
+    expect(worlds[1].heldAt).toBeNull();
+    expect(worlds[1].flings.at(-1)).toEqual({ x: 12, y: 6, z: 0 });
+  });
+
+  it('a guest can hold the host, and a teammate in 2v2 is never held', () => {
+    const { worlds, run, games } = party(3, 'duo', { teams: [0, 1, 0, 1] });
+    run(3600);
+    games[1].hold({ rival: 0 } as unknown as Enemy, { x: 1, y: 2, z: 1 });
+    games[2].hold({ rival: 0 } as unknown as Enemy, { x: 9, y: 2, z: 9 });
+    run(300);
+    expect(worlds[0].heldAt).toEqual({ x: 1, y: 2, z: 1 });
   });
 
   it('one life a round: the dead stay down until the round ends, then everyone is back at a spawn, full health', () => {
