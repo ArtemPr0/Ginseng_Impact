@@ -86,6 +86,9 @@ export interface MpDeps {
   gear(): number;
   /** Seconds left of this hero's dream (0: not dreaming). */
   dreamLeft(): number;
+  /** The river boats' places along the river, and following the host's (co-op: one boat for two). */
+  boats?(): number[];
+  followBoats?(s: number[]): void;
   /** Where a friend riding along near (x, z) sits on this screen's carriage, or null (RemoteHost.rideSeat). */
   rideSeat(x: number, z: number): { x: number; y: number; z: number; yaw: number } | null;
   /** A fresh copy of what a friend's hero wears (null until its model has loaded). The fungus is the source model. */
@@ -777,6 +780,8 @@ export class Multiplayer {
         return true;
       },
       lootTaken(id, mine) { d.combat.loot.taken(id, mine); },
+      boats: () => d.boats?.() ?? [],
+      followBoats: (b) => d.followBoats?.(b),
       reviving(slot, t) {
         if (slot === null) return;
         // (setInteract writes HTML: a player's name is escaped.)
@@ -874,6 +879,8 @@ export class BotWorld implements NetWorld {
   netLoot(): void {}
   lootAsked(): boolean { return false; }
   lootTaken(): void {}
+  boats(): number[] { return []; }
+  followBoats(): void {}
   remotePose(slot: number, p: PoseMsg): void { this.at.set(slot, { x: p.x, y: p.y, z: p.z }); }
   remoteGone(): void {}
   remoteCast(): void {}

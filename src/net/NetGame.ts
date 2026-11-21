@@ -82,6 +82,9 @@ export interface NetWorld {
   remoteState(key: string, state: 'rubble' | 'intact'): void;
   /** A friend's world event (Croak in their sack or out of it; the crown on their head or back on the keeper). */
   worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null, from: number): void;
+  /** The river boats' places along the river here (host: sent out), and the host's to follow (guests). */
+  boats(): number[];
+  followBoats(s: number[]): void;
   remoteLift(key: string, by: number): void;
   /** The host's list of every house down now. */
   reconcile(keys: string[]): void;
@@ -161,6 +164,7 @@ export class NetGame implements CombatNet {
   /** Co-op guest who started in an arena-only realm: taken to the host once the host stands somewhere real. */
   private followHost = false;
   /** Host: the latest world event of each kind, and whose (a late joiner is told them). */
+  private boatsAt = -Infinity;
   private readonly wevs = new Map<string, { st: string; at?: number[]; zone?: string | null; by: number }>();
 
   constructor(readonly s: Session, readonly w: NetWorld) {
@@ -252,6 +256,7 @@ export class NetGame implements CombatNet {
     if (this.role === 'host') {
       if (!this.versus && now - this.mobsAt >= MOBS_EVERY) { this.mobsAt = now; this.sendMobs(now); }
       if (now - this.bsetAt >= BSET_EVERY) { this.bsetAt = now; this.s.send({ t: 'bset', k: this.w.brokenKeys() }); }
+      if (!this.versus && now - this.boatsAt >= 1000) { this.boatsAt = now; const b = this.w.boats(); if (b.length) this.s.send({ t: 'boats', s: b.map((v) => Math.round(v * 100) / 100) }, 'u'); }
       if (this.match) {
         // (Health left decides a round that runs out of time.)
         const mine = this.w.pose();
@@ -558,6 +563,10 @@ export class NetGame implements CombatNet {
         // Not here any more (taken, gone, or from before this host): off the asker's screen too, or it flickered back
         // after each ask for good (the review of 2026-11-21).
         else this.s.sendTo(from, { t: 'taken', id: m.id, by: -1 });
+        break;
+      case 'boats':
+        if (this.role === 'host' || from !== 0 || !Array.isArray(m.s) || m.s.length > 8 || !m.s.every((v) => typeof v === 'number' && Number.isFinite(v))) return;
+        this.w.followBoats(m.s);
         break;
       case 'taken':
         if (this.role === 'host' || from !== 0 || typeof m.id !== 'number') return;

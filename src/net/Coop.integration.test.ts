@@ -116,6 +116,11 @@ class FakeWorld implements NetWorld {
   over(): void { this.overs++; }
   reviving(_slot: number | null, t: number): void { this.revivingT = t; }
   /** The shared pile here (co-op loot): ids lying on this screen, and what this player got. */
+  /** The river boats' places here (co-op: the host's, followed by its friends). */
+  boatS: number[] = [];
+  boatsIn: number[][] = [];
+  boats(): number[] { return this.boatS; }
+  followBoats(s: number[]): void { this.boatsIn.push(s); }
   readonly lying = new Set<number>();
   readonly gotLoot: number[] = [];
   readonly lootIn: Array<{ id: number; d: unknown }> = [];
@@ -176,6 +181,15 @@ describe('co-op over the wire', () => {
     run(400);
     expect(worlds[1].lying.size + worlds[2].lying.size).toBe(0);
     expect(worlds[1].gotLoot).toEqual([7]);
+  });
+
+  it('the host\'s river boats are where its friends\' are: their places on the river go out, the guests follow', () => {
+    const { worlds, run } = party(1);
+    worlds[0].boatS = [123.4, 401.9];
+    worlds[1].boatS = [7, 9];
+    run(1500);
+    expect(worlds[1].boatsIn.at(-1)).toEqual([123.4, 401.9]);
+    expect(worlds[0].boatsIn).toEqual([]);
   });
 
   it('a grab of something the host no longer has (a new host, gone from its world) is cleared off the asker\'s screen', () => {

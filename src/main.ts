@@ -584,7 +584,7 @@ area.hooks.reward = (what, line) => {
   hud.announce('The sky blinks first · 60 coins');
   audio.loot(4);
 };
-area.hooks.board = (boat) => { adventures.riding = boat; audio.footstep(); hud.announce('Aboard · F talk · SPACE jump off'); };
+area.hooks.board = (boat) => { adventures.board(boat); audio.footstep(); hud.announce('Aboard · F talk · SPACE jump off'); };
 adventures.openRowers = () => {
   const node = adventures.talk('rowers');
   if (node) { events.emit({ kind: 'talk', npc: 'rowers' }); openPanel(() => hud.dialogue({ name: 'The Rowers', title: 'Two Knights and a Boat' }, node, sayLine('rowers'))); }
@@ -1141,10 +1141,20 @@ mp = new Multiplayer({
   },
   groundAt: (x, z) => area.ground.heightAt(x, z),
   dreamLeft: () => adventures.dreamLeft,
+  boats: () => area.boats.map((b) => b.drift?.s() ?? 0),
+  followBoats: (s) => area.boats.forEach((b, i) => { if (s[i] !== undefined) b.drift?.follow(s[i]); }),
   rideSeat: (x, z) => {
-    if (!CARRIAGE.driving && CARRIAGE.friend === null) return null;
-    const at = CARRIAGE.seat(rideSeatAt);
-    return Math.hypot(x - at.x, z - at.z) < 6 ? { x: at.x, y: at.y, z: at.z, yaw: CARRIAGE.heading } : null;
+    if (CARRIAGE.driving || CARRIAGE.friend !== null) {
+      const at = CARRIAGE.seat(rideSeatAt);
+      if (Math.hypot(x - at.x, z - at.z) < 6) return { x: at.x, y: at.y, z: at.z, yaw: CARRIAGE.heading };
+    }
+    // In a river boat: the place nearest their pose on this screen's boat (bow or stern; their pose trails it).
+    let best: { x: number; y: number; z: number; yaw: number } | null = null, bd = 2.5;
+    for (const b of area.boats) for (const st of adventures.boatSeats(b)) {
+      const d = Math.hypot(x - st.x, z - st.z);
+      if (d < bd) { bd = d; best = st; }
+    }
+    return best;
   },
   worldEvent: (k, st, at, zone) => {
     if (k === 'crown') { if (st === 'hero') area.crown.away?.(); else area.crown.back?.(); return; }

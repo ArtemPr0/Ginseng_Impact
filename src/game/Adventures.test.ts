@@ -431,3 +431,31 @@ describe('bosses in co-op: the host raises them for whoever stands there (the pl
     expect(g.a.quests.stage('crown')).toBe('done');
   });
 });
+
+describe('a river boat for two (co-op, 2026-11-21)', () => {
+  function boat() {
+    const root = new Group();
+    root.position.set(10, 1, 20);
+    root.updateMatrixWorld(true);
+    return { root, rowers: [] } as unknown as import('../world/World').Boat;
+  }
+  it('the first aboard stands in the bow; a friend climbing in after takes the stern', () => {
+    const { a, controller } = setup([]);
+    const b = boat();
+    const bow = a.boatSeats(b)[0];
+    a.players = () => [controller.pos, { x: bow.x, z: bow.z }];
+    a.board(b);
+    a.pinToBoat();
+    const stern = a.boatSeats(b)[1];
+    expect(Math.hypot(controller.pos.x - stern.x, controller.pos.z - stern.z)).toBeLessThan(0.01);
+    expect(Math.hypot(bow.x - stern.x, bow.z - stern.z)).toBeGreaterThan(2);
+  });
+  it('alone, the bow', () => {
+    const { a, controller } = setup([]);
+    const b = boat();
+    a.board(b);
+    a.pinToBoat();
+    const bow = a.boatSeats(b)[0];
+    expect(Math.hypot(controller.pos.x - bow.x, controller.pos.z - bow.z)).toBeLessThan(0.01);
+  });
+});

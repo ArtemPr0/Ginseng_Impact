@@ -33,6 +33,10 @@ const ALE_SECONDS = 180;
 const HOME_RANGE = 8;
 /** Where a passenger stands in a boat: in the bow, ahead of the rowers (boat frame). */
 const SEAT = new Vector3(0, 0.36, -1.45);
+/** A second passenger's place (co-op): in the stern, behind the rowers, facing the bow too. */
+const STERN = new Vector3(0, 0.36, 1.5);
+/** A friend this close to the bow is in it already. */
+const TAKEN = 1.2;
 /** The way the boat goes, in its own frame (riverDrifter moves it along its -z; the rowers face that way). */
 const BOW = new Vector3(0, 0, -1);
 
@@ -348,7 +352,7 @@ export class Adventures {
     const b = this.riding;
     if (!b) return;
     b.root.updateWorldMatrix(true, false);
-    const at = b.root.localToWorld(this.seat.copy(SEAT));
+    const at = b.root.localToWorld(this.seat.copy(this.inStern ? STERN : SEAT));
     const c = this.d.controller;
     c.pos.x = at.x; c.pos.y = at.y; c.pos.z = at.z;
     c.vel.x = c.vel.y = c.vel.z = 0;
@@ -358,6 +362,24 @@ export class Adventures {
   }
 
   private readonly seat = new Vector3();
+  /** In the stern: a friend had the bow when this hero climbed in. */
+  private inStern = false;
+
+  /** Climbs into `b`: the bow, or the stern if a friend stands in the bow already (co-op: one boat for two). */
+  board(b: Boat): void {
+    const [bow] = this.boatSeats(b);
+    const others = (this.players?.() ?? []).slice(1);
+    this.inStern = others.some((p) => Math.hypot(p.x - bow.x, p.z - bow.z) < TAKEN);
+    this.riding = b;
+  }
+
+  /** The boat's two passenger places in the world now (bow, stern), with the way they face. */
+  boatSeats(b: Boat): Array<{ x: number; y: number; z: number; yaw: number }> {
+    b.root.updateWorldMatrix(true, false);
+    const ahead = this.seat.copy(BOW).applyQuaternion(b.root.quaternion);
+    const yaw = Math.atan2(ahead.z, ahead.x);
+    return [SEAT, STERN].map((v) => { const w = b.root.localToWorld(this.seat.copy(v)); return { x: w.x, y: w.y, z: w.z, yaw }; });
+  }
 
   /** Steps out of the boat over the side (into the river: swim to a bank). */
   leaveBoat(): void {

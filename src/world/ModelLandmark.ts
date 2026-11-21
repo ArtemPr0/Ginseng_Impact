@@ -2,7 +2,7 @@
  * Every structure and creature in the world is "a Meshy model at a spot": this module places one by its
  * registry id, keeps its colliders, and stands a glowing placeholder there until the GLB exists.
  */
-import { settleSpin, steerHeading } from './Drift';
+import { chaseDrift, settleSpin, steerHeading } from './Drift';
 import { AdditiveBlending, CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three';
 import { PALETTE } from '../render/palette';
 import { MODELS } from '../data/models';
@@ -12,7 +12,7 @@ import { PRESENT_MODELS } from '../data/colliderGrids';
 import { gridFootprint, type Footprint } from './Colliders';
 import type { Landmark } from './Landmarks';
 import { EYE, RIVER_LEVEL } from './Terrain';
-import { riverPoint } from './Water';
+import { riverPoint, riverTotal } from './Water';
 
 type HeightAt = (x: number, z: number) => number;
 
@@ -131,7 +131,10 @@ export function walkerLandmark(id: string, path: Array<[number, number]>, speed:
 }
 
 /** A model carried down the river (boats). */
-export function riverDrifter(id: string, startS: number, speed: number): ModelLandmark {
+/** A drifter's place on the river: read by the host, followed by its friends (co-op, Drift.chaseDrift). */
+export interface DriftPlace { s(): number; follow(target: number): void }
+
+export function riverDrifter(id: string, startS: number, speed: number): ModelLandmark & { drift: DriftPlace } {
   // Downstream, bow first (the polyline runs with the current; riverPoint's yaw is the way it flows).
   const p0 = riverPoint(startS);
   const lm = modelLandmark(id, p0.x, p0.z, RIVER_LEVEL + 0.05, { clip: 'idle', collider: 'none' });
@@ -139,10 +142,12 @@ export function riverDrifter(id: string, startS: number, speed: number): ModelLa
   let t = 0;
   let spin = 0;
   let heading = p0.yaw;
+  let target: number | null = null;
   const base = lm.update!;
   lm.update = (dt, player) => {
     t += dt;
     s += dt * speed;
+    if (target !== null) { target += dt * speed; s = chaseDrift(s, target, riverTotal(), dt); }
     const p = riverPoint(s);
     // The river wraps from its west end back to its source: a boat put back there starts bow-on again.
     if (Math.hypot(p.x - lm.root.position.x, p.z - lm.root.position.z) > 5) { heading = p.yaw; spin = 0; }
@@ -156,5 +161,5 @@ export function riverDrifter(id: string, startS: number, speed: number): ModelLa
     lm.root.rotation.z = Math.sin(t * 1.1) * 0.03;
     base(dt, player);
   };
-  return lm;
+  return Object.assign(lm, { drift: { s: () => s, follow: (v: number) => { target = v; } } });
 }

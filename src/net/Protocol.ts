@@ -142,6 +142,8 @@ export type GameMsg =
   /** A world event everyone must see (Croak into a sack, out at `at` = x, y, z, yaw in `zone`; the crown worn or back
    *  on the keeper). `by`: whose it was, when the host replays it to a late joiner. */
   | { t: 'wev'; k: string; st: string; at?: number[]; zone?: string | null; by?: number }
+  /** Host → all, once a second: each river boat's place along the river (m), so friends ride the same boat. */
+  | { t: 'boats'; s: number[] }
   /** A player's leaderboard (Board.share): their own line and the best they know; `ask`: send yours back. */
   | { t: 'board'; l: unknown[]; ask?: 1 }
   /** A house lifted whole (telekinesis), and where it was set down. */
