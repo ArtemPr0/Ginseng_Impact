@@ -851,6 +851,12 @@ export class Enemy {
 
   /** Moves to (nx, nz) unless a wall or a drop is in the way (ground walkers never climb onto roofs), then settles. */
   private stepTo(nx: number, nz: number, dt: number, flyAt: number | null): void {
+    // (Kept in its water, the Lake Lurker in his pond: it goes along the edge, never out over the bank.)
+    const pen = this.def.keepIn;
+    if (pen) {
+      const kx = nx - pen.x, kz = nz - pen.z, kd = Math.hypot(kx, kz);
+      if (kd > pen.r) { nx = pen.x + (kx / kd) * pen.r; nz = pen.z + (kz / kd) * pen.r; }
+    }
     // On the legs it has left (one: only in the air of each hop; none and no arms: only as it lunges), whichever way
     // it is going: chasing, patrolling or walking home. A knock still carries it.
     {

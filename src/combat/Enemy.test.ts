@@ -292,3 +292,43 @@ describe('a solid appearing under a mob (the playtest of 2026-11-21: a skeleton 
     expect(e.pos.y).toBeGreaterThan(0.5);
   });
 });
+
+describe('the Lake Lurker roams his pond (round 2 of the co-op playtest, 2026-11-21)', () => {
+  const pond = { x: -18, z: -18, r: 12 };
+  const spawn = async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS, ENEMY_SPAWNS } = await import('../data/enemies');
+    const s = ENEMY_SPAWNS.find((x) => x.kind === 'lurker')!;
+    return new Enemy(ENEMY_DEFS.lurker, { x: s.x, z: s.z, patrol: s.patrol }, { heightAt: () => 0 } as never);
+  };
+  it('alone, he patrols round it: more than half way round in 30 s, never out of the water', async () => {
+    const e = await spawn();
+    const a0 = Math.atan2(e.pos.z - pond.z, e.pos.x - pond.x);
+    let turned = 0, prev = a0, worst = 0;
+    for (let t = 0; t < 30; t += 0.05) {
+      e.update(0.05, [{ x: 200, y: 0, z: 200 }]);
+      const a = Math.atan2(e.pos.z - pond.z, e.pos.x - pond.x);
+      turned += Math.abs(Math.atan2(Math.sin(a - prev), Math.cos(a - prev)));
+      prev = a;
+      worst = Math.max(worst, Math.hypot(e.pos.x - pond.x, e.pos.z - pond.z));
+    }
+    expect(turned).toBeGreaterThan(Math.PI);
+    expect(worst).toBeLessThan(pond.r);
+  });
+  it('fighting someone on the bank, he never climbs out after them', async () => {
+    const e = await spawn();
+    // (Part way round first: his home moves with his patrol, so the leash alone would not keep him in.)
+    let worst = 0, best = { d: Infinity, x: 0, z: 0 };
+    for (let t = 0; t < 30; t += 0.05) {
+      e.update(0.05, [{ x: 200, y: 0, z: 200 }]);
+      const d = Math.hypot(e.pos.x - (pond.x + pond.r), e.pos.z - pond.z);
+      if (d < best.d) best = { d, x: e.pos.x, z: e.pos.z };
+    }
+    for (let t = 0; t < 20; t += 0.05) {
+      const dx = e.pos.x - pond.x, dz = e.pos.z - pond.z, l = Math.hypot(dx, dz) || 1;
+      e.update(0.05, [{ x: pond.x + (dx / l) * (pond.r + 3), y: 0, z: pond.z + (dz / l) * (pond.r + 3) }]);
+      worst = Math.max(worst, Math.hypot(e.pos.x - pond.x, e.pos.z - pond.z));
+    }
+    expect(worst).toBeLessThan(pond.r);
+  });
+});
