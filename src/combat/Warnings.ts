@@ -59,6 +59,9 @@ export const CUP_SPREAD: ReadonlyArray<readonly [number, number]> = [[0, 0], [2.
 /** How near a thrown body's shot must pass to strike (its radius), and the hero's own half-width added to it. */
 export const SHOT_RADIUS: Partial<Record<BossAttackKind, number>> = { boulder: 1.5, logthrow: 1.3, cupmortar: 1.1, cupvolley: 1.1, diamond: 0.75 };
 export const BODY_REACH = 0.5;
+/** The Antlered Warden's grove: where its trees burst up round its mark (the first under it), and how wide each strikes. */
+export const GROVE_SPREAD: ReadonlyArray<readonly [number, number]> = [[0, 0], [3.8, 1.4], [-3.1, 2.6], [0.4, -4]];
+export const GROVE_RADIUS = 1.5;
 /** Seconds of the mark's running a throw leads it by, and the height over its feet it aims at. */
 const LEAD: Partial<Record<BossAttackKind, readonly [number, number]>> = {
   boulder: [0.3, 0.5], logthrow: [0.3, 0.6], cupmortar: [0.5, 0.3], cupvolley: [0.5, 0.3], diamond: [0.25, 1],
@@ -115,13 +118,14 @@ export function coneReach(def: EnemyDef, kind: BossAttackKind, range: number): n
  */
 export function landing(kind: BossAttackKind, mark: { x: number; y: number; z: number; vx: number; vz: number }, k = 0): { x: number; y: number; z: number } {
   const [lead, up] = LEAD[kind] ?? [0, 0];
-  const [ox, oz] = kind === 'cupvolley' ? CUP_SPREAD[k] ?? CUP_SPREAD[0] : [0, 0];
+  const spread = kind === 'cupvolley' ? CUP_SPREAD : kind === 'grove' ? GROVE_SPREAD : null;
+  const [ox, oz] = spread ? spread[k] ?? spread[0] : [0, 0];
   return { x: mark.x + mark.vx * lead + ox, y: mark.y + up, z: mark.z + mark.vz * lead + oz };
 }
 
-/** How many warnings a move draws at once (the cup volley's three cups; one for everything else). */
+/** How many warnings a move draws at once (the cup volley's three cups, the grove's four trees; one for everything else). */
 export function warnCount(kind: BossAttackKind | undefined): number {
-  return kind === 'cupvolley' ? CUP_SPREAD.length : 1;
+  return kind === 'cupvolley' ? CUP_SPREAD.length : kind === 'grove' ? GROVE_SPREAD.length : 1;
 }
 
 /**
@@ -157,6 +161,8 @@ export function warnSpec(def: EnemyDef, attack: BossAttack | null, dist: number)
     case 'tentacle': return { shape: 'disc', anchor: 'mark', size: TENTACLE_RADIUS, half: 0, color: WARN_COLOR.blow, handoff: true };
     case 'ink': return { shape: 'cone', anchor: 'body', size: coneReach(def, k, attack.range), half: INK_HALF, color: WARN_COLOR.hold };
     case 'whirlpool': return { shape: 'ring', anchor: 'body', size: WHIRL_REACH, half: 0, color: WARN_COLOR.hold };
+    // The Warden's grove: a disc under each tree to come (landing: GROVE_SPREAD round its mark).
+    case 'grove': return { shape: 'disc', anchor: 'landing', size: GROVE_RADIUS + BODY_REACH, half: 0, color: WARN_COLOR.blow, handoff: true };
     default: return null;
   }
 }

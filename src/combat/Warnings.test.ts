@@ -105,3 +105,24 @@ describe('the octopus moves (the playtest of 2026-11-14)', async () => {
   });
 });
 });
+
+describe('the Antlered Warden\'s grove (round 2 of the co-op playtest, 2026-11-21)', () => {
+  it('warns with a disc where each tree will burst up, as wide as the tree strikes: 3 to 5 round whom it fights', async () => {
+    const W = await import('./Warnings');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const atk = ENEMY_DEFS.warden.attacks!.find((a) => a.kind === 'grove')!;
+    expect(atk).toBeTruthy();
+    const spec = W.warnSpec(ENEMY_DEFS.warden, atk, 8)!;
+    expect(spec.shape).toBe('disc');
+    expect(spec.size).toBe(W.GROVE_RADIUS + W.BODY_REACH);
+    const n = W.warnCount('grove');
+    expect(n).toBeGreaterThanOrEqual(3);
+    expect(n).toBeLessThanOrEqual(4);
+    const mark = { x: 10, y: 0, z: 10, vx: 0, vz: 0 };
+    const spots = Array.from({ length: n }, (_v, k) => W.landing('grove', mark, k));
+    // (One under them, the rest round them, none on top of another.)
+    expect(Math.hypot(spots[0].x - 10, spots[0].z - 10)).toBeLessThan(0.01);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) expect(Math.hypot(spots[i].x - spots[j].x, spots[i].z - spots[j].z)).toBeGreaterThan(2 * W.GROVE_RADIUS);
+    for (const s of spots) expect(Math.hypot(s.x - 10, s.z - 10)).toBeLessThan(5);
+  });
+});

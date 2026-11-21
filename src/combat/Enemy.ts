@@ -1796,7 +1796,7 @@ export function topplePose(t: number): { pitch: number; sink: number } {
 /** Clip keys to try for each move, best first (Meshy preset names match by substring). */
 export function attackClips(kind: BossAttackKind | undefined): string[] {
   switch (kind) {
-    case 'slam': case 'roots': return ['charged_ground_slam', 'heavy', 'attack'];
+    case 'slam': case 'roots': case 'grove': return ['charged_ground_slam', 'heavy', 'attack'];
     case 'volley': return ['charged_spell_cast', 'mage_s', 'cast', 'attack'];
     case 'summon': case 'blink': return ['shouting', 'charged_spell_cast', 'mage_s', 'cast', 'attack'];
     case 'breath': case 'roar': return ['zombie_scream', 'shouting', 'roar', 'attack'];

@@ -31,9 +31,10 @@ import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type M
 import { AttackTokens } from './EnemyBrain';
 import {
   BODY_REACH, BREATH_HALF, coneReach, CONTACT_REACH, GLARE_RADIUS, GRAB_HALF, HANDOFF, landing, landingWarn, MELEE_HALF, meleeReach, PUNCH_HALF, ROAR_REACH,
-  INK_HALF, ROOTS_RADIUS, SHOT_RADIUS, slamRadius, TENTACLE_RADIUS, WHIRL_REACH, SNOW_PATCHES, SNOW_RADIUS, SWEEP_HALF, WARN_COLOR, warnCount, WEBDROP_RADIUS, warnSpec,
+  GROVE_RADIUS, INK_HALF, ROOTS_RADIUS, SHOT_RADIUS, slamRadius, TENTACLE_RADIUS, WHIRL_REACH, SNOW_PATCHES, SNOW_RADIUS, SWEEP_HALF, WARN_COLOR, warnCount, WEBDROP_RADIUS, warnSpec,
   type WarnShape, type WarnSpec,
 } from './Warnings';
+import { GROVE_TRUNK, groveClear, groveToss } from './Grove';
 import { chainTo, steer, type Homing, type NearestQuarry } from './Homing';
 import { LootField, rollDrops, type Drop, type SharedPickup } from './Loot';
 import { dressLoot } from './LootLooks';
@@ -291,6 +292,8 @@ const STAGGER_SHARE = 0.08;
 const STAGGER_EVERY = 14;
 /** How many summoned mobs one caster keeps at a time. */
 const SUMMON_CAP = 4;
+/** Seconds the Warden's grove trees stand before they sink away. */
+const GROVE_STAND = 6;
 let thrownCup: GLTF | null = null;
 void loadModel('lean-cup').then((g) => { thrownCup = g; });
 /**
@@ -1005,6 +1008,7 @@ export class CombatSystem {
     this.ink.update(dt);
     this.updateWhirls(dt);
     this.updateFrogs(dt);
+    this.updateGroveTrees(dt);
     this.clock += dt;
     this.streak.update(dt);
     // The lock lets go of a target that fell or is too far to matter (despawn lets go of one that left the world).
@@ -2345,6 +2349,30 @@ export class CombatSystem {
           this.d.audio.stomp();
           this.strike(e, 1.2, (x, z, _y, hero) => Math.hypot(x - tx, z - tz) < ROOTS_RADIUS && (!hero || c.mode === 'ground'));
         });
+        break;
+      }
+      case 'grove': {
+        // Trees burst up out of the ground round its mark, each where its disc warned: a hit and a toss into the air,
+        // and the tree stands there a while (round 2 of the co-op playtest, 2026-11-21).
+        for (let k = 0; k < warnCount('grove'); k++) {
+          const l = landing('grove', t, k);
+          const p = new Vector3(l.x, this.d.world.heightAt(l.x, l.z, t.y + 1), l.z);
+          this.strikeLater(0.55 + k * 0.12, 'disc', GROVE_RADIUS + BODY_REACH, WARN_COLOR.blow, p, () => {
+            if (!e.alive) return false;
+            this.burstTree(p);
+            this.fx.dust(p, 2.2);
+            this.fx.sparks(_v.set(p.x, p.y + 0.4, p.z), UP, 14, color, 7, 1.0);
+            this.d.audio.stomp();
+            this.d.onShake?.(0.25);
+            const c = this.d.controller;
+            const hitHero = Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < GROVE_RADIUS + BODY_REACH && c.pos.y - p.y < 2.5;
+            this.strike(e, 1.0, (x, z, y) => Math.hypot(x - p.x, z - p.z) < GROVE_RADIUS + BODY_REACH && y - p.y < 2.5);
+            // Tossed up and off the trunk's way.
+            // (Right over the trunk: thrown away from the Warden, never straight up to land on the tree's top.)
+            if (hitHero && !this.isDown) { const [dx, dz] = groveToss(c.pos, p, e.pos); this.shove(dx, dz, 5, 11, true); }
+          });
+        }
+        this.d.audio.roar();
         break;
       }
       case 'sweep': {
@@ -3946,6 +3974,35 @@ export class CombatSystem {
     f.e.pos.x = at.x; f.e.pos.y = at.y; f.e.pos.z = at.z;
     f.e.held = true; f.e.thrown = null;
     f.pinned = this.time;
+  }
+
+  /** The Warden's grove: trees that burst up (grown in a quarter second), stand GROVE_STAND s as solid trunks, sink away. */
+  private readonly groveTrees: Array<{ obj: Group; to: number; t: number; remove?: () => void }> = [];
+
+  private burstTree(p: Vector3): void {
+    const tree = this.d.sprout?.(['gnarled-tree', 'dead-forest-tree']);
+    if (!tree) return;
+    tree.object.position.copy(p);
+    tree.object.rotation.y = Math.random() * Math.PI * 2;
+    tree.object.scale.setScalar(0.01);
+    this.d.scene.add(tree.object);
+    this.groveTrees.push({ obj: tree.object, to: tree.scale, t: 0 });
+  }
+
+  private updateGroveTrees(dt: number): void {
+    for (let i = this.groveTrees.length - 1; i >= 0; i--) {
+      const g = this.groveTrees[i];
+      g.t += dt;
+      const up = Math.min(1, g.t / 0.25), down = Math.max(0, Math.min(1, (GROVE_STAND - g.t) / 0.8));
+      g.obj.scale.setScalar(Math.max(0.01, g.to * (1 - (1 - up) ** 3) * (0.3 + 0.7 * down)));
+      g.obj.position.y -= down < 1 ? dt * 2.5 : 0;
+      // (Solid only once nobody stands where it grew: a trunk rising under the hero would stand them on its top.)
+      if (!g.remove && g.t < GROVE_STAND - 0.8 && groveClear(g.obj.position, this.d.controller.pos, this.allies)) g.remove = this.d.solid?.(g.obj.position.x, g.obj.position.z, GROVE_TRUNK, g.obj.position.y + 4) ?? (() => undefined);
+      if (g.t < GROVE_STAND) continue;
+      g.remove?.();
+      g.obj.removeFromParent();
+      this.groveTrees.splice(i, 1);
+    }
   }
 
   /** A thrown frog that has lain where it landed a while hops back to its spot (with a puff), mended. */
