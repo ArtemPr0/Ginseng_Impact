@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, cellAt, maze, N, openings, route, wrapShift } from './BackroomsMaze';
+import { CELL, cellAt, HALLS_SEED, maze, N, openings, route, wrapShift } from './BackroomsMaze';
 
 describe('the Endless Halls\' maze (the playtest of 2026-11-21: "a random labyrinth that makes no sense")', () => {
   it('is the same for the same seed on every screen, and differs for another', () => {
@@ -34,5 +34,18 @@ describe('the Endless Halls\' maze (the playtest of 2026-11-21: "a random labyri
     expect(wrapShift(-0.2, span - 1)).toEqual([span, 0]);
     expect(wrapShift(10, span + 2)).toEqual([0, -span]);
     expect(wrapShift(10, 10)).toEqual([0, 0]);
+  });
+  it('the halls that ship (HALLS_SEED): the EXIT reached from the way in, and every room\'s dressing against a wall', () => {
+    const m = maze(HALLS_SEED);
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) expect(openings(m, i, j).length, `${i},${j}`).toBeGreaterThan(0);
+    expect(route(m, m.special.entry, m.special.exit).length).toBeGreaterThan(2);
+    const open = (k: keyof typeof m.special) => openings(m, m.special[k][0], m.special[k][1]).map((o) => o.join(','));
+    // world/Backrooms.ts: the EXIT door stands on the cell's north side; NO WAY OUT on the graffiti room's south wall,
+    // KEEP WALKING on its west wall.
+    expect(open('exit')).not.toContain('0,-1');
+    expect(open('graffiti')).not.toContain('0,1');
+    expect(open('graffiti')).not.toContain('-1,0');
+    const r = route(m, m.special.dark, m.special.exit);
+    expect(m.arrow).toEqual([r[1][0] - r[0][0], r[1][1] - r[0][1]].map((d) => (Math.abs(d) > 1 ? -Math.sign(d) : d)));
   });
 });

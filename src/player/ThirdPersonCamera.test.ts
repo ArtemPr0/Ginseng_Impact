@@ -93,10 +93,20 @@ describe('the camera carried across the Endless Halls\' seam (2026-11-21)', () =
 
 describe('the camera under a ceiling (the Endless Halls, 2026-11-21)', () => {
   it('never rises through the ceiling, however steeply it looks down', () => {
-    const tpc = new ThirdPersonCamera(new PerspectiveCamera(60, 16 / 9, 0.1, 500), { heightAt: () => 0, ceilingAt: () => 3.47 });
+    const tpc = new ThirdPersonCamera(new PerspectiveCamera(60, 16 / 9, 0.1, 500), { heightAt: () => 0, roofAt: () => 3.47 });
     tpc.pitch = 1.2;
     const hero = new Vector3(0, 1.4, 0);
     for (let i = 0; i < 120; i++) tpc.update(hero, 1 / 60);
     expect(tpc.camera.position.y).toBeLessThan(3.47 - 0.2);
+  });
+});
+
+describe('the camera under a bridge or an arch (not a roof)', () => {
+  it('is not pulled down to the vault: only a room\'s roof holds it', () => {
+    const tpc = new ThirdPersonCamera(new PerspectiveCamera(60, 16 / 9, 0.1, 500), { heightAt: () => 0, ceilingAt: () => 2.6 } as never);
+    tpc.pitch = 0.6;
+    const hero = new Vector3(0, 1.4, 0);
+    for (let i = 0; i < 120; i++) tpc.update(hero, 1 / 60);
+    expect(tpc.camera.position.y).toBeGreaterThan(3);
   });
 });

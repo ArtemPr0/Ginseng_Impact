@@ -47,13 +47,13 @@ export function carpet(x0: number, z0: number, size: number, y: number): Mesh {
   return m;
 }
 
-/** The drop ceiling: pale tiles in a thin grid, 1.2 m each, seen from below at height y. */
+/** The drop ceiling: pale tiles in a thin grid, 1.25 m each (64 to the halls' 80 m span, so the seam never shifts them). */
 export function ceiling(x0: number, z0: number, size: number, y: number): Mesh {
   const [c, g] = canvas(128, 128);
   g.fillStyle = '#8c9ccc'; g.fillRect(0, 0, 128, 128);
   for (let i = 0; i < 1500; i++) { g.fillStyle = 'rgba(40,50,90,0.18)'; g.fillRect(Math.random() * 128, Math.random() * 128, 1, 1); }
   g.strokeStyle = '#3a4472'; g.lineWidth = 4; g.strokeRect(0, 0, 128, 128);
-  const m = new Mesh(new PlaneGeometry(size, size), new MeshStandardMaterial({ map: tex(c, size / 1.2), roughness: 1, metalness: 0, color: new Color(0.55, 0.6, 0.8) }));
+  const m = new Mesh(new PlaneGeometry(size, size), new MeshStandardMaterial({ map: tex(c, size / 1.25), roughness: 1, metalness: 0, color: new Color(0.55, 0.6, 0.8) }));
   m.rotation.x = Math.PI / 2;
   m.position.set(x0 + size / 2, y, z0 + size / 2);
   return m;

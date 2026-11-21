@@ -311,6 +311,13 @@ export class HeightWorld implements WorldQuery {
     this.ceilings.push([x0, z0, x1, z1, y]);
   }
 
+  /** The lowest roof (addCeiling) over (x, z), or Infinity: only rooms have roofs, never a bridge or an arch. */
+  roofAt(x: number, z: number): number {
+    let c = Infinity;
+    for (const [x0, z0, x1, z1, cy] of this.ceilings) if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && cy < c) c = cy;
+    return c;
+  }
+
   /** True when (x, z) is inside any structure's outline (not just under its overhang). */
   onDeck(x: number, z: number, y: number): boolean {
     return this.heightAt(x, z, y) > this.terrain.heightAt(x, z) + 0.05;

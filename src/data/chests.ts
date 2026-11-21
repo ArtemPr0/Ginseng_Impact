@@ -106,7 +106,7 @@ export const CHESTS: ChestDef[] = [
   { id: 'grave-shrine', zone: 'graveyard', x: 0, z: -984, kind: 'hoard', respawn: CHEST_RESPAWN, shards: [40, 110],
     table: [{ itemId: 'old-bone', chance: 0.7 }, { itemId: 'shade-horn', chance: 0.1 }, { itemId: 'rot-salve', chance: 0.4 }, { itemId: 'wisp-ember', chance: 0.4 }, { itemId: 'horn-staff', chance: 0.03 }] },
   // ----- The Endless Halls -----
-  // Hidden behind the empty store's shelves, under THE END IS NEAR: the halls' one chest, rich (the plan of 2026-11-21).
+  // Hidden behind the empty store's back row of shelves (THE END IS NEAR hangs over its north way in): the halls' one chest, rich (the plan of 2026-11-21).
   { id: 'halls-store', zone: 'halls', x: HALLS_STORE.x, z: HALLS_STORE.z, kind: 'hoard', respawn: CHEST_RESPAWN, shards: [80, 120],
     table: [{ itemId: 'rune-shard', chance: 0.9 }, { itemId: 'moon-dew', chance: 0.8 }, { itemId: 'wisp-ember', chance: 0.7 }, { itemId: 'shade-horn', chance: 0.3 }, { itemId: 'horn-staff', chance: 0.08 }] },
 ];

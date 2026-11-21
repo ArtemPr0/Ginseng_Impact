@@ -411,7 +411,7 @@ export const PIT: RealmDef = { id: 'pit', name: 'The Pit', x: -1000, z: 2200, y:
  * no sense geometrically ... exactly how the backrooms concept is ... in the style and vibe of the game"): damp
  * cobalt-wallpapered office halls under humming cyan panels, looping back on themselves (world/Backrooms.ts).
  */
-export const HALLS: RealmDef = { id: 'halls', name: 'The Endless Halls', x: -1000, z: 2600, y: 0, radius: 70, fog: { color: 0x0c1438, density: 0.045 }, ownSky: true, indoors: true };
+export const HALLS: RealmDef = { id: 'halls', name: 'The Endless Halls', x: -1000, z: 2600, y: 0, radius: 70, fog: { color: 0x0c1438, density: 0.055 }, ownSky: true, indoors: true };
 export const REALMS: readonly RealmDef[] = [GALAXY, SUNKEN, TREEHOUSE_ROOM, DREAM, GRAVEYARD, VALE, TAVERN_ROOM, CRYPT_ROOM, CASTLE_HALL, LUNE_CASTLE, PIT, HALLS];
 
 /** How far past its radius a realm still holds you once you are in it (a throw, a dash or a blink past the edge must

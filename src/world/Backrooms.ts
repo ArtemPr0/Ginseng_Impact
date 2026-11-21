@@ -23,9 +23,11 @@ const SPAN = N * CELL;
 export const HALLS_CORNER = { x: HALLS.x - SPAN / 2, z: HALLS.z - SPAN / 2 } as const;
 /** The ceiling (the wall panels' height). */
 export const HALLS_HEIGHT = MODELS['halls-wall'].height;
-const GHOST = 2;
-/** The slanted room's walls lean this far (radians). */
-const SLANT = 0.2;
+/** Cells built past each edge: 32 m, deep in the fog (0.055: 95 % opaque there), so the seam and the end never show. */
+const GHOST = 4;
+/** The slanted room's walls lean this far (radians); their colliders are widened by the lean (LEAN_PAD). */
+const SLANT = 0.1;
+const LEAN_PAD = Math.sin(SLANT) * 3.5;
 
 /** Where the halls' cell `c` is (its middle, world). */
 export function hallsCell(c: Cell): { x: number; z: number } {
@@ -35,6 +37,34 @@ export function hallsCell(c: Cell): { x: number; z: number } {
 /** The shift that carries (x, z) (world) back onto the halls across their seam ([0, 0] when it has not crossed one). */
 export function hallsWrap(x: number, z: number): [number, number] {
   return wrapShift(x - HALLS_CORNER.x, z - HALLS_CORNER.z);
+}
+
+/** True inside the halls' built square (the realm, ghost cells included). */
+export function inHalls(x: number, z: number): boolean {
+  const pad = GHOST * CELL;
+  return x > HALLS_CORNER.x - pad && x < HALLS_CORNER.x + SPAN + pad && z > HALLS_CORNER.z - pad && z < HALLS_CORNER.z + SPAN + pad;
+}
+
+interface Body { pos: { x: number; z: number } }
+
+/** The hero crossed the seam from `from` by (sx, sz): whatever was within `near` of them (a shade at their heels, a
+ * companion) crosses with them, so the chase and the company carry on across it. */
+export function carryAcross(from: { x: number; z: number }, sx: number, sz: number, bodies: Iterable<Body>, near = 14): void {
+  for (const b of bodies) if (Math.hypot(b.pos.x - from.x, b.pos.z - from.z) < near) { b.pos.x += sx; b.pos.z += sz; }
+}
+
+/** How far past the seam a body may be before it is carried back round: more than carryAcross's reach, so a shade
+ * carried over a step behind the hero is not thrown straight back. */
+const WANDER = 16;
+
+/** Every body in the halls that has wandered well over the seam on its own is carried back round, like the hero. */
+export function keepOnHalls(bodies: Iterable<Body>): void {
+  for (const b of bodies) {
+    if (!inHalls(b.pos.x, b.pos.z)) continue;
+    const x = b.pos.x - HALLS_CORNER.x, z = b.pos.z - HALLS_CORNER.z;
+    if (x < -WANDER) b.pos.x += SPAN; else if (x >= SPAN + WANDER) b.pos.x -= SPAN;
+    if (z < -WANDER) b.pos.z += SPAN; else if (z >= SPAN + WANDER) b.pos.z -= SPAN;
+  }
 }
 
 /**
@@ -60,6 +90,7 @@ export function buildHalls(api: RealmApi, teleport: Teleport, groundAt: (x: numb
   const walls: Placement[] = [];
   const slanted: Placement[] = [];
   const lights: Placement[] = [];
+  const flickers: Placement[] = [];
   const solid: Footprint[] = [];
   for (let i = lo; i < hi; i++) for (let j = lo; j < hi; j++) {
     const cx = HALLS_CORNER.x + i * CELL, cz = HALLS_CORNER.z + j * CELL;
@@ -67,34 +98,48 @@ export function buildHalls(api: RealmApi, teleport: Teleport, groundAt: (x: numb
     const lean = is('slanted', i, j) || is('slanted', i + 1, j);
     if (m.east[mod(i)][mod(j)]) {
       for (const k of [0.25, 0.75]) (lean ? slanted : walls).push({ x: cx + CELL, y, z: cz + k * CELL, yaw: Math.PI / 2, scale: 1, pitch: lean ? SLANT : 0 });
-      solid.push({ kind: 'box', x: cx + CELL, z: cz + CELL / 2, hw: 0.15, hd: CELL / 2 + 0.1, top: y + HALLS_HEIGHT + 0.3 });
+      solid.push({ kind: 'box', x: cx + CELL, z: cz + CELL / 2, hw: 0.15 + (lean ? LEAN_PAD : 0), hd: CELL / 2 + 0.1, top: y + HALLS_HEIGHT + 0.3 });
     }
     const leanS = is('slanted', i, j) || is('slanted', i, j + 1);
     if (m.south[mod(i)][mod(j)]) {
       for (const k of [0.25, 0.75]) (leanS ? slanted : walls).push({ x: cx + k * CELL, y, z: cz + CELL, yaw: 0, scale: 1, pitch: leanS ? SLANT : 0 });
-      solid.push({ kind: 'box', x: cx + CELL / 2, z: cz + CELL, hw: CELL / 2 + 0.1, hd: 0.15, top: y + HALLS_HEIGHT + 0.3 });
+      solid.push({ kind: 'box', x: cx + CELL / 2, z: cz + CELL, hw: CELL / 2 + 0.1, hd: 0.15 + (leanS ? LEAN_PAD : 0), top: y + HALLS_HEIGHT + 0.3 });
     }
-    // A panel of light over the middle of each cell (none in the dark room); the store gets two.
+    // A panel of light over the middle of each cell (none in the dark room); the store gets two. One in eleven is the
+    // old tube that stutters.
     if (!is('dark', i, j)) {
       const n = is('store', i, j) ? [-1.8, 1.8] : [0];
-      for (const d of n) lights.push({ x: cx + CELL / 2 + d, y: y + HALLS_HEIGHT - 0.04, z: cz + CELL / 2 - 0.65, yaw: 0, scale: 1, pitch: Math.PI / 2 });
+      const set = (mod(i) * 7 + mod(j) * 3) % 11 === 0 ? flickers : lights;
+      for (const d of n) set.push({ x: cx + CELL / 2 + d, y: y + HALLS_HEIGHT - 0.04, z: cz + CELL / 2 - 0.65, yaw: 0, scale: 1, pitch: Math.PI / 2 });
     }
   }
   // (Meshy's paper comes metallic: without a sky to reflect it reads black. Matte, a touch brighter.)
   const paper = (mat: MeshStandardMaterial) => { mat.metalness = 0; mat.roughness = 0.92; mat.color.multiplyScalar(1.25); };
   api.flora('halls-wall', walls, { shadows: false, patch: paper });
   api.flora('halls-wall', slanted, { shadows: false, patch: paper });
+  // The outer edges, closed all round (far in the fog: nothing is seen through them, nothing walks out of them).
+  for (let k = lo; k < hi; k++) {
+    for (const kk of [0.25, 0.75]) {
+      for (const ex of [x0, x0 + size]) walls.push({ x: ex, y, z: HALLS_CORNER.z + (k + kk) * CELL, yaw: Math.PI / 2, scale: 1 });
+      for (const ez of [z0, z0 + size]) walls.push({ x: HALLS_CORNER.x + (k + kk) * CELL, y, z: ez, yaw: 0, scale: 1 });
+    }
+  }
+  for (const ex of [x0, x0 + size]) solid.push({ kind: 'box', x: ex, z: z0 + size / 2, hw: 0.15, hd: size / 2, top: y + HALLS_HEIGHT + 0.3 });
+  for (const ez of [z0, z0 + size]) solid.push({ kind: 'box', x: x0 + size / 2, z: ez, hw: size / 2, hd: 0.15, top: y + HALLS_HEIGHT + 0.3 });
   api.place({ object: new Group(), footprints: solid });
-  // The panels glow cold cyan, and now and then one of them stutters.
-  let panel: MeshStandardMaterial | null = null;
-  api.flora('halls-light', lights, { shadows: false, patch: (mat) => { mat.emissive.set(0xb8f0ff); mat.emissiveIntensity = 1.4; mat.toneMapped = true; panel = mat; } });
-  let t = 0;
+  // The panels glow cold cyan. The old tubes (a set of their own) stutter now and then: a double dip every few
+  // seconds, never a strobe (two short dips, well under three a second).
+  const glowOn = (mat: MeshStandardMaterial) => { mat.emissive.set(0xb8f0ff); mat.emissiveIntensity = 1.4; mat.toneMapped = true; };
+  api.flora('halls-light', lights, { shadows: false, patch: glowOn });
+  const old: MeshStandardMaterial[] = [];
+  api.flora('halls-light', flickers, { shadows: false, patch: (mat) => { glowOn(mat); old.push(mat); } });
+  let t = 0, next = 3;
   api.vfx({ group: new Group(), update: (dt) => {
     t += dt;
-    if (!panel) return;
-    const p = panel as MeshStandardMaterial;
-    const stutter = Math.sin(t * 37) > 0.97 || (Math.sin(t * 0.7) > 0.995);
-    p.emissiveIntensity = stutter ? 0.5 : 1.35 + Math.sin(t * 50) * 0.04;
+    if (t > next + 0.6) next = t + 4 + Math.random() * 6;
+    const k = t - next;
+    const dip = (k >= 0 && k < 0.1) || (k >= 0.4 && k < 0.5);
+    for (const mat of old) mat.emissiveIntensity = dip ? 0.35 : 1.4;
   } });
 
   // The seven rooms, in their cell and in each copy of it past an edge.
@@ -151,7 +196,7 @@ export function buildHalls(api: RealmApi, teleport: Teleport, groundAt: (x: numb
       const glow = new PointLight(0x5aff8a, 6, 7, 1.6);
       glow.position.set(p.x, y + 2.5, dz + 0.6);
       api.group.add(glow);
-      out.push({ pos: new Vector3(p.x, y, dz + 0.8), range: 2.2, zone: HALLS.id, label: () => 'Leave the Endless Halls', act: () => teleport(HALLS_DOOR.x + Math.sin(HALLS_DOOR.yaw) * 2, groundAt(HALLS_DOOR.x, HALLS_DOOR.z), HALLS_DOOR.z + Math.cos(HALLS_DOOR.yaw) * 2, HALLS_DOOR.yaw) });
+      out.push({ pos: new Vector3(p.x, y, dz + 0.8), range: 2.2, zone: HALLS.id, label: () => 'Leave the Endless Halls', act: () => { const ox = HALLS_DOOR.x + Math.sin(HALLS_DOOR.yaw) * 2, oz = HALLS_DOOR.z + Math.cos(HALLS_DOOR.yaw) * 2; teleport(ox, groundAt(ox, oz), oz, HALLS_DOOR.yaw); } });
     }
   }
   api.realm(null);
