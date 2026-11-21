@@ -1801,7 +1801,7 @@ export function attackClips(kind: BossAttackKind | undefined): string[] {
     case 'summon': case 'blink': return ['shouting', 'charged_spell_cast', 'mage_s', 'cast', 'attack'];
     case 'breath': case 'roar': return ['zombie_scream', 'shouting', 'roar', 'attack'];
     // A swing or a charge: the plain Attack clip, which boss bodies list under 'heavy' ('attack' is their slam).
-    case 'sweep': case 'bite': case 'charge': return ['heavy', 'attack'];
+    case 'sweep': case 'lash': case 'bite': case 'charge': return ['heavy', 'attack'];
     // A throw: the over-shoulder throw where the body has one (the cyclopes, the log giant), else the swing.
     case 'boulder': case 'logthrow': return ['throw', 'heavy', 'attack'];
     case 'punch': return ['punch', 'attack'];

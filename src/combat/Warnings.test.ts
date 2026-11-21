@@ -126,3 +126,19 @@ describe('the Antlered Warden\'s grove (round 2 of the co-op playtest, 2026-11-2
     for (const s of spots) expect(Math.hypot(s.x - 10, s.z - 10)).toBeLessThan(5);
   });
 });
+
+describe('the Antlered Warden\'s lash (round 2 of the co-op playtest, 2026-11-21)', () => {
+  it('warns with a narrow lane from him toward whom he fights, as long and as wide as the whips strike', async () => {
+    const W = await import('./Warnings');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const atk = ENEMY_DEFS.warden.attacks!.find((a) => a.kind === 'lash')!;
+    expect(atk).toBeTruthy();
+    const spec = W.warnSpec(ENEMY_DEFS.warden, atk, 8)!;
+    expect(spec.shape).toBe('cone');
+    expect(spec.anchor).toBe('lunge');
+    expect(spec.half).toBe(W.LASH_HALF);
+    expect(spec.size).toBe(W.coneReach(ENEMY_DEFS.warden, 'lash', atk.range));
+    // (A lane: at its far end barely wider than a body.)
+    expect(2 * spec.size * Math.tan(W.LASH_HALF)).toBeLessThan(4.5);
+  });
+});

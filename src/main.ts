@@ -174,6 +174,9 @@ spellModel('spiky-rock');
 spellModel('ice-crystal');
 spellModel('purple-crystal');
 spellModel('boulder');
+// (The Warden's whips and Big Gerald's arms, skinned in code: render/TentacleArm.ts.)
+spellModel('whip-branch');
+spellModel('gerald-tentacle');
 const mindBeam = new MindBeam();
 scene.add(mindBeam.group);
 const handAt = new Vector3();

@@ -1,5 +1,5 @@
 import { summonKind } from './summon';
-import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Object3D } from 'three';
+import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Material, type Object3D } from 'three';
 import { CoinStreak, Hype, isOverkill } from '../game/Hype';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Audio } from '../audio/Audio';
@@ -31,10 +31,13 @@ import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type M
 import { AttackTokens } from './EnemyBrain';
 import {
   BODY_REACH, BREATH_HALF, coneReach, CONTACT_REACH, GLARE_RADIUS, GRAB_HALF, HANDOFF, landing, landingWarn, MELEE_HALF, meleeReach, PUNCH_HALF, ROAR_REACH,
-  GROVE_RADIUS, INK_HALF, ROOTS_RADIUS, SHOT_RADIUS, slamRadius, TENTACLE_RADIUS, WHIRL_REACH, SNOW_PATCHES, SNOW_RADIUS, SWEEP_HALF, WARN_COLOR, warnCount, WEBDROP_RADIUS, warnSpec,
+  GROVE_RADIUS, INK_HALF, LASH_HALF, ROOTS_RADIUS, SHOT_RADIUS, slamRadius, TENTACLE_RADIUS, WHIRL_REACH, SNOW_PATCHES, SNOW_RADIUS, SWEEP_HALF, WARN_COLOR, warnCount, WEBDROP_RADIUS, warnSpec,
   type WarnShape, type WarnSpec,
 } from './Warnings';
 import { GROVE_TRUNK, groveClear, groveToss } from './Grove';
+import { Chain } from './Fabrik';
+import { LASH, whipPose } from './Lash';
+import { armSource, glowing, TentacleArm } from '../render/TentacleArm';
 import { chainTo, steer, type Homing, type NearestQuarry } from './Homing';
 import { LootField, rollDrops, type Drop, type SharedPickup } from './Loot';
 import { dressLoot } from './LootLooks';
@@ -294,6 +297,9 @@ const STAGGER_EVERY = 14;
 const SUMMON_CAP = 4;
 /** Seconds the Warden's grove trees stand before they sink away. */
 const GROVE_STAND = 6;
+/** The Warden's whip branches: how many bones each is skinned to, and how long. */
+const WHIP_BONES = 12;
+const WHIP_LENGTH = 6;
 let thrownCup: GLTF | null = null;
 void loadModel('lean-cup').then((g) => { thrownCup = g; });
 /**
@@ -1009,6 +1015,7 @@ export class CombatSystem {
     this.updateWhirls(dt);
     this.updateFrogs(dt);
     this.updateGroveTrees(dt);
+    this.updateWhips(dt);
     this.clock += dt;
     this.streak.update(dt);
     // The lock lets go of a target that fell or is too far to matter (despawn lets go of one that left the world).
@@ -2349,6 +2356,21 @@ export class CombatSystem {
           this.d.audio.stomp();
           this.strike(e, 1.2, (x, z, _y, hero) => Math.hypot(x - tx, z - tz) < ROOTS_RADIUS && (!hero || c.mode === 'ground'));
         });
+        break;
+      }
+      case 'lash': {
+        // Whip branches burst out of the ground along the lane it warned, rear back and crack down it (round 2 of the
+        // co-op playtest, 2026-11-21): the blow lands on the crack, on everyone in the lane, and throws them on down it.
+        const range = coneReach(e.def, 'lash', e.currentAttack?.range ?? 15);
+        const yaw = Math.atan2(t.z - e.pos.z, t.x - e.pos.x);
+        const dir = { x: Math.cos(yaw), z: Math.sin(yaw) };
+        const r0 = e.def.bodyRadius * sc;
+        for (let k = 0; k < 3; k++) {
+          const d = r0 + (range - r0) * (0.22 + 0.27 * k);
+          const x = e.pos.x + dir.x * d, z = e.pos.z + dir.z * d;
+          this.whips.push({ e, at: new Vector3(x, this.d.world.heightAt(x, z, t.y + 1), z), dir, t: -k * 0.06, yaw, range, blow: k === 0, arm: this.whipArm() });
+        }
+        this.d.audio.swing(true);
         break;
       }
       case 'grove': {
@@ -3974,6 +3996,55 @@ export class CombatSystem {
     f.e.pos.x = at.x; f.e.pos.y = at.y; f.e.pos.z = at.z;
     f.e.held = true; f.e.thrown = null;
     f.pinned = this.time;
+  }
+
+  /** The Warden's lash: its whips in the ground, each `t` s since it burst up (the first one strikes for the lash). */
+  private readonly whips: Array<{ e: Enemy; at: Vector3; dir: { x: number; z: number }; t: number; yaw: number; range: number; blow: boolean; arm: TentacleArm | null; chain?: Chain }> = [];
+  private readonly whipPool: TentacleArm[] = [];
+  private whipMat: Material | Material[] | null = null;
+
+  /** A whip branch skinned to a chain (one from the pool, or a new one once the model has loaded; null before). */
+  private whipArm(): TentacleArm | null {
+    const pooled = this.whipPool.pop();
+    if (pooled) return pooled;
+    const model = this.d.model?.('whip-branch');
+    const src = model ? armSource(model) : null;
+    if (!src) return null;
+    // (Its bark's blue cracks faintly aglow: black wood reads as nothing at night.)
+    this.whipMat ??= glowing(src.material, 0x2f5cd8, 0.45);
+    return new TentacleArm(src.geometry, this.whipMat, WHIP_BONES, WHIP_LENGTH);
+  }
+
+  private updateWhips(dt: number): void {
+    const c = this.d.controller;
+    for (let i = this.whips.length - 1; i >= 0; i--) {
+      const w = this.whips[i];
+      w.t += dt;
+      if (w.t < 0) continue;
+      if (w.arm && !w.arm.object.parent) this.d.scene.add(w.arm.object);
+      if (w.blow && w.t >= LASH.crack) {
+        w.blow = false;
+        if (w.e.alive) {
+          const lane = (x: number, z: number): boolean => inCone(w.e.pos, w.yaw, { x, z }, w.range, LASH_HALF);
+          const hitHero = lane(c.pos.x, c.pos.z) && !this.isDown;
+          this.strike(w.e, 1.1, (x, z) => lane(x, z));
+          if (hitHero) this.shove(w.dir.x, w.dir.z, 7, 6, true);
+          this.d.onShake?.(0.3);
+          this.d.audio.stomp();
+        }
+      }
+      for (const k of [0.35, 0.7]) if (w.t >= LASH.crack && w.t - dt < LASH.crack) this.fx.dust(_v.set(w.at.x + w.dir.x * WHIP_LENGTH * k, w.at.y, w.at.z + w.dir.z * WHIP_LENGTH * k), 1.4);
+      // (Lies there a while, then sinks back into the ground.)
+      const sink = Math.max(0, w.t - LASH.crack - LASH.lie) * 4;
+      if (w.arm) {
+        w.chain ??= new Chain(WHIP_BONES);
+        whipPose(w.chain, { x: w.at.x, y: w.at.y - sink, z: w.at.z }, w.dir, WHIP_LENGTH, w.t);
+        w.arm.pose(w.chain);
+      }
+      if (sink < 2.5 && w.e.alive) continue;
+      if (w.arm) { w.arm.object.removeFromParent(); this.whipPool.push(w.arm); }
+      this.whips.splice(i, 1);
+    }
   }
 
   /** The Warden's grove: trees that burst up (grown in a quarter second), stand GROVE_STAND s as solid trunks, sink away. */

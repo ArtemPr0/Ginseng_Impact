@@ -351,6 +351,9 @@ export const MODELS: Record<string, ModelDef> = {
   // Big Gerald, the Sunken City's boss: a massive octopus, arms spread (the user asked for it: the playtest of
   // 2026-11-14). 12 m across; its arms move in the shader (combat/OctopusBody).
   octopus: stat('octopus.glb', 3.9, 'Big Gerald, the massive octopus round the drowned church (asked for in the playtest of 2026-11-14)'),
+  'gerald-tentacle': stat('gerald-tentacle.glb', 9, 'one long teal-violet octopus tentacle with glowing cyan runes (Big Gerald\'s arms)'),
+  // The Antlered Warden's lash (2026-11-21): whips burst up out of the ground along a lane.
+  'whip-branch': stat('whip-branch.glb', 6, 'long gnarled black whip branch with thorns and faint blue cracks'),
   'jelly-lantern': stat('jelly-lantern.glb', 4.2, 'iron post with a hanging cage lantern holding a glowing jellyfish (DeVj-Z8POjl)'),
   'bottle-shelf': { ...stat('bottle-shelf.glb', 2.6, 'wooden shelves of glowing orange bottles (DeVj-Z8POjl)'), tint: 0x6a4a2c },
   'orb-lamp': { ...stat('orb-lamp.glb', 2.2, 'iron lamp stand with glowing red glass orbs (DeVj-Z8POjl)'), tint: 0x2e2a28 },

@@ -62,6 +62,8 @@ export const BODY_REACH = 0.5;
 /** The Antlered Warden's grove: where its trees burst up round its mark (the first under it), and how wide each strikes. */
 export const GROVE_SPREAD: ReadonlyArray<readonly [number, number]> = [[0, 0], [3.8, 1.4], [-3.1, 2.6], [0.4, -4]];
 export const GROVE_RADIUS = 1.5;
+/** The Warden's lash: the half-angle of the narrow lane its whips strike along (from it toward its mark). */
+export const LASH_HALF = 0.11;
 /** Seconds of the mark's running a throw leads it by, and the height over its feet it aims at. */
 const LEAD: Partial<Record<BossAttackKind, readonly [number, number]>> = {
   boulder: [0.3, 0.5], logthrow: [0.3, 0.6], cupmortar: [0.5, 0.3], cupvolley: [0.5, 0.3], diamond: [0.25, 1],
@@ -162,6 +164,8 @@ export function warnSpec(def: EnemyDef, attack: BossAttack | null, dist: number)
     case 'ink': return { shape: 'cone', anchor: 'body', size: coneReach(def, k, attack.range), half: INK_HALF, color: WARN_COLOR.hold };
     case 'whirlpool': return { shape: 'ring', anchor: 'body', size: WHIRL_REACH, half: 0, color: WARN_COLOR.hold };
     // The Warden's grove: a disc under each tree to come (landing: GROVE_SPREAD round its mark).
+    // The Warden's lash: whips burst up along a narrow lane from it toward whom it fights.
+    case 'lash': return { shape: 'cone', anchor: 'lunge', size: coneReach(def, k, attack.range), half: LASH_HALF, color: WARN_COLOR.blow };
     case 'grove': return { shape: 'disc', anchor: 'landing', size: GROVE_RADIUS + BODY_REACH, half: 0, color: WARN_COLOR.blow, handoff: true };
     default: return null;
   }
