@@ -25,6 +25,7 @@ import { Streaks, underdog, type Callout } from './Streaks';
 
 type V3 = [number, number, number];
 type Pt = { x: number; y: number; z: number };
+const okV3 = (a: unknown): a is V3 => Array.isArray(a) && a.length === 3 && a.every((x) => typeof x === 'number' && Number.isFinite(x));
 
 export const POSE_EVERY = 50;
 export const MOBS_EVERY = 100;
@@ -71,6 +72,8 @@ export interface NetWorld {
   freeze(on: boolean): void;
   /** Held in another player's hand or mind (PvP): pinned at `at`; null: let go. */
   held(at: Pt | null): void;
+  /** A guest threw this host's mob with velocity `v`: fly it here (the host's carry lands it, hurts it, breaks things). */
+  throwMob(e: Enemy, v: Pt): void;
   /** Puts the local player on hero `i` (the one they picked in the lobby; it stays for the whole game). */
   setHero(i: number): void;
   // ---- others ----
@@ -256,6 +259,7 @@ export class NetGame implements CombatNet {
     }
     if (now - this.poseAt >= POSE_EVERY) { this.poseAt = now; this.sendPose(); }
     if (this.role === 'host') {
+      for (const [e, at] of this.guestHeld) if (now - at > 600 || !e.alive) { e.held = false; this.guestHeld.delete(e); }
       if (!this.versus && now - this.mobsAt >= MOBS_EVERY) { this.mobsAt = now; this.sendMobs(now); }
       if (now - this.bsetAt >= BSET_EVERY) { this.bsetAt = now; this.s.send({ t: 'bset', k: this.w.brokenKeys() }); }
       if (!this.versus && now - this.boatsAt >= 1000) { this.boatsAt = now; const b = this.w.boats(); if (b.length) this.s.send({ t: 'boats', s: b.map((v) => Math.round(v * 100) / 100) }, 'u'); }
@@ -434,6 +438,26 @@ export class NetGame implements CombatNet {
     else { this.s.send(m); this.w.feed(m.by, m.spell, m.slot); }
     return true;
   }
+
+  /** A guest holds the host's mob `e` (by its fist or mind) at `at`: the host pins it there for everyone. */
+  holdMob(e: Enemy, at: Pt): void {
+    if (this.role !== 'guest' || e.netId < 0) return;
+    const now = this.w.now();
+    if (now - (this.mholdAt.get(e.netId) ?? -Infinity) < 50) return;
+    this.mholdAt.set(e.netId, now);
+    this.s.sendTo(0, { t: 'mhold', id: e.netId, at: v3(at) }, 'u');
+  }
+  private readonly mholdAt = new Map<number, number>();
+
+  /** A guest let go of the host's mob `e` with velocity `v` from `at`: the host flies it from there. */
+  flingMob(e: Enemy, v: Pt, at: Pt): void {
+    if (this.role !== 'guest' || e.netId < 0) return;
+    this.mholdAt.delete(e.netId);
+    this.s.sendTo(0, { t: 'mfling', id: e.netId, v: v3(v), at: v3(at) });
+  }
+
+  /** Host: mobs held by a guest, and when the last hold came (let go 0.6 s after the holds stop). */
+  private readonly guestHeld = new Map<Enemy, number>();
 
   /** This player holds rival `e` at `at` (a fist, the mind's grip): their own game pins them there. */
   hold(e: Enemy, at: Pt): void {
@@ -621,6 +645,15 @@ export class NetGame implements CombatNet {
       case 'pvpack':
         if (from === 0 && this.role !== 'host') this.w.pvpLanded(m.victim, m.dmg, !!m.shield, !!m.dodge);
         break;
+      case 'mhold': case 'mfling': {
+        if (this.role !== 'host' || from === 0 || !okV3(m.at) || (m.t === 'mfling' && !okV3(m.v))) return;
+        const e = this.w.enemyByNet(m.id);
+        if (!e || !e.alive || e.def.boss) return;
+        e.pos.x = m.at[0]; e.pos.y = m.at[1]; e.pos.z = m.at[2];
+        if (m.t === 'mhold') { e.held = true; this.guestHeld.set(e, this.w.now()); }
+        else { this.guestHeld.delete(e); e.held = false; this.w.throwMob(e, { x: m.v[0], y: m.v[1], z: m.v[2] }); }
+        break;
+      }
       case 'hold':
         if (this.role === 'host') this.applyHold(from, m);
         else if (from === 0 && m.victim === this.slot && Array.isArray(m.at) && m.at.length === 3 && m.at.every(Number.isFinite)) this.w.held({ x: m.at[0], y: m.at[1], z: m.at[2] });

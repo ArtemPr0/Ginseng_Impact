@@ -73,6 +73,9 @@ class FakeWorld implements NetWorld {
   /** Held in another player's hand or mind (PvP): where, or null when let go. */
   heldAt: Pt3 | null = null;
   held(at: Pt3 | null): void { this.heldAt = at; }
+  /** A guest's throw of this host's mob, handed over (the host's carry flies it): [netId, v]. */
+  mobThrows: [number, Pt3][] = [];
+  throwMob(e: Enemy, v: Pt3): void { this.mobThrows.push([e.netId, v]); e.held = false; }
   readonly gear = new Map<number, number>();
   readonly wevs: string[] = [];
   worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null, from: number): void { this.wevs.push(`${from} ${k} ${st}${at ? ' ' + at.join(',') : ''}${zone ? ' ' + zone : ''}`); }
@@ -335,6 +338,33 @@ describe('co-op over the wire', () => {
     games[1].puppet(gm, 1 / 60);
     expect(gm.pos.x).toBeCloseTo(20, 0);
     expect(gm.brain.state).toBe('chase');
+  });
+
+  it('a guest\'s grab on the host\'s mob: the host holds it where the guest\'s fist is, then flies the throw (2026-11-21)', () => {
+    const { worlds, run, games } = party(1);
+    const hm = fakeMob(7, 10, 10);
+    worlds[0].enemies.push(hm);
+    const gm = fakeMob(7, 10, 10);
+    worlds[1].enemies.push(gm);
+    games[1].holdMob(gm, { x: 11, y: 1.2, z: 10 });
+    run(200);
+    expect(hm.held).toBe(true);
+    expect(hm.pos).toEqual({ x: 11, y: 1.2, z: 10 });
+    games[1].flingMob(gm, { x: 8, y: 5, z: 0 }, { x: 11.5, y: 1.3, z: 10 });
+    run(200);
+    expect(worlds[0].mobThrows).toEqual([[7, { x: 8, y: 5, z: 0 }]]);
+    expect(hm.pos).toEqual({ x: 11.5, y: 1.3, z: 10 });
+  });
+
+  it('a host mob a guest stopped holding (no throw: the guest left, dropped it) is let go after 0.6 s', () => {
+    const { worlds, run, games } = party(1);
+    const hm = fakeMob(7, 10, 10);
+    worlds[0].enemies.push(hm);
+    games[1].holdMob(fakeMob(7, 10, 10), { x: 11, y: 1.2, z: 10 });
+    run(200);
+    expect(hm.held).toBe(true);
+    run(800);
+    expect(hm.held).toBe(false);
   });
 
   it('resolves a guest\'s blow on the host\'s mob and tells every machine it died (loot for those near)', () => {

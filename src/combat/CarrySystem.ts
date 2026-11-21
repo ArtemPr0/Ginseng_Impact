@@ -489,6 +489,15 @@ export class CarrySystem {
 
   // --- what is in the air -------------------------------------------------------------------------------------------
 
+  /** Whether this hero has `e` in hand or mind now. */
+  holds(e: Enemy): boolean { return this.hand?.e === e || this.mind?.e === e; }
+
+  /** Flies `e` as if thrown from here (a guest's throw of the host's mob, handed over): it lands hurt, breaking things. */
+  launch(e: Enemy, v: { x: number; y: number; z: number }): void {
+    this.release(e, v);
+    this.thrown.set(e, new Set([e.id]));
+  }
+
   private release(e: Enemy, v: { x: number; y: number; z: number }): void {
     e.held = false;
     e.swing = null;

@@ -433,6 +433,9 @@ export interface CombatNet {
   pvp(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, spell: string, element: Element | null): void;
   /** Holding rival `e` (Aldric's fist, Orlan's mind) at `at`: their own game pins them there. */
   hold(e: Enemy, at: { x: number; y: number; z: number }): void;
+  /** A guest holding / throwing the host's mob `e`: the host pins it at the grip, then flies the throw. */
+  holdMob(e: Enemy, at: { x: number; y: number; z: number }): void;
+  flingMob(e: Enemy, v: { x: number; y: number; z: number }, at: { x: number; y: number; z: number }): void;
   killed(e: Enemy, by: number): void;
   /** Rolls for a kill's shared pile (one per player near it), and the pile sent to every guest (host). */
   lootRolls(e: Enemy): number;
@@ -1330,7 +1333,12 @@ export class CombatSystem {
       }
       // A guest's view of the host's mob: drawn from the host's snapshots, no AI here.
       if (guest && e.netId >= 0) {
-        this.net!.puppet(e, dt);
+        // In this hero's fist or mind: where the grip has it (the host is told); thrown: the host flies it.
+        if (this.carry.holds(e)) this.net!.holdMob(e, e.pos);
+        else {
+          if (e.thrown) { this.net!.flingMob(e, { x: e.thrown.vx, y: e.thrown.vy, z: e.thrown.vz }, e.pos); e.thrown = null; e.onThrownLand = undefined; }
+          this.net!.puppet(e, dt);
+        }
         // (Only a fight near this hero is this screen's: a friend's far away has no music or boss bar here. A friend's
         // boss met here gets its name card and roar on this screen too.)
         const here = fightHere(e.pos, this.d.controller.pos);

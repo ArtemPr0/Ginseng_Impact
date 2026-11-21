@@ -171,6 +171,9 @@ export type GameMsg =
   | { t: 'fling'; victim: number; v: V3; by?: number; spell?: string }
   /** A rival held in another player's hand or mind (PvP), ~10 times a second: where it holds them (via the host). */
   | { t: 'hold'; victim: number; at: V3; by?: number }
+  /** A guest holds the host's mob `id` (Aldric's fist, Orlan's mind) at `at`, ~20 times a second; `mfling` throws it from `at`. */
+  | { t: 'mhold'; id: number; at: V3 }
+  | { t: 'mfling'; id: number; v: V3; at: V3 }
   /** Host → attacker: what their blow on `victim` did (dmg 0 + shield: a spawn shield took it; + dodge: they rolled). */
   | { t: 'pvpack'; victim: number; dmg: number; shield?: 1; dodge?: 1 }
   /** A player went down / died (by: slot, -1 the world) / was revived / respawned. */

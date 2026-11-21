@@ -705,6 +705,7 @@ export class Multiplayer {
       },
       freeze(on) { self.frozenAt = on ? { x: c.pos.x, y: c.pos.y, z: c.pos.z } : null; },
       held(at) { self.heldAt = at; self.heldUntil = performance.now() + 600; },
+      throwMob(e, v) { d.combat.carry.launch(e, v); },
       remotePose(slot, p) {
         const r = self.remote(slot);
         r.push(p);
@@ -890,6 +891,7 @@ export class BotWorld implements NetWorld {
   fling(): void {}
   freeze(): void {}
   held(): void {}
+  throwMob(): void {}
   setHero(): void {}
   pvpLanded(): void {}
   netLoot(): void {}
