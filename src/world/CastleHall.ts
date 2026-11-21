@@ -11,7 +11,7 @@
  * z −11.5, −5, 4 and 10.5, each about 2.4 m through.
  */
 import { CROWN, crownBase } from './Crown';
-import { Color, Group, type Mesh, type MeshStandardMaterial, PointLight, Vector3 } from 'three';
+import { Color, Group, type Mesh, type Object3D, type MeshStandardMaterial, PointLight, Vector3 } from 'three';
 import { CASTLE_HALL, LAYOUT, SINK } from '../data/world';
 import { MODELS } from '../data/models';
 import { darkHollow } from '../render/Floors';
@@ -23,7 +23,7 @@ import type { Footprint } from './Colliders';
 import { fire } from './Fire';
 import type { Interactable, Teleport } from './Interact';
 import { modelLandmark } from './ModelLandmark';
-import { ThroneKeeper, type CrownAt } from './ThroneKeeper';
+import { keeperSpot, ThroneKeeper } from './ThroneKeeper';
 import type { RealmApi } from './Realms';
 import { waterRibbon } from './Water';
 
@@ -43,13 +43,23 @@ const CROWN_MODEL_WIDTH = 0.649 * (MODELS['giant-crown'].height / 0.4);
 /** The crown model's scale on a head (a ModelRig of 'giant-crown' is its registry height; this fits it to CROWN.width). */
 export const CROWN_FIT = CROWN.width / CROWN_MODEL_WIDTH;
 
-/** The hall's crown for the session (co-op): who has it here, a friend taking or giving it back, and this hero's own
- *  taking or leaving with it (to tell the others). Filled in by buildCastleHall. */
+/** The keeper, for the game (Adventures raises him to fight; main says whose crown is whose). */
 export interface CrownLink {
-  state?: () => CrownAt;
-  away?: () => void;
-  back?: () => void;
-  onChange?: (st: 'hero' | 'keeper') => void;
+  keeper?: ThroneKeeper;
+  /** Where he sits (his feet on the seat). */
+  seat?: { x: number; y: number; z: number };
+  /** Him risen, as an enemy (his crown rides on his head while he fights). */
+  fighter?: { pos: { x: number; y: number; z: number }; alive: boolean; object?: Object3D } | null;
+  /** He has just risen (dust, a rattle of bones). */
+  rose?: () => void;
+  /** His crown is this player's already (in the bag or worn). */
+  owns?: () => boolean;
+  /** His crown is on the active hero's head. */
+  worn?: () => boolean;
+  /** Asked for the throne and he will fight for it. */
+  challenge?: () => void;
+  /** His crown's model in the hall (for probes). */
+  crownRoot?: Object3D;
 }
 
 const PILLAR_Z = [-11.5, -5, 4, 10.5];
@@ -64,7 +74,7 @@ function restyle(model: ModelRig, fn: (mat: MeshStandardMaterial) => void): void
   });
 }
 
-export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what: string, line?: string) => void, groundAt: (x: number, z: number) => number, crownSeat?: (out: Vector3) => boolean, link: CrownLink = {}): Interactable[] {
+export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what: string, line?: string) => void, groundAt: (x: number, z: number) => number, link: CrownLink = {}): Interactable[] {
   const R = CASTLE_HALL;
   const x = R.x, z = R.z, y = R.y;
   api.realm(R.id);
@@ -121,55 +131,49 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   // Sir Bonesworth on the throne, the lost crown on his skull (ThroneKeeper: ask him three times). It hung huge over the
   // empty throne once (the playtest of 2026-11-14), then sat 0.65 m wide on a 0.32 m skull; now it fits a head (Crown.ts).
   const keeper = new ThroneKeeper();
-  link.state = () => keeper.crown;
-  link.away = () => keeper.away();
-  link.back = () => keeper.back();
+  link.keeper = keeper;
   // (Measured headless: the seat's top is 0.97 m over the floor and its front edge 0.45 m in front of the throne's middle;
   // seated 0.25 m further back his shins and feet were inside its front, the playtest of 2026-11-18 round 4.)
   const seat = { x: T.x, y: floor + 0.5, z: T.z + 0.55 };
-  const aside = { x: T.x + 3.3, y: floor, z: T.z + 2.2 };
+  link.seat = seat;
   let keeperRig: ModelRig | null = null;
   let keeperRoot: Group | null = null;
+  let keeperBase: Vector3 | null = null;
+  let keeperUp = false;
   api.place(modelLandmark('skeleton', seat.x, seat.z, seat.y, {
     yaw: face(Math.PI / 2), clip: 'sit', collider: 'none',
     update: (_dt, root, model) => { keeperRoot = root; keeperRig = model; },
   }));
   const CROWN_H = MODELS['giant-crown'].height * (CROWN.width / CROWN_MODEL_WIDTH);
   const head = new Vector3();
-  const from = new Vector3();
-  let fly = -1;
   let laughFor = 0;
   let crownTilt = 0;
+  let fighterOf: unknown = null;
+  let fighterTop: Object3D | null = null;
   api.place(modelLandmark('giant-crown', seat.x, seat.z, seat.y + 1.5, {
     collider: 'none', scale: CROWN_H / MODELS['giant-crown'].height,
-    update: (dt, root, _m, player) => {
+    update: (dt, root) => {
+      link.crownRoot = root;
       crownTilt += dt;
-      // (On a friend's head: their rig wears it, RemotePlayers; here the hall has none.)
-      root.visible = keeper.crown !== 'friend';
-      if (keeper.crown === 'friend') { fly = -1; return; }
-      if (keeper.crown === 'keeper') {
+      // On his skull while he sits with it; on his head while he fights for it; gone once it is yours (an item now).
+      const owns = link.owns?.() ?? false;
+      const f = link.fighter;
+      if (keeper.skullCrown(owns)) {
         const top = (keeperRig as ModelRig | null)?.bone(/headtop_end$/i);
         const bone = (keeperRig as ModelRig | null)?.bone(/head$/i);
         if (top) { top.getWorldPosition(head); head.y = crownBase(head.y); } else if (bone) { bone.getWorldPosition(head); head.y += 0.2 - CROWN.sink; } else head.set(seat.x, seat.y + 1.1, seat.z);
+        root.visible = true;
         root.position.copy(head);
         // A touch askew on a skull, rocking a little as he breathes.
         root.rotation.set(0.05, crownTilt * 0.1, 0.1 + Math.sin(crownTilt * 1.3) * 0.03);
-        fly = -1;
-        return;
-      }
-      // Thrown to the hero: an arc over 0.9 s, spinning, then it sits on their head wherever they go.
-      // (On the hero's head, wherever the head is: Crown.ts; main finds it on the hero's rig.)
-      const onHero = crownSeat?.(head) ? head : head.set(player.x, player.y + 1.75, player.z);
-      if (fly < 0) { fly = 0; from.copy(root.position); }
-      if (fly < 1) {
-        fly = Math.min(1, fly + dt / 0.9);
-        root.position.lerpVectors(from, onHero, fly);
-        root.position.y += Math.sin(fly * Math.PI) * 2.6;
-        root.rotation.set(0, fly * Math.PI * 6, 0);
-      } else {
-        root.position.copy(onHero);
-        root.rotation.set(0.03, crownTilt * 0.3, 0.04);
-      }
+      } else if (keeper.state === 'up' && f?.alive) {
+        root.visible = true;
+        // On his skull as he moves (it ducks with his swing), else where a standing skull would be.
+        if (fighterOf !== f) { fighterOf = f; fighterTop = null; f.object?.traverse((o) => { if (!fighterTop && /headtop_end$/i.test(o.name)) fighterTop = o; }); }
+        if (fighterTop) { (fighterTop as Object3D).getWorldPosition(head); root.position.set(head.x, crownBase(head.y), head.z); }
+        else root.position.set(f.pos.x, f.pos.y + 1.68, f.pos.z);
+        root.rotation.set(0.08, crownTilt * 0.5, 0.12);
+      } else root.visible = false;
     },
   }));
   glow(0xffc23a, 1.2, seat.x, seat.y + 1.6, seat.z, 0.3);
@@ -195,10 +199,12 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
 
   // The throne's blessing: once a minute; the moon laughs at every bit of the act.
   let rest = 0;
+  /** Seconds since asking him to fight: the prompt waits for him to get up (a guest's ask goes by the host). */
+  let asked = 0;
   let flare = 0;
-  let danced = 0;
   api.vfx({ group: new Group(), update: (dt) => {
     rest = Math.max(0, rest - dt);
+    asked = Math.max(0, asked - dt);
     flare = Math.max(0, flare - dt);
     laughFor = Math.max(0, laughFor - dt);
     const k = flare > 0 ? Math.sin((flare / 3) * Math.PI) : 0;
@@ -210,14 +216,17 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     moonLight.intensity = 30 + 60 * k + (laughFor > 0 ? 25 : 0);
     halo.scale.setScalar(9 * (1 + k));
     for (const f of flames) f.group.scale.setScalar(1 + 0.8 * k);
-    // The keeper: on the throne with his crown, or beside it dancing once he has given it up.
+    // The keeper: on his throne, or gone from it while he fights for it (risen: Adventures' enemy; then a heap of bones).
     const kr = keeperRoot as Group | null;
-    const rig = keeperRig as ModelRig | null;
-    if (kr && rig) {
-      const off = keeper.crown !== 'keeper';
-      kr.position.set(off ? aside.x : seat.x, off ? aside.y : seat.y, off ? aside.z : seat.z);
-      if (off && danced <= 0) { danced = 1; if (!rig.play('dance')) rig.play('idle'); }
-      if (!off && danced > 0) { danced = 0; rig.play('sit'); }
+    if (kr) {
+      kr.visible = keeper.state === 'seated';
+      // (His crown on a hero's head: he gets up and stands beside the throne, cold, and the seat is theirs.)
+      // (Moved by the difference from his seat: the landmark's own placement on it is kept.)
+      if (!keeperBase) keeperBase = kr.position.clone();
+      const worn = link.worn?.() ?? false;
+      if (worn !== keeperUp) { keeperUp = worn; (keeperRig as ModelRig | null)?.play(worn ? 'idle' : 'sit'); }
+      const at = keeperSpot(seat, floor, worn);
+      kr.position.set(keeperBase.x + at.x - seat.x, keeperBase.y + at.y - seat.y, keeperBase.z + at.z - seat.z);
     }
     moon.update(dt);
     laugh.update(dt);
@@ -239,18 +248,25 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   api.place({ object: new Group(), footprints: treads });
   return [
     { pos: new Vector3(CASTLE_DOOR.x, doorY, CASTLE_DOOR.z), range: 2.8, zone: null, label: () => 'Enter the castle', act: () => teleport(x, floor, exitZ - 2, -Math.PI / 2, R.name) },
-    { pos: new Vector3(x, floor, exitZ - 0.4), range: 1.6, zone: R.id, label: () => 'Leave the castle', act: () => { const had = keeper.crown === 'hero'; keeper.leave(); if (had) link.onChange?.('keeper'); teleport(CASTLE_DOOR.x, doorY, CASTLE_DOOR.z + run / n / 2, Math.PI / 2); } },
+    { pos: new Vector3(x, floor, exitZ - 0.4), range: 1.6, zone: R.id, label: () => 'Leave the castle', act: () => { teleport(CASTLE_DOOR.x, doorY, CASTLE_DOOR.z + run / n / 2, Math.PI / 2); } },
     {
       pos: new Vector3(T.x, floor, T.z + 1.6), range: 2.4, zone: R.id,
-      label: () => (keeper.crown !== 'hero' ? keeper.prompt() : rest > 0 ? null : keeper.prompt()),
+      label: () => {
+        if (keeper.state !== 'seated' || asked > 0) return null;
+        const worn = link.worn?.() ?? false;
+        return worn && rest > 0 ? null : keeper.prompt(worn);
+      },
       act: () => {
-        if (keeper.crown !== 'hero') {
-          const r = keeper.ask();
-          if (r.give) { laughFor = 5; reward('crown', r.line); link.onChange?.('hero'); } else reward('keeper', r.line);
+        const worn = link.worn?.() ?? false;
+        if (!worn) {
+          const r = keeper.ask(link.owns?.() ?? false);
+          if (!r.line) return;
+          reward('keeper', r.line);
+          if (r.fight) { laughFor = 3; asked = 3; link.challenge?.(); }
           return;
         }
         if (rest > 0) return;
-        const r = keeper.sit();
+        const r = keeper.sit(true);
         if (!r.ok) return;
         rest = 60; flare = 3; laughFor = 4;
         reward('throne', r.line);

@@ -19,6 +19,8 @@ export interface HudActions {
   onEquip(uid: number): boolean;
   /** Puts a charm in the active hero's slot, or takes it out if it is already there. */
   onCharm(uid: number): void;
+  /** Puts a head item on the active hero's head, or takes it off if it is already there. */
+  onHead?(uid: number): void;
   onUse(uid: number): boolean;
   onDrop(uid: number): void;
   onClose(): void;
@@ -751,7 +753,7 @@ export class Hud {
     const me = this.activeChar!;
     const heroName = (id: string) => ROSTER.find((c) => c.id === id)?.name ?? id;
     const el = this.q('#hud-dialog');
-    const groups: Record<string, string[]> = { weapon: [], consumable: [], charm: [], key: [], material: [] };
+    const groups: Record<string, string[]> = { weapon: [], consumable: [], charm: [], head: [], key: [], material: [] };
     for (const e of inv.entries) {
       const d = ITEMS[e.itemId];
       const stats = d.atk ? `+${d.atk} ATK${d.element ? ` · ${d.element}` : ''} · ${d.weaponClass}` : d.heal ? `heals ${d.heal}` : d.dmgMult ? `+${Math.round((d.dmgMult - 1) * 100)}% damage` : RARITY_NAME[d.rarity];
@@ -759,16 +761,18 @@ export class Hud {
       if (d.kind === 'weapon') btn = e.equippedBy ? `<span class="tag">equipped by ${heroName(e.equippedBy)}</span>` : `<button data-act="equip" data-uid="${e.uid}" ${canWield(me.weapon, d.weaponClass) ? '' : 'disabled'}>Equip on ${me.name}</button>`;
       else if (d.kind === 'consumable') btn = `<button data-act="use" data-uid="${e.uid}">Use</button>`;
       else if (d.kind === 'charm') btn = e.charmOf ? `<span class="tag">worn by ${heroName(e.charmOf)}</span>${e.charmOf === me.id ? `<button class="ghost" data-act="charm" data-uid="${e.uid}">Take off</button>` : ''}` : `<button data-act="charm" data-uid="${e.uid}">Wear</button>`;
-      if (!e.equippedBy && !e.charmOf && d.kind !== 'key') btn += `<button class="ghost" data-act="drop" data-uid="${e.uid}">Drop</button>`;
+      else if (d.kind === 'head') btn = e.headOf ? `<span class="tag">worn by ${heroName(e.headOf)}</span>${e.headOf === me.id ? `<button class="ghost" data-act="head" data-uid="${e.uid}">Take off</button>` : ''}` : `<button data-act="head" data-uid="${e.uid}">Wear</button>`;
+      if (!e.equippedBy && !e.charmOf && !e.headOf && d.kind !== 'key') btn += `<button class="ghost" data-act="drop" data-uid="${e.uid}">Drop</button>`;
       groups[d.kind].push(`<div class="row"><span class="item r${d.rarity}">${d.name}${e.count > 1 ? ` ×${e.count}` : ''}</span><span class="desc">${stats}</span><span class="btns">${btn}</span></div>`);
     }
     const section = (title: string, rows: string[]) => rows.length ? `<div class="col-title">${title}</div>${rows.join('')}` : '';
     el.innerHTML = `<div class="dlg-head"><div class="dlg-name">Satchel</div><div class="dlg-title">● ${inv.shards} Gold Coins · ${me.name} wields a ${me.weapon}</div></div>
-      <div class="inv-list">${section('Weapons', groups.weapon)}${section('Consumables', groups.consumable)}${section('Charms', groups.charm)}${section('Keys', groups.key)}${section('Materials', groups.material)}${inv.entries.length ? '' : '<div class="empty">Empty. The fog owes you nothing yet.</div>'}</div>
+      <div class="inv-list">${section('Weapons', groups.weapon)}${section('Consumables', groups.consumable)}${section('Charms', groups.charm)}${section('Headwear', groups.head)}${section('Keys', groups.key)}${section('Materials', groups.material)}${inv.entries.length ? '' : '<div class="empty">Empty. The fog owes you nothing yet.</div>'}</div>
       <div class="dlg-buttons"><button data-act="close">Close (I)</button></div>`;
     this.wire(el, (act, b) => {
       if (act === 'equip') { this.actions!.onEquip(Number(b.dataset.uid)); this.renderInventory(); }
       else if (act === 'charm') { this.actions!.onCharm(Number(b.dataset.uid)); this.renderInventory(); }
+      else if (act === 'head') { this.actions!.onHead?.(Number(b.dataset.uid)); this.renderInventory(); }
       else if (act === 'use') { this.actions!.onUse(Number(b.dataset.uid)); this.renderInventory(); }
       else if (act === 'drop') { this.actions!.onDrop(Number(b.dataset.uid)); this.renderInventory(); }
       else this.actions!.onClose();

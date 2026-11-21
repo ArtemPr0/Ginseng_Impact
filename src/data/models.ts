@@ -126,6 +126,7 @@ export const MODELS: Record<string, ModelDef> = {
   croc: { file: 'crocodile.glb', height: 0.7, label: 'crocodile in the flooded ruins (DeJj8CDhL2f)' },
   // NPCs and creatures
   frogking: { file: 'frog-king.glb', height: 2.4, clips: { idle: 'idle|breath' } },
+  'pit-frog': { file: 'frog-king.glb', height: 0.6, label: 'the Pit\'s little frogs to throw (frog-king.glb, small)', clips: { idle: 'idle|breath' } },
   // The Frog King as the dream shows him: a god, seven metres tall, every colour at once (the dream's boss).
   'dmt-entity': { file: 'frog-king.glb', height: 7, label: 'the Frog God of the dream (frog-king.glb, trippy shader)', clips: { idle: 'idle|breath' } },
   loggiant: { file: 'log-giant.glb', height: 4.2, clips: { idle: 'combat_stance|idle|stance', walk: 'carry|walking|walk', run: 'running|run', hit: 'hit_reaction|hit', throw: 'over_shoulder_throw|throw', grab: 'grip_and_throw|grip', punch: 'punch_forward_with_both|punch_combo|punch', attack: 'punch_combo|punch' } },
@@ -190,6 +191,7 @@ export const MODELS: Record<string, ModelDef> = {
     // (Its own Attack clip curls it into a ball mid-air: the playtest of 2026-11-18, round 4. Sir Aldric's slash, rotations only.)
     clips: { ...BOSS_CLIPS, attack: 'combo', heavy: 'combo', combo: 'combo' } },
   'grave-skeleton': { file: 'skeleton.glb', height: 1.75, label: 'skeletons rising from the graves (the Alley of Graves)', clips: { ...NPC_CLIPS('idle'), idle: 'idle_02|combat_stance|idle', attack: 'attack', hit: 'hit_reaction|hit', stand: 'sit_to_stand|stand', death: 'dying|death' }, emoteHead: false },
+  'throne-keeper': { file: 'skeleton.glb', height: 1.75, label: 'Sir Bonesworth off his throne (the castle hall)', clips: { ...NPC_CLIPS('idle'), idle: 'idle_02|combat_stance|idle', attack: 'attack', hit: 'hit_reaction|hit', stand: 'sit_to_stand|stand', death: 'dying|death' }, emoteHead: false },
   'skeleton-banner': { file: 'skeleton-banner.glb', height: 1.85, label: 'skeleton standard-bearer with banner and trident (Hollow Jack)', clips: NPC_CLIPS('banner'), emoteHead: false },
   'witch-cook': { file: 'witch-cook.glb', height: 1.8, label: 'skeleton cook in a chef hat with a spoon (Mother Marrow)', clips: NPC_CLIPS('stir') },
   bride: { file: 'bride.glb', height: 1.8, legDamp: 0.65, label: 'the Pale Bride', clips: NPC_CLIPS('walk') },

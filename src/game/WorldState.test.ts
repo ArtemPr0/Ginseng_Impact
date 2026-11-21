@@ -245,3 +245,15 @@ describe('WorldState', () => {
     expect(s.items.size).toBe(0);
   });
 });
+
+describe('Sir Bonesworth\'s crown is won once (review of v14.3, 2026-11-21: sold, it could be won again and again)', () => {
+  it('taking his crown sets a flag that outlives selling it, and is saved', () => {
+    const s = new WorldState();
+    expect(s.flags.has('crown-won')).toBe(false);
+    s.record({ kind: 'loot', item: 'bonesworth-crown', rarity: 4 });
+    expect(s.flags.has('crown-won')).toBe(true);
+    const t = new WorldState();
+    t.restore(s.snapshot());
+    expect(t.flags.has('crown-won')).toBe(true);
+  });
+});

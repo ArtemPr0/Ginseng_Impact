@@ -498,6 +498,7 @@ const combat = new CombatSystem({
   // The companions are fought too: the mobs go for the nearest of them and the hero, every blow lands on whoever is in it.
   // (Online, on the host: the other players too; their own games take the blows.)
   allies: () => (mp?.net ? [...companions, ...mp.net.allies()] : companions),
+  medic: () => !mp?.versus && companions.some((c) => c.hp > 0),
   // A wipe also ends the frog's dream (otherwise its clock would run on, and block the portals, back on the island).
   // (Everyone stands again after a wipe: the portraits lose their `down`.)
   onWipe: () => { adventures.riding = null; wasLocked = false; if (adventures.dreamLeft > 0) adventures.wake(); hud.setParty(ROSTER, party.activeIndex, fallen(), progress.level); },
@@ -529,7 +530,7 @@ combat.loot.onGranted = (p) => gotItem(p);
 const adventures = new Adventures({
   controller, world: area, hud, audio, inventory, teleport, events, activeRig: () => rigs[party.activeIndex], debuffs: () => combat.debuffs,
   trip: (strength, seconds) => renderer.trip(strength, seconds),
-  fight: { spawnBoss: (kind, x, z, yaw) => combat.spawnBoss(kind, x, z, yaw), despawn: (e) => combat.despawn(e) },
+  fight: { spawnBoss: (kind, x, z, yaw) => combat.spawnBoss(kind, x, z, yaw), despawn: (e) => combat.despawn(e), find: (kind) => combat.enemies.find((e) => e.def.kind === kind && e.alive) ?? null },
 });
 area.hooks.events = events;
 area.hooks.snailBody = () => combat.enemies.find((e) => e.def.kind === 'moonsnail');
@@ -542,6 +543,23 @@ area.hooks.crownSeat = (out) => {
   out.y += CROWN.hatRest * r.root.scale.y;
   return true;
 };
+/** Sir Bonesworth's crown on the active hero's head (the head slot). */
+function crownWorn(): boolean { return inventory.headOf(party.active.id)?.itemId === 'bonesworth-crown'; }
+// It shows there wherever the hero goes (a friend's is drawn by RemotePlayers from the GEAR bit).
+let heroCrown: Object3D | null = null;
+const heroCrownAt = new Vector3();
+function updateHeroCrown(dt: number): void {
+  const on = crownWorn();
+  if (on && !heroCrown) {
+    const g = gearGltf('giant-crown');
+    if (g) { const fit = new Group(); fit.scale.setScalar(CROWN_FIT); fit.add(new ModelRig('giant-crown', g).root); heroCrown = fit; scene.add(fit); }
+  }
+  if (!heroCrown) return;
+  heroCrown.visible = on && !!area.hooks.crownSeat?.(heroCrownAt);
+  if (!heroCrown.visible) return;
+  heroCrown.position.copy(heroCrownAt);
+  heroCrown.rotation.set(0.03, heroCrown.rotation.y + dt * 0.3, 0.04);
+}
 area.hooks.soundWanted = () => adventures.quests.stage('sound') === 'active';
 area.hooks.foundSound = () => adventures.foundSound();
 area.hooks.teleport = teleport;
@@ -632,6 +650,12 @@ hud.bind({
     const me = party.active;
     if (inventory.charmOf(me.id)?.uid === uid) inventory.unequipCharm(me.id);
     else if (inventory.equipCharm(uid, me.id)) { const e = inventory.entries.find((x) => x.uid === uid)!; hud.announce(`${me.name} wears ${ITEMS[e.itemId].name}`); }
+    audio.click();
+  },
+  onHead: (uid) => {
+    const me = party.active;
+    if (inventory.headOf(me.id)?.uid === uid) inventory.unequipHead(me.id);
+    else if (inventory.equipHead(uid, me.id)) { const e = inventory.entries.find((x) => x.uid === uid)!; hud.announce(`${me.name} wears ${ITEMS[e.itemId].name}`); }
     audio.click();
   },
   onUse: (uid) => {
@@ -1125,7 +1149,7 @@ mp = new Multiplayer({
   leaveArena: () => { const w = worldSpot(hereSpot(), lastOutside, spawnSpot()); teleport(w.x, w.y, w.z, w.yaw); },
   gear: () =>
     (fungus.walking ? GEAR.FUNGUS : 0) | (adventures.quests.stage('croak') === 'bagged' ? GEAR.SACK : 0)
-    | (area.crown.state?.() === 'hero' ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.riding ? GEAR.RIDE : 0) | (CARRIAGE.driving ? GEAR.CART : 0)
+    | (crownWorn() ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.riding ? GEAR.RIDE : 0) | (CARRIAGE.driving ? GEAR.CART : 0)
     | (combat.burstGuard ? GEAR.GUARD : 0),
   gearModel: (kind) => {
     if (kind === 'fungus') return spellModel('giant-mushroom');
@@ -1157,13 +1181,23 @@ mp = new Multiplayer({
     return best;
   },
   worldEvent: (k, st, at, zone) => {
-    if (k === 'crown') { if (st === 'hero') area.crown.away?.(); else area.crown.back?.(); return; }
     adventures.worldEvent(k, st, at, zone);
   },
 });
 // Co-op: what happens to Croak and the crown here, every friend sees (the playtest of 2026-11-21).
 adventures.onWorldEvent = (k, st, at) => mp?.worldEvent(k, st, at, REALMS.find((r) => Math.hypot(controller.pos.x - r.x, controller.pos.z - r.z) < r.radius)?.id ?? null);
-area.crown.onChange = (st) => mp?.worldEvent('crown', st);
+// Sir Bonesworth (CastleHall, Adventures.challengeKeeper): asked for the throne he rises and fights for it; his crown
+// drops as an item worn in the head slot (the playtest of 2026-11-21, round 2).
+// (Won once and kept or sold: he has no crown to lose again.)
+area.crown.owns = () => inventory.count('bonesworth-crown') > 0 || worldState.flags.has('crown-won');
+area.crown.worn = crownWorn;
+area.crown.challenge = () => adventures.challengeKeeper();
+area.crown.rose = () => {
+  const s = area.crown.seat;
+  audio.clatter();
+  if (s) combatFx.dust(new Vector3(s.x, s.y, s.z + 0.6), 2.2);
+  tpc.shake(0.35);
+};
 adventures.dreamClock = () => mp?.friendDreamLeft() ?? null;
 adventures.players = () => [controller.pos, ...(mp?.friendsAt() ?? [])];
 adventures.guest = () => !!mp?.coopGuest;
@@ -1227,6 +1261,7 @@ game
         grab: input.locked && input.justPressed('KeyG'),
       });
       if (combat.spellsCast !== castsBefore) spellBuffer.done();
+      updateHeroCrown(dt);
       liftGlow.update(dt, input.locked && !!slot.hold && !combat.carry.mind ? combat.carry.glowTarget(dt) : null);
       // Telekinesis held: the beam from his hand to the hold.
       const held = combat.carry.holding();
@@ -1342,8 +1377,10 @@ game
         // (Not in a PvP match: they wait out of sight.)
         c.rig.root.visible = !mp?.versus;
         if (mp?.versus) continue;
-        const strike = c.update(dt, playerPos, controller.yaw, targets);
+        const strike = c.update(dt, playerPos, controller.yaw, targets, combat.isDown);
         if (strike !== null) { combat.companionStrike(strike, c.def.hire!.atk); audio.swing(false); }
+        // Knelt by the fallen hero long enough: up again (2026-11-21).
+        if (c.takeRevive()) combat.companionRevive(c.def.name);
       }
       // Beaten down to 0 HP by the mobs, a companion leaves the fight and goes home.
       for (let i = companions.length - 1; i >= 0; i--) if (companions[i].down) dismiss(companions[i], true);
@@ -1595,7 +1632,7 @@ declare global {
       /** The realms (id, centre, radius): the audits measure only what stands in the zone the hero is in. */
       realms: typeof REALMS;
       /** Headless play checks: the game's own move (portals, doors and the dream use it), the carriage, the world state, the story. */
-      teleport: typeof teleport; carriage: typeof CARRIAGE; worldState: WorldState; story: Story;
+      teleport: typeof teleport; carriage: typeof CARRIAGE; heroCrown: () => Object3D | null; worldState: WorldState; story: Story;
       /** Multiplayer: the lobby, the session, the loopback bots (?mpbots=N&mode=). */
       mp: Multiplayer;
       /** The model loader, for the headless character lineup (scripts/perf/anim/lineup.mjs). */
@@ -1603,7 +1640,7 @@ declare global {
     };
   }
 }
-window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, worldState, story, mp: mp! };
+window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, mp: mp! };
 
 /** Where the crosshair meets the ground, at most AIM_RANGE metres off (`far`: it was clamped to that edge). */
 function spellAim(range = AIM_RANGE): { at: Vector3; far: boolean } {

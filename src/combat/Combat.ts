@@ -311,3 +311,22 @@ export const FIGHT_NEAR = 70;
 export function fightHere(mob: { x: number; z: number }, hero: { x: number; z: number }): boolean {
   return Math.hypot(mob.x - hero.x, mob.z - hero.z) < FIGHT_NEAR;
 }
+
+/**
+ * Orlan's tree heals (2026-11-21): what a hero at `p` with `hp` of `max` gets back from a grove at `at` reaching `r`, a
+ * `share` of their health; nothing out of reach, at full, down, or in PvP.
+ */
+export function groveMend(p: { x: number; z: number }, at: { x: number; z: number }, r: number, hp: number, max: number, share: number, down: boolean): number {
+  if (down || hp <= 0 || Math.hypot(p.x - at.x, p.z - at.z) >= r) return 0;
+  return Math.max(0, Math.min(max - hp, max * share));
+}
+
+/** How long a fallen hero lies there before the party moves on (s). */
+export const DOWN_HOLD = 1.2;
+/** Alone with a hired soldier still standing: how long you lie there for them to come and get you up (s). */
+export const MEDIC_WAIT = 20;
+
+/** How long the fallen hero lies there: `solo` (no session), `medic` (a hired soldier who can come). */
+export function downHold(solo: boolean, medic: boolean): number {
+  return solo && medic ? MEDIC_WAIT : DOWN_HOLD;
+}

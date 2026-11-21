@@ -3,6 +3,8 @@ import {
   CAST_BODIES, CastCharge, ComboTracker, Cooldown, CRIT_CHANCE, CRIT_MULT, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius,
   LOCK_RANGE, lockHolds, LockOn, PATCH_DROP, patchHeight, PIERCE_STOP, pickLockTarget, pierceStop, RIDE_DROP, RIDE_UP, rideBase, rollHit,
   UNLOCK_RANGE, bossFirstSight, fightHere, FIGHT_NEAR,
+  groveMend,
+  downHold,
 } from './Combat';
 
 describe('computeDamage', () => {
@@ -418,5 +420,23 @@ describe('a fight here (music, the boss bar, the name card): only mobs near this
     expect(fightHere({ x: 0, z: 0 }, { x: 20, z: 30 })).toBe(true);
     expect(fightHere({ x: 0, z: -980 }, { x: 0, z: 40 })).toBe(false);
     expect(fightHere({ x: 0, z: 0 }, { x: FIGHT_NEAR - 1, z: 0 })).toBe(true);
+  });
+});
+
+describe('Orlan\'s tree heals (2026-11-21)', () => {
+  it('heals a standing hero within its reach, by a share of their health, never past full; never a fallen one', () => {
+    expect(groveMend({ x: 4, z: 0 }, { x: 0, z: 0 }, 6, 500, 1000, 0.01, false)).toBe(10);
+    expect(groveMend({ x: 8, z: 0 }, { x: 0, z: 0 }, 6, 500, 1000, 0.01, false)).toBe(0);
+    expect(groveMend({ x: 1, z: 0 }, { x: 0, z: 0 }, 6, 995, 1000, 0.01, false)).toBe(5);
+    expect(groveMend({ x: 1, z: 0 }, { x: 0, z: 0 }, 6, 500, 1000, 0.01, true)).toBe(0);
+  });
+});
+
+describe('falling with a hired soldier near (2026-11-21)', () => {
+  it('alone, a hero with a soldier who can reach them stays down 20 s for the revive; else the party moves on at once', () => {
+    expect(downHold(true, true)).toBe(20);
+    expect(downHold(true, false)).toBeCloseTo(1.2);
+    // (In a session the session decides how long you lie there.)
+    expect(downHold(false, true)).toBeCloseTo(1.2);
   });
 });

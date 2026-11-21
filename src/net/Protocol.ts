@@ -171,6 +171,8 @@ export type GameMsg =
   | { t: 'fling'; victim: number; v: V3; by?: number; spell?: string }
   /** A rival held in another player's hand or mind (PvP), ~10 times a second: where it holds them (via the host). */
   | { t: 'hold'; victim: number; at: V3; by?: number }
+  /** The Pit's frog `i` (PitFrogs), carried or flying, where its carrier has it (every screen keeps its own frogs). */
+  | { t: 'frog'; i: number; at: V3 }
   /** A guest holds the host's mob `id` (Aldric's fist, Orlan's mind) at `at`, ~20 times a second; `mfling` throws it from `at`. */
   | { t: 'mhold'; id: number; at: V3 }
   | { t: 'mfling'; id: number; v: V3; at: V3 }

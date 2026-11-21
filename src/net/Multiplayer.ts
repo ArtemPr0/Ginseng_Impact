@@ -752,8 +752,10 @@ export class Multiplayer {
       arena(a: Arena | null, rivals) {
         for (const r of self.remotes.values()) if (r.rival) { d.combat.removeRival(r.rival); r.rival = null; }
         d.arenaOn?.(!!a);
-        if (!a) { d.combat.restoreMobs(); return; }
+        if (!a) { d.combat.pitFrogs(null); d.combat.restoreMobs(); return; }
         d.combat.stashMobs();
+        // (The Pit's frogs, to grab and throw at a rival: 2026-11-21.)
+        d.combat.pitFrogs(a.id === 'pit' ? a : null);
         for (const rv of rivals) {
           const r = self.remote(rv.slot);
           r.rival = d.combat.addRival(rv.slot, rv.name, 1000, 0.55, 1.8);
@@ -796,6 +798,7 @@ export class Multiplayer {
         return true;
       },
       lootTaken(id, mine) { d.combat.loot.taken(id, mine); },
+      frogAt(i, at) { d.combat.frogAt(i, at); },
       boats: () => d.boats?.() ?? [],
       followBoats: (b) => d.followBoats?.(b),
       reviving(slot, t) {

@@ -512,3 +512,112 @@ describe('Gale Shot shows its wind (critic round 3: the cone was invisible but f
   });
 });
 
+
+describe('Orlan\'s tree heals (round 2 of the co-op playtest, 2026-11-21)', () => {
+  it('for its 20 s life it heals whoever stands within 6 m of it: 2% of their health a second', () => {
+    const heals: Array<{ x: number; z: number; r: number; share: number }> = [];
+    const { host } = fakeHost({ heal: (at: Vector3, r: number, share: number) => { heals.push({ x: at.x, z: at.z, r, share }); } } as never);
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 3, new Vector3(0, 0, 8));
+    for (let i = 0; i < 250; i++) sc.update(0.1);
+    expect(heals.length).toBeGreaterThan(10);
+    expect(heals.every((h) => h.r === 6 && Math.hypot(h.x, h.z - 8) < 0.01)).toBe(true);
+    // Over the tree's life: 2% a second, 20 seconds (40% in all), no more.
+    const total = heals.reduce((n, h) => n + h.share, 0);
+    expect(total).toBeGreaterThan(0.36);
+    expect(total).toBeLessThanOrEqual(0.4 + 1e-9);
+  });
+});
+
+describe('tornadoes and the black hole whirl what is near (round 2 of the co-op playtest, 2026-11-21)', () => {
+  const cast = (enemies: unknown[], extra: Partial<SpellHost> = {}) => {
+    const { host } = fakeHost({ enemies: enemies as never, ...extra });
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 1, new Vector3(0, 0, 10));
+    return sc;
+  };
+  it('a mob a few metres past the black hole\'s reach is dragged round and in, not left standing', () => {
+    const e = mob(0, 10 + 9 + 3);
+    const sc = cast([e]);
+    const d0 = Math.hypot(e.pos.x, e.pos.z - 10);
+    for (let i = 0; i < 10; i++) sc.update(0.1);
+    const d1 = Math.hypot(e.pos.x, e.pos.z - 10);
+    expect(d1).toBeLessThan(d0 - 0.5);
+    expect(Math.abs(e.pos.x)).toBeGreaterThan(0.3);
+  });
+  it('one well past the pull stands where it was; a boss is never pulled', () => {
+    const far = mob(0, 10 + 9 + 6);
+    const boss = { ...mob(0, 10 + 9 + 2), def: { height: 3, boss: true } };
+    const sc = cast([far, boss]);
+    for (let i = 0; i < 10; i++) sc.update(0.1);
+    expect(far.pos.z).toBeCloseTo(25);
+    expect(boss.pos.z).toBeCloseTo(21);
+  });
+  it('a passive flyer (koi, jelly) is whirled up too', () => {
+    const koi = { ...mob(2, 12), def: { height: 1, flying: true, passive: true } };
+    const sc = cast([koi]);
+    for (let i = 0; i < 10; i++) sc.update(0.1);
+    expect(koi.held).toBe(true);
+  });
+  it('replaying a friend\'s hole on the host moves the host\'s mobs but never eats or hurts them (their game does)', () => {
+    const e = mob(0.5, 10.5);
+    const sc = cast([e], { moveOnly: true } as Partial<SpellHost>);
+    for (let i = 0; i < 40; i++) sc.update(0.1);
+    expect(e.held).toBe(true);
+    expect((e as unknown as { swallow?: number }).swallow ?? 1).not.toBeLessThan(1);
+    expect(e.object.visible).toBe(true);
+  });
+});
+
+describe('open whirls are shared with the fish (2026-11-21)', () => {
+  it('a black hole is listed while open and gone once it bursts', async () => {
+    const { WHIRLS } = await import('../world/Whirls');
+    WHIRLS.length = 0;
+    const { host } = fakeHost();
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 1, new Vector3(0, 0, 10));
+    sc.update(0.1);
+    expect(WHIRLS.length).toBe(1);
+    expect(WHIRLS[0].r).toBe(9);
+    for (let i = 0; i < 120; i++) sc.update(0.1);
+    expect(WHIRLS.length).toBe(0);
+  });
+});
+
+describe('review of v14.3 (2026-11-21): the host\'s replay of a friend\'s whirl', () => {
+  const run = (enemies: unknown[], extra: Partial<SpellHost> = {}, steps = 10) => {
+    const { host } = fakeHost({ enemies: enemies as never, ...extra });
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 1, new Vector3(0, 0, 10));
+    for (let i = 0; i < steps; i++) sc.update(0.1);
+    return sc;
+  };
+  it('never takes hold of another player (a PvP rival) nor this screen\'s own frogs: only mobs every screen shares', () => {
+    const rival = { ...mob(1, 10), rival: 2, netId: 5 };
+    const frog = { ...mob(-1, 10), rival: -1, netId: -1 };
+    const shared = { ...mob(0, 11), rival: -1, netId: 7 };
+    run([rival, frog, shared], { moveOnly: true } as Partial<SpellHost>);
+    expect(rival.held).toBe(false);
+    expect(frog.held).toBe(false);
+    expect(shared.held).toBe(true);
+  });
+  it('a prop (the Pit\'s frogs) is whirled but never eaten: it is flung out whole when the hole bursts', () => {
+    const frog = { ...mob(0.3, 10.2), def: { height: 0.6, prop: true }, swallow: 1 };
+    run([frog], {}, 70);
+    expect(frog.object.visible).toBe(true);
+    expect(frog.swallow).toBe(1);
+  });
+  it('released (its player left mid-spell): what it held is let go and its whirls are gone', async () => {
+    const { WHIRLS } = await import('../world/Whirls');
+    WHIRLS.length = 0;
+    const e = mob(0.5, 10.5);
+    const sc = run([e], {}, 5);
+    expect(e.held).toBe(true);
+    expect(WHIRLS.length).toBe(1);
+    sc.release();
+    expect(e.held).toBe(false);
+    // (It falls from where it hung, not left hanging in the air: play check of the release.)
+    expect(e.thrown).not.toBeNull();
+    expect(WHIRLS.length).toBe(0);
+  });
+});

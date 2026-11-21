@@ -26,6 +26,7 @@ import { modelLandmark } from './ModelLandmark';
 import { PRESENT_MODELS } from '../data/colliderGrids';
 import { portal, type PortalLink } from './Portal';
 import type { RealmApi } from './Realms';
+import { WHIRLS, whirlOffset } from './Whirls';
 /**
  * Where the ways home come out on the island: in the lily pond's shallows 5 m east of the whirlpool, facing it (the
  * shore point east of the pond put you by the causeway's stairs, nowhere near the water you went down through).
@@ -237,7 +238,8 @@ export function buildSunken(api: RealmApi, link: (at: Vector3, radius: number, h
   api.flora('blue-fish', fish, { shadows: false,
     patch: (mat, geo) => { geo.computeBoundingBox(); const bb = geo.boundingBox!; const axis = bb.max.x - bb.min.x > bb.max.z - bb.min.z ? 'x' : 'z'; patchSwim(mat, axis, bb.min[axis], bb.max[axis], (bb.max.y - bb.min.y) * 0.15); },
     update: (t, ps) => {
-      ps.forEach((p, i) => { const w = swim(i, t); p.x = w.x; p.y = w.y; p.z = w.z; p.yaw = w.heading < 0 ? Math.PI : 0; });
+      // (Round any tornado or black hole cast near them: Whirls.)
+      ps.forEach((p, i) => { const w = swim(i, t), q = WHIRLS.length ? whirlOffset(w) : w; p.x = q.x; p.y = q.y; p.z = q.z; p.yaw = w.heading < 0 ? Math.PI : 0; });
       return true;
     } });
   // The lanterns hang from each fish's mouth (its front, FISH_MOUTH ahead of its middle, under the belly), swaying a

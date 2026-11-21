@@ -6,6 +6,7 @@ import type { Audio } from '../audio/Audio';
 import { CombatSfx, hitMaterial } from '../audio/CombatSfx';
 import type { CharacterDef } from '../characters/roster';
 import type { Game } from '../core/Game';
+import { frogSpots, frogStep } from './PitFrogs';
 import { ENEMY_DEFS, ENEMY_SPAWNS, ORBIT_SHOT, type BossAttackKind, type EnemyDef, type EnemyKind, type ThrowLook } from '../data/enemies';
 import type { ClipName } from '../data/models';
 import { voiceUrl } from '../data/voices';
@@ -24,7 +25,7 @@ import { surface } from '../render/Materials';
 import type { Sky } from '../render/Sky';
 import type { Hud } from '../ui/Hud';
 import { glowSprite } from '../render/Glow';
-import { bossFirstSight, CastCharge, fightHere, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
+import { bossFirstSight, DOWN_HOLD, downHold, groveMend, CastCharge, fightHere, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
 import { ELEMENT_COLOR, REACTIONS, applyElement, type Element, type ReactionId } from './Elements';
 import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type Mark } from './Enemy';
 import { AttackTokens } from './EnemyBrain';
@@ -143,6 +144,8 @@ interface GroundZone { pos: Vector3; def: GroundEffectDef; left: number; tick: n
  */
 export interface CombatAlly {
   readonly pos: { x: number; y: number; z: number }; readonly hp: number; hurt(amount: number): boolean;
+  /** Healed by `share` of its health (Orlan's tree). */
+  mend?(share: number): void;
   /** Takes the blow's attack itself (another player: their own game works out the damage); true if it landed. */
   blow?(atk: number, element: Element | null, by: string, from: { x: number; z: number }): boolean;
 }
@@ -236,6 +239,8 @@ export interface CombatDeps {
   rnd?: () => number;
   /** The companions following the hero: the enemies fight them too (main passes its list). */
   allies?: () => ReadonlyArray<CombatAlly>;
+  /** A hired soldier still standing who can come and get a fallen hero up (2026-11-21). */
+  medic?: () => boolean;
   /** A blow breaks the world there (World.breakables): returns how many things it broke. */
   breakAt?: (x: number, y: number, z: number, radius: number, kind: BlowKind) => number;
   /** A thrown body into what stands there (Breakables.impact). */
@@ -315,7 +320,6 @@ const BURST_MAX = 100;
 /** A reaction's freeze of the fight (on a piercing shot's bodies past its first, Combat.pierceStop's cut of it). */
 const REACTION_STOP = 0.1;
 /** Seconds a fallen hero lies there (dying_backwards is down by then) before the party switches or wipes. */
-const DOWN_HOLD = 1.2;
 /** A hit of this share of max HP or more throws the whole body (the full Hit_Reaction); less is a flinch. */
 const BIG_HIT = 0.15;
 /**
@@ -433,6 +437,10 @@ export interface CombatNet {
   pvp(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, spell: string, element: Element | null): void;
   /** Holding rival `e` (Aldric's fist, Orlan's mind) at `at`: their own game pins them there. */
   hold(e: Enemy, at: { x: number; y: number; z: number }): void;
+  /** PvP: this player carries or threw the Pit's frog `i` (PitFrogs), now at `at`. */
+  frog?(i: number, at: { x: number; y: number; z: number }): void;
+  /** Co-op: this player's own hired soldier got them up (`by`: its name). */
+  reviveSelf?(by: string): void;
   /** A guest holding / throwing the host's mob `e`: the host pins it at the grip, then flies the throw. */
   holdMob(e: Enemy, at: { x: number; y: number; z: number }): void;
   flingMob(e: Enemy, v: { x: number; y: number; z: number }, at: { x: number; y: number; z: number }): void;
@@ -504,7 +512,7 @@ export class CombatSystem {
   private hurt: { t: number; big: boolean } | null = null;
   private dodge: { t: number } | null = null;
   /** Down: the death clip plays for DOWN_HOLD seconds before the next hero takes over (or the fog takes the party). */
-  private downed: { t: number } | null = null;
+  private downed: { t: number; hold: number } | null = null;
   private readonly clouds: SmokeCloud[] = [];
   /** When each boss last fought the hero (its entrance plays after a long enough gap), and its broken stance. */
   private readonly bossMet = new Map<number, number>();
@@ -618,6 +626,7 @@ export class CombatSystem {
       armor: (seconds) => { self.armorLeft = Math.max(self.armorLeft, seconds); },
       announce: (text) => d.hud.announce(text),
       tip: (text) => d.hud.announce(text, { seconds: 1.2 }),
+      heal: (at, r, share) => this.groveHeal(at, r, share),
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
       pulse: (strength) => d.onPulse?.(strength),
     });
@@ -903,6 +912,22 @@ export class CombatSystem {
     for (const c of this.combos.values()) { c.swinging = false; c.swingTime = 0; }
   }
 
+  /** Orlan's tree (SpellCast's groves, this player's or a friend's): the hero and companions within `r` heal. */
+  groveHeal(at: Vector3, r: number, share: number): void {
+    if (this.net?.versus) return;
+    const me = this.active;
+    const hp = this.hp.get(me.id) ?? 0;
+    const p = this.d.controller.pos;
+    const gain = groveMend(p, at, r, hp, this.maxOf(me), share, this.isDown);
+    if (gain > 0) {
+      this.hp.set(me.id, hp + gain);
+      const up = _v.set(p.x, p.y + 1, p.z);
+      this.fx.sparks(up, UP, 4, 0x6dff9a, 1.6, 1.1);
+      this.showNumber(up.setY(p.y + 2.1), `+${Math.round(gain)}`, 0x6dff9a, false, -77);
+    }
+    for (const a of this.d.allies?.() ?? []) if (a.mend && a.hp > 0 && Math.hypot(a.pos.x - at.x, a.pos.z - at.z) < r) a.mend(share);
+  }
+
   healActive(amount: number): void {
     const me = this.active;
     this.hp.set(me.id, Math.min(this.maxOf(me), (this.hp.get(me.id) ?? 0) + amount));
@@ -979,6 +1004,7 @@ export class CombatSystem {
     this.updateGraveRising(dt);
     this.ink.update(dt);
     this.updateWhirls(dt);
+    this.updateFrogs(dt);
     this.clock += dt;
     this.streak.update(dt);
     // The lock lets go of a target that fell or is too far to matter (despawn lets go of one that left the world).
@@ -1002,7 +1028,12 @@ export class CombatSystem {
     if (this.dodge) { this.dodge.t += dt; if (this.dodge.t > 1) this.dodge = null; }
     if (this.downed) {
       this.downed.t += dt;
-      if (this.downed.t >= DOWN_HOLD && !this.netHeld) { this.downed = null; this.finishDown(); return; }
+      // (Waiting on a hired soldier who has fallen or gone home: nobody is coming, the party moves on.)
+      if (this.downed.hold > DOWN_HOLD && !this.netHeld && !(this.d.medic?.() ?? false)) {
+        this.downed.hold = DOWN_HOLD;
+        this.iframes = Math.min(this.iframes, Math.max(0, DOWN_HOLD + 1 - this.downed.t));
+      }
+      if (this.downed.t >= this.downed.hold && !this.netHeld) { this.downed = null; this.finishDown(); return; }
     }
     const down = this.downed !== null;
     for (const cd of this.cooldowns.values()) cd.update(dt);
@@ -3735,8 +3766,9 @@ export class CombatSystem {
   /** The active hero falls: everything they were doing stops and the death clip plays (finishDown follows). */
   private onCharacterDown(): void {
     if (this.downed) return;
-    this.downed = { t: 0 };
     this.netHeld = this.net?.down() ?? false;
+    // (Alone with a hired soldier standing: you lie there a while for them to come and get you up.)
+    this.downed = { t: 0, hold: downHold(!this.netHeld, this.d.medic?.() ?? false) };
     this.casting = null;
     this.heavy = null;
     this.heavyCharge = 0;
@@ -3744,7 +3776,7 @@ export class CombatSystem {
     this.grab = null;
     this.carry.drop();
     for (const cb of this.combos.values()) { cb.swinging = false; cb.swingTime = 0; }
-    this.iframes = DOWN_HOLD + 1;
+    this.iframes = this.downed.hold + 1;
     // Out of flight (or off a wall): the body falls straight to the ground (the playtest of 2026-11-21).
     fallDown(this.d.controller);
     this.d.events?.emit({ kind: 'down', hero: this.active.id as HeroId });
@@ -3756,6 +3788,15 @@ export class CombatSystem {
     if (gloat) { this.voiceClock = 0; this.say(gloat, gloat.def.voices!.win); }
     // And everything nearby that was fighting dances on the spot.
     for (const e of this.enemies) if (e.alive && e.aggro && Math.hypot(e.pos.x - c.pos.x, e.pos.z - c.pos.z) < 20) e.taunt(3.5);
+  }
+
+  /** A hired soldier knelt by the fallen hero and got them up: back on their feet at 35% (2026-11-21). */
+  companionRevive(name: string): void {
+    if (!this.downed) return;
+    if (this.netHeld) { this.net?.reviveSelf?.(name); return; }
+    this.netRespawn(0.35, undefined, false, 2);
+    this.d.hud.announce(`${name} gets you back up`);
+    this.d.audio.heal();
   }
 
   /** After the fall's hold: the next hero takes over, or, with nobody left, the fog takes the party. */
@@ -3879,6 +3920,56 @@ export class CombatSystem {
     return e;
   }
 
+  /** The Pit's frogs (PitFrogs): each screen's own, sat about the ring for a PvP match there; null clears them. */
+  private frogs: Array<{ e: Enemy; home: { x: number; z: number }; away: number; pinned: number }> = [];
+
+  pitFrogs(a: { x: number; z: number; r: number } | null): void {
+    for (const f of this.frogs) this.despawn(f.e);
+    this.frogs = [];
+    if (!a) return;
+    const def = ENEMY_DEFS['pit-frog'];
+    for (const s of frogSpots(a)) {
+      // (Past the stash, never sent: netId -1 keeps it out of every snapshot.)
+      const e = new Enemy(def, { x: s.x, z: s.z }, this.d.world);
+      e.netId = -1;
+      e.noRespawn = true;
+      this.enemies.push(e);
+      this.d.scene.add(e.object);
+      this.frogs.push({ e, home: s, away: 0, pinned: -1 });
+    }
+  }
+
+  /** Another player carries or threw frog `i`: it is at `at` on this screen too. */
+  frogAt(i: number, at: { x: number; y: number; z: number }): void {
+    const f = this.frogs[i];
+    if (!f || !f.e.alive || this.carry.holds(f.e)) return;
+    f.e.pos.x = at.x; f.e.pos.y = at.y; f.e.pos.z = at.z;
+    f.e.held = true; f.e.thrown = null;
+    f.pinned = this.time;
+  }
+
+  /** A thrown frog that has lain where it landed a while hops back to its spot (with a puff), mended. */
+  private updateFrogs(dt: number): void {
+    for (let i = 0; i < this.frogs.length; i++) {
+      const f = this.frogs[i], e = f.e;
+      if (!e.alive) continue;
+      // Another player has it: held where they say, let go (onto the ground) once they stop saying.
+      if (f.pinned >= 0) {
+        if (this.time - f.pinned < 0.3) continue;
+        f.pinned = -1; e.held = false;
+        e.pos.y = this.d.world.heightAt(e.pos.x, e.pos.z, e.pos.y + 1);
+      }
+      // This player has it (in hand, in mind, or flying): the others see it there.
+      if (e.held || e.thrown) this.net?.frog?.(i, e.pos);
+      const off = Math.hypot(e.pos.x - f.home.x, e.pos.z - f.home.z);
+      if (!frogStep(f, dt, { held: e.held, flying: !!e.thrown, off })) continue;
+      this.fx.dust(_v.set(e.pos.x, e.pos.y + 0.2, e.pos.z), 0.8);
+      e.pos.x = f.home.x; e.pos.z = f.home.z; e.pos.y = this.d.world.heightAt(f.home.x, f.home.z, e.pos.y + 30);
+      e.hp = e.def.maxHp;
+      this.fx.dust(_v.set(e.pos.x, e.pos.y + 0.2, e.pos.z), 0.8);
+    }
+  }
+
   removeRival(e: Enemy): void {
     if (this.enemies.includes(e)) this.despawn(e);
   }
@@ -3985,18 +4076,23 @@ export class CombatSystem {
     } finally { this.ghosting = false; }
   }
 
-  /** A spell caster for another player's casts: the same visuals, against nobody, breaking nothing. */
+  /** A spell caster for another player's casts: the same visuals, moving the host's mobs only, breaking nothing. */
   replayCaster(controller: ControllerState, element: () => Element): SpellCast {
     const d = this.d;
     const self = this;
     return new SpellCast({
-      enemies: [], controller, fx: this.fx, audio: d.audio, scene: d.scene, element,
+      // (On the host their tornado or black hole whirls this game's mobs, everyone sees it in the snapshots; their
+      // game deals the damage and the eating, so here the cast only moves them: moveOnly, hit does nothing.)
+      enemies: this.net?.role === 'host' ? this.enemies : [], moveOnly: true,
+      controller, fx: this.fx, audio: d.audio, scene: d.scene, element,
       hit: () => {}, burn: () => {}, reachable: () => false, smash: () => {}, tear: () => 0, dig: () => {},
       shake: (n) => { const k = Math.hypot(controller.pos.x - d.controller.pos.x, controller.pos.z - d.controller.pos.z); if (k < 25) d.onShake?.(n * (1 - k / 25) * 0.6); },
       heightAt: (x, z, y) => d.world.heightAt(x, z, y),
       debris: () => [self.gore.sim, ...(d.debris?.() ?? [])],
       bloodMoon: (seconds) => { self.friendsMoon = Math.max(self.friendsMoon, friendMoon(controller.pos, d.controller.pos, seconds)); },
       armor: () => {}, announce: () => {}, tip: () => {},
+      // (Their tree heals this hero too, if near it: each game heals its own.)
+      heal: (at, r, share) => self.groveHeal(at, r, share),
       // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
     });

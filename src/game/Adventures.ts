@@ -4,7 +4,7 @@
  * F does before the usual targets (loot, talk). The conversations come from the Story once main.ts attaches one.
  */
 import { Group, Vector3 } from 'three';
-import { DREAM, DREAM_TERRACE, GRAVE_RING, GRAVEYARD, LAYOUT, LUNE_CASTLE } from '../data/world';
+import { CASTLE_HALL, DREAM, DREAM_TERRACE, GRAVE_RING, GRAVEYARD, LAYOUT, LUNE_CASTLE } from '../data/world';
 import type { EnemyKind } from '../data/enemies';
 import type { Enemy } from '../combat/Enemy';
 import { MODELS } from '../data/models';
@@ -54,7 +54,7 @@ export interface AdventureDeps {
   /** The world swirls (Renderer.trip). */
   trip?: (strength: number, seconds: number) => void;
   /** Bosses outside the spawn list (Yung Lune off his throne). */
-  fight: { spawnBoss(kind: EnemyKind, x: number, z: number, yaw: number): Enemy; despawn(e: Enemy): void };
+  fight: { spawnBoss(kind: EnemyKind, x: number, z: number, yaw: number): Enemy; despawn(e: Enemy): void; find?(kind: EnemyKind): Enemy | null };
   /** The game's event bus: the feats here (the lick, the ale) and every quest step are announced on it. */
   events?: Events;
 }
@@ -196,6 +196,7 @@ export class Adventures {
    */
   worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null): void {
     if (k === 'lune') { this.luneEvent(st); return; }
+    if (k === 'keeper') { this.keeperEvent(st); return; }
     if (k !== 'croak' || this.quests.stage('croak') === 'bagged') return;
     if (st === 'bagged') { this.showCroak(false); return; }
     if (st !== 'out' || !at || at.length < 4 || !at.every(Number.isFinite)) return;
@@ -270,6 +271,55 @@ export class Adventures {
     const e = this.d.fight.spawnBoss('rift-king', npc.pos.x, npc.pos.z + 3, Math.PI / 2);
     this.kingFight = { e, t: 0, beatenFor: 0 };
     this.onWorldEvent?.('lune', 'up');
+  }
+
+  /** Sir Bonesworth off the castle hall's throne, defending it (the playtest of 2026-11-21, round 2). */
+  private keeperFight: { e: Enemy; beatenFor: number; broke: boolean } | null = null;
+
+  /** He rises to fight for the throne: the host raises him for everyone; a guest asks the host. */
+  challengeKeeper(): void {
+    if (this.guest?.()) { this.onWorldEvent?.('keeper', 'challenge'); return; }
+    const L = this.d.world.crown;
+    const s = L.seat;
+    if (!s || !L.keeper || this.keeperFight) return;
+    // (In front of the seat, facing down the hall at whoever asked.)
+    const e = this.d.fight.spawnBoss('throne-keeper', s.x, s.z + 1.1, Math.PI / 2);
+    this.keeperFight = { e, beatenFor: 0, broke: false };
+    L.keeper.rise();
+    L.fighter = e;
+    L.rose?.();
+    this.onWorldEvent?.('keeper', 'up');
+  }
+
+  /** Co-op: the host's word on the keeper (up, a heap of bones, seated again), or a guest's challenge on the host. */
+  private keeperEvent(st: string): void {
+    const L = this.d.world.crown;
+    if (!this.guest?.()) { if (st === 'challenge') this.challengeKeeper(); return; }
+    if (!L.keeper) return;
+    if (st === 'up') { if (L.keeper.state !== 'up') { L.keeper.rise(); L.rose?.(); } }
+    else if (st === 'beaten') L.keeper.beaten();
+    else if (st === 'seated') { L.keeper.seated(); L.fighter = null; }
+  }
+
+  private updateKeeperFight(dt: number): void {
+    const f = this.keeperFight;
+    const L = this.d.world.crown;
+    // (A guest: the host's enemy as this screen has it, for his crown to ride on.)
+    if (!f && L.keeper?.state === 'up' && !L.fighter?.alive) L.fighter = this.d.fight.find?.('throne-keeper') ?? null;
+    if (!f) return;
+    const left = !this.anyWithin(CASTLE_HALL.x, CASTLE_HALL.z, 20);
+    if (f.e.alive && !left) return;
+    if (!f.e.alive) {
+      // One hit: a heap of bones on the floor for a few seconds, then he pulls himself together on his throne.
+      if (!f.broke) { f.broke = true; L.keeper?.beaten(); this.onWorldEvent?.('keeper', 'beaten'); }
+      f.beatenFor += dt;
+      if (f.beatenFor < 4) return;
+    }
+    this.d.fight.despawn(f.e);
+    this.keeperFight = null;
+    L.fighter = null;
+    L.keeper?.seated();
+    this.onWorldEvent?.('keeper', 'seated');
   }
 
   /** Yung Lune on his throne (seated) or off it (up and fighting). */
@@ -437,6 +487,7 @@ export class Adventures {
     }
     if (this.aleLeft > 0) this.aleLeft = Math.max(0, this.aleLeft - dt);
     this.updateKingFight(dt);
+    this.updateKeeperFight(dt);
     this.updateGraveRing(dt);
     this.d.controller.drainScale = this.aleLeft > 0 ? 0.5 : 1;
     this.pinToBoat();

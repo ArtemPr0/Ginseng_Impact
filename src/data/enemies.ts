@@ -1,7 +1,7 @@
 import type { BrainParams } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
 
-export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'koi' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'necromancer' | 'grave-witch' | 'moonsnail';
+export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'throne-keeper' | 'koi' | 'pit-frog' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'necromancer' | 'grave-witch' | 'moonsnail';
 
 /** What can circle a mob, and the projectile each flies as when thrown. */
 /** How a thrown thing trails, bursts and turns in the air (combat/Throws). */
@@ -61,6 +61,8 @@ export interface EnemyDef {
   neutral?: boolean;
   /** Never fights back; still dies when hit (decorative flyers you can shoot). */
   passive?: boolean;
+  /** A thing to play with, not a creature (the Pit's frogs): whirled and thrown, never eaten by a black hole. */
+  prop?: boolean;
   /** Wings that beat (a clip-less flyer): the root bone of each wing, how far (radians) and how often (Hz). */
   wings?: { right: string; left: string; amp: number; rate: number };
   /** Flying: never lower than this height above the ground under it (or above the hero, if higher), metres. */
@@ -208,6 +210,12 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     kind: 'skeleton', name: 'Campfire Skeleton', maxHp: 560, def: 22, atk: 72, speed: 3.2, element: 'fog', hover: 0, bodyRadius: 0.45, height: 1.75,
     brain: { aggroRange: 10, attackRange: 1.9, windup: 0.55, recover: 0.9, attackCooldown: 0.6 }, respawn: 90, leash: 16, shards: [6, 12],
     drops: [{ itemId: 'old-bone', chance: 1 }, { itemId: 'old-bone', chance: 0.5 }], seated: true, collapse: true,
+  },
+  // Sir Bonesworth risen from the castle hall's throne to defend it (Adventures.challengeKeeper): one hit breaks him.
+  'throne-keeper': {
+    kind: 'throne-keeper', name: 'Sir Bonesworth', title: 'Keeper of the Throne', maxHp: 1, def: 0, atk: 40, speed: 2.2, element: 'fog', hover: 0, bodyRadius: 0.45, height: 1.75,
+    brain: { aggroRange: 14, attackRange: 2.0, windup: 1.1, recover: 1.2, attackCooldown: 1.4 }, respawn: 1e9, leash: 12, shards: [20, 30],
+    drops: [{ itemId: 'bonesworth-crown', chance: 1 }], collapse: true,
   },
   // Out of the ground of the Alley of Graves while you walk it (CombatSystem.updateGraveRising): never respawned.
   'grave-skeleton': {
@@ -409,6 +417,12 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     drops: [{ itemId: 'church-bell', chance: 1 }, { itemId: 'tide-hook', chance: 0.5 }],
   },
 
+  // The Pit's frogs (2026-11-21): never fight, never die of a blow, there to be grabbed and thrown at a rival (PitFrogs).
+  'pit-frog': {
+    kind: 'pit-frog', name: 'Pit Frog', maxHp: 1e6, def: 0, atk: 0, speed: 0.8, element: 'tide', hover: 0, bodyRadius: 0.35, height: 0.6,
+    passive: true, neutral: true, leash: 30, prop: true,
+    brain: { aggroRange: 0, attackRange: 0, windup: 0.5, recover: 0.5, attackCooldown: 1 }, respawn: 1e9, shards: [0, 0],
+  },
   koi: {
     kind: 'koi', name: 'Flying Koi', maxHp: 80, def: 5, atk: 0, speed: 3.2, element: 'tide', hover: 0, bodyRadius: 0.55, height: 0.6,
     flying: true, flyAbove: 1.9, passive: true, neutral: true, leash: 40,

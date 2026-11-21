@@ -78,6 +78,9 @@ class FakeWorld implements NetWorld {
   throwMob(e: Enemy, v: Pt3): void { this.mobThrows.push([e.netId, v]); e.held = false; }
   readonly gear = new Map<number, number>();
   readonly wevs: string[] = [];
+  /** The Pit's frogs another player moved here: [index, where]. */
+  frogs: [number, Pt3][] = [];
+  frogAt(i: number, at: Pt3): void { this.frogs.push([i, at]); }
   worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null, from: number): void { this.wevs.push(`${from} ${k} ${st}${at ? ' ' + at.join(',') : ''}${zone ? ' ' + zone : ''}`); }
   readonly dreams = new Map<number, number | undefined>();
   remotePose(slot: number, p: { x: number; y: number; z: number; hp: number; gr?: number; dl?: number }): void { this.remotes.set(slot, { x: p.x, y: p.y, z: p.z, hp: p.hp }); this.gear.set(slot, p.gr ?? 0); this.dreams.set(slot, p.dl); }
@@ -218,16 +221,14 @@ describe('co-op over the wire', () => {
     expect(worlds[0].dreams.get(1)).toBeUndefined();
   });
 
-  it('puts the crown back on the keeper and Croak down where they stood when the friend who had them leaves', () => {
+  it('puts Croak down where they stood when the friend who had him leaves', () => {
     const { worlds, games, run, sessions } = party(2);
     worlds[1].me.x = 12; worlds[1].me.z = 9;
-    games[1].worldEvent('crown', 'hero');
     games[1].worldEvent('croak', 'bagged');
     run(400);
     sessions[1].leave();
     run(3000);
     for (const w of [worlds[0], worlds[2]]) {
-      expect(w.wevs).toContain('1 crown keeper');
       expect(w.wevs.find((e) => e.startsWith('1 croak out'))).toMatch(/^1 croak out 12,0,9,0$/);
     }
   });
@@ -356,6 +357,20 @@ describe('co-op over the wire', () => {
     expect(hm.pos).toEqual({ x: 11.5, y: 1.3, z: 10 });
   });
 
+  it('a Pit frog another player carries or throws is seen where they have it, on every screen (2026-11-21)', () => {
+    const { worlds, run, games } = party(2, 'ffa');
+    games[1].frog(2, { x: 4, y: 2.5, z: 1 });
+    run(200);
+    expect(worlds[0].frogs).toEqual([[2, { x: 4, y: 2.5, z: 1 }]]);
+    expect(worlds[2].frogs).toEqual([[2, { x: 4, y: 2.5, z: 1 }]]);
+    expect(worlds[1].frogs).toEqual([]);
+    // (Nonsense is dropped: a frog that is not there, a place that is not a place.)
+    games[1].frog(9, { x: 4, y: 2.5, z: 1 });
+    games[0].frog(1, { x: NaN, y: 0, z: 0 });
+    run(200);
+    expect(worlds[2].frogs.length).toBe(1);
+  });
+
   it('a host mob a guest stopped holding (no throw: the guest left, dropped it) is let go after 0.6 s', () => {
     const { worlds, run, games } = party(1);
     const hm = fakeMob(7, 10, 10);
@@ -422,6 +437,20 @@ describe('co-op over the wire', () => {
     expect(worlds[1].toasts.join(' ')).toMatch(/hold Q/i);
     expect(worlds[0].toasts.join(' ')).toMatch(/hold Q/i);
     expect(worlds[0].toasts.join(' ')).not.toMatch(/hold F/i);
+  });
+
+  it('a downed player\'s own hired soldier gets them up: up on their screen, off the down list everywhere (2026-11-21)', () => {
+    const { worlds, run, games } = party(1);
+    worlds[1].down = true;
+    games[1].down();
+    run(400);
+    expect(games[0].downLeft(1)).not.toBeNull();
+    const ups = worlds[1].respawns.length;
+    games[1].reviveSelf('Sir Hired');
+    run(400);
+    expect(worlds[1].respawns.length).toBe(ups + 1);
+    expect(games[0].downLeft(1)).toBeNull();
+    expect(worlds[0].toasts.join(' ')).toMatch(/back up/i);
   });
 
   it('knows how long a downed friend has left (the help sign counts it down)', () => {
