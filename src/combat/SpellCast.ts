@@ -985,6 +985,29 @@ export class SpellCast {
     h.shake(0.2);
   }
 
+  /**
+   * A friend's cast replayed on the host (moveOnly) takes hold only of mobs every screen shares: never another player
+   * (their own game moves them) nor this screen's own things (the Pit's frogs, a guest's local spawns).
+   */
+  private notMine(e: Enemy): boolean {
+    return !!this.h.moveOnly && (e.rival >= 0 || e.netId < 0);
+  }
+
+  /** Done with (its player left mid-spell): whatever its funnels hold is let go, its whirls are gone. */
+  release(): void {
+    for (const o of [...this.holes, ...this.tornados]) {
+      // (Dropped from where it hangs: thrown with no push, it falls and lands like any thrown body.)
+      for (const e of o.lifted.keys()) { e.held = false; e.thrown = { vx: 0, vy: 0, vz: 0, spin: 2, angle: 0 }; }
+      o.lifted.clear();
+      o.fx.dispose();
+      if (o.light) o.light.done = true;
+    }
+    this.holes.length = 0;
+    this.tornados.length = 0;
+    for (const w of this.whirls) { const k = WHIRLS.indexOf(w); if (k >= 0) WHIRLS.splice(k, 1); }
+    this.whirls.length = 0;
+  }
+
   /** Returns true when the black hole is done. */
   private hole(o: Hole, dt: number): boolean {
     const h = this.h;
@@ -1005,7 +1028,7 @@ export class SpellCast {
     // Mobs are lifted off their feet and spiral up under it, round and round, nearer the higher they go.
     // (Flyers too, the koi and the jellies: only bosses hold their ground. Those just past its reach are dragged in.)
     for (const e of h.enemies) {
-      if (o.lifted.has(e) || !e.alive || e.def.boss || e.held || e.def.speed === 0 || o.t > HOLE_S - 0.5) continue;
+      if (o.lifted.has(e) || !e.alive || e.def.boss || e.held || e.def.speed === 0 || o.t > HOLE_S - 0.5 || this.notMine(e)) continue;
       const d = Math.hypot(e.pos.x - cx, e.pos.z - cz);
       if (d > R) { drag(e, cx, cz, R, dt, pull); continue; }
       e.held = true;
@@ -1021,7 +1044,8 @@ export class SpellCast {
       e.pos.z = cz + Math.sin(m.a) * m.r;
       e.pos.y += (ty - e.pos.y) * Math.min(1, 1.4 * dt * pull);
       // Into the core: eaten (playtest 2026-11-17: "it should actually eat objects and mobs").
-      if (!h.moveOnly && Math.hypot(e.pos.x - cx, e.pos.y + 0.6 - cy, e.pos.z - cz) < HOLE_EAT) this.eat(o, e);
+      // (A prop, the Pit's frogs, is never eaten: it goes round until the burst flings it out whole.)
+      if (!h.moveOnly && !e.def.prop && Math.hypot(e.pos.x - cx, e.pos.y + 0.6 - cy, e.pos.z - cz) < HOLE_EAT) this.eat(o, e);
     }
     // Bodies shrinking away into it.
     for (const e of o.eaten) {
@@ -1202,7 +1226,7 @@ export class SpellCast {
     // Mobs it reaches (flyers too, never bosses) are whirled up its funnel and flung out near the top; those just
     // past it are dragged round and in.
     for (const e of h.enemies) {
-      if (o.lifted.has(e) || !e.alive || e.def.boss || e.held || e.def.speed === 0 || o.t > life - 0.4) continue;
+      if (o.lifted.has(e) || !e.alive || e.def.boss || e.held || e.def.speed === 0 || o.t > life - 0.4 || this.notMine(e)) continue;
       if (Math.hypot(e.pos.x - o.at.x, e.pos.z - o.at.z) > R) { drag(e, o.at.x, o.at.z, R, dt, fade); continue; }
       e.held = true;
       o.lifted.set(e, { a: Math.atan2(e.pos.z - o.at.z, e.pos.x - o.at.x), y: 0, t: 0 });

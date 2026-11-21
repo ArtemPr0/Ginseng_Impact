@@ -503,6 +503,9 @@ describe('Sir Bonesworth defends his throne (round 2 of the co-op playtest, 2026
     const sent: string[] = [];
     a.onWorldEvent = (k, st) => { sent.push(`${k} ${st}`); };
     a.guest = () => true;
+    // (Asking moves nothing here until the host says he is up: a lost ask leaves the throne askable.)
+    world.crown.keeper.ask(false);
+    expect(world.crown.keeper.state).toBe('seated');
     a.challengeKeeper();
     expect(fight.spawnBoss).not.toHaveBeenCalled();
     expect(sent).toEqual(['keeper challenge']);

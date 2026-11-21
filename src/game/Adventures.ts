@@ -285,7 +285,7 @@ export class Adventures {
     // (In front of the seat, facing down the hall at whoever asked.)
     const e = this.d.fight.spawnBoss('throne-keeper', s.x, s.z + 1.1, Math.PI / 2);
     this.keeperFight = { e, beatenFor: 0, broke: false };
-    L.keeper.state = 'up';
+    L.keeper.rise();
     L.fighter = e;
     L.rose?.();
     this.onWorldEvent?.('keeper', 'up');
@@ -296,7 +296,7 @@ export class Adventures {
     const L = this.d.world.crown;
     if (!this.guest?.()) { if (st === 'challenge') this.challengeKeeper(); return; }
     if (!L.keeper) return;
-    if (st === 'up') { if (L.keeper.state !== 'up') { L.keeper.state = 'up'; L.rose?.(); } }
+    if (st === 'up') { if (L.keeper.state !== 'up') { L.keeper.rise(); L.rose?.(); } }
     else if (st === 'beaten') L.keeper.beaten();
     else if (st === 'seated') { L.keeper.seated(); L.fighter = null; }
   }

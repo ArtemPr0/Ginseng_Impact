@@ -61,6 +61,8 @@ export interface EnemyDef {
   neutral?: boolean;
   /** Never fights back; still dies when hit (decorative flyers you can shoot). */
   passive?: boolean;
+  /** A thing to play with, not a creature (the Pit's frogs): whirled and thrown, never eaten by a black hole. */
+  prop?: boolean;
   /** Wings that beat (a clip-less flyer): the root bone of each wing, how far (radians) and how often (Hz). */
   wings?: { right: string; left: string; amp: number; rate: number };
   /** Flying: never lower than this height above the ground under it (or above the hero, if higher), metres. */
@@ -418,7 +420,7 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   // The Pit's frogs (2026-11-21): never fight, never die of a blow, there to be grabbed and thrown at a rival (PitFrogs).
   'pit-frog': {
     kind: 'pit-frog', name: 'Pit Frog', maxHp: 1e6, def: 0, atk: 0, speed: 0.8, element: 'tide', hover: 0, bodyRadius: 0.35, height: 0.6,
-    passive: true, neutral: true, leash: 30,
+    passive: true, neutral: true, leash: 30, prop: true,
     brain: { aggroRange: 0, attackRange: 0, windup: 0.5, recover: 0.5, attackCooldown: 1 }, respawn: 1e9, shards: [0, 0],
   },
   koi: {

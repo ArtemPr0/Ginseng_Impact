@@ -925,7 +925,7 @@ export class World {
     // The vale tavern's taproom behind its front door.
     this.interactables.push(...buildTavernRoom(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
     // Inside the island castle, by its gate: the Moon Throne Hall.
-    this.interactables.push(...buildCastleHall(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name), (what, line) => this.hooks.reward?.(what, line), h, (out) => this.hooks.crownSeat?.(out) ?? false, this.crown));
+    this.interactables.push(...buildCastleHall(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name), (what, line) => this.hooks.reward?.(what, line), h, this.crown));
     // Yung Lune's throne room inside the Lune Quarter's moonsap castle.
     buildPit(realmApi);
     this.interactables.push(...buildLuneCastle(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));

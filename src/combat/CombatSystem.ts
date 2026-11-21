@@ -914,12 +914,11 @@ export class CombatSystem {
 
   /** Orlan's tree (SpellCast's groves, this player's or a friend's): the hero and companions within `r` heal. */
   groveHeal(at: Vector3, r: number, share: number): void {
-    const versus = !!this.net?.versus;
-    if (versus) return;
+    if (this.net?.versus) return;
     const me = this.active;
     const hp = this.hp.get(me.id) ?? 0;
     const p = this.d.controller.pos;
-    const gain = groveMend(p, at, r, hp, this.maxOf(me), share, versus, !!this.downed || this.isDown);
+    const gain = groveMend(p, at, r, hp, this.maxOf(me), share, this.isDown);
     if (gain > 0) {
       this.hp.set(me.id, hp + gain);
       const up = _v.set(p.x, p.y + 1, p.z);
@@ -1029,6 +1028,11 @@ export class CombatSystem {
     if (this.dodge) { this.dodge.t += dt; if (this.dodge.t > 1) this.dodge = null; }
     if (this.downed) {
       this.downed.t += dt;
+      // (Waiting on a hired soldier who has fallen or gone home: nobody is coming, the party moves on.)
+      if (this.downed.hold > DOWN_HOLD && !this.netHeld && !(this.d.medic?.() ?? false)) {
+        this.downed.hold = DOWN_HOLD;
+        this.iframes = Math.min(this.iframes, Math.max(0, DOWN_HOLD + 1 - this.downed.t));
+      }
       if (this.downed.t >= this.downed.hold && !this.netHeld) { this.downed = null; this.finishDown(); return; }
     }
     const down = this.downed !== null;
@@ -3762,10 +3766,9 @@ export class CombatSystem {
   /** The active hero falls: everything they were doing stops and the death clip plays (finishDown follows). */
   private onCharacterDown(): void {
     if (this.downed) return;
-    this.downed = { t: 0, hold: DOWN_HOLD };
     this.netHeld = this.net?.down() ?? false;
     // (Alone with a hired soldier standing: you lie there a while for them to come and get you up.)
-    this.downed.hold = downHold(!this.netHeld, this.d.medic?.() ?? false);
+    this.downed = { t: 0, hold: downHold(!this.netHeld, this.d.medic?.() ?? false) };
     this.casting = null;
     this.heavy = null;
     this.heavyCharge = 0;

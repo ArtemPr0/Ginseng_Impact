@@ -1188,7 +1188,8 @@ mp = new Multiplayer({
 adventures.onWorldEvent = (k, st, at) => mp?.worldEvent(k, st, at, REALMS.find((r) => Math.hypot(controller.pos.x - r.x, controller.pos.z - r.z) < r.radius)?.id ?? null);
 // Sir Bonesworth (CastleHall, Adventures.challengeKeeper): asked for the throne he rises and fights for it; his crown
 // drops as an item worn in the head slot (the playtest of 2026-11-21, round 2).
-area.crown.owns = () => inventory.count('bonesworth-crown') > 0;
+// (Won once and kept or sold: he has no crown to lose again.)
+area.crown.owns = () => inventory.count('bonesworth-crown') > 0 || worldState.flags.has('crown-won');
 area.crown.worn = crownWorn;
 area.crown.challenge = () => adventures.challengeKeeper();
 area.crown.rose = () => {

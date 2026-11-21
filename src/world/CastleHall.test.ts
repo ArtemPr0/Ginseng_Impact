@@ -22,7 +22,7 @@ describe('the Moon Throne Hall inside the island castle', async () => {
   link.owns = () => worn;
   link.worn = () => worn;
   link.challenge = challenge;
-  const doors = buildCastleHall(api as never, teleport, reward, () => 3, undefined, link as never);
+  const doors = buildCastleHall(api as never, teleport, reward, () => 3, link as never);
 
   it('is a realm of its own, indoors', () => {
     expect(REALMS).toContain(CASTLE_HALL);
@@ -72,7 +72,7 @@ describe('the Moon Throne Hall inside the island castle', async () => {
   it('lets a hero wearing his crown sit on the throne, and the throne answers', async () => {
     const { buildCastleHall: build } = await import('./CastleHall');
     worn = true;
-    const again = build(api as never, teleport, reward, () => 3, undefined, link as never);
+    const again = build(api as never, teleport, reward, () => 3, link as never);
     const throne = again.find((d) => /throne/i.test(d.label() ?? ''))!;
     expect(throne.label()).toMatch(/sit/i);
     throne.act();

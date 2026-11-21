@@ -583,3 +583,41 @@ describe('open whirls are shared with the fish (2026-11-21)', () => {
     expect(WHIRLS.length).toBe(0);
   });
 });
+
+describe('review of v14.3 (2026-11-21): the host\'s replay of a friend\'s whirl', () => {
+  const run = (enemies: unknown[], extra: Partial<SpellHost> = {}, steps = 10) => {
+    const { host } = fakeHost({ enemies: enemies as never, ...extra });
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 1, new Vector3(0, 0, 10));
+    for (let i = 0; i < steps; i++) sc.update(0.1);
+    return sc;
+  };
+  it('never takes hold of another player (a PvP rival) nor this screen\'s own frogs: only mobs every screen shares', () => {
+    const rival = { ...mob(1, 10), rival: 2, netId: 5 };
+    const frog = { ...mob(-1, 10), rival: -1, netId: -1 };
+    const shared = { ...mob(0, 11), rival: -1, netId: 7 };
+    run([rival, frog, shared], { moveOnly: true } as Partial<SpellHost>);
+    expect(rival.held).toBe(false);
+    expect(frog.held).toBe(false);
+    expect(shared.held).toBe(true);
+  });
+  it('a prop (the Pit\'s frogs) is whirled but never eaten: it is flung out whole when the hole bursts', () => {
+    const frog = { ...mob(0.3, 10.2), def: { height: 0.6, prop: true }, swallow: 1 };
+    run([frog], {}, 70);
+    expect(frog.object.visible).toBe(true);
+    expect(frog.swallow).toBe(1);
+  });
+  it('released (its player left mid-spell): what it held is let go and its whirls are gone', async () => {
+    const { WHIRLS } = await import('../world/Whirls');
+    WHIRLS.length = 0;
+    const e = mob(0.5, 10.5);
+    const sc = run([e], {}, 5);
+    expect(e.held).toBe(true);
+    expect(WHIRLS.length).toBe(1);
+    sc.release();
+    expect(e.held).toBe(false);
+    // (It falls from where it hung, not left hanging in the air: play check of the release.)
+    expect(e.thrown).not.toBeNull();
+    expect(WHIRLS.length).toBe(0);
+  });
+});

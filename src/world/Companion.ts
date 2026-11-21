@@ -131,10 +131,6 @@ export class Companion {
     this.follow = followSlot(slot);
   }
 
-  /**
-   * An enemy's blow (CombatSystem): its HP falls by `amount` (never below 0) and its body is told (RigPose.hurt). At 0
-   * it is done fighting: main sends it home. False when the blow found it covered (GUARD) or already down.
-   */
   /** Seconds knelt by its fallen hero (MEDIC.hold gets them up). */
   reviveT = 0;
   private revived = false;
@@ -148,6 +144,10 @@ export class Companion {
     if (this.hp > 0) this.hp = Math.min(max, this.hp + max * share);
   }
 
+  /**
+   * An enemy's blow (CombatSystem): its HP falls by `amount` (never below 0) and its body is told (RigPose.hurt). At 0
+   * it is done fighting: main sends it home. False when the blow found it covered (GUARD) or already down.
+   */
   hurt(amount: number): boolean {
     if (this.hp <= 0 || this.guard > 0 || !(amount > 0)) return false;
     this.hp = Math.max(0, this.hp - amount);

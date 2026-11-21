@@ -316,8 +316,8 @@ export function fightHere(mob: { x: number; z: number }, hero: { x: number; z: n
  * Orlan's tree heals (2026-11-21): what a hero at `p` with `hp` of `max` gets back from a grove at `at` reaching `r`, a
  * `share` of their health; nothing out of reach, at full, down, or in PvP.
  */
-export function groveMend(p: { x: number; z: number }, at: { x: number; z: number }, r: number, hp: number, max: number, share: number, versus: boolean, down: boolean): number {
-  if (versus || down || hp <= 0 || Math.hypot(p.x - at.x, p.z - at.z) >= r) return 0;
+export function groveMend(p: { x: number; z: number }, at: { x: number; z: number }, r: number, hp: number, max: number, share: number, down: boolean): number {
+  if (down || hp <= 0 || Math.hypot(p.x - at.x, p.z - at.z) >= r) return 0;
   return Math.max(0, Math.min(max - hp, max * share));
 }
 

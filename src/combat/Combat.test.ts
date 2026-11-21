@@ -424,12 +424,11 @@ describe('a fight here (music, the boss bar, the name card): only mobs near this
 });
 
 describe('Orlan\'s tree heals (2026-11-21)', () => {
-  it('heals a standing hero within its reach, by a share of their health, never past full; never in PvP', () => {
-    expect(groveMend({ x: 4, z: 0 }, { x: 0, z: 0 }, 6, 500, 1000, 0.01, false, false)).toBe(10);
-    expect(groveMend({ x: 8, z: 0 }, { x: 0, z: 0 }, 6, 500, 1000, 0.01, false, false)).toBe(0);
-    expect(groveMend({ x: 1, z: 0 }, { x: 0, z: 0 }, 6, 995, 1000, 0.01, false, false)).toBe(5);
-    expect(groveMend({ x: 1, z: 0 }, { x: 0, z: 0 }, 6, 500, 1000, 0.01, true, false)).toBe(0);
-    expect(groveMend({ x: 1, z: 0 }, { x: 0, z: 0 }, 6, 0, 1000, 0.01, false, true)).toBe(0);
+  it('heals a standing hero within its reach, by a share of their health, never past full; never a fallen one', () => {
+    expect(groveMend({ x: 4, z: 0 }, { x: 0, z: 0 }, 6, 500, 1000, 0.01, false)).toBe(10);
+    expect(groveMend({ x: 8, z: 0 }, { x: 0, z: 0 }, 6, 500, 1000, 0.01, false)).toBe(0);
+    expect(groveMend({ x: 1, z: 0 }, { x: 0, z: 0 }, 6, 995, 1000, 0.01, false)).toBe(5);
+    expect(groveMend({ x: 1, z: 0 }, { x: 0, z: 0 }, 6, 500, 1000, 0.01, true)).toBe(0);
   });
 });
 

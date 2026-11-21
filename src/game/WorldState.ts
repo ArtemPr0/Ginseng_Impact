@@ -215,6 +215,8 @@ export class WorldState {
         break;
       }
       case 'loot':
+        // Sir Bonesworth's crown is won once: sold, he does not have it to lose again (review of v14.3).
+        if (e.item === 'bonesworth-crown') this.flags.add('crown-won');
         break;
       case 'trade':
         if (e.what === 'buy') this.flags.add('bought');

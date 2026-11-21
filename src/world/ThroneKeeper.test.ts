@@ -13,6 +13,9 @@ describe('Sir Bonesworth, keeper of the throne', () => {
     expect(r.fight).toBe(true);
     expect(r.line).toBe(TAKE_IT);
     expect(TAKE_IT).toBe("You're gonna have to take it from me.");
+    // (Asking is only asking: he rises when the fight is raised, by this game or the host's; review of v14.3.)
+    expect(k.state).toBe('seated');
+    k.rise();
     expect(k.state).toBe('up');
     // (Already up: asking again starts nothing.)
     expect(k.ask(false).fight).toBe(false);
@@ -22,7 +25,7 @@ describe('Sir Bonesworth, keeper of the throne', () => {
     const k = new ThroneKeeper();
     expect(k.skullCrown(false)).toBe(true);
     expect(k.skullCrown(true)).toBe(false);
-    k.ask(false);
+    k.rise();
     expect(k.skullCrown(false)).toBe(false);
   });
 
@@ -61,5 +64,16 @@ describe('Sir Bonesworth, keeper of the throne', () => {
     k.seated();
     lines.push(k.ask(true).line);
     for (const l of lines) expect(l.length).toBeLessThanOrEqual(80);
+  });
+});
+
+describe('his seat is free for the crowned (review of v14.3, 2026-11-21: the hero sat inside him)', () => {
+  it('with his crown on a hero\'s head he stands on the floor beside the throne, clear of the seat; else sits on it', async () => {
+    const { keeperSpot } = await import('./ThroneKeeper');
+    const seat = { x: 10, y: 5, z: 20 }, floor = 4.2;
+    expect(keeperSpot(seat, floor, false)).toEqual(seat);
+    const s = keeperSpot(seat, floor, true);
+    expect(Math.hypot(s.x - seat.x, s.z - seat.z)).toBeGreaterThan(2);
+    expect(s.y).toBe(floor);
   });
 });

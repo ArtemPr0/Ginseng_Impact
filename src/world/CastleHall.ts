@@ -23,7 +23,7 @@ import type { Footprint } from './Colliders';
 import { fire } from './Fire';
 import type { Interactable, Teleport } from './Interact';
 import { modelLandmark } from './ModelLandmark';
-import { ThroneKeeper } from './ThroneKeeper';
+import { keeperSpot, ThroneKeeper } from './ThroneKeeper';
 import type { RealmApi } from './Realms';
 import { waterRibbon } from './Water';
 
@@ -43,8 +43,6 @@ const CROWN_MODEL_WIDTH = 0.649 * (MODELS['giant-crown'].height / 0.4);
 /** The crown model's scale on a head (a ModelRig of 'giant-crown' is its registry height; this fits it to CROWN.width). */
 export const CROWN_FIT = CROWN.width / CROWN_MODEL_WIDTH;
 
-/** The hall's crown for the session (co-op): who has it here, a friend taking or giving it back, and this hero's own
- *  taking or leaving with it (to tell the others). Filled in by buildCastleHall. */
 /** The keeper, for the game (Adventures raises him to fight; main says whose crown is whose). */
 export interface CrownLink {
   keeper?: ThroneKeeper;
@@ -76,7 +74,7 @@ function restyle(model: ModelRig, fn: (mat: MeshStandardMaterial) => void): void
   });
 }
 
-export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what: string, line?: string) => void, groundAt: (x: number, z: number) => number, _crownSeat?: (out: Vector3) => boolean, link: CrownLink = {}): Interactable[] {
+export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what: string, line?: string) => void, groundAt: (x: number, z: number) => number, link: CrownLink = {}): Interactable[] {
   const R = CASTLE_HALL;
   const x = R.x, z = R.z, y = R.y;
   api.realm(R.id);
@@ -140,6 +138,8 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   link.seat = seat;
   let keeperRig: ModelRig | null = null;
   let keeperRoot: Group | null = null;
+  let keeperBase: Vector3 | null = null;
+  let keeperUp = false;
   api.place(modelLandmark('skeleton', seat.x, seat.z, seat.y, {
     yaw: face(Math.PI / 2), clip: 'sit', collider: 'none',
     update: (_dt, root, model) => { keeperRoot = root; keeperRig = model; },
@@ -199,9 +199,12 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
 
   // The throne's blessing: once a minute; the moon laughs at every bit of the act.
   let rest = 0;
+  /** Seconds since asking him to fight: the prompt waits for him to get up (a guest's ask goes by the host). */
+  let asked = 0;
   let flare = 0;
-    api.vfx({ group: new Group(), update: (dt) => {
+  api.vfx({ group: new Group(), update: (dt) => {
     rest = Math.max(0, rest - dt);
+    asked = Math.max(0, asked - dt);
     flare = Math.max(0, flare - dt);
     laughFor = Math.max(0, laughFor - dt);
     const k = flare > 0 ? Math.sin((flare / 3) * Math.PI) : 0;
@@ -215,7 +218,16 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     for (const f of flames) f.group.scale.setScalar(1 + 0.8 * k);
     // The keeper: on his throne, or gone from it while he fights for it (risen: Adventures' enemy; then a heap of bones).
     const kr = keeperRoot as Group | null;
-    if (kr) kr.visible = keeper.state === 'seated';
+    if (kr) {
+      kr.visible = keeper.state === 'seated';
+      // (His crown on a hero's head: he gets up and stands beside the throne, cold, and the seat is theirs.)
+      // (Moved by the difference from his seat: the landmark's own placement on it is kept.)
+      if (!keeperBase) keeperBase = kr.position.clone();
+      const worn = link.worn?.() ?? false;
+      if (worn !== keeperUp) { keeperUp = worn; (keeperRig as ModelRig | null)?.play(worn ? 'idle' : 'sit'); }
+      const at = keeperSpot(seat, floor, worn);
+      kr.position.set(keeperBase.x + at.x - seat.x, keeperBase.y + at.y - seat.y, keeperBase.z + at.z - seat.z);
+    }
     moon.update(dt);
     laugh.update(dt);
   } });
@@ -240,7 +252,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     {
       pos: new Vector3(T.x, floor, T.z + 1.6), range: 2.4, zone: R.id,
       label: () => {
-        if (keeper.state !== 'seated') return null;
+        if (keeper.state !== 'seated' || asked > 0) return null;
         const worn = link.worn?.() ?? false;
         return worn && rest > 0 ? null : keeper.prompt(worn);
       },
@@ -250,7 +262,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
           const r = keeper.ask(link.owns?.() ?? false);
           if (!r.line) return;
           reward('keeper', r.line);
-          if (r.fight) { laughFor = 3; link.challenge?.(); }
+          if (r.fight) { laughFor = 3; asked = 3; link.challenge?.(); }
           return;
         }
         if (rest > 0) return;

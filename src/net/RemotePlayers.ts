@@ -117,6 +117,8 @@ export class RemotePlayer {
 
   /** Draws them at host time `now` (ms). */
   render(now: number, dt: number): void {
+    // (Their spells run on even while their poses lag: what a funnel holds must come down when it ends.)
+    this.caster?.update(dt);
     const s = this.buf.sample(now);
     if (!s) return;
     this.drawnAt = performance.now();
@@ -181,7 +183,6 @@ export class RemotePlayer {
     rig.animate(pose, dt);
     if (!seat && !gripped) rig.plantFeet((x, z, y) => this.h.heightAt(x, z, y), dt);
     this.drawGear(p, s, rig, zone, spectating, dt);
-    this.caster?.update(dt);
     if (this.rival) {
       if (!gripped) { this.rival.pos.x = s.x; this.rival.pos.y = s.y; this.rival.pos.z = s.z; }
       this.rival.yaw = s.yaw;
@@ -248,6 +249,8 @@ export class RemotePlayer {
   }
 
   dispose(): void {
+    // (Gone mid-spell: what their tornado or black hole held is let go, its whirls go with it.)
+    this.caster?.release();
     for (const r of this.rigs.values()) { r.root.removeFromParent(); r.trailObject.removeFromParent(); }
     this.ring.removeFromParent();
     this.beam.removeFromParent();
