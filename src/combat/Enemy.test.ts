@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { EnemyDef } from '../data/enemies';
 import { MODELS } from '../data/models';
 import { Color, SRGBColorSpace } from 'three';
 import { ELEMENT_COLOR } from './Elements';
@@ -330,5 +331,34 @@ describe('the Lake Lurker roams his pond (round 2 of the co-op playtest, 2026-11
       worst = Math.max(worst, Math.hypot(e.pos.x - pond.x, e.pos.z - pond.z));
     }
     expect(worst).toBeLessThan(pond.r);
+  });
+});
+
+describe('a boss\'s moves by its phase (Big Gerald reborn, 2026-11-21)', () => {
+  it('never picks a move whose phase it has not reached, nor one out of range', async () => {
+    const { pickAttack } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const atk = ENEMY_DEFS.octopus.attacks!;
+    const seen = (phase: 1 | 2 | 3) => new Set(Array.from({ length: 200 }, (_v, i) => pickAttack(atk, 5, phase, () => i / 200)?.kind));
+    for (const k of ['ink', 'whirlpool', 'erupt']) { expect(seen(1).has(k as never)).toBe(false); }
+    expect(['ink', 'whirlpool', 'erupt'].some((k) => seen(2).has(k as never))).toBe(true);
+    expect(pickAttack(atk, 999, 3, () => 0)).toBeNull();
+  });
+});
+
+describe('a boss with no move in reach (Big Gerald reborn, 2026-11-21)', () => {
+  it('closes in instead of winding up a move it has not picked (no stale reach from its last move)', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const def = { ...ENEMY_DEFS.beast, body: 'proxy' as const, attacks: [{ kind: 'slam' as const, range: 15, windup: 0.5, recover: 0.5, weight: 1 }, { kind: 'roots' as const, range: 4, windup: 0.5, recover: 0.5, weight: 1 }] };
+    const e = new Enemy(def, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
+    // (First a far move is picked; then only the near one is left, from where the far one's reach no longer fits it.)
+    let empty = 0;
+    for (let i = 0; i < 200; i++) {
+      if (i === 20) (e as { def: EnemyDef }).def = { ...e.def, attacks: e.def.attacks!.slice(1) };
+      e.update(0.05, [{ x: e.pos.x + 12, y: 0, z: e.pos.z }]);
+      if (e.brain.state === 'windup' && (!e.currentAttack || !e.def.attacks!.includes(e.currentAttack))) empty++;
+    }
+    expect(empty).toBe(0);
   });
 });

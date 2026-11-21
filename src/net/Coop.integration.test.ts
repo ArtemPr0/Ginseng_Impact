@@ -73,6 +73,9 @@ class FakeWorld implements NetWorld {
   /** Held in another player's hand or mind (PvP): where, or null when let go. */
   heldAt: Pt3 | null = null;
   held(at: Pt3 | null): void { this.heldAt = at; }
+  /** Seized by the host's boss (Big Gerald): [its netId, his phase], null when let go. */
+  seizes: Array<[number, number] | null> = [];
+  seized(e: Enemy | null, phase = 1): void { this.seizes.push(e ? [e.netId, phase] : null); }
   /** A guest's throw of this host's mob, handed over (the host's carry flies it): [netId, v]. */
   mobThrows: [number, Pt3][] = [];
   throwMob(e: Enemy, v: Pt3): void { this.mobThrows.push([e.netId, v]); e.held = false; }
@@ -402,6 +405,21 @@ describe('co-op over the wire', () => {
     allies[0].blow(120, null, 'Ghoul', { x: 0, z: 0 });
     run(300);
     expect(worlds[1].hurts).toEqual([{ atk: 120, by: 'Ghoul' }]);
+  });
+
+  it('Big Gerald seizes a guest: the guest\'s own game lifts, swings and throws them; a rescue lets them go (2026-11-21)', () => {
+    const { worlds, run, host } = party(1);
+    const gerald = { netId: 7, alive: true, def: { boss: true } } as unknown as Enemy;
+    worlds[1].enemies.push(gerald);
+    run(300);
+    const ally = host.allies()[0];
+    expect(ally.seize).toBeTypeOf('function');
+    ally.seize!(gerald, 3);
+    run(300);
+    expect(worlds[1].seizes).toEqual([[7, 3]]);
+    host.unseize(1);
+    run(300);
+    expect(worlds[1].seizes.at(-1)).toEqual(null);
   });
 
   it('replays casts, shots and breaks on the others', () => {

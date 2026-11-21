@@ -501,6 +501,7 @@ const combat = new CombatSystem({
   // The companions are fought too: the mobs go for the nearest of them and the hero, every blow lands on whoever is in it.
   // (Online, on the host: the other players too; their own games take the blows.)
   allies: () => (mp?.net ? [...companions, ...mp.net.allies()] : companions),
+  unseize: (slot) => mp?.net?.unseize(slot),
   medic: () => !mp?.versus && companions.some((c) => c.hp > 0),
   // A wipe also ends the frog's dream (otherwise its clock would run on, and block the portals, back on the island).
   // (Everyone stands again after a wipe: the portraits lose their `down`.)

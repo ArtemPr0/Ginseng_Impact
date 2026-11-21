@@ -350,7 +350,9 @@ export const MODELS: Record<string, ModelDef> = {
   'blue-fish': { ...stat('blue-fish.glb', 1.4, 'big blue grouper swimming between the houses (DeVj-Z8POjl)'), tint: 0x3a5f8f },
   // Big Gerald, the Sunken City's boss: a massive octopus, arms spread (the user asked for it: the playtest of
   // 2026-11-14). 12 m across; its arms move in the shader (combat/OctopusBody).
-  octopus: stat('octopus.glb', 3.9, 'Big Gerald, the massive octopus round the drowned church (asked for in the playtest of 2026-11-14)'),
+  // Big Gerald reborn (round 2 of the co-op playtest, 2026-11-21): the crowned deep-sea octopus king; his eight long
+  // arms are the tentacle below, skinned in code (render/GeraldArms.ts) and bent by FABRIK.
+  octopus: stat('gerald-body.glb', 5, 'Big Gerald, the crowned octopus king round the drowned church (reborn 2026-11-21)'),
   'gerald-tentacle': stat('gerald-tentacle.glb', 9, 'one long teal-violet octopus tentacle with glowing cyan runes (Big Gerald\'s arms)'),
   // The Antlered Warden's lash (2026-11-21): whips burst up out of the ground along a lane.
   'whip-branch': stat('whip-branch.glb', 6, 'long gnarled black whip branch with thorns and faint blue cracks'),

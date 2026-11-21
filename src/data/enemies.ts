@@ -19,9 +19,13 @@ export type OrbitModel = 'gem' | 'lean-cup' | 'barrel';
 /** How a circling thing flies when thrown: a gem, a double cup, or the model itself tumbling (a barrel). */
 export const ORBIT_SHOT: Record<OrbitModel, 'gem' | 'cup' | 'prop'> = { gem: 'gem', 'lean-cup': 'cup', barrel: 'prop' };
 
-export type BossAttackKind = 'slam' | 'boulder' | 'roar' | 'volley' | 'summon' | 'blink' | 'roots' | 'sweep' | 'breath' | 'charge' | 'bite' | 'logthrow' | 'punch' | 'grab' | 'cupmortar' | 'cupvolley' | 'snowstorm' | 'web' | 'webdrop' | 'hop' | 'kaleido' | 'eyebeam' | 'mirror' | 'glare' | 'thorns' | 'rainbow' | 'diamond' | 'tentacle' | 'ink' | 'whirlpool' | 'grove' | 'lash';
+export type BossAttackKind = 'slam' | 'boulder' | 'roar' | 'volley' | 'summon' | 'blink' | 'roots' | 'sweep' | 'breath' | 'charge' | 'bite' | 'logthrow' | 'punch' | 'grab' | 'cupmortar' | 'cupvolley' | 'snowstorm' | 'web' | 'webdrop' | 'hop' | 'kaleido' | 'eyebeam' | 'mirror' | 'glare' | 'thorns' | 'rainbow' | 'diamond' | 'tentacle' | 'ink' | 'whirlpool' | 'grove' | 'lash' | 'seize' | 'erupt';
 
-export interface BossAttack { kind: BossAttackKind; range: number; windup: number; recover: number; weight: number }
+export interface BossAttack {
+  kind: BossAttackKind; range: number; windup: number; recover: number; weight: number;
+  /** The fight phase (by health, thirds: combat/Gerald.bossPhase) from which it is used; 1 when unset. */
+  from?: 1 | 2 | 3;
+}
 
 export interface DropEntry { itemId: string; chance: number }
 
@@ -61,6 +65,8 @@ export interface EnemyDef {
   neutral?: boolean;
   /** Never fights back; still dies when hit (decorative flyers you can shoot). */
   passive?: boolean;
+  /** Its arms: this model, eight of it skinned to bone chains round its body (Big Gerald reborn: render/GeraldArms.ts). */
+  arms?: string;
   /** Never leaves this disc (the Lake Lurker's pond): it goes along the edge instead. */
   keepIn?: { x: number; z: number; r: number };
   /** A thing to play with, not a creature (the Pit's frogs): whirled and thrown, never eaten by a black hole. */
@@ -409,13 +415,19 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   // drags you in, and hurls the barrels he juggles; his anglers come when he calls.
   octopus: {
     kind: 'octopus', summons: 'angler', name: 'Big Gerald', title: 'The Octopus Who Stole the Church Bell', maxHp: 8200, def: 60, atk: 145, speed: 4.2, element: 'tide', hover: 0, bodyRadius: 5, height: 3.9, boss: true,
-    flying: true, flyAbove: 3.2, leash: 30, tentacles: true, glow: 0.2,
+    flying: true, flyAbove: 3.2, leash: 30, arms: 'gerald-tentacle', glow: 0.2,
     brain: { aggroRange: 20, attackRange: 15, windup: 0.9, recover: 1.0, attackCooldown: 0.8, preferredRange: 9 }, respawn: 240, shards: [170, 240],
     attacks: [
       { kind: 'tentacle', range: 15, windup: 0.9, recover: 0.8, weight: 4 },
       { kind: 'diamond', range: 22, windup: 0.6, recover: 0.6, weight: 3 },
-      { kind: 'ink', range: 12, windup: 0.9, recover: 1.1, weight: 2 },
-      { kind: 'whirlpool', range: 14, windup: 1.1, recover: 1.4, weight: 1 },
+      // He seizes whoever is within 9 m, lifts, swings and throws them (round 2 of the co-op playtest, 2026-11-21).
+      { kind: 'seize', range: 9, windup: 1.0, recover: 1.2, weight: 2 },
+      // From two thirds down: ink, the whirlpool, arms bursting up from the floor round whom he fights.
+      { kind: 'ink', range: 12, windup: 0.9, recover: 1.1, weight: 2, from: 2 },
+      { kind: 'whirlpool', range: 14, windup: 1.1, recover: 1.4, weight: 1, from: 2 },
+      { kind: 'erupt', range: 18, windup: 1.0, recover: 1.3, weight: 3, from: 2 },
+      // The last third, enraged: he grabs far more often, and throws at the church.
+      { kind: 'seize', range: 9, windup: 0.7, recover: 0.8, weight: 6, from: 3 },
       { kind: 'summon', range: 20, windup: 1.2, recover: 1.5, weight: 1 },
     ],
     orbit: { model: 'barrel', count: 6, radius: 7, height: 4.5, size: 1.4 },

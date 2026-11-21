@@ -1,3 +1,4 @@
+import { SEIZE_RADIUS } from './Gerald';
 import type { BossAttack, BossAttackKind, EnemyDef } from '../data/enemies';
 import { PALETTE } from '../render/palette';
 
@@ -64,6 +65,9 @@ export const GROVE_SPREAD: ReadonlyArray<readonly [number, number]> = [[0, 0], [
 export const GROVE_RADIUS = 1.5;
 /** The Warden's lash: the half-angle of the narrow lane its whips strike along (from it toward its mark). */
 export const LASH_HALF = 0.11;
+/** Big Gerald's floor arms (from his second phase): five bursting up round his mark, and how wide each strikes. */
+export const ERUPT_SPREAD: ReadonlyArray<readonly [number, number]> = [[0, 0], [4.2, 0.8], [-1.2, 4.1], [-3.9, -1.6], [1.4, -4]];
+export const ERUPT_RADIUS = 1.4;
 /** Seconds of the mark's running a throw leads it by, and the height over its feet it aims at. */
 const LEAD: Partial<Record<BossAttackKind, readonly [number, number]>> = {
   boulder: [0.3, 0.5], logthrow: [0.3, 0.6], cupmortar: [0.5, 0.3], cupvolley: [0.5, 0.3], diamond: [0.25, 1],
@@ -120,14 +124,14 @@ export function coneReach(def: EnemyDef, kind: BossAttackKind, range: number): n
  */
 export function landing(kind: BossAttackKind, mark: { x: number; y: number; z: number; vx: number; vz: number }, k = 0): { x: number; y: number; z: number } {
   const [lead, up] = LEAD[kind] ?? [0, 0];
-  const spread = kind === 'cupvolley' ? CUP_SPREAD : kind === 'grove' ? GROVE_SPREAD : null;
+  const spread = kind === 'cupvolley' ? CUP_SPREAD : kind === 'grove' ? GROVE_SPREAD : kind === 'erupt' ? ERUPT_SPREAD : null;
   const [ox, oz] = spread ? spread[k] ?? spread[0] : [0, 0];
   return { x: mark.x + mark.vx * lead + ox, y: mark.y + up, z: mark.z + mark.vz * lead + oz };
 }
 
 /** How many warnings a move draws at once (the cup volley's three cups, the grove's four trees; one for everything else). */
 export function warnCount(kind: BossAttackKind | undefined): number {
-  return kind === 'cupvolley' ? CUP_SPREAD.length : kind === 'grove' ? GROVE_SPREAD.length : 1;
+  return kind === 'cupvolley' ? CUP_SPREAD.length : kind === 'grove' ? GROVE_SPREAD.length : kind === 'erupt' ? ERUPT_SPREAD.length : 1;
 }
 
 /**
@@ -166,6 +170,9 @@ export function warnSpec(def: EnemyDef, attack: BossAttack | null, dist: number)
     // The Warden's grove: a disc under each tree to come (landing: GROVE_SPREAD round its mark).
     // The Warden's lash: whips burst up along a narrow lane from it toward whom it fights.
     case 'lash': return { shape: 'cone', anchor: 'lunge', size: coneReach(def, k, attack.range), half: LASH_HALF, color: WARN_COLOR.blow };
+    // Big Gerald: a disc on whom his arm reaches for; one under each arm about to burst from the floor.
+    case 'seize': return { shape: 'disc', anchor: 'mark', size: SEIZE_RADIUS + BODY_REACH, half: 0, color: WARN_COLOR.hold, handoff: true };
+    case 'erupt': return { shape: 'disc', anchor: 'landing', size: ERUPT_RADIUS + BODY_REACH, half: 0, color: WARN_COLOR.blow, handoff: true };
     case 'grove': return { shape: 'disc', anchor: 'landing', size: GROVE_RADIUS + BODY_REACH, half: 0, color: WARN_COLOR.blow, handoff: true };
     default: return null;
   }

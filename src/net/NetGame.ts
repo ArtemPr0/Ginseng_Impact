@@ -75,6 +75,8 @@ export interface NetWorld {
   freeze(on: boolean): void;
   /** Held in another player's hand or mind (PvP): pinned at `at`; null: let go. */
   held(at: Pt | null): void;
+  /** Seized by the host's boss `e` (Big Gerald) in its phase: the local game lifts, swings and throws; null: let go. */
+  seized?(e: Enemy | null, phase?: number): void;
   /** A guest threw this host's mob with velocity `v`: fly it here (the host's carry lands it, hurts it, breaks things). */
   throwMob(e: Enemy, v: Pt): void;
   /** Another player carries or threw the Pit's frog `i`: it is at `at` now. */
@@ -538,7 +540,7 @@ export class NetGame implements CombatNet {
   }
 
   /** The host's remote players as the mobs' allies: a blow on one goes to that player's game. */
-  allies(): Array<{ pos: Pt; hp: number; hurt(n: number): boolean; blow(atk: number, el: Element | null, by: string, from: { x: number; z: number }): boolean }> {
+  allies(): Array<{ pos: Pt; hp: number; slot: number; hurt(n: number): boolean; blow(atk: number, el: Element | null, by: string, from: { x: number; z: number }): boolean; seize?(e: Enemy, phase: number): void }> {
     if (this.role !== 'host' || this.versus || this.s.phase !== 'playing') return [];
     const out = [];
     for (const m of this.s.members) {
@@ -555,9 +557,16 @@ export class NetGame implements CombatNet {
           this.s.sendTo(slot, { t: 'hurt', atk: Math.round(atk), el, by, kb: [r2(dx / l), r2(dz / l)] });
           return true;
         },
+        slot,
+        seize: (e: Enemy, phase: number) => this.s.sendTo(slot, { t: 'grabbed', by: e.netId, ph: phase }),
       });
     }
     return out;
+  }
+
+  /** Host: lets a guest go from its boss's grip (a friend's rescue, the boss gone). */
+  unseize(slot: number): void {
+    if (this.role === 'host') this.s.sendTo(slot, { t: 'grabbed', by: -1, ph: 0 });
   }
 
   // ---- incoming ----
@@ -676,6 +685,11 @@ export class NetGame implements CombatNet {
       case 'hold':
         if (this.role === 'host') this.applyHold(from, m);
         else if (from === 0 && m.victim === this.slot && Array.isArray(m.at) && m.at.length === 3 && m.at.every(Number.isFinite)) this.w.held({ x: m.at[0], y: m.at[1], z: m.at[2] });
+        break;
+      case 'grabbed':
+        if (from !== 0 || this.role === 'host' || typeof m.by !== 'number') return;
+        if (m.by < 0) this.w.seized?.(null);
+        else { const e = this.w.enemyByNet(m.by); if (e && e.alive) this.w.seized?.(e, Math.min(3, Math.max(1, m.ph | 0))); }
         break;
       case 'fling':
         if (this.role === 'host') this.applyFling(from, m);

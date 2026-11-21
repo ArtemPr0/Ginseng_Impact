@@ -142,3 +142,29 @@ describe('the Antlered Warden\'s lash (round 2 of the co-op playtest, 2026-11-21
     expect(2 * spec.size * Math.tan(W.LASH_HALF)).toBeLessThan(4.5);
   });
 });
+
+describe('Big Gerald reborn (round 2 of the co-op playtest, 2026-11-21)', () => {
+  it('warns of his seize with a disc on whom he reaches for, as wide as the arm grabs', async () => {
+    const W = await import('./Warnings');
+    const { SEIZE_RADIUS } = await import('./Gerald');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const atk = ENEMY_DEFS.octopus.attacks!.find((a) => a.kind === 'seize')!;
+    const spec = W.warnSpec(ENEMY_DEFS.octopus, atk, 6)!;
+    expect(spec.shape).toBe('disc');
+    expect(spec.anchor).toBe('mark');
+    expect(spec.size).toBe(SEIZE_RADIUS + W.BODY_REACH);
+  });
+  it('warns of the floor\'s arms with a disc under each, five round whom he fights, none on another', async () => {
+    const W = await import('./Warnings');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const atk = ENEMY_DEFS.octopus.attacks!.find((a) => a.kind === 'erupt')!;
+    const spec = W.warnSpec(ENEMY_DEFS.octopus, atk, 6)!;
+    expect(spec.shape).toBe('disc');
+    expect(spec.anchor).toBe('landing');
+    expect(spec.size).toBe(W.ERUPT_RADIUS + W.BODY_REACH);
+    expect(W.warnCount('erupt')).toBe(5);
+    const mark = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
+    const s = Array.from({ length: 5 }, (_v, k) => W.landing('erupt', mark, k));
+    for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) expect(Math.hypot(s[i].x - s[j].x, s[i].z - s[j].z)).toBeGreaterThan(2 * W.ERUPT_RADIUS);
+  });
+});
