@@ -1,3 +1,4 @@
+import { HALLS_HAUNTS } from './chests';
 import type { BrainParams } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
 
@@ -578,6 +579,8 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   { kind: 'angler', x: -1000, z: -80, exact: true, yaw: Math.PI / 2 }, { kind: 'angler', x: -1000, z: -88, exact: true, yaw: Math.PI / 2 },
   // Big Gerald circles the drowned church behind the castle (Sunken.ts: the church at (-1000, -116)), 18 m out so his
   // arms (5 m) stay clear of its walls.
+  // The Endless Halls: something hooded walks its dark room and its graffiti room (round 2 of the co-op playtest).
+  ...HALLS_HAUNTS.map((h) => ({ kind: 'archway-shade' as const, x: h.x, z: h.z, exact: true })),
   { kind: 'octopus', x: -1018, z: -116, exact: true, patrol: [[-1018, -116], [-1012.7, -128.7], [-1000, -134], [-987.3, -128.7], [-982, -116], [-987.3, -103.3], [-1000, -98], [-1012.7, -103.3]] },
   // Flying koi over the lily pond and the heart's middle tier; dream koi and jellies over the Frog King's dream.
   ...[5, 7, 9, 11, 5, 7, 9].map((r, i) => ({ kind: 'koi' as const, x: -18 + Math.cos(i) * r, z: -18 + Math.sin(i) * r, exact: true, patrol: ring(-18, -18, r) })),

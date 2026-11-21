@@ -1,3 +1,4 @@
+import { hallsWrap } from './world/Backrooms';
 import { CROWN, crownBase } from './world/Crown';
 import { CROWN_FIT } from './world/CastleHall';
 import { GEAR } from './net/Protocol';
@@ -31,7 +32,7 @@ import { ROSTER } from './characters/roster';
 import { CombatSystem } from './combat/CombatSystem';
 import { Game } from './core/Game';
 import { Input, isTyping } from './core/Input';
-import { CLOUD_LEVEL, DISTRICT_AIR, GALAXY, LAYOUT, leanDistrict, keepInRealm, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
+import { CLOUD_LEVEL, DISTRICT_AIR, GALAXY, HALLS, LAYOUT, leanDistrict, keepInRealm, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
 import { kingdomNight, kingdomSkyColors } from './world/Kingdom';
 import { Inventory } from './items/Inventory';
 import { riverAt, WORLD } from './world/Terrain';
@@ -1409,6 +1410,12 @@ game
       if (CARRIAGE.aboard) pinToCarriage();
       const rig = rigs[party.activeIndex];
       // Drawn between the last two fixed steps (smooth on 120/144 Hz screens); a jump of metres is a teleport.
+      // The Endless Halls loop: walked off one edge, the hero (and the camera with them) is carried a whole span back
+      // to the other, where the same halls stand (world/Backrooms.ts): seen from inside, nothing moves.
+      if (Math.abs(controller.pos.x - HALLS.x) < HALLS.radius && Math.abs(controller.pos.z - HALLS.z) < HALLS.radius) {
+        const [sx, sz] = hallsWrap(controller.pos.x, controller.pos.z);
+        if (sx || sz) { controller.pos.x += sx; controller.pos.z += sz; prevPos.x += sx; prevPos.z += sz; tpc.shift(sx, sz); }
+      }
       drawPos.set(controller.pos.x, controller.pos.y, controller.pos.z);
       if (!adventures.riding && !CARRIAGE.aboard && !game.paused && drawPos.distanceToSquared(prevPos) < 16) drawPos.lerpVectors(prevPos, drawPos, Math.min(1, alpha));
       rig.root.position.copy(drawPos);

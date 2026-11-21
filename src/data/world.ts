@@ -345,6 +345,8 @@ export const ZONE_LIGHT: Record<string, ZoneLight> = {
   // Indoors: no moon; the hearth and the candles light the room (their own point lights), a dim warm fill for faces.
   'tavern-room': { sky: 0x6a3a1c, ground: 0x180a04, hemi: 0.7, moon: 0, fill: 0.85, fillColor: 0xffb878, cameraFill: 1 },
   'crypt-room': { sky: 0x3a3048, ground: 0x0a0806, hemi: 0.6, moon: 0, fill: 0.7, fillColor: 0xffc890, cameraFill: 1 },
+  // The Endless Halls: flat, even, sourceless office light from the cyan panels overhead.
+  halls: { sky: 0x9ab8ff, ground: 0x1a2250, hemi: 1.1, moon: 0, fill: 0.6, fillColor: 0xb8d8ff, cameraFill: 1 },
   // The castle hall: cobalt under its captive moon (its own light), blue flames between the pillars.
   'castle-hall': { sky: 0x2a3a9a, ground: 0x0a0c1e, hemi: 0.75, moon: 0, fill: 0.8, fillColor: 0xb8c8ff, cameraFill: 1 },
   pit: { sky: 0x3a44c0, ground: 0x0a0c22, hemi: 0.8, moon: 1.3, fill: 0.9, fillColor: 0xc8d0ff, cameraFill: 1 },
@@ -404,7 +406,13 @@ export const LUNE_CASTLE: RealmDef = { id: 'lune-castle', name: "Yung Lune's Thr
  * hung over the cloud sea under the open night, a glowing rune ring at its edge (world/Pit.ts). PvP only.
  */
 export const PIT: RealmDef = { id: 'pit', name: 'The Pit', x: -1000, z: 2200, y: 0, radius: 40, fog: { color: 0x0b0a2a, density: 0.011 } };
-export const REALMS: readonly RealmDef[] = [GALAXY, SUNKEN, TREEHOUSE_ROOM, DREAM, GRAVEYARD, VALE, TAVERN_ROOM, CRYPT_ROOM, CASTLE_HALL, LUNE_CASTLE, PIT];
+/**
+ * The Endless Halls under the island castle (round 2 of the co-op playtest, 2026-11-21: "a random labyrinth that makes
+ * no sense geometrically ... exactly how the backrooms concept is ... in the style and vibe of the game"): damp
+ * cobalt-wallpapered office halls under humming cyan panels, looping back on themselves (world/Backrooms.ts).
+ */
+export const HALLS: RealmDef = { id: 'halls', name: 'The Endless Halls', x: -1000, z: 2600, y: 0, radius: 70, fog: { color: 0x0c1438, density: 0.045 }, ownSky: true, indoors: true };
+export const REALMS: readonly RealmDef[] = [GALAXY, SUNKEN, TREEHOUSE_ROOM, DREAM, GRAVEYARD, VALE, TAVERN_ROOM, CRYPT_ROOM, CASTLE_HALL, LUNE_CASTLE, PIT, HALLS];
 
 /** How far past its radius a realm still holds you once you are in it (a throw, a dash or a blink past the edge must
  *  not switch the whole place off and leave the frame empty fog: the playtest of 2026-11-18, round 4). */
@@ -436,7 +444,7 @@ export function keepInRealm(p: { x: number; z: number }, realm: RealmDef | undef
  */
 export const CLOUD_LEVEL: Record<Zone, number | null> = {
   island: LAYOUT.cloudSea.y, galaxy: -16, vale: -30, graveyard: -30, dream: -40,
-  sunken: null, treehouse: null, 'tavern-room': null, 'crypt-room': null, 'castle-hall': null, 'lune-castle': null,
+  sunken: null, treehouse: null, 'tavern-room': null, 'crypt-room': null, 'castle-hall': null, 'lune-castle': null, halls: null,
   pit: -26,
 };
 
@@ -457,6 +465,7 @@ export const REALM_SKY: Partial<Record<Zone, RealmSky>> = {
   treehouse: { horizon: 0x1e1236, mid: 0x120a26, zenith: 0x06040e, cloud: 0x3a2a5a },
   'tavern-room': { horizon: 0x2a1408, mid: 0x180a04, zenith: 0x0a0402, cloud: 0x6a3a1c },
   'crypt-room': { horizon: 0x1c1824, mid: 0x100c14, zenith: 0x060508, cloud: 0x3a3048 },
+  halls: { horizon: 0x101a44, mid: 0x0a1030, zenith: 0x060a1c, cloud: 0x202c60 },
   'castle-hall': { horizon: 0x141c48, mid: 0x0a1030, zenith: 0x04060f, cloud: 0x3a4a9a },
   'lune-castle': { horizon: 0x2a1048, mid: 0x180a30, zenith: 0x08040f, cloud: 0x5a2a9a },
   pit: { horizon: 0x1c2470, mid: 0x0c1250, zenith: 0x03051a, cloud: 0x4a4ab8 },

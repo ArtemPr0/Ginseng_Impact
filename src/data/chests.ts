@@ -8,6 +8,8 @@
  * seconds before an opened chest fills again.
  */
 import type { Zone } from '../game/Events';
+import { CELL, HALLS_SEED, maze, N } from '../world/BackroomsMaze';
+import { HALLS } from './world';
 
 export type ChestKind = 'hoard' | 'cache' | 'mimic';
 
@@ -24,6 +26,17 @@ export interface ChestDef {
 
 /** Seconds before an opened chest fills again. */
 export const CHEST_RESPAWN = 900;
+
+/** The Endless Halls' empty store (world/Backrooms.ts): behind its last row of bare shelves. */
+const HALLS_STORE = (() => {
+  const c = maze(HALLS_SEED).special.store;
+  return { x: HALLS.x - (N * CELL) / 2 + (c[0] + 0.5) * CELL, z: HALLS.z - (N * CELL) / 2 + (c[1] + 0.5) * CELL + 3.1 };
+})();
+/** Its dark room and its graffiti room, where something hooded walks. */
+export const HALLS_HAUNTS = (() => {
+  const m = maze(HALLS_SEED);
+  return (['dark', 'graffiti'] as const).map((k) => ({ x: HALLS.x - (N * CELL) / 2 + (m.special[k][0] + 0.5) * CELL, z: HALLS.z - (N * CELL) / 2 + (m.special[k][1] + 0.5) * CELL }));
+})();
 
 export const CHESTS: ChestDef[] = [
   // ----- The island -----
@@ -92,6 +105,10 @@ export const CHESTS: ChestDef[] = [
   // In the alley just past the candle shrine, on the way to the cyclops.
   { id: 'grave-shrine', zone: 'graveyard', x: 0, z: -984, kind: 'hoard', respawn: CHEST_RESPAWN, shards: [40, 110],
     table: [{ itemId: 'old-bone', chance: 0.7 }, { itemId: 'shade-horn', chance: 0.1 }, { itemId: 'rot-salve', chance: 0.4 }, { itemId: 'wisp-ember', chance: 0.4 }, { itemId: 'horn-staff', chance: 0.03 }] },
+  // ----- The Endless Halls -----
+  // Hidden behind the empty store's shelves, under THE END IS NEAR: the halls' one chest, rich (the plan of 2026-11-21).
+  { id: 'halls-store', zone: 'halls', x: HALLS_STORE.x, z: HALLS_STORE.z, kind: 'hoard', respawn: CHEST_RESPAWN, shards: [80, 120],
+    table: [{ itemId: 'rune-shard', chance: 0.9 }, { itemId: 'moon-dew', chance: 0.8 }, { itemId: 'wisp-ember', chance: 0.7 }, { itemId: 'shade-horn', chance: 0.3 }, { itemId: 'horn-staff', chance: 0.08 }] },
 ];
 
 export function chestById(id: string): ChestDef | undefined {

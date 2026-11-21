@@ -35,6 +35,7 @@ import { witchStream } from './Stream';
 import { stoneHeadEyes } from './StoneHead';
 import { buildCryptRoom, buildTavernRoom, CHAPEL_DOOR, VALE_TAVERN_DOOR } from './Interiors';
 import { buildCastleHall, type CrownLink } from './CastleHall';
+import { buildHalls } from './Backrooms';
 import { buildLuneCastle } from './LuneCastle';
 import { buildPit } from './Pit';
 import { landableIsland } from './Islands';
@@ -926,6 +927,8 @@ export class World {
     this.interactables.push(...buildTavernRoom(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
     // Inside the island castle, by its gate: the Moon Throne Hall.
     this.interactables.push(...buildCastleHall(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name), (what, line) => this.hooks.reward?.(what, line), h, this.crown));
+    // The Endless Halls under the castle's rock (the Backrooms, kept cobalt: round 2 of the co-op playtest, 2026-11-21).
+    this.interactables.push(...buildHalls(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }, h, (x0, z0, x1, z1, y) => this.heights.addCeiling(x0, z0, x1, z1, y)));
     // Yung Lune's throne room inside the Lune Quarter's moonsap castle.
     buildPit(realmApi);
     this.interactables.push(...buildLuneCastle(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));

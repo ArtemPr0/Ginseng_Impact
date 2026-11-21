@@ -10,7 +10,7 @@ import { WORLD, terrainHeight } from '../world/Terrain';
 import { SNOW_GATE } from './sculpts';
 import { CHAPEL_DOOR } from '../world/Interiors';
 
-const ZONES: Record<Zone, true> = { island: true, galaxy: true, sunken: true, treehouse: true, dream: true, graveyard: true, vale: true, 'tavern-room': true, 'crypt-room': true, 'castle-hall': true, 'lune-castle': true, pit: true };
+const ZONES: Record<Zone, true> = { island: true, galaxy: true, sunken: true, treehouse: true, dream: true, graveyard: true, vale: true, 'tavern-room': true, 'crypt-room': true, 'castle-hall': true, 'lune-castle': true, pit: true, halls: true };
 
 type XZ = { x: number; z: number };
 const dist = (a: XZ, b: XZ) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -99,7 +99,7 @@ describe('CHESTS', () => {
     expect(new Set(CHESTS.map((c) => c.id)).size).toBe(CHESTS.length);
     const kinds = { hoard: 0, cache: 0, mimic: 0 };
     for (const c of CHESTS) kinds[c.kind]++;
-    expect(kinds).toEqual({ hoard: 11, cache: 4, mimic: 2 });
+    expect(kinds).toEqual({ hoard: 12, cache: 4, mimic: 2 }); // (the twelfth: the Endless Halls' store, 2026-11-21)
     expect(chestById('gorge-head')?.kind).toBe('hoard');
     expect(chestById('nowhere')).toBeUndefined();
   });
