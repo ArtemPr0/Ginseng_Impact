@@ -3869,21 +3869,23 @@ export class CombatSystem {
    * The host's word on this player's blow on a rival: `dmg` landed (the number shows over them now), or a spawn
    * shield took it ("SHIELD").
    */
-  pvpLanded(victim: number, dmg: number, shield: boolean): void {
+  pvpLanded(victim: number, dmg: number, shield: boolean, dodged = false): void {
     const e = this.enemies.find((x) => x.rival === victim);
     if (!e) return;
     const at = new Vector3(e.pos.x, e.pos.y + 2, e.pos.z);
     if (shield) { this.showNumber(at, 'SHIELD', 0x7fe8ff, false, e.id); this.fx.flash(at, _col.set(0x7fe8ff), 1); return; }
+    // (They rolled through it: the host's word, so the attacker knows why nothing came off.)
+    if (dodged) { this.showNumber(at, 'DODGE', 0xd8d8ff, false, e.id); return; }
     this.showNumber(at, dmg, 0xffffff, false, e.id);
   }
 
   /**
-   * A hit by another player (PvP), already tuned: straight off this hero's health. Every blow lands (a dodge's
-   * frames excepted): a tiny window after each hit swallowed volleys and two players at once (playtest 2026-11-20).
+   * A hit by another player (PvP), already tuned: straight off this hero's health. Every blow the host passes on
+   * lands: the host already judged the roll (from this hero's pose) and told the attacker it hit (the playtest of
+   * 2026-11-21: a whole second after a dodge refused here blows the attacker saw land). Only the fallen take none.
    */
   pvpHurt(dmg: number, kb: { x: number; z: number }, strength: number, by: string): boolean {
-    // (A dodge or a burst's opening still slips a blow, as against mobs.)
-    if (this.dodge || (this.burstCast && this.iframes > 0) || this.downed || this.hp.get(this.active.id)! <= 0) return false;
+    if (this.downed || this.hp.get(this.active.id)! <= 0) return false;
     const me = this.active;
     const hp = Math.max(0, this.hp.get(me.id)! - dmg);
     this.hp.set(me.id, hp);

@@ -10,6 +10,10 @@ export const PVP = {
   impact: 9,
   /** The arena's storm wall: share of max health per second outside. */
   storm: 0.1,
+  /** A roll's own frames (s from its start, seen in the victim's pose): a blow inside them slips by; after them every
+   *  blow lands, as the host decides (the playtest of 2026-11-21: blows that clearly hit did nothing for a second
+   *  after a dodge, though the attacker was told they landed). */
+  roll: 0.25,
   spells: { 'black-hole': 0.35, telekinesis: 0.5, 'blood-moon': 0.5, 'storm-tornado': 0.7 } as Record<string, number>,
 };
 

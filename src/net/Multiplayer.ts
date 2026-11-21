@@ -750,9 +750,9 @@ export class Multiplayer {
       matchChanged: () => {},
       over: (ms) => self.startVictory(ms),
       setHero: (i) => d.setHero(i),
-      pvpLanded(victim, dmg, shield) {
-        d.combat.pvpLanded(victim, dmg, shield);
-        if (!shield) self.hud.hitmark(false);
+      pvpLanded(victim, dmg, shield, dodged) {
+        d.combat.pvpLanded(victim, dmg, shield, dodged);
+        if (!shield && !dodged) self.hud.hitmark(false);
       },
       // One shared pile (co-op loot): the host's, thrown here as there; first grab keeps it (the host decides).
       netLoot(list) {

@@ -44,8 +44,8 @@ class FakeWorld implements NetWorld {
   arenaOn = false;
   overs = 0;
   readonly heroes: number[] = [];
-  readonly landed: Array<{ victim: number; dmg: number; shield: boolean }> = [];
-  pvpLanded(victim: number, dmg: number, shield: boolean): void { this.landed.push({ victim, dmg, shield }); }
+  readonly landed: Array<{ victim: number; dmg: number; shield: boolean; dodged?: boolean }> = [];
+  pvpLanded(victim: number, dmg: number, shield: boolean, dodged = false): void { this.landed.push(dodged ? { victim, dmg, shield, dodged } : { victim, dmg, shield }); }
   /** Out of an arena-only realm to the last spot in the world (here: a fixed one). */
   leaveArena(): void { this.me.zone = 'island'; this.me.x = 40; this.me.z = 40; this.log.push('leave arena'); }
   goTo(at: Pt, zone: string): void { this.me.x = at.x; this.me.z = at.z; this.me.zone = zone; this.log.push(`go ${zone}`); }
@@ -429,6 +429,40 @@ describe('PvP over the wire', () => {
     games[1].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
     run(400);
     expect(worlds[1].landed.at(-1)).toEqual({ victim: 0, dmg: 0, shield: true });
+  });
+
+  it('a blow that lands after the roll is done hurts; only the roll itself slips one, and the attacker sees DODGE (2026-11-21)', () => {
+    const { worlds, run, games } = party(1, 'ffa');
+    run(3600);
+    // The host rolled 0.3 s ago (the roll is over, the old 1 s window is not): the blow lands, as the attacker was told.
+    worlds[0].me.dg = 0.3;
+    games[1].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[0].pvps.length).toBe(1);
+    expect(worlds[1].landed.at(-1)).toEqual({ victim: 0, dmg: 80, shield: false });
+    // Mid-roll: nothing lands, and the attacker sees why.
+    worlds[0].me.dg = 0.05;
+    games[1].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[0].pvps.length).toBe(1);
+    expect(worlds[1].landed.at(-1)).toEqual({ victim: 0, dmg: 0, shield: false, dodged: true });
+  });
+
+  it('a guest who rolled is judged by the host from their pose: mid-roll slips, after it lands', () => {
+    const { worlds, run, games } = party(1, 'ffa');
+    run(3600);
+    // (Their pose with the roll in it reaches the host a moment later: the host ages it by that moment.)
+    worlds[1].me.dg = 0;
+    run(200);
+    games[0].pvp({ rival: 1 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[1].pvps.length).toBe(0);
+    expect(worlds[0].landed.at(-1)).toMatchObject({ victim: 1, dmg: 0, dodged: true });
+    worlds[1].me.dg = undefined;
+    run(200);
+    games[0].pvp({ rival: 1 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[1].pvps.length).toBe(1);
   });
 
   it('never lets teammates hurt each other in 2v2', () => {

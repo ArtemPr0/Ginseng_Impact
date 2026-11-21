@@ -166,8 +166,8 @@ export type GameMsg =
   | { t: 'pvp'; victim: number; dmg: number; kb: number; dir: [number, number]; spell: string; by?: number; el?: string | null; fire?: 1 }
   /** You were thrown (telekinesis, a grab) at this velocity. */
   | { t: 'fling'; victim: number; v: V3; by?: number; spell?: string }
-  /** Host → attacker: what their blow on `victim` did (dmg 0 + shield: a spawn shield took it). */
-  | { t: 'pvpack'; victim: number; dmg: number; shield?: 1 }
+  /** Host → attacker: what their blow on `victim` did (dmg 0 + shield: a spawn shield took it; + dodge: they rolled). */
+  | { t: 'pvpack'; victim: number; dmg: number; shield?: 1; dodge?: 1 }
   /** A player went down / died (by: slot, -1 the world) / was revived / respawned. */
   | { t: 'down'; slot: number; by: number; spell: string }
   | { t: 'revive'; slot: number; by: number }
