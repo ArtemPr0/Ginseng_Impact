@@ -3,6 +3,8 @@ import { shakeOffset } from './Shake';
 
 export interface CameraWorld {
   heightAt(x: number, z: number, y?: number): number;
+  /** A room's roof over (x, z) (Infinity in the open; bridges and arches are not roofs): the camera stays under it. */
+  roofAt?(x: number, z: number): number;
 }
 
 /** How fast the yaw eases toward a locked-on target (per second). */
@@ -59,6 +61,13 @@ export class ThirdPersonCamera {
     return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
   }
 
+  /** Moves the whole rig by (dx, dz) at once (the hero carried across the Endless Halls' seam): no easing after them. */
+  shift(dx: number, dz: number): void {
+    this.focus.x += dx; this.focus.z += dz;
+    this.desired.x += dx; this.desired.z += dz;
+    this.camera.position.x += dx; this.camera.position.z += dz;
+  }
+
   /**
    * Follows `target` (the hero's head). With `lock` (a locked-on enemy's middle) the yaw eases round until the camera
    * looks over the hero at it, so both stay framed; the mouse still turns the rig, the lock just keeps pulling back.
@@ -87,6 +96,9 @@ export class ThirdPersonCamera {
       this.focus.y + Math.sin(this.pitch) * this.distance,
       this.focus.z + Math.cos(this.yaw) * cp * this.distance,
     );
+    // Indoors under a ceiling (the Endless Halls), the arm stays below it: looking down never lifts the view out.
+    const roof = this.world.roofAt?.(this.focus.x, this.focus.z) ?? Infinity;
+    if (this.desired.y > roof - 0.3) this.desired.y = Math.max(this.focus.y, roof - 0.3);
     // Spring arm: march from the focus toward the desired position and stop before the height field blocks the view.
     const steps = 12;
     let t = 1;

@@ -355,6 +355,13 @@ export const MODELS: Record<string, ModelDef> = {
   octopus: stat('gerald-body.glb', 5, 'Big Gerald, the crowned octopus king round the drowned church (reborn 2026-11-21)'),
   'gerald-tentacle': stat('gerald-tentacle.glb', 9, 'one long teal-violet octopus tentacle with glowing cyan runes (Big Gerald\'s arms)'),
   // The Antlered Warden's lash (2026-11-21): whips burst up out of the ground along a lane.
+  // The Endless Halls (round 2 of the co-op playtest, 2026-11-21: the Backrooms, kept cobalt): Meshy pieces, instanced.
+  // The wall panel is 1.15:1, so 3.47 m tall makes it 4 m wide: two to each 8 m cell edge.
+  'halls-wall': stat('halls-wall.glb', 3.47, 'office wall panel in faded cobalt and violet chevron wallpaper, damp stains, pale baseboard (the Endless Halls)'),
+  'halls-light': stat('halls-light.glb', 1.3, 'square fluorescent ceiling panel, pale cyan diffuser in a rusty frame (the Endless Halls)'),
+  'halls-shelf': stat('halls-shelf.glb', 2.1, 'empty rusty metal store shelving, four bare shelves (the Endless Halls\' store)'),
+  'halls-exit': stat('halls-exit.glb', 2.7, 'office door in chevron wallpaper under a glowing green EXIT sign (the Endless Halls\' way out)'),
+  'halls-stop': stat('halls-stop.glb', 2.4, 'scratched graffiti-tagged red STOP sign on a metal pole (the Endless Halls)'),
   'whip-branch': stat('whip-branch.glb', 6, 'long gnarled black whip branch with thorns and faint blue cracks'),
   'jelly-lantern': stat('jelly-lantern.glb', 4.2, 'iron post with a hanging cage lantern holding a glowing jellyfish (DeVj-Z8POjl)'),
   'bottle-shelf': { ...stat('bottle-shelf.glb', 2.6, 'wooden shelves of glowing orange bottles (DeVj-Z8POjl)'), tint: 0x6a4a2c },

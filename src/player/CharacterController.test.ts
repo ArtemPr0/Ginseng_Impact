@@ -293,6 +293,33 @@ describe('stepController — swim', () => {
   });
 });
 
+describe('stepController — walls that meet a ceiling (the Endless Halls)', () => {
+  /** A 3.8 m wall at x in [3, 3.3] under a ceiling slab whose underside is 3.47 m everywhere: nothing on top to reach. */
+  const halls: WorldQuery = { heightAt: (x) => (x >= 3 && x <= 3.3 ? 3.8 : 0), ceilingAt: () => 3.47, roofAt: () => 3.47 };
+
+  it('walks into it and is blocked, never climbing it', () => {
+    const s = run({ ...idle(), move: { x: 1, z: 0 } }, 60 * 4, halls);
+    expect(s.mode).toBe('ground');
+    expect(s.pos.x).toBeLessThan(3);
+    expect(s.pos.y).toBeCloseTo(0);
+  });
+
+  it('a rock with a low overhang (its own underside) is still climbed: only a roof stops a climb', () => {
+    const ledge: WorldQuery = { heightAt: (x) => (x >= 3 ? 8 : 0), ceilingAt: () => 0.5 };
+    const s = run({ ...idle(), move: { x: 1, z: 0 } }, 60, ledge);
+    expect(s.mode).toBe('climb');
+  });
+
+  it('jumping at it does not grab it', () => {
+    const s = createControllerState({ x: 2.2, y: 0, z: 0 });
+    run({ ...idle(), move: { x: 1, z: 0 }, jump: true, jumpHeld: true }, 4, halls, s);
+    run({ ...idle(), move: { x: 1, z: 0 } }, 60 * 3, halls, s);
+    expect(s.mode).not.toBe('climb');
+    expect(s.pos.x).toBeLessThan(3);
+    expect(s.pos.y).toBeLessThan(0.1);
+  });
+});
+
 describe('stepController — vertical walls (landmark footprints)', () => {
   /** An 8 m block occupying x in [3, 40]. */
   const block: WorldQuery = { heightAt: (x) => (x >= 3 && x <= 40 ? 8 : 0) };

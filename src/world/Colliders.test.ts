@@ -108,3 +108,14 @@ describe('trunkFootprint — a tree is solid only at its trunk', () => {
     }
   });
 });
+
+describe('a ceiling (the Endless Halls\' drop ceiling, 2026-11-21)', () => {
+  it('stops rises under it, but is never ground: not for a climber, not for the camera', () => {
+    const w = new HeightWorld({ heightAt: () => 0 });
+    w.addCeiling(-10, -10, 10, 10, 3.47);
+    expect(w.ceilingAt(0, 0, 0)).toBeCloseTo(3.47);
+    expect(w.ceilingAt(20, 0, 0)).toBe(Infinity);
+    expect(w.heightAt(0, 0, 3)).toBe(0);
+    expect(w.heightAt(0, 0, 5)).toBe(0);
+  });
+});

@@ -76,3 +76,37 @@ describe('ThirdPersonCamera lock-on', () => {
     expect(wrap(tpc.yaw)).toBeCloseTo(0, 3);
   });
 });
+
+describe('the camera carried across the Endless Halls\' seam (2026-11-21)', () => {
+  it('shifted with the hero by a whole span, it frames them exactly as before: no glide, no jump', () => {
+    const tpc = new ThirdPersonCamera(new PerspectiveCamera(60, 16 / 9, 0.1, 500), { heightAt: () => -100 });
+    const hero = new Vector3(79, 0, 5);
+    for (let i = 0; i < 60; i++) tpc.update(hero, 1 / 60);
+    const before = tpc.camera.position.clone().sub(hero);
+    hero.x -= 80;
+    tpc.shift(-80, 0);
+    tpc.update(hero, 1 / 60);
+    const after = tpc.camera.position.clone().sub(hero);
+    expect(after.distanceTo(before)).toBeLessThan(0.05);
+  });
+});
+
+describe('the camera under a ceiling (the Endless Halls, 2026-11-21)', () => {
+  it('never rises through the ceiling, however steeply it looks down', () => {
+    const tpc = new ThirdPersonCamera(new PerspectiveCamera(60, 16 / 9, 0.1, 500), { heightAt: () => 0, roofAt: () => 3.47 });
+    tpc.pitch = 1.2;
+    const hero = new Vector3(0, 1.4, 0);
+    for (let i = 0; i < 120; i++) tpc.update(hero, 1 / 60);
+    expect(tpc.camera.position.y).toBeLessThan(3.47 - 0.2);
+  });
+});
+
+describe('the camera under a bridge or an arch (not a roof)', () => {
+  it('is not pulled down to the vault: only a room\'s roof holds it', () => {
+    const tpc = new ThirdPersonCamera(new PerspectiveCamera(60, 16 / 9, 0.1, 500), { heightAt: () => 0, ceilingAt: () => 2.6 } as never);
+    tpc.pitch = 0.6;
+    const hero = new Vector3(0, 1.4, 0);
+    for (let i = 0; i < 120; i++) tpc.update(hero, 1 / 60);
+    expect(tpc.camera.position.y).toBeGreaterThan(3);
+  });
+});

@@ -74,6 +74,8 @@ export interface WorldQuery {
   groundAt?(x: number, z: number): number;
   /** Underside of the lowest overhang above feet at `y` (a bridge deck), or Infinity. */
   ceilingAt?(x: number, z: number, y: number): number;
+  /** A room's roof over (x, z) (the Endless Halls' drop ceiling), or Infinity: walls running up into it are not climbed. */
+  roofAt?(x: number, z: number): number;
   /** Height of the water surface at (x, z), or null where there is no water. */
   waterAt?(x: number, z: number): number | null;
   /** Upward speed when feet land at height `y` on a springy surface (a mushroom cap), or null. */
@@ -106,6 +108,14 @@ function bumpCeiling(world: WorldQuery, s: ControllerState, startY: number): voi
   if (!world.ceilingAt || s.pos.y <= startY) return;
   const c = world.ceilingAt(s.pos.x, s.pos.z, startY);
   if (s.pos.y + HEAD > c) { s.pos.y = Math.max(startY, c - HEAD); if (s.vel.y > 0) s.vel.y = 0; }
+}
+
+/**
+ * True when the wall ahead at (x, z), whose top is `top`, leaves a hero room to stand on it: a wall running up into a
+ * ceiling (the Endless Halls' office walls under their drop ceiling) has nothing to climb onto, so it is not climbed.
+ */
+function roomOnTop(world: WorldQuery, x: number, z: number, top: number): boolean {
+  return !world.roofAt || top + HEAD <= world.roofAt(x, z);
 }
 
 export const CONTROLLER = {
@@ -398,7 +408,7 @@ export function stepController(s: ControllerState, input: ControllerInput, world
       // (On something built, a ramp or a bridge, the drop beside you is not a wall in front of you: only the step counts.)
       const steep = (ahead.g > CONTROLLER.walkableGradient && rise > 0.05 && !world.onDeck?.(nx, nz, oldY)) || rise > CONTROLLER.stepHeight;
       if (steep) {
-        if (wantsMove && s.stamina >= CONTROLLER.climbMinStamina) {
+        if (wantsMove && s.stamina >= CONTROLLER.climbMinStamina && roomOnTop(world, nx, nz, ground)) {
           // Stay at the base; climbing moves us from here.
           s.climbDir = { x: mx, z: mz };
           s.vel.x = s.vel.z = s.vel.y = 0;
@@ -449,7 +459,8 @@ export function stepController(s: ControllerState, input: ControllerInput, world
       s.vel.y = Math.max(s.vel.y, -CONTROLLER.maxFallSpeed);
       // A wall in the way: grab it when steering into it, otherwise bounce off it instead of landing on its top.
       if (blockedAhead(world, s.pos.x, s.pos.z, s.vel.x * dt, s.vel.z * dt, s.pos.y)) {
-        if (wantsMove && s.stamina > 0 && blockedAhead(world, s.pos.x, s.pos.z, mx * 0.4, mz * 0.4, s.pos.y)) {
+        if (wantsMove && s.stamina > 0 && blockedAhead(world, s.pos.x, s.pos.z, mx * 0.4, mz * 0.4, s.pos.y)
+          && roomOnTop(world, s.pos.x + mx * 0.4, s.pos.z + mz * 0.4, world.heightAt(s.pos.x + mx * 0.4, s.pos.z + mz * 0.4, s.pos.y + 50))) {
           s.climbDir = { x: mx, z: mz };
           s.vel.x = s.vel.z = s.vel.y = 0;
           s.yaw = Math.atan2(mz, mx);

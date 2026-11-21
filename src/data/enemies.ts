@@ -1,3 +1,4 @@
+import { HALLS_HAUNTS } from './chests';
 import type { BrainParams } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
 
@@ -576,6 +577,8 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   // the courtyard's walls.
   { kind: 'fish-guard', x: -1006, z: -60.5, exact: true, yaw: Math.PI / 2 }, { kind: 'fish-guard', x: -994, z: -60.5, exact: true, yaw: Math.PI / 2 },
   { kind: 'angler', x: -1000, z: -80, exact: true, yaw: Math.PI / 2 }, { kind: 'angler', x: -1000, z: -88, exact: true, yaw: Math.PI / 2 },
+  // The Endless Halls: something hooded walks its dark room and its graffiti room (round 2 of the co-op playtest).
+  ...HALLS_HAUNTS.map((h) => ({ kind: 'archway-shade' as const, x: h.x, z: h.z, exact: true })),
   // Big Gerald circles the drowned church behind the castle (Sunken.ts: the church at (-1000, -116)), 18 m out so his
   // arms (5 m) stay clear of its walls.
   { kind: 'octopus', x: -1018, z: -116, exact: true, patrol: [[-1018, -116], [-1012.7, -128.7], [-1000, -134], [-987.3, -128.7], [-982, -116], [-987.3, -103.3], [-1000, -98], [-1012.7, -103.3]] },

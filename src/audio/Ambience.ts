@@ -32,6 +32,8 @@ export const AIR: Record<string, Air> = {
   'lune-castle': { filter: 'lowpass', hz: 240, q: 0.5, gain: 0.03, bed: 'amb-hall', bedGain: 0.6 },
   pit: { filter: 'lowpass', hz: 420, q: 0.5, gain: 0.04, bed: 'amb-hall', bedGain: 0.4 },
   'castle-hall': { filter: 'lowpass', hz: 240, q: 0.5, gain: 0.03, bed: 'amb-hall', bedGain: 0.6 },
+  // The Endless Halls: the fluorescent hum (a narrow band round 120 Hz over the hall's room tone).
+  halls: { filter: 'bandpass', hz: 120, q: 4, gain: 0.05, bed: 'amb-hall', bedGain: 0.5 },
   'crypt-room': { filter: 'lowpass', hz: 220, q: 0.6, gain: 0.04, tick: { hz: 1500, every: 2.8, gain: 0.03, seconds: 0.09 }, bed: 'amb-cave', bedGain: 0.7 },
 };
 

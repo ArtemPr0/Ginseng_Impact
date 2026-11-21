@@ -301,6 +301,20 @@ export class HeightWorld implements WorldQuery {
       }
       if (bottom > y + 0.2 && bottom < c) c = bottom;
     }
+    for (const [x0, z0, x1, z1, cy] of this.ceilings) if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && cy > y + 0.2 && cy < c) c = cy;
+    return c;
+  }
+
+  /** Flat ceilings (x0, z0, x1, z1, y): they stop rises (ceilingAt) but are never ground (the Endless Halls). */
+  private readonly ceilings: Array<[number, number, number, number, number]> = [];
+  addCeiling(x0: number, z0: number, x1: number, z1: number, y: number): void {
+    this.ceilings.push([x0, z0, x1, z1, y]);
+  }
+
+  /** The lowest roof (addCeiling) over (x, z), or Infinity: only rooms have roofs, never a bridge or an arch. */
+  roofAt(x: number, z: number): number {
+    let c = Infinity;
+    for (const [x0, z0, x1, z1, cy] of this.ceilings) if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && cy < c) c = cy;
     return c;
   }
 
