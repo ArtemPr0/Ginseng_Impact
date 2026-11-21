@@ -70,6 +70,12 @@ class FakeWorld implements NetWorld {
   }
   fling(v: Pt): void { this.flings.push(v); }
   freeze(on: boolean): void { this.frozen = on; }
+  /** Held in another player's hand or mind (PvP): where, or null when let go. */
+  heldAt: Pt3 | null = null;
+  held(at: Pt3 | null): void { this.heldAt = at; }
+  /** A guest's throw of this host's mob, handed over (the host's carry flies it): [netId, v]. */
+  mobThrows: [number, Pt3][] = [];
+  throwMob(e: Enemy, v: Pt3): void { this.mobThrows.push([e.netId, v]); e.held = false; }
   readonly gear = new Map<number, number>();
   readonly wevs: string[] = [];
   worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null, from: number): void { this.wevs.push(`${from} ${k} ${st}${at ? ' ' + at.join(',') : ''}${zone ? ' ' + zone : ''}`); }
@@ -116,6 +122,11 @@ class FakeWorld implements NetWorld {
   over(): void { this.overs++; }
   reviving(_slot: number | null, t: number): void { this.revivingT = t; }
   /** The shared pile here (co-op loot): ids lying on this screen, and what this player got. */
+  /** The river boats' places here (co-op: the host's, followed by its friends). */
+  boatS: number[] = [];
+  boatsIn: number[][] = [];
+  boats(): number[] { return this.boatS; }
+  followBoats(s: number[]): void { this.boatsIn.push(s); }
   readonly lying = new Set<number>();
   readonly gotLoot: number[] = [];
   readonly lootIn: Array<{ id: number; d: unknown }> = [];
@@ -124,6 +135,7 @@ class FakeWorld implements NetWorld {
   lootTaken(id: number, mine: boolean): void { if (this.lying.delete(id) && mine) this.gotLoot.push(id); }
 }
 
+type Pt3 = { x: number; y: number; z: number };
 const nets = new WeakMap<FakeWorld, NetGame>();
 const net = (w: FakeWorld) => nets.get(w);
 
@@ -176,6 +188,15 @@ describe('co-op over the wire', () => {
     run(400);
     expect(worlds[1].lying.size + worlds[2].lying.size).toBe(0);
     expect(worlds[1].gotLoot).toEqual([7]);
+  });
+
+  it('the host\'s river boats are where its friends\' are: their places on the river go out, the guests follow', () => {
+    const { worlds, run } = party(1);
+    worlds[0].boatS = [123.4, 401.9];
+    worlds[1].boatS = [7, 9];
+    run(1500);
+    expect(worlds[1].boatsIn.at(-1)).toEqual([123.4, 401.9]);
+    expect(worlds[0].boatsIn).toEqual([]);
   });
 
   it('a grab of something the host no longer has (a new host, gone from its world) is cleared off the asker\'s screen', () => {
@@ -317,6 +338,33 @@ describe('co-op over the wire', () => {
     games[1].puppet(gm, 1 / 60);
     expect(gm.pos.x).toBeCloseTo(20, 0);
     expect(gm.brain.state).toBe('chase');
+  });
+
+  it('a guest\'s grab on the host\'s mob: the host holds it where the guest\'s fist is, then flies the throw (2026-11-21)', () => {
+    const { worlds, run, games } = party(1);
+    const hm = fakeMob(7, 10, 10);
+    worlds[0].enemies.push(hm);
+    const gm = fakeMob(7, 10, 10);
+    worlds[1].enemies.push(gm);
+    games[1].holdMob(gm, { x: 11, y: 1.2, z: 10 });
+    run(200);
+    expect(hm.held).toBe(true);
+    expect(hm.pos).toEqual({ x: 11, y: 1.2, z: 10 });
+    games[1].flingMob(gm, { x: 8, y: 5, z: 0 }, { x: 11.5, y: 1.3, z: 10 });
+    run(200);
+    expect(worlds[0].mobThrows).toEqual([[7, { x: 8, y: 5, z: 0 }]]);
+    expect(hm.pos).toEqual({ x: 11.5, y: 1.3, z: 10 });
+  });
+
+  it('a host mob a guest stopped holding (no throw: the guest left, dropped it) is let go after 0.6 s', () => {
+    const { worlds, run, games } = party(1);
+    const hm = fakeMob(7, 10, 10);
+    worlds[0].enemies.push(hm);
+    games[1].holdMob(fakeMob(7, 10, 10), { x: 11, y: 1.2, z: 10 });
+    run(200);
+    expect(hm.held).toBe(true);
+    run(800);
+    expect(hm.held).toBe(false);
   });
 
   it('resolves a guest\'s blow on the host\'s mob and tells every machine it died (loot for those near)', () => {
@@ -533,6 +581,31 @@ describe('PvP over the wire', () => {
     run(400);
     expect(worlds[1].flings).toEqual([{ x: 20, y: 8, z: 0 }]);
     expect(host.matchState?.p[0].longestThrow).toBeGreaterThan(0);
+  });
+
+  it('a rival held in another player\'s hand is pinned there on their own screen, and let go when thrown (2026-11-21)', () => {
+    const { worlds, run, games } = party(1, 'ffa');
+    run(3600);
+    const rival = { rival: 1 } as unknown as Enemy;
+    games[0].hold(rival, { x: 3, y: 2.5, z: 4 });
+    run(300);
+    expect(worlds[1].heldAt).toEqual({ x: 3, y: 2.5, z: 4 });
+    games[0].hold(rival, { x: 3.5, y: 2.6, z: 4 });
+    run(300);
+    expect(worlds[1].heldAt).toEqual({ x: 3.5, y: 2.6, z: 4 });
+    games[0].fling(rival, { x: 12, y: 6, z: 0 });
+    run(300);
+    expect(worlds[1].heldAt).toBeNull();
+    expect(worlds[1].flings.at(-1)).toEqual({ x: 12, y: 6, z: 0 });
+  });
+
+  it('a guest can hold the host, and a teammate in 2v2 is never held', () => {
+    const { worlds, run, games } = party(3, 'duo', { teams: [0, 1, 0, 1] });
+    run(3600);
+    games[1].hold({ rival: 0 } as unknown as Enemy, { x: 1, y: 2, z: 1 });
+    games[2].hold({ rival: 0 } as unknown as Enemy, { x: 9, y: 2, z: 9 });
+    run(300);
+    expect(worlds[0].heldAt).toEqual({ x: 1, y: 2, z: 1 });
   });
 
   it('one life a round: the dead stay down until the round ends, then everyone is back at a spawn, full health', () => {

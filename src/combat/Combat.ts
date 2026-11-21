@@ -298,3 +298,16 @@ export class ComboTracker {
     return hit;
   }
 }
+
+/** A boss in the fight (`boss`) seen for the first time in two minutes: its name card, its roar, the ground shaking. */
+export function bossFirstSight(boss: boolean, now: number, metAt: number | undefined): boolean {
+  return boss && now - (metAt ?? -Infinity) > 120;
+}
+
+/** How near this hero a mob's fight must be to be this hero's (its music, the boss bar, the name card). */
+export const FIGHT_NEAR = 70;
+
+/** Whether a mob at `mob` fighting someone is this hero's fight (co-op: a friend's fight far away is not). */
+export function fightHere(mob: { x: number; z: number }, hero: { x: number; z: number }): boolean {
+  return Math.hypot(mob.x - hero.x, mob.z - hero.z) < FIGHT_NEAR;
+}

@@ -145,6 +145,9 @@ export class RemotePlayer {
     // Riding along on the carriage: on its seat as this screen has it (their pose trails it by the net's delay).
     const seat = (p.gr ?? 0) & GEAR.RIDE ? this.h.rideSeat?.(s.x, s.z) ?? null : null;
     if (seat) { this.at.x = seat.x; this.at.y = seat.y; this.at.z = seat.z; this.at.yaw = seat.yaw; }
+    // Held in this player's fist or mind (PvP): where the grip has them, not their pose a moment behind it.
+    const gripped = !!this.rival?.held;
+    if (gripped) { this.at.x = this.rival!.pos.x; this.at.y = this.rival!.pos.y; this.at.z = this.rival!.pos.z; }
     rig.root.position.set(this.at.x, this.at.y, this.at.z);
     rig.root.rotation.y = yawToRotation(this.at.yaw);
     const ground = this.h.heightAt(s.x, s.z, s.y + 0.5);
@@ -176,11 +179,11 @@ export class RemotePlayer {
     if (p.mode === 'ground') rig.slope(0, 0, s.yaw, speed, dt);
     else rig.slope(null, 0, s.yaw, 0, dt);
     rig.animate(pose, dt);
-    if (!seat) rig.plantFeet((x, z, y) => this.h.heightAt(x, z, y), dt);
+    if (!seat && !gripped) rig.plantFeet((x, z, y) => this.h.heightAt(x, z, y), dt);
     this.drawGear(p, s, rig, zone, spectating, dt);
     this.caster?.update(dt);
     if (this.rival) {
-      this.rival.pos.x = s.x; this.rival.pos.y = s.y; this.rival.pos.z = s.z;
+      if (!gripped) { this.rival.pos.x = s.x; this.rival.pos.y = s.y; this.rival.pos.z = s.z; }
       this.rival.yaw = s.yaw;
       this.rival.hp = this.alive ? Math.max(1, p.hp) : 0;
       if (!this.alive && this.rival.alive) this.rival.brain.state = 'dead';

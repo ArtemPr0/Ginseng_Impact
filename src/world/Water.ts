@@ -223,6 +223,9 @@ export function riverSamples(step = 3): Array<{ x: number; z: number; tx: number
 
 let riverLength = 0;
 /** Position along the river at arc length `s` (wraps). */
+/** The river's length along its polyline (metres): where riverPoint wraps. */
+export function riverTotal(): number { return riverLength || (riverLength = riverSamples(3).at(-1)!.u); }
+
 export function riverPoint(s: number): { x: number; z: number; yaw: number } {
   // (Measured once: boats ask every frame.)
   const total = riverLength || (riverLength = riverSamples(3).at(-1)!.u);

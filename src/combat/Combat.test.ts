@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CAST_BODIES, CastCharge, ComboTracker, Cooldown, CRIT_CHANCE, CRIT_MULT, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius,
   LOCK_RANGE, lockHolds, LockOn, PATCH_DROP, patchHeight, PIERCE_STOP, pickLockTarget, pierceStop, RIDE_DROP, RIDE_UP, rideBase, rollHit,
-  UNLOCK_RANGE,
+  UNLOCK_RANGE, bossFirstSight, fightHere, FIGHT_NEAR,
 } from './Combat';
 
 describe('computeDamage', () => {
@@ -401,5 +401,22 @@ describe('lock-on', () => {
     v.alive = false;
     lock.update(hero);
     expect(lock.target).toBeNull();
+  });
+});
+
+describe('the first sight of a boss (its name card and roar), on every screen (2026-11-21)', () => {
+  it('introduces a boss in the fight once, then not again for two minutes', () => {
+    expect(bossFirstSight(true, 10, undefined)).toBe(true);
+    expect(bossFirstSight(true, 60, 10)).toBe(false);
+    expect(bossFirstSight(true, 140, 10)).toBe(true);
+    expect(bossFirstSight(false, 140, undefined)).toBe(false);
+  });
+});
+
+describe('a fight here (music, the boss bar, the name card): only mobs near this hero (co-op, 2026-11-21)', () => {
+  it('a mob fighting a friend far away is not this hero\'s fight', () => {
+    expect(fightHere({ x: 0, z: 0 }, { x: 20, z: 30 })).toBe(true);
+    expect(fightHere({ x: 0, z: -980 }, { x: 0, z: 40 })).toBe(false);
+    expect(fightHere({ x: 0, z: 0 }, { x: FIGHT_NEAR - 1, z: 0 })).toBe(true);
   });
 });

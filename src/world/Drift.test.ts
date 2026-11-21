@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { settleSpin, steerHeading } from './Drift';
+import { chaseDrift, settleSpin, steerHeading } from './Drift';
 
 const TAU = Math.PI * 2;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -24,5 +24,22 @@ describe('a drifting boat keeps its bow downstream', () => {
     for (let i = 0; i < 600; i++) h = steerHeading(h, 1, 1 / 60);
     expect(h).toBeCloseTo(1, 3);
     expect(Math.abs(wrap(steerHeading(TAU + 0.5, 0.5, 1 / 60) - 0.5))).toBeLessThan(1e-6);
+  });
+});
+
+describe('boats keep together on every screen (co-op: two friends in one boat, 2026-11-21)', () => {
+  const L = 1000;
+  it('eases toward the host\'s place on the river, at most a little faster than the current', () => {
+    let s = 100;
+    for (let i = 0; i < 60; i++) s = chaseDrift(s, 104, L, 1 / 60);
+    expect(s).toBeGreaterThan(100.5);
+    expect(s).toBeLessThan(104.01);
+  });
+  it('jumps there when far behind (a late joiner, a long pause)', () => {
+    expect(chaseDrift(100, 300, L, 1 / 60)).toBe(300);
+  });
+  it('the short way round where the river wraps to its source', () => {
+    const s = chaseDrift(998, 2, L, 1);
+    expect(s).toBeGreaterThan(998);
   });
 });

@@ -24,7 +24,7 @@ import { surface } from '../render/Materials';
 import type { Sky } from '../render/Sky';
 import type { Hud } from '../ui/Hud';
 import { glowSprite } from '../render/Glow';
-import { CastCharge, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
+import { bossFirstSight, CastCharge, fightHere, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
 import { ELEMENT_COLOR, REACTIONS, applyElement, type Element, type ReactionId } from './Elements';
 import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type Mark } from './Enemy';
 import { AttackTokens } from './EnemyBrain';
@@ -431,6 +431,11 @@ export interface CombatNet {
   puppet(e: Enemy, dt: number): void;
   hit(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, element: Element | null, heavy: boolean, crit: boolean, at: Vector3): void;
   pvp(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, spell: string, element: Element | null): void;
+  /** Holding rival `e` (Aldric's fist, Orlan's mind) at `at`: their own game pins them there. */
+  hold(e: Enemy, at: { x: number; y: number; z: number }): void;
+  /** A guest holding / throwing the host's mob `e`: the host pins it at the grip, then flies the throw. */
+  holdMob(e: Enemy, at: { x: number; y: number; z: number }): void;
+  flingMob(e: Enemy, v: { x: number; y: number; z: number }, at: { x: number; y: number; z: number }): void;
   killed(e: Enemy, by: number): void;
   /** Rolls for a kill's shared pile (one per player near it), and the pile sent to every guest (host). */
   lootRolls(e: Enemy): number;
@@ -819,6 +824,18 @@ export class CombatSystem {
 
   /** A burst's opening, when nothing lands on its caster (sent in the pose: the host judges PvP blows by it). */
   get burstGuard(): boolean { return !!this.burstCast && this.iframes > 0; }
+
+  /** The first sight of a boss is an event: its name, its roar, the ground shaking. Not again for two minutes. */
+  private meetBoss(e: Enemy, boss: boolean): void {
+    if (bossFirstSight(boss, this.time, this.bossMet.get(e.id))) {
+      this.d.hud.bossIntro(e.def.name, e.def.title ?? '');
+      this.d.audio.roar();
+      this.d.onShake?.(0.7);
+      this.d.onPulse?.(0.5);
+      this.fx.dust(_v.set(e.pos.x, e.pos.y, e.pos.z), 2.4);
+    }
+    if (boss) this.bossMet.set(e.id, this.time);
+  }
 
   /** The burst in progress (the rig animates the cyclone's pour and spin from it). */
   get burstState(): { kind: BurstKind; t: number } | undefined {
@@ -1311,15 +1328,25 @@ export class CombatSystem {
       // blast): the throw goes to their game instead.
       if (e.rival >= 0) {
         if (e.thrown) { this.net?.fling(e, { x: e.thrown.vx, y: e.thrown.vy, z: e.thrown.vz }); e.thrown = null; e.onThrownLand = undefined; }
+        else if (e.held) this.net?.hold(e, e.pos);
         continue;
       }
       // A guest's view of the host's mob: drawn from the host's snapshots, no AI here.
       if (guest && e.netId >= 0) {
-        this.net!.puppet(e, dt);
-        const boss = !!e.def.boss && e.aggro && e.alive;
+        // In this hero's fist or mind: where the grip has it (the host is told); thrown: the host flies it.
+        if (this.carry.holds(e)) this.net!.holdMob(e, e.pos);
+        else {
+          if (e.thrown) { this.net!.flingMob(e, { x: e.thrown.vx, y: e.thrown.vy, z: e.thrown.vz }, e.pos); e.thrown = null; e.onThrownLand = undefined; }
+          this.net!.puppet(e, dt);
+        }
+        // (Only a fight near this hero is this screen's: a friend's far away has no music or boss bar here. A friend's
+        // boss met here gets its name card and roar on this screen too.)
+        const here = fightHere(e.pos, this.d.controller.pos);
+        const boss = !!e.def.boss && e.aggro && e.alive && here;
         bossFight ||= boss;
+        this.meetBoss(e, boss);
         if (boss) bossNear = bossNear ?? e;
-        anyAggro ||= e.aggro;
+        anyAggro ||= e.aggro && here;
         continue;
       }
       // Turned on its own by Orlan's smoke: it goes for another mob (and cannot see the hero at all).
@@ -1334,19 +1361,13 @@ export class CombatSystem {
       this.warnWindup(e, foe !== null);
       // (The moon-shell snail never turns on you: its bar shows once it is wounded and you are near it.)
       const wounded = e.def.body === 'proxy' && e.hp < e.def.maxHp * e.hpScale && Math.hypot(e.pos.x - this.d.controller.pos.x, e.pos.z - this.d.controller.pos.z) < 40;
-      const boss = !!e.def.boss && (e.aggro || wounded) && e.alive;
+      // (Co-op: a mob after a friend far away is their fight, not this screen's music or boss bar.)
+      const here = fightHere(e.pos, this.d.controller.pos);
+      const boss = !!e.def.boss && (e.aggro || wounded) && e.alive && here;
       bossFight ||= boss;
-      // The first sight of a boss is an event: its name, its roar, the ground shaking. Not again for two minutes.
-      if (boss && this.time - (this.bossMet.get(e.id) ?? -Infinity) > 120) {
-        d.hud.bossIntro(e.def.name, e.def.title ?? '');
-        d.audio.roar();
-        d.onShake?.(0.7);
-        d.onPulse?.(0.5);
-        this.fx.dust(_v.set(e.pos.x, e.pos.y, e.pos.z), 2.4);
-      }
-      if (boss) this.bossMet.set(e.id, this.time);
+      this.meetBoss(e, boss);
       if (foe) { if (action) this.brawlHit(e, foe); continue; }
-      anyAggro ||= e.aggro && e.status.confuse <= 0;
+      anyAggro ||= e.aggro && e.status.confuse <= 0 && here;
       if (boss) bossNear = bossNear ?? e;
       if (action?.kind === 'melee') this.meleeBlow(e);
       else if (action?.kind === 'boss') this.bossAction(e, action.attack);
@@ -3849,7 +3870,7 @@ export class CombatSystem {
   addRival(slot: number, name: string, maxHp: number, radius: number, height: number): Enemy {
     // (speed > 0: throws, hooks and lifts take a player too; a rival never walks by itself, its pose moves it.)
     const def = { ...ENEMY_DEFS.moonsnail, kind: 'moonsnail' as EnemyKind, name, title: undefined, maxHp, def: PLAYER_DEF, atk: 0, bodyRadius: radius, height, speed: 4,
-      boss: false, passive: true, neutral: false, body: 'proxy' as const, respawn: 1e9, drops: [], shards: [0, 0] as [number, number], voices: undefined };
+      boss: false, passive: true, neutral: false, body: 'proxy' as const, player: true, respawn: 1e9, drops: [], shards: [0, 0] as [number, number], voices: undefined };
     const e = new Enemy(def as EnemyDef, { x: 0, z: 0 }, this.d.world);
     e.rival = slot;
     e.netId = -1;

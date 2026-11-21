@@ -18,3 +18,14 @@ export function steerHeading(heading: number, target: number, dt: number): numbe
   const step = Math.sign(d) * Math.min(Math.abs(d), Math.max(Math.abs(d) * dt * 2.5, dt * 0.2), dt * 1.5);
   return heading + step;
 }
+
+/**
+ * Co-op: a boat's place along the river (`s`, metres) eased toward the host's (`target`), so friends ride the same boat
+ * on every screen. The short way round a river of length `total`; more than 20 m off it jumps (a late joiner).
+ */
+export function chaseDrift(s: number, target: number, total: number, dt: number): number {
+  let d = (((target - s) % total) + total) % total;
+  if (d > total / 2) d -= total;
+  if (Math.abs(d) > 20) return target;
+  return s + Math.sign(d) * Math.min(Math.abs(d), dt * 2.5);
+}

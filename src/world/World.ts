@@ -22,7 +22,7 @@ import { cobbleSpots, floraSet, ringSpots, type FloraSet, type Placement } from 
 import { orchardSpots } from './Footprints';
 import { Grass } from './Grass';
 import type { Landmark } from './Landmarks';
-import { modelLandmark, type ModelLandmark, riverDrifter, walkerLandmark } from './ModelLandmark';
+import { type DriftPlace, modelLandmark, type ModelLandmark, riverDrifter, walkerLandmark } from './ModelLandmark';
 import { breakKindOf } from './BreakKinds';
 import { placeSnail, snailSolid } from './SnailShape';
 import { Breakables, type BreakTarget } from './Breakables';
@@ -128,7 +128,8 @@ const _flash = new Color();
 let snailTarget: Vector3 | null = null;
 
 /** A river boat (its moving root) and the two knights rowing it. */
-export interface Boat { root: Group; rowers: Rig[] }
+/** A river boat: rowed by two knights, its place on the river shared in co-op (`drift`). */
+export interface Boat { root: Group; rowers: Rig[]; drift?: DriftPlace }
 
 /** Glints on Goldgrin's brother's diamond grills: a few sharp twinkles at his mouth, livelier while he talks. */
 function grillSparkle(npc: Npc): { group: Group; update(dt: number): void } {
@@ -730,7 +731,7 @@ export class World {
       const base = boat.update!;
       boat.update = (dt, player) => { base(dt, player); for (const r of rowers) r.animate({ mode: 'ground', speed: 0, pose: 'row' }, dt); };
       this.place(boat);
-      const b: Boat = { root: boat.root, rowers };
+      const b: Boat = { root: boat.root, rowers, drift: boat.drift };
       this.boats.push(b);
       // Swim or wade up to a boat and climb in (main.ts seats you between the rowers).
       const at = new Vector3();

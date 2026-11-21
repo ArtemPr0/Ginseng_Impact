@@ -86,6 +86,9 @@ export interface MpDeps {
   gear(): number;
   /** Seconds left of this hero's dream (0: not dreaming). */
   dreamLeft(): number;
+  /** The river boats' places along the river, and following the host's (co-op: one boat for two). */
+  boats?(): number[];
+  followBoats?(s: number[]): void;
   /** Where a friend riding along near (x, z) sits on this screen's carriage, or null (RemoteHost.rideSeat). */
   rideSeat(x: number, z: number): { x: number; y: number; z: number; yaw: number } | null;
   /** A fresh copy of what a friend's hero wears (null until its model has loaded). The fungus is the source model. */
@@ -110,6 +113,9 @@ export class Multiplayer {
   private name: string;
   private readonly remotes = new Map<number, RemotePlayer>();
   private frozenAt: Pt | null = null;
+  /** Held in a rival's hand or mind (PvP): pinned there until thrown, or the holds stop coming (0.6 s). */
+  private heldAt: Pt | null = null;
+  private heldUntil = 0;
   private board = false;
   private hostTries = 0;
   private lastPhase = '';
@@ -348,6 +354,7 @@ export class Multiplayer {
     for (const r of this.remotes.values()) this.dropRemote(r);
     this.remotes.clear();
     this.frozenAt = null;
+    this.heldAt = null;
     this.session = null;
     this.net = null;
     this.hud.match(null);
@@ -425,6 +432,16 @@ export class Multiplayer {
       if (dmg > 0 && ms?.phase === 'live' && me && !me.shield && !me.spectator) this.d.combat.pvpHurt(dmg, { x: 0, z: 0 }, 0, 'a throw');
     }
     if (this.frozenAt) { c.pos.x = this.frozenAt.x; c.pos.z = this.frozenAt.z; c.vel.x = 0; c.vel.z = 0; }
+    if (this.heldAt) {
+      if (performance.now() > this.heldUntil || !this.net?.versus) this.heldAt = null;
+      else {
+        // (Eased onto the grip: holds come ten times a second, the hand moves between them.)
+        const h = this.heldAt, k = Math.min(1, dt * 14);
+        c.pos.x += (h.x - c.pos.x) * k; c.pos.y += (h.y - c.pos.y) * k; c.pos.z += (h.z - c.pos.z) * k;
+        c.vel.x = c.vel.y = c.vel.z = 0;
+        c.mode = 'air';
+      }
+    }
   }
 
   render(dt: number): void {
@@ -687,6 +704,8 @@ export class Multiplayer {
         c.flungGravity = 1;
       },
       freeze(on) { self.frozenAt = on ? { x: c.pos.x, y: c.pos.y, z: c.pos.z } : null; },
+      held(at) { self.heldAt = at; self.heldUntil = performance.now() + 600; },
+      throwMob(e, v) { d.combat.carry.launch(e, v); },
       remotePose(slot, p) {
         const r = self.remote(slot);
         r.push(p);
@@ -777,6 +796,8 @@ export class Multiplayer {
         return true;
       },
       lootTaken(id, mine) { d.combat.loot.taken(id, mine); },
+      boats: () => d.boats?.() ?? [],
+      followBoats: (b) => d.followBoats?.(b),
       reviving(slot, t) {
         if (slot === null) return;
         // (setInteract writes HTML: a player's name is escaped.)
@@ -869,11 +890,15 @@ export class BotWorld implements NetWorld {
   pvpHurt(dmg: number): boolean { this.pvpTaken.push(dmg); this.hp -= dmg; return true; }
   fling(): void {}
   freeze(): void {}
+  held(): void {}
+  throwMob(): void {}
   setHero(): void {}
   pvpLanded(): void {}
   netLoot(): void {}
   lootAsked(): boolean { return false; }
   lootTaken(): void {}
+  boats(): number[] { return []; }
+  followBoats(): void {}
   remotePose(slot: number, p: PoseMsg): void { this.at.set(slot, { x: p.x, y: p.y, z: p.z }); }
   remoteGone(): void {}
   remoteCast(): void {}
