@@ -8,6 +8,7 @@ import type { Enemy } from '../combat/Enemy';
 import { LoopbackHub } from './Transport';
 import { Session } from './Session';
 import { NetGame, REVIVE_HOLD, REVIVE_KEY, type LocalPose, type NetWorld } from './NetGame';
+import { GEAR } from './Protocol';
 import type { GameMode } from './Protocol';
 
 type Pt = { x: number; y: number; z: number };
@@ -45,6 +46,9 @@ class FakeWorld implements NetWorld {
   readonly heroes: number[] = [];
   readonly landed: Array<{ victim: number; dmg: number; shield: boolean }> = [];
   pvpLanded(victim: number, dmg: number, shield: boolean): void { this.landed.push({ victim, dmg, shield }); }
+  /** Out of an arena-only realm to the last spot in the world (here: a fixed one). */
+  leaveArena(): void { this.me.zone = 'island'; this.me.x = 40; this.me.z = 40; this.log.push('leave arena'); }
+  goTo(at: Pt, zone: string): void { this.me.x = at.x; this.me.z = at.z; this.me.zone = zone; this.log.push(`go ${zone}`); }
   setHero(i: number): void { this.heroes.push(i); }
   revivingT = 0;
 
@@ -66,7 +70,10 @@ class FakeWorld implements NetWorld {
   }
   fling(v: Pt): void { this.flings.push(v); }
   freeze(on: boolean): void { this.frozen = on; }
-  remotePose(slot: number, p: { x: number; y: number; z: number; hp: number }): void { this.remotes.set(slot, { x: p.x, y: p.y, z: p.z, hp: p.hp }); }
+  readonly gear = new Map<number, number>();
+  readonly wevs: string[] = [];
+  worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null, from: number): void { this.wevs.push(`${from} ${k} ${st}${at ? ' ' + at.join(',') : ''}${zone ? ' ' + zone : ''}`); }
+  remotePose(slot: number, p: { x: number; y: number; z: number; hp: number; gr?: number }): void { this.remotes.set(slot, { x: p.x, y: p.y, z: p.z, hp: p.hp }); this.gear.set(slot, p.gr ?? 0); }
   remoteGone(slot: number): void { this.remotes.delete(slot); this.log.push(`gone ${slot}`); }
   remoteCast(slot: number, m: { hero: string }): void { this.log.push(`cast ${slot} ${m.hero}`); }
   remoteShot(): void { this.log.push('shot'); }
@@ -135,6 +142,76 @@ function party(n: number, mode: GameMode = 'coop', opts: { teams?: Array<0 | 1> 
 }
 
 describe('co-op over the wire', () => {
+  it('puts the crown back on the keeper and Croak down where they stood when the friend who had them leaves', () => {
+    const { worlds, games, run, sessions } = party(2);
+    worlds[1].me.x = 12; worlds[1].me.z = 9;
+    games[1].worldEvent('crown', 'hero');
+    games[1].worldEvent('croak', 'bagged');
+    run(400);
+    sessions[1].leave();
+    run(3000);
+    for (const w of [worlds[0], worlds[2]]) {
+      expect(w.wevs).toContain('1 crown keeper');
+      expect(w.wevs.find((e) => e.startsWith('1 croak out'))).toMatch(/^1 croak out 12,0,9,0$/);
+    }
+  });
+
+  it('shows everyone a friend\'s world events (Croak bagged, the crown taken), and a late joiner the latest of each (2026-11-21)', () => {
+    const { worlds, games, run, hub } = party(2);
+    games[1].worldEvent('croak', 'bagged');
+    games[2].worldEvent('crown', 'hero');
+    run(400);
+    expect(worlds[0].wevs).toEqual(['1 croak bagged', '2 crown hero']);
+    expect(worlds[2].wevs).toEqual(['1 croak bagged']);
+    expect(worlds[1].wevs).toEqual(['2 crown hero']);
+    games[1].worldEvent('croak', 'out', [4, 1, 5, 0.5], 'galaxy');
+    run(400);
+    expect(worlds[0].wevs.at(-1)).toBe('1 croak out 4,1,5,0.5 galaxy');
+    const now = () => hub.now;
+    const late = new FakeWorld(now, 0, 0);
+    const s = new Session({ transport: hub.connect('L', 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'Late', hero: 2, rank: 1 }, now });
+    const g = new NetGame(s, late);
+    s.onStart((info) => g.begin(info));
+    for (let t = 0; t < 2000; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of [...games, g]) x.update(1 / 60); }
+    expect(late.wevs.sort()).toEqual(['1 croak out 4,1,5,0.5 galaxy', '2 crown hero']);
+  });
+
+  it('carries what each hero has on (the fungus walk, the sack, the crown, a ride) in the pose (2026-11-21)', () => {
+    const { worlds, run } = party(1);
+    worlds[1].me.gr = GEAR.FUNGUS | GEAR.SACK;
+    run(400);
+    expect(worlds[0].gear.get(1)).toBe(GEAR.FUNGUS | GEAR.SACK);
+    worlds[1].me.gr = 0;
+    run(400);
+    expect(worlds[0].gear.get(1)).toBe(0);
+  });
+
+  it('starting co-op after a match in the Pit brings everyone out of it, together at the host (2026-11-21)', () => {
+    const { worlds, sessions, run } = party(1, 'ffa');
+    for (const w of worlds) w.me.zone = 'pit';
+    sessions[0].toLobby(); run();
+    sessions[0].setMode('coop'); sessions[0].start(); run(2000);
+    expect(worlds[0].me.zone).toBe('island');
+    expect(worlds[1].me.zone).toBe('island');
+    expect(Math.hypot(worlds[1].me.x - worlds[0].me.x, worlds[1].me.z - worlds[0].me.z)).toBeLessThan(4);
+  });
+
+  it('a guest who comes back in (a refresh) standing in the Pit is brought to the host; one in the world stays put', () => {
+    const { worlds, run, hub, games } = party(1);
+    worlds[0].me.x = 70; worlds[0].me.z = 20;
+    run(400);
+    const now = () => hub.now;
+    const late = new FakeWorld(now, 0, 0);
+    late.me.zone = 'pit';
+    const s = new Session({ transport: hub.connect('L', 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'Late', hero: 2, rank: 1 }, now });
+    const g = new NetGame(s, late);
+    s.onStart((info) => g.begin(info));
+    for (let t = 0; t < 2500; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of [...games, g]) x.update(1 / 60); }
+    expect(late.me.zone).toBe('island');
+    expect(Math.hypot(late.me.x - 70, late.me.z - 20)).toBeLessThan(4);
+    expect(worlds[1].log).not.toContain('go island');
+  });
+
   it('gives guests the host\'s mob scale, so their boss bars measure against it (2026-11-21)', () => {
     const { worlds } = party(1);
     expect(worlds[0].scale).toBeCloseTo(1.6);

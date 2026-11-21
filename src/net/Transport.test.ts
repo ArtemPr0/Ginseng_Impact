@@ -74,3 +74,18 @@ describe('the loopback transport (tests and in-page bots)', () => {
     expect(err).toBe('not-found');
   });
 });
+
+describe('ready: the host end has its id and takes links (a migrated room starts only then)', () => {
+  it('a listening loopback end says so once, and late listeners hear it at once', async () => {
+    const { LoopbackHub } = await import('./Transport');
+    const hub = new LoopbackHub();
+    const t = hub.listen('ROOM');
+    let n = 0;
+    t.onReady(() => n++);
+    expect(n).toBe(0);
+    hub.advance(1);
+    expect(n).toBe(1);
+    t.onReady(() => n++);
+    expect(n).toBe(2);
+  });
+});

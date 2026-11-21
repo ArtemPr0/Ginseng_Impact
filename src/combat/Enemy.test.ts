@@ -235,3 +235,39 @@ describe('pickMark with the hero down (the playtest of 2026-11-21: bosses kept h
     expect(pickMark(1, 0, marks, 0, 10, true, 1, false)).toBe(0);
   });
 });
+
+describe('a solid appearing under a mob (the playtest of 2026-11-21: a skeleton stood on Orlan\'s head)', () => {
+  async function onTrunk() {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const { HeightWorld } = await import('../world/Colliders');
+    const w = new HeightWorld({ heightAt: () => 0 });
+    const e = new Enemy(ENEMY_DEFS.beast, { x: 0, z: 0 } as never, w);
+    for (let i = 0; i < 10; i++) e.update(0.02, [{ x: 0, y: 0, z: 40 }]);
+    // An Overgrowth trunk (4 m) springs up right under it.
+    const trunk = { kind: 'cyl' as const, x: 0.2, z: 0, r: 1.2, top: 4 };
+    w.moving.push(trunk);
+    return { e, trunk };
+  }
+  it('is never lifted onto it', async () => {
+    const { e } = await onTrunk();
+    let most = 0;
+    for (let i = 0; i < 90; i++) { e.update(0.02, [{ x: 0, y: 0, z: 40 }]); most = Math.max(most, e.pos.y); }
+    expect(most).toBeLessThan(1.3);
+  });
+  it('is pushed out of it, sideways', async () => {
+    const { e, trunk } = await onTrunk();
+    for (let i = 0; i < 30; i++) e.update(0.02, [{ x: 0, y: 0, z: 40 }]);
+    expect(Math.hypot(e.pos.x - trunk.x, e.pos.z - trunk.z)).toBeGreaterThan(trunk.r);
+  });
+  it('still climbs a step (a kerb, a stair) as before', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const { HeightWorld } = await import('../world/Colliders');
+    const w = new HeightWorld({ heightAt: () => 0 });
+    w.moving.push({ kind: 'cyl', x: 0, z: 0, r: 3, top: 0.6 });
+    const e = new Enemy(ENEMY_DEFS.beast, { x: 0, z: 0 } as never, w);
+    for (let i = 0; i < 60; i++) e.update(0.02, [{ x: 0, y: 0, z: 40 }]);
+    expect(e.pos.y).toBeGreaterThan(0.5);
+  });
+});

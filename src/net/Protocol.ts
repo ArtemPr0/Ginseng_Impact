@@ -27,6 +27,10 @@ export const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 /** Pose flags. */
 export const POSE = { DOWN: 1, SHIELD: 2, BOUNTY: 4, SPECTATE: 8, DEAD: 16 } as const;
 
+/** What a hero has on, in its pose (`gr`), so every screen draws it (the playtest of 2026-11-21): Wren's fungus walk
+ *  growing under her, Croak in the sack, the crown worn, sitting in a ride (the cart, the boat). */
+export const GEAR = { FUNGUS: 1, SACK: 2, CROWN: 4, RIDE: 8 } as const;
+
 /**
  * A hero as its owner sees it, 20 times a second: where, how it moves, what its body is doing (the Rig's pose
  * fields, ages in seconds at `ts`), its health. Optional fields are left out when idle.
@@ -50,6 +54,8 @@ export interface PoseMsg {
   rk?: number; gl?: number;
   /** The winner's victory: their emote, and Orlan's float (metres). */
   em?: 'cheer' | 'dance'; lf?: number;
+  /** GEAR bits (left out when nothing is on). */
+  gr?: number;
 }
 
 export function roundPose(p: PoseMsg): PoseMsg {
@@ -71,6 +77,7 @@ export function roundPose(p: PoseMsg): PoseMsg {
   if (p.gl) o.gl = p.gl;
   if (p.em) o.em = p.em;
   if (p.lf) o.lf = r2(p.lf);
+  if (p.gr) o.gr = p.gr;
   return o;
 }
 
@@ -127,6 +134,9 @@ export type GameMsg =
   | { t: 'dig'; at: V3; r: number; d?: number; sc?: 'burnt' | 'frozen' }
   /** Host: a house (Breakables.keyOf) came down or stands again; everyone follows. */
   | { t: 'bstate'; k: string; st: 'rubble' | 'intact' }
+  /** A world event everyone must see (Croak into a sack, out at `at` = x, y, z, yaw in `zone`; the crown worn or back
+   *  on the keeper). `by`: whose it was, when the host replays it to a late joiner. */
+  | { t: 'wev'; k: string; st: string; at?: number[]; zone?: string | null; by?: number }
   /** A player's leaderboard (Board.share): their own line and the best they know; `ask`: send yours back. */
   | { t: 'board'; l: unknown[]; ask?: 1 }
   /** A house lifted whole (telekinesis), and where it was set down. */

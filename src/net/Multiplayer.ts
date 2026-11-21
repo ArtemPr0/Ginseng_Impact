@@ -20,6 +20,8 @@ import { ArenaRank } from './ArenaRank';
 import { NetGame, REVIVE_RANGE, type LocalPose, type NetWorld } from './NetGame';
 import { coopHpScale } from './Scaling';
 import { downedSelf, helpPing, helpPrompt } from './HelpSign';
+import { heirOf, MIGRATE_FOR, retryDelay } from './Migration';
+import { tabId } from './TabId';
 import { PeerTransport } from './PeerTransport';
 import { MODE_NAMES, NET_VERSION, type ArenaId, SLOT_COLORS, TEAM_COLORS, TEAM_NAMES, type GameMsgOf, type PoseMsg } from './Protocol';
 import { RemotePlayer } from './RemotePlayers';
@@ -77,6 +79,16 @@ export interface MpDeps {
   resume(): void;
   /** A PvP match starts (true) or ends: the game puts away what would get in the way (companions, guarded doors). */
   arenaOn?(on: boolean): void;
+  /** Out of an arena-only realm (the Pit) to the last world spot (main.ts: lastOutside, else the spawn). */
+  leaveArena(): void;
+  /** What this hero has on (Protocol GEAR bits): the fungus walk, Croak in the sack, the crown, a ride. */
+  gear(): number;
+  /** A fresh copy of what a friend's hero wears (null until its model has loaded). The fungus is the source model. */
+  gearModel(kind: 'fungus' | 'sack' | 'crown'): Object3D | null;
+  /** The terrain under (x, z), without colliders (a friend's fungus grows from it). */
+  groundAt(x: number, z: number): number;
+  /** A friend's world event, applied here (Croak, the crown). */
+  worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null): void;
 }
 
 
@@ -104,6 +116,14 @@ export class Multiplayer {
   private victory: { v: Victory; slot: number; ms: MatchState } | null = null;
   /** Dead in a round: whose fight the camera follows (Space for the next). */
   private watching = -1;
+
+  /** Something here every co-op friend must see (Croak into the sack or out of it, the crown taken or given back). */
+  worldEvent(k: string, st: string, at?: number[], zone?: string | null): void {
+    if (this.net && !this.net.versus) this.net.worldEvent(k, st, at, zone);
+  }
+
+  /** This tab in a room (a refresh comes back to its own slot; another tab is another player). */
+  private readonly tab = tabId(typeof sessionStorage === 'undefined' ? null : (() => { try { return sessionStorage; } catch { return null; } })());
 
   private joinHost(): void {
     const n = this.net;
@@ -139,6 +159,7 @@ export class Multiplayer {
     h.onRematch = () => this.net?.voteAgain();
     h.onToLobby = () => { this.session?.toLobby(); this.toLobby(); };
     h.onClose = () => { if (this.stage === 'home') this.error = ''; };
+    h.onBack = () => { if (this.playing) this.d.resume(); };
     const room = codeFromSearch(location.search);
     if (room) { this.code = room; this.hud.openLobby(); }
   }
@@ -174,7 +195,7 @@ export class Multiplayer {
   }
 
   private open(t: Transport, role: 'host' | 'guest', hostId?: string): void {
-    const s = new Session({ transport: t, role, host: hostId, ver: NET_VERSION, me: { name: this.name, hero: this.d.heroIndex(), rank: this.rank.rank }, now: () => performance.now() });
+    const s = new Session({ transport: t, role, host: hostId, ver: NET_VERSION, me: { name: this.name, hero: this.d.heroIndex(), rank: this.rank.rank, id: this.tab }, now: () => performance.now() });
     this.session = s;
     const n = new NetGame(s, this.world());
     this.net = n;
@@ -190,6 +211,7 @@ export class Multiplayer {
       n.begin(info);
       this.hud.closeLobby();
       this.hud.podium(null);
+      if (this.migrating) { this.stopMigration(); this.d.hud.announce(`Back in room ${this.code}`, { seconds: 2.5 }); return; }
       this.d.hud.announce(MODE_NAMES[info.mode], { seconds: 2.5 });
       this.hud.toast(info.mode === 'coop' ? 'Enter chat · Z ping · Q (hold) revive a friend · H join the host' : 'Enter chat · Z ping · Tab scores · Q (hold) revive your teammate', 0x37f5ff);
     });
@@ -197,6 +219,14 @@ export class Multiplayer {
   }
 
   private ended(why: EndReason, role: 'host' | 'guest'): void {
+    // A room being carried over (Migration): the id still held by the server, no new host yet, a dropped try: again.
+    if (this.migrating) {
+      if (why === 'taken' || why === 'not-found' || why === 'network' || why === 'host-left') { this.teardown(); this.retryMigration(); return; }
+      this.stopMigration();
+    }
+    // The host left a co-op room: the friend with the lowest slot keeps it under the same code, the others dial it
+    // again (the playtest of 2026-11-21: nobody could get back in).
+    if (why === 'host-left' && role === 'guest' && this.net?.mode === 'coop' && this.d.combat.net) { this.startMigration(); return; }
     // A taken room code: roll another (a couple of times).
     if (why === 'taken' && role === 'host' && this.hostTries++ < 3) { this.teardown(); this.host(this.name); return; }
     this.hostTries = 0;
@@ -206,6 +236,48 @@ export class Multiplayer {
     this.error = why === 'left' ? '' : END_TEXT[why];
     if (was && why !== 'left') this.d.hud.announce(END_TEXT[why], { seconds: 4 });
     if (!was && why !== 'left') this.hud.openLobby();
+  }
+
+  // ---- host migration ----
+  private migrating: { code: string; heir: boolean; since: number; tries: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
+
+  private startMigration(): void {
+    const s = this.session!;
+    const heir = heirOf(s.members) === s.slot;
+    this.teardown();
+    this.migrating = { code: this.code, heir, since: performance.now(), tries: 0, timer: null };
+    this.d.hud.announce(heir ? 'The host left: the room is yours now' : 'The host left: getting back into the room', { seconds: 3 });
+    this.attemptMigration();
+  }
+
+  private attemptMigration(): void {
+    const m = this.migrating;
+    if (!m) return;
+    this.stage = 'connecting';
+    const id = peerIdFor(m.code);
+    if (m.heir) {
+      const t = new PeerTransport({ listenAs: id });
+      this.open(t, 'host');
+      // (Started as soon as the room's id is ours: the others come back in as late joiners.)
+      t.onReady(() => { const s = this.session; if (this.migrating && s?.isHost && s.phase === 'lobby') { s.setMode('coop'); s.start(); } });
+    } else this.open(new PeerTransport({ connectTo: id }), 'guest', id);
+  }
+
+  private retryMigration(): void {
+    const m = this.migrating!;
+    if (performance.now() - m.since > MIGRATE_FOR) {
+      this.stopMigration();
+      this.stage = 'home';
+      this.error = 'Could not get back into the room';
+      this.d.hud.announce('Could not get back into the room', { seconds: 4 });
+      return;
+    }
+    m.timer = setTimeout(() => { m.timer = null; this.attemptMigration(); }, retryDelay(m.tries++));
+  }
+
+  private stopMigration(): void {
+    if (this.migrating?.timer) clearTimeout(this.migrating.timer);
+    this.migrating = null;
   }
 
   /** Out of the session's hands: a hero it held down gets up here (single player has no one to revive them). */
@@ -236,6 +308,7 @@ export class Multiplayer {
   }
 
   leave(): void {
+    this.stopMigration();
     for (const b of this.bots) b.s.leave();
     this.bots = [];
     this.session?.leave();
@@ -314,6 +387,7 @@ export class Multiplayer {
         arena: s?.arenaPick ?? 'pit', hostName: s?.member(0)?.name ?? 'the host', invite: this.code ? this.invite : '',
         board: this.ladder.top(12).map((e) => ({ name: e.name, rank: e.rank, tier: e.tier, wins: e.wins, matches: e.matches, me: e.id === this.ladder.me.id })),
         boardSize: this.ladder.size,
+        playing: this.playing,
       });
     }
     if (!s || !this.net) return;
@@ -506,6 +580,8 @@ export class Multiplayer {
         replay: (ctrl, el) => this.d.combat.replayCaster(ctrl, el),
         slurp: () => {},
         hearAt: (x, z) => Math.max(0, 1 - Math.hypot(x - this.d.controller.pos.x, z - this.d.controller.pos.z) / 40),
+        groundAt: (x, z) => this.d.groundAt(x, z),
+        gearModel: (kind) => this.d.gearModel(kind),
       });
       this.remotes.set(slot, r);
     }
@@ -536,7 +612,7 @@ export class Multiplayer {
         return {
           x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: c.yaw, vx: c.vel.x, vy: c.vel.y, vz: c.vel.z, mode: c.mode,
           hero: d.heroIndex(), zone: zoneOf(c.pos.x, c.pos.z), hp: hp.hp, max: hp.max, rk: self.rank.rank, ...d.rigPose(),
-          ...winnerBits(self.winnerPose()),
+          ...winnerBits(self.winnerPose()), gr: d.gear() || undefined,
         };
       },
       heroDown: () => d.combat.isDown,
@@ -596,6 +672,12 @@ export class Multiplayer {
       despawn: (e: Enemy) => d.combat.despawn(e),
       sever: (e, part) => d.combat.netSever(e, part),
       setCoopScale: (f) => d.combat.setCoopScale(f),
+      leaveArena: () => d.leaveArena(),
+      worldEvent: (k, st, at, zone) => d.worldEvent(k, st, at, zone),
+      goTo(at, _zone) {
+        const y = d.heightAt(at.x, at.z, at.y + 3);
+        d.teleport(at.x, y, at.z, d.controller.yaw);
+      },
       arena(a: Arena | null, rivals) {
         for (const r of self.remotes.values()) if (r.rival) { d.combat.removeRival(r.rival); r.rival = null; }
         d.arenaOn?.(!!a);
@@ -748,6 +830,9 @@ export class BotWorld implements NetWorld {
   sever(): void {}
   setCoopScale(): void {}
   arena(): void {}
+  leaveArena(): void {}
+  worldEvent(): void {}
+  goTo(at: Pt): void { this.x = at.x; this.z = at.z; }
   feed(): void {}
   call(): void {}
   toast(): void {}

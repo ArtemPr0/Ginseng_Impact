@@ -36,6 +36,8 @@ export class PeerTransport implements Transport {
     this.peer.on('open', (id) => {
       this.self = id;
       this.ready = true;
+      this.backoff = 0;
+      this.l.markReady();
       if (o.connectTo) this.dial(o.connectTo);
     });
     this.peer.on('connection', (c) => this.adopt(c));
@@ -46,8 +48,20 @@ export class PeerTransport implements Transport {
       if (why === 'network' && this.ready && this.links.size > 0) return;
       for (const f of this.l.error) f(why);
     });
-    this.peer.on('disconnected', () => { if (!this.closed) try { this.peer.reconnect(); } catch { /* fine */ } });
+    // Lost the signalling server (a Wi-Fi blip, a sleeping laptop): back on it, again and again with a backoff, so a
+    // host keeps its room id and late friends can still find it (it used to try once).
+    this.peer.on('disconnected', () => this.rejoin());
   }
+
+  private backoff = 0;
+  private rejoin(): void {
+    if (this.closed || this.peer.destroyed || !this.peer.disconnected) return;
+    try { this.peer.reconnect(); } catch { /* fine */ }
+    const wait = Math.min(15000, 1000 * 2 ** this.backoff++);
+    setTimeout(() => this.rejoin(), wait);
+  }
+
+  onReady(fn: () => void): void { this.l.whenReady(fn); }
 
   private dial(host: string): void {
     const r = this.peer.connect(host, { label: 'r', reliable: true, serialization: 'json' });

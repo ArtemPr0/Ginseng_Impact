@@ -105,6 +105,43 @@ describe('Croak out of the sack', () => {
     expect(world.moveNpcToZone).toHaveBeenCalledWith(croak, 'galaxy');
   });
 
+  it('tells the session when Croak goes into the sack and where he climbs out (co-op, 2026-11-21)', () => {
+    const croak = npc('croak', 50, 50);
+    const { a } = setup([croak, FAR_KING]);
+    const sent: Array<{ k: string; st: string; at?: number[] }> = [];
+    a.onWorldEvent = (k, st, at) => sent.push({ k, st, at });
+    bag(a);
+    a.interact('galaxy')!.act();
+    expect(sent[0]).toEqual({ k: 'croak', st: 'bagged', at: undefined });
+    expect(sent[1].k).toBe('croak');
+    expect(sent[1].st).toBe('out');
+    expect(sent[1].at).toEqual([croak.pos.x, croak.pos.y, croak.pos.z, croak.yaw]);
+  });
+
+  it('hides Croak while a friend carries him and sits him where they put him down, without touching this quest', () => {
+    const croak = npc('croak', 50, 50);
+    const { a, world, seat } = setup([croak, FAR_KING]);
+    a.quests.step('croak', 'active', a.wallet);
+    a.worldEvent('croak', 'bagged', undefined, null);
+    expect(croak.hidden).toBe(true);
+    expect(seat.root.visible).toBe(false);
+    expect(a.quests.stage('croak')).toBe('active');
+    a.worldEvent('croak', 'out', [7, 1, 8, 2], 'galaxy');
+    expect(croak.hidden).toBe(false);
+    expect([croak.pos.x, croak.pos.y, croak.pos.z, croak.yaw]).toEqual([7, 1, 8, 2]);
+    expect(seat.root.visible).toBe(true);
+    expect(world.moveNpcToZone).toHaveBeenCalledWith(croak, 'galaxy');
+    expect(a.quests.stage('croak')).toBe('active');
+  });
+
+  it('never hides the Croak in your own sack for a friend\'s event', () => {
+    const croak = npc('croak', 50, 50);
+    const { a } = setup([croak, FAR_KING]);
+    bag(a);
+    a.worldEvent('croak', 'out', [7, 1, 8, 2], null);
+    expect(croak.hidden).toBe(true);
+  });
+
   it('is home when the sack goes down by his father', () => {
     const croak = npc('croak', 50, 50);
     const { a } = setup([croak, npc('frogking', 6, 0)]);

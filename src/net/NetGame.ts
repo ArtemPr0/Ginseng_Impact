@@ -14,7 +14,7 @@ import type { Enemy } from '../combat/Enemy';
 import type { EnemyState } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
 import type { Aura } from '../combat/Elements';
-import { ARENAS, type Arena } from '../data/arenas';
+import { ARENAS, ARENA_ONLY_ZONES, type Arena } from '../data/arenas';
 import { INTERP_DELAY, SnapBuffer } from './Interp';
 import { Match, stormRadius, type MatchState } from './Match';
 import { POSE, lostParts, packMob, roundPose, unpackMob, type ArenaId, type GameMode, type GameMsg, type GameMsgOf, type MobSnap, type PoseMsg } from './Protocol';
@@ -49,6 +49,10 @@ export type LocalPose = Omit<PoseMsg, 't' | 'ts' | 'fl'>;
 
 /** What the game does for the session (main.ts; a fake in the tests). */
 export interface NetWorld {
+  /** Out of an arena-only realm (the Pit) to the last spot in the world it stood on (or the spawn). */
+  leaveArena(): void;
+  /** Taken to (x, z) in `zone` (a co-op guest left in the Pit, to the host). */
+  goTo(at: Pt, zone: string): void;
   now(): number;
   pose(): LocalPose;
   /** The local hero is down (fallen, waiting). */
@@ -76,6 +80,8 @@ export interface NetWorld {
   remoteDig(m: GameMsgOf<'dig'>): void;
   /** The host's word on a house (down, or standing again). */
   remoteState(key: string, state: 'rubble' | 'intact'): void;
+  /** A friend's world event (Croak in their sack or out of it; the crown on their head or back on the keeper). */
+  worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null, from: number): void;
   remoteLift(key: string, by: number): void;
   /** The host's list of every house down now. */
   reconcile(keys: string[]): void;
@@ -143,6 +149,10 @@ export class NetGame implements CombatNet {
   private overShown = false;
   readonly again = new Set<number>();
   private readonly poses = new Map<number, PoseMsg>();
+  /** Co-op guest who started in an arena-only realm: taken to the host once the host stands somewhere real. */
+  private followHost = false;
+  /** Host: the latest world event of each kind, and whose (a late joiner is told them). */
+  private readonly wevs = new Map<string, { st: string; at?: number[]; zone?: string | null; by: number }>();
 
   constructor(readonly s: Session, readonly w: NetWorld) {
     this.role = s.role;
@@ -172,6 +182,8 @@ export class NetGame implements CombatNet {
     this.downed.clear();
     this.downFor = null;
     this.lastHit = null;
+    // (Poses from the last match would send a follower to where the host stood in it.)
+    this.poses.clear();
     // (Everyone plays the hero they picked in the lobby, and only that one: playtest 2026-11-20.)
     const mine = this.s.me?.hero;
     if (mine !== undefined) this.w.setHero(mine);
@@ -196,6 +208,11 @@ export class NetGame implements CombatNet {
       this.match = null;
       this.w.arena(null, []);
       if (this.role === 'host') this.rescale();
+      // Nobody stays in the Pit for an adventure (the playtest of 2026-11-21: co-op after PvP kept everyone there,
+      // and a guest who refreshed came back into the arena): the host walks out to where it last stood, the others
+      // come to the host.
+      const inPit = ARENA_ONLY_ZONES.has(this.w.pose().zone);
+      if (this.role === 'host') { if (inPit) this.w.leaveArena(); this.followHost = false; } else this.followHost = inPit;
     }
   }
 
@@ -218,6 +235,10 @@ export class NetGame implements CombatNet {
     this.s.tick();
     const now = this.w.now();
     if (this.s.phase !== 'playing') return;
+    if (this.followHost) {
+      const h = this.poses.get(0);
+      if (h && !ARENA_ONLY_ZONES.has(h.zone)) { this.followHost = false; this.w.goTo({ x: h.x + 1.5, y: h.y, z: h.z + 1.5 }, h.zone); }
+    }
     if (now - this.poseAt >= POSE_EVERY) { this.poseAt = now; this.sendPose(); }
     if (this.role === 'host') {
       if (!this.versus && now - this.mobsAt >= MOBS_EVERY) { this.mobsAt = now; this.sendMobs(now); }
@@ -385,6 +406,28 @@ export class NetGame implements CombatNet {
   dig(m: GameMsgOf<'dig'>): void { this.s.send(m); }
   /** A house came down or went back up here: the host's word goes to everyone (a guest's is its own business). */
   houseState(k: string, st: 'rubble' | 'intact'): void { if (this.role === 'host') this.s.send({ t: 'bstate', k, st }); }
+
+  /** Something here everyone must see too (Adventures, the castle hall): sent to all, kept by the host for late joiners. */
+  worldEvent(k: string, st: string, at?: number[], zone?: string | null): void {
+    if (this.s.phase !== 'playing') return;
+    const m: GameMsgOf<'wev'> = { t: 'wev', k, st };
+    if (at) m.at = at.map(r2);
+    if (zone !== undefined) m.zone = zone;
+    this.s.send(m);
+    if (this.role === 'host') this.keepWev(m, this.slot);
+  }
+
+  /** Host: a world event on behalf of `by` (who left): to everyone, here too, and kept. */
+  private relayWev(m: GameMsgOf<'wev'>, by: number): void {
+    this.s.send({ ...m, by });
+    this.keepWev(m, by);
+    this.w.worldEvent(m.k, m.st, m.at, m.zone ?? null, by);
+  }
+
+  private keepWev(m: GameMsgOf<'wev'>, by: number): void {
+    if (typeof m.k !== 'string' || typeof m.st !== 'string' || m.k.length > 32 || m.st.length > 32) return;
+    this.wevs.set(m.k, { st: m.st, at: m.at, zone: m.zone, by });
+  }
   lifted(k: string): void { this.s.send({ t: 'lift', k }); }
   landed(k: string, at: Pt): void { this.s.send({ t: 'land', k, at: v3(at) }); }
   say(text: string): void { const t = text.slice(0, 80); this.s.send({ t: 'chat', text: t }); this.w.chat(this.slot, t); }
@@ -449,6 +492,14 @@ export class NetGame implements CombatNet {
         break;
       }
       case 'bstate': if (from === 0 && this.role !== 'host') this.w.remoteState(m.k, m.st); break;
+      case 'wev': {
+        const by = from === 0 && typeof m.by === 'number' ? m.by : from;
+        if (by === this.slot) break;
+        if (this.role === 'host') this.keepWev(m, by);
+        const at = Array.isArray(m.at) && m.at.length <= 4 && m.at.every((v) => typeof v === 'number' && Number.isFinite(v)) ? m.at : undefined;
+        this.w.worldEvent(String(m.k), String(m.st), at, typeof m.zone === 'string' ? m.zone : null, by);
+        break;
+      }
       case 'lift': this.w.remoteLift(m.k, from); break;
       case 'bset': if (from === 0 && this.role !== 'host' && Array.isArray(m.k)) this.w.reconcile(m.k.slice(0, 2000).map(String)); break;
       case 'land': this.w.remoteLand(m.k, { x: m.at[0], y: m.at[1], z: m.at[2] }); break;
@@ -687,6 +738,7 @@ export class NetGame implements CombatNet {
     this.s.sendTo(slot, { t: 'board', l: this.w.boardOut(), ask: 1 });
     // (A late joiner learns which houses are down: what blocks them is what blocks everyone.)
     if (this.role === 'host') for (const k of this.w.brokenKeys()) this.s.sendTo(slot, { t: 'bstate', k, st: 'rubble' });
+    if (this.role === 'host') for (const [k, e] of this.wevs) if (e.by !== slot) this.s.sendTo(slot, { t: 'wev', k, st: e.st, at: e.at, zone: e.zone, by: e.by });
     if (this.role === 'host' && this.s.phase === 'playing') {
       if (this.versus && this.match) { this.match.join(slot, m?.team ?? 0); this.place(slot, 1); this.shareMatch(); }
       else this.rescale();
@@ -696,10 +748,18 @@ export class NetGame implements CombatNet {
   private left(slot: number): void {
     this.w.toast(`${this.name(slot)} left`, 0x8899cc);
     this.w.remoteGone(slot);
+    const last = this.poses.get(slot);
     this.poses.delete(slot);
     this.downed.delete(slot);
     this.again.delete(slot);
     if (this.role === 'host') {
+      // (What they had leaves with them: the crown back on the keeper, Croak out where they last stood.)
+      const crown = this.wevs.get('crown'), croak = this.wevs.get('croak');
+      if (crown?.by === slot && crown.st === 'hero') this.relayWev({ t: 'wev', k: 'crown', st: 'keeper' }, slot);
+      if (croak?.by === slot && croak.st === 'bagged') {
+        const p = last;
+        if (p) this.relayWev({ t: 'wev', k: 'croak', st: 'out', at: [r2(p.x), r2(p.y), r2(p.z), 0], zone: p.zone === 'island' ? null : p.zone }, slot);
+      }
       if (this.match) { this.match.leave(slot); this.shareMatch(); }
       else this.rescale();
     }

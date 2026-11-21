@@ -8,6 +8,7 @@ import { footprintContains, gridFootprint, type Footprint } from '../world/Colli
 import { Noise2D } from '../world/noise';
 import { WORLD, terrainHeight } from '../world/Terrain';
 import { SNOW_GATE } from './sculpts';
+import { CHAPEL_DOOR } from '../world/Interiors';
 
 const ZONES: Record<Zone, true> = { island: true, galaxy: true, sunken: true, treehouse: true, dream: true, graveyard: true, vale: true, 'tavern-room': true, 'crypt-room': true, 'castle-hall': true, 'lune-castle': true, pit: true };
 
@@ -172,7 +173,7 @@ describe('CHESTS', () => {
     // 9 m (trees) of the chapel: the chapel chest sits inside that ring, 2 m or more short of where a tree may stand.
     const graves = chestById('chapel-graves')!;
     expect(dist(graves, LEAN_QUARTER.chapel), `chapel-graves at ${graves.x},${graves.z}`).toBeLessThanOrEqual(7);
-    expect(dist(graves, { x: 966, z: 75.85 }), 'chapel-graves vs the chapel door').toBeGreaterThanOrEqual(4);
+    expect(dist(graves, CHAPEL_DOOR), 'chapel-graves vs the chapel door').toBeGreaterThanOrEqual(4);
   });
 
   it('sits on the island\'s ground, not in the chasm or over the cliff', () => {

@@ -34,7 +34,7 @@ import { Noise2D } from './noise';
 import { witchStream } from './Stream';
 import { stoneHeadEyes } from './StoneHead';
 import { buildCryptRoom, buildTavernRoom, CHAPEL_DOOR, VALE_TAVERN_DOOR } from './Interiors';
-import { buildCastleHall } from './CastleHall';
+import { buildCastleHall, type CrownLink } from './CastleHall';
 import { buildLuneCastle } from './LuneCastle';
 import { buildPit } from './Pit';
 import { landableIsland } from './Islands';
@@ -364,6 +364,8 @@ export class World {
     /** The moon-shell snail's health (its combat proxy). */
     snailBody?: () => SnailBody | undefined;
   } = {};
+  /** The castle hall's crown, for the session (CastleHall.CrownLink). */
+  readonly crown: CrownLink = {};
   /** The river boats with their two rowers each. */
   readonly boats: Boat[] = [];
   /** The eye pool at the island's heart (it startles when shot). */
@@ -922,7 +924,7 @@ export class World {
     // The vale tavern's taproom behind its front door.
     this.interactables.push(...buildTavernRoom(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
     // Inside the island castle, by its gate: the Moon Throne Hall.
-    this.interactables.push(...buildCastleHall(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name), (what, line) => this.hooks.reward?.(what, line), h, (out) => this.hooks.crownSeat?.(out) ?? false));
+    this.interactables.push(...buildCastleHall(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name), (what, line) => this.hooks.reward?.(what, line), h, (out) => this.hooks.crownSeat?.(out) ?? false, this.crown));
     // Yung Lune's throne room inside the Lune Quarter's moonsap castle.
     buildPit(realmApi);
     this.interactables.push(...buildLuneCastle(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));

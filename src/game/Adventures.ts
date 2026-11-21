@@ -69,6 +69,8 @@ export class Adventures {
   readonly dw: DialogueWorld;
   /** Where the conversations come from once main.ts attaches it (null: only the rowers talk, from Dialogue.ts). */
   story: Story | null = null;
+  /** Co-op: something here others must see too (Croak into the sack, out of it at `at` = x, y, z, yaw). */
+  onWorldEvent: ((k: string, st: string, at?: number[]) => void) | null = null;
 
   constructor(private readonly d: AdventureDeps) {
     this.quests.onChange = () => this.refreshHud();
@@ -118,6 +120,7 @@ export class Adventures {
     // Only from 'active' (the graph's step): 'In you go.' again from a line left open bags nobody.
     if (!this.quests.step('croak', 'bagged', this.wallet)) return;
     this.showCroak(false);
+    this.onWorldEvent?.('croak', 'bagged');
     void this.d.audio.voice(voiceUrl('croak-bagged'), 1);
     this.d.hud.announce('Croak is in the sack');
   }
@@ -170,8 +173,24 @@ export class Adventures {
     // Out where the hero is (the island or a realm), sat on his boulder again: the world moves both into that zone.
     this.showSeat(true);
     if (croak) this.d.world.moveNpcToZone(croak, zone);
+    if (croak) this.onWorldEvent?.('croak', 'out', [croak.pos.x, croak.pos.y, croak.pos.z, croak.yaw]);
     this.d.hud.announce(home ? 'Croak is home' : 'Croak climbs out of the sack');
     this.d.audio.footstep();
+  }
+
+  /**
+   * A friend's world event (co-op): Croak into their sack (out of this world, as bagging him here does), or out of it
+   * at `at` (x, y, z, yaw) in `zone`. This player's own quest is left as it is, and the Croak in this hero's own sack
+   * stays there.
+   */
+  worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null): void {
+    if (k !== 'croak' || this.quests.stage('croak') === 'bagged') return;
+    if (st === 'bagged') { this.showCroak(false); return; }
+    if (st !== 'out' || !at || at.length < 4 || !at.every(Number.isFinite)) return;
+    const croak = this.npc('croak');
+    if (croak) { croak.pos.set(at[0], at[1], at[2]); croak.yaw = at[3]; }
+    this.showCroak(true);
+    if (croak) this.d.world.moveNpcToZone(croak, zone);
   }
 
   private enterDream(): void {

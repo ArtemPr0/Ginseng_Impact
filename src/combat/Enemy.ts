@@ -50,6 +50,8 @@ export const TOKEN_HOLD = 1.5;
 const STRAFE = 0.3;
 /** A companion must stand this much nearer than whom an enemy fights now to draw it off (no flicking between two). */
 export const MARK_MARGIN = 1;
+/** The most a walker climbs in one move (a kerb, a stair); anything taller is a wall, never something to stand on. */
+export const STEP_UP = 1.2;
 /** How fast two aggro bodies standing in each other part (m/s, between them). */
 export const SEPARATION = 2;
 
@@ -811,7 +813,23 @@ export class Enemy {
    */
   private walkable(x: number, z: number, feet = this.pos.y - this.def.hover, from = this.world.heightAt(this.pos.x, this.pos.z, feet)): boolean {
     const rise = this.world.heightAt(x, z, feet) - from;
-    return rise < 1.2 && rise > -(2.5 + (this.def.boss ? 2 : 0));
+    return rise < STEP_UP && rise > -(2.5 + (this.def.boss ? 2 : 0));
+  }
+
+  /** The highest surface at (x, z) within a step of its feet: what it stands on when a solid grows up through it. */
+  private floorUnder(x: number, z: number, feet: number): number {
+    return this.world.heightAt(x, z, undefined, undefined, feet + STEP_UP);
+  }
+
+  /** The nearest spot out of a solid that grew up under it (rings of 8 directions, 0.5 m apart, up to 4 m), or null. */
+  private stepOut(feet: number, floor: number): { x: number; z: number } | null {
+    for (let r = 0.5; r <= 4; r += 0.5) for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r;
+      const h = this.world.heightAt(x, z, feet);
+      if (h - floor < STEP_UP && h - floor > -2.5) return { x, z };
+    }
+    return null;
   }
 
   /** Nudged aside by (dx, dz) as a pack parts (separate): never into a wall, off a drop, or out of its ground. */
@@ -835,9 +853,17 @@ export class Enemy {
       if (k !== 1 && Math.hypot(this.knock.x, this.knock.z) < 0.5) { nx = this.pos.x + mdx * k; nz = this.pos.z + mdz * k; }
     }
     const feet = this.pos.y - this.def.hover;
-    const gNow = this.world.heightAt(this.pos.x, this.pos.z, feet);
+    let gNow = this.world.heightAt(this.pos.x, this.pos.z, feet);
+    // Something tall sprang up under it (an Overgrowth trunk, a stone wall, a fungus slice): never lifted onto it
+    // (the playtest of 2026-11-21: a skeleton stood on Orlan's head); it stands on what was there and steps out sideways.
+    const buried = !this.def.flying && gNow > feet + STEP_UP;
+    if (buried) {
+      gNow = this.floorUnder(this.pos.x, this.pos.z, feet);
+      const out = this.stepOut(feet, gNow);
+      if (out) { nx = out.x; nz = out.z; }
+    }
     const ok = (x: number, z: number) => this.walkable(x, z, feet, gNow);
-    if (this.def.flying || ok(nx, nz)) {
+    if (this.def.flying || buried || ok(nx, nz)) {
       this.pos.x = nx;
       this.pos.z = nz;
     } else {
@@ -857,7 +883,9 @@ export class Enemy {
     this.knock.z *= decay;
     // (A breath, not a flight: as much as a fifth of the hover, so the Frog God's belly never dips into the floor.)
     const bob = this.def.hover > 0 ? Math.sin(this.time * 2.4) * Math.min(0.25, this.def.hover * 0.2) : 0;
-    const groundY = Math.max(this.world.heightAt(this.pos.x, this.pos.z, feet), this.def.floatAt ?? -Infinity);
+    let under = this.world.heightAt(this.pos.x, this.pos.z, feet);
+    if (!this.def.flying && under > feet + STEP_UP) under = this.floorUnder(this.pos.x, this.pos.z, feet);
+    const groundY = Math.max(under, this.def.floatAt ?? -Infinity);
     // A dive: a flyer's breath and charge are delivered low, at the hero's level, and then it climbs back.
     const move = this.currentAttack?.kind;
     if (this.def.flying && (move === 'breath' || move === 'charge') && (this.state === 'windup' || this.state === 'attack')) this.dive = 1.5;

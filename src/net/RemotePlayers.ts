@@ -3,7 +3,7 @@
  * poses, interpolated a little in the past), a coloured ring under their feet, their spells replayed (a SpellCast
  * of their own that strikes nothing), and a stand-in controller whose position the host's mobs aim at.
  */
-import { AdditiveBlending, CylinderGeometry, DoubleSide, Mesh, MeshBasicMaterial, RingGeometry, type Object3D, type Scene } from 'three';
+import { AdditiveBlending, CylinderGeometry, DoubleSide, Mesh, MeshBasicMaterial, RingGeometry, Vector3, type Object3D, type Scene } from 'three';
 import { ROSTER } from '../characters/roster';
 import { Rig, type RigPose } from '../characters/Rig';
 import { yawToRotation } from '../models/ModelRig';
@@ -12,7 +12,10 @@ import type { SpellCast } from '../combat/SpellCast';
 import type { Element } from '../combat/Elements';
 import type { Enemy } from '../combat/Enemy';
 import { SnapBuffer, INTERP_DELAY } from './Interp';
-import { POSE, type PoseMsg } from './Protocol';
+import { GEAR, POSE, type PoseMsg } from './Protocol';
+import { FungusWalk } from '../player/MushroomRise';
+import { FungusWall } from '../render/FungusWall';
+import { CROWN, crownBase } from '../world/Crown';
 
 export interface RemoteHost {
   scene: Scene;
@@ -22,6 +25,10 @@ export interface RemoteHost {
   /** A sound from another player's hero (their cup), as loud as they are near. */
   slurp(gain: number): void;
   hearAt(x: number, z: number): number;
+  /** The terrain under (x, z) (their fungus grows from it, as on their own screen). */
+  groundAt(x: number, z: number): number;
+  /** A fresh copy of what they wear (the sack, the crown), or the fungus's source model; null until loaded. */
+  gearModel(kind: 'fungus' | 'sack' | 'crown'): Object3D | null;
 }
 
 export class RemotePlayer {
@@ -51,6 +58,14 @@ export class RemotePlayer {
   leftAt = -1;
   /** When it was last drawn (a hidden tab draws nothing: `at` follows the poses then). */
   private drawnAt = -1e9;
+  /** Their fungus walk, grown here from their poses (drawn only: it blocks nothing on this screen). */
+  private fungus: FungusWalk | null = null;
+  private wall: FungusWall | null = null;
+  /** Croak's sack on their back and the crown on their head, as they wear them (GEAR bits). */
+  private sack: Object3D | null = null;
+  private crown: Object3D | null = null;
+  private gearT = 0;
+  private readonly head = new Vector3();
 
   constructor(readonly slot: number, name: string, color: number, private readonly h: RemoteHost) {
     this.name = name;
@@ -156,6 +171,7 @@ export class RemotePlayer {
     else rig.slope(null, 0, s.yaw, 0, dt);
     rig.animate(pose, dt);
     rig.plantFeet((x, z, y) => this.h.heightAt(x, z, y), dt);
+    this.drawGear(p, s, rig, zone, spectating, dt);
     this.caster?.update(dt);
     if (this.rival) {
       this.rival.pos.x = s.x; this.rival.pos.y = s.y; this.rival.pos.z = s.z;
@@ -165,6 +181,50 @@ export class RemotePlayer {
       else if (this.alive && !this.rival.alive) this.rival.brain.state = 'idle';
       // (A dead rival is no mark: lock-on and the crosshair skip what is not shown.)
       this.rival.object.visible = this.alive;
+    }
+  }
+
+  /** What they have on (the playtest of 2026-11-21: a friend's mushroom walk, sack and crown were not seen). */
+  private drawGear(p: PoseMsg, s: { x: number; y: number; z: number }, rig: Rig, zone: string | null, spectating: boolean, dt: number): void {
+    const gr = spectating ? 0 : p.gr ?? 0;
+    this.gearT += dt;
+    // Their fungus: the same wall their walk grows on their screen, along the path they take here.
+    const walking = (gr & GEAR.FUNGUS) !== 0;
+    if (walking && !this.fungus) {
+      this.fungus = new FungusWalk();
+      this.wall = new FungusWall();
+      this.h.scene.add(this.wall.group);
+    }
+    if (this.fungus && this.wall) {
+      this.fungus.trace(dt, s, walking, (x, z) => this.h.groundAt(x, z));
+      const src = this.h.gearModel('fungus');
+      if (src) this.wall.setModel(src);
+      const f = this.fungus;
+      this.wall.update(f.slices, (sl) => f.scale(sl));
+    }
+    // Croak's sack, swaying on their back (Adventures hangs it the same way on this hero).
+    const bagged = (gr & GEAR.SACK) !== 0;
+    if (bagged && !this.sack) this.sack = this.h.gearModel('sack');
+    if (this.sack) {
+      if (this.sack.parent !== rig.root) rig.root.add(this.sack);
+      this.sack.visible = bagged;
+      if (bagged) {
+        this.sack.position.set(0, 0.45, -0.42);
+        this.sack.rotation.set(0.12 + Math.sin(this.gearT * 3.1) * 0.05, 0, Math.sin(this.gearT * 2.3) * 0.06);
+      }
+    }
+    // The crown on their head: under the top of the head where the rig has one, on Orlan's hat cone (main's crownSeat).
+    const crowned = (gr & GEAR.CROWN) !== 0;
+    if (crowned && !this.crown) { this.crown = this.h.gearModel('crown'); if (this.crown) this.h.adopt(zone, this.crown); }
+    if (this.crown) {
+      if (this.crown.userData.zone !== zone) { this.crown.userData.zone = zone; this.h.adopt(zone, this.crown); }
+      this.crown.visible = crowned;
+      if (crowned) {
+        const top = rig.model?.bone(/headtop_end$/i);
+        if (top) { top.getWorldPosition(this.head); this.head.y = crownBase(this.head.y); } else this.head.set(s.x, s.y + CROWN.hatRest * rig.root.scale.y, s.z);
+        this.crown.position.copy(this.head);
+        this.crown.rotation.set(0.03, this.gearT * 0.3, 0.04);
+      }
     }
   }
 
@@ -182,6 +242,11 @@ export class RemotePlayer {
     for (const r of this.rigs.values()) { r.root.removeFromParent(); r.trailObject.removeFromParent(); }
     this.ring.removeFromParent();
     this.beam.removeFromParent();
+    this.wall?.clear();
+    this.wall?.group.removeFromParent();
+    this.fungus?.clear();
+    this.sack?.removeFromParent();
+    this.crown?.removeFromParent();
     this.beam.geometry.dispose();
     (this.beam.material as MeshBasicMaterial).dispose();
     this.rigs.clear();

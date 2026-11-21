@@ -1,4 +1,6 @@
 import { CROWN, crownBase } from './world/Crown';
+import { CROWN_FIT } from './world/CastleHall';
+import { GEAR } from './net/Protocol';
 import { CameraBob } from './render/CameraBob';
 import { SKILLS } from './combat/Skills';
 import { aimPoint, AIM_RANGE, SpellBuffer, spellRange, AimHold, aimShape, holeLift } from './combat/Aim';
@@ -7,7 +9,8 @@ import { SPELLS } from './combat/Spells';
 import { BAR, barActs, barKey, chargeMove, LmbGesture, shootsOnTheMove, SpellBar } from './combat/SpellBar';
 import { LiftGlow } from './render/LiftGlow';
 import { MindBeam } from './render/MindBeam';
-import { Color, DirectionalLight, FogExp2, Frustum, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
+import { Color, DirectionalLight, FogExp2, Frustum, Group, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HarvestLedger, harvestOf } from './world/Harvest';
 import { Ejecta } from './render/Ejecta';
 import { Billow } from './render/Billow';
@@ -79,6 +82,9 @@ import { modelLandmark } from './world/ModelLandmark';
 import { type NpcDef } from './world/NPCs';
 import { Multiplayer } from './net/Multiplayer';
 import { REVIVE_KEY } from './net/NetGame';
+import { needsRecover } from './player/FallRecover';
+import { worldSpot, type Spot } from './game/ArenaExit';
+import { ARENA_ONLY_ZONES } from './data/arenas';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const game = new Game();
@@ -144,6 +150,15 @@ const liftGlow = new LiftGlow();
 scene.add(liftGlow.group);
 /** Meshy models spells are made of (the Stone Wall's stone), loaded once on first ask. */
 const spellModels = new Map<string, Object3D | null>();
+/** What a friend's hero wears (the sack, the crown): loaded once, copied for each friend (Multiplayer gearModel). */
+const gearGltfs = new Map<string, GLTF | null>();
+function gearGltf(id: string): GLTF | null {
+  if (!gearGltfs.has(id)) {
+    gearGltfs.set(id, null);
+    void loadModelOrWarn(id, MODELS[id]?.label).then((g) => { if (g) gearGltfs.set(id, g); });
+  }
+  return gearGltfs.get(id) ?? null;
+}
 function spellModel(id: string): Object3D | null {
   if (!spellModels.has(id)) {
     spellModels.set(id, null);
@@ -266,7 +281,8 @@ let interactIn = 0;
 const atParam = new URLSearchParams(location.search).get('at')?.split(',').map(Number);
 /** Where the hero last stood well clear of an edge, how far below it counts as lost, and the height of the void. */
 const safeStand = new Vector3();
-const FALL_RECOVER = 24;
+/** The last spot in the world (not an arena-only realm) the hero stood on: the save and co-op's way out of the Pit. */
+let lastOutside: Spot | null = null;
 const ABYSS_LINE = WORLD.abyssY + 10;
 let safeClock = 0;
 
@@ -702,12 +718,15 @@ function placeDistrict(zone: Zone): string | null {
 }
 const openedChests = new Set<string>();
 const chestProps = new Map<string, Object3D>();
+function hereSpot(): Spot { return { zone: placeZone(), x: controller.pos.x, y: controller.pos.y, z: controller.pos.z, yaw: controller.yaw }; }
+function spawnSpot(): Spot { return { zone: 'island', x: SPAWN.x, y: world.heightAt(SPAWN.x, SPAWN.z, 999), z: SPAWN.z, yaw: controller.yaw }; }
 function snapshot(): SaveV1 {
   const hp: Record<string, number> = {};
   for (const [id, n] of combat.hp) hp[id] = n;
   return {
-    v: 1, t: Date.now(), zone: placeZone(),
-    pos: { x: controller.pos.x, y: controller.pos.y, z: controller.pos.z }, yaw: controller.yaw,
+    v: 1, t: Date.now(),
+    // (Never the Pit: a refresh mid-session used to put a co-op guest back in the arena; 2026-11-21.)
+    ...(() => { const w = worldSpot(hereSpot(), lastOutside, spawnSpot()); return { zone: w.zone as Zone, pos: { x: w.x, y: w.y, z: w.z }, yaw: w.yaw }; })(),
     hero: party.active.id, hp, inventory: inventory.snapshot(),
     quests: adventures.quests.snapshot(), slain: adventures.quests.slain(),
     flags: worldState.snapshot().flags, state: worldState.snapshot(), progress: { xp: progress.xp, level: progress.level },
@@ -775,7 +794,8 @@ function applySave(s: SaveV1): void {
   }
   for (const [id, obj] of chestProps) obj.visible = !openedChests.has(id);
   for (const id of s.companions) { const npc = area.npcs.find((n) => n.def.id === id); if (npc) hireNpc(npc.def, true); }
-  teleport(s.pos.x, s.pos.y, s.pos.z, s.yaw);
+  // (A save from inside the Pit, made before 2026-11-21, opens at the spawn: never in the arena.)
+  { const w = worldSpot({ zone: s.zone, x: s.pos.x, y: s.pos.y, z: s.pos.z, yaw: s.yaw }, null, spawnSpot()); teleport(w.x, w.y, w.z, w.yaw); }
 }
 let resumed = false;
 /** The save comes back on the first click into the game, or when a multiplayer match starts (before it places you). */
@@ -1094,7 +1114,31 @@ mp = new Multiplayer({
   locked: () => input.locked,
   resume: () => { if (!debugAt) resume(); },
   arenaOn: (on) => { if (on) for (const n of area.npcs) n.standAside(); },
+  leaveArena: () => { const w = worldSpot(hereSpot(), lastOutside, spawnSpot()); teleport(w.x, w.y, w.z, w.yaw); },
+  gear: () =>
+    (fungus.walking ? GEAR.FUNGUS : 0) | (adventures.quests.stage('croak') === 'bagged' ? GEAR.SACK : 0)
+    | (area.crown.state?.() === 'hero' ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.driving ? GEAR.RIDE : 0),
+  gearModel: (kind) => {
+    if (kind === 'fungus') return spellModel('giant-mushroom');
+    const id = kind === 'sack' ? 'croak-bag' : 'giant-crown';
+    const g = gearGltf(id);
+    if (!g) return null;
+    const rig = new ModelRig(id, g);
+    if (kind === 'sack') { rig.root.scale.multiplyScalar(0.85); return rig.root; }
+    const fit = new Group();
+    fit.scale.setScalar(CROWN_FIT);
+    fit.add(rig.root);
+    return fit;
+  },
+  groundAt: (x, z) => area.ground.heightAt(x, z),
+  worldEvent: (k, st, at, zone) => {
+    if (k === 'crown') { if (st === 'hero') area.crown.away?.(); else area.crown.back?.(); return; }
+    adventures.worldEvent(k, st, at, zone);
+  },
 });
+// Co-op: what happens to Croak and the crown here, every friend sees (the playtest of 2026-11-21).
+adventures.onWorldEvent = (k, st, at) => mp?.worldEvent(k, st, at, REALMS.find((r) => Math.hypot(controller.pos.x - r.x, controller.pos.z - r.z) < r.radius)?.id ?? null);
+area.crown.onChange = (st) => mp?.worldEvent('crown', st);
 {
   const q = new URLSearchParams(location.search);
   const bots = Number(q.get('mpbots'));
@@ -1220,9 +1264,14 @@ game
         if (controller.mode === 'ground' && safeClock <= 0 && under > ABYSS_LINE) {
           safeClock = 0.4;
           const lip = [[3, 0], [-3, 0], [0, 3], [0, -3]].some(([dx, dz]) => area.ground.heightAt(p.x + dx, p.z + dz) < p.y - 3.5);
-          if (!lip && Math.abs(p.y - world.heightAt(p.x, p.z, p.y + 1)) < 0.4) safeStand.set(p.x, p.y, p.z);
+          if (!lip && Math.abs(p.y - world.heightAt(p.x, p.z, p.y + 1)) < 0.4) {
+            safeStand.set(p.x, p.y, p.z);
+            const zone = placeZone();
+            if (!ARENA_ONLY_ZONES.has(zone)) lastOutside = { zone, x: p.x, y: p.y, z: p.z, yaw: controller.yaw };
+          }
         }
-        if (p.y < safeStand.y - FALL_RECOVER && under < p.y + 1) {
+        // (Only over the void: a drop off a mountain onto the land below is a fall, not a rescue; the playtest of 2026-11-21.)
+        if (needsRecover({ y: p.y, mode: controller.mode, under: world.heightAt(p.x, p.z, p.y + 0.5), safeY: safeStand.y, abyss: ABYSS_LINE })) {
           teleport(safeStand.x, safeStand.y, safeStand.z, controller.yaw);
           combat.loseShare(0.08);
           hud.announce('The fog sets you back on solid ground', { seconds: 2.2 });
