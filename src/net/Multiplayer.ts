@@ -19,6 +19,7 @@ import { voiceUrl } from '../data/voices';
 import { ArenaRank } from './ArenaRank';
 import { NetGame, REVIVE_RANGE, type LocalPose, type NetWorld } from './NetGame';
 import { coopHpScale } from './Scaling';
+import { downedSelf, helpPing, helpPrompt } from './HelpSign';
 import { PeerTransport } from './PeerTransport';
 import { MODE_NAMES, NET_VERSION, type ArenaId, SLOT_COLORS, TEAM_COLORS, TEAM_NAMES, type GameMsgOf, type PoseMsg } from './Protocol';
 import { RemotePlayer } from './RemotePlayers';
@@ -190,7 +191,7 @@ export class Multiplayer {
       this.hud.closeLobby();
       this.hud.podium(null);
       this.d.hud.announce(MODE_NAMES[info.mode], { seconds: 2.5 });
-      this.hud.toast(info.mode === 'coop' ? 'Enter chat · Z ping · F (hold) revive a friend · H join the host' : 'Enter chat · Z ping · Tab scores · F (hold) revive your teammate', 0x37f5ff);
+      this.hud.toast(info.mode === 'coop' ? 'Enter chat · Z ping · Q (hold) revive a friend · H join the host' : 'Enter chat · Z ping · Tab scores · Q (hold) revive your teammate', 0x37f5ff);
     });
     s.onEnd((why) => this.ended(why, role));
   }
@@ -273,14 +274,18 @@ export class Multiplayer {
   }
 
   // ---- per step / frame ----
-  update(dt: number, input: { locked: boolean; fHeld: boolean; tabHeld: boolean; enter: boolean; join: boolean; next?: boolean }): void {
+  /** The help sign's heartbeat clock (seconds) and when it last sounded. */
+  private helpT = 0;
+  private helpLast = -1e9;
+
+  update(dt: number, input: { locked: boolean; reviveHeld: boolean; tabHeld: boolean; enter: boolean; join: boolean; next?: boolean }): void {
     const n = this.net;
     this.stepVictory(dt);
     if (input.next) this.watchNext();
     for (const b of this.bots) b.step(dt);
     this.hub?.advance(dt * 1000);
     if (!n || !this.session) return;
-    n.holdingF = input.locked && input.fHeld;
+    n.holdingRevive = input.locked && input.reviveHeld;
     n.update(dt);
     if (this.session.phase === 'lobby' && !this.hud.lobbyOpen && this.d.combat.net) this.toLobby();
     this.board = input.tabHeld && !!n.matchState;
@@ -314,19 +319,27 @@ export class Multiplayer {
     if (!s || !this.net) return;
     const now = this.net.role === 'host' ? performance.now() : s.clock.hostNow(performance.now());
     const tags = [];
+    let helpDown = false, helpNear = false;
+    const c = this.d.controller.pos;
     for (const r of this.remotes.values()) {
-      r.render(now, dt);
       const m = s.member(r.slot);
       const color = this.net.mode === 'duo' && m ? TEAM_COLORS[m.team] : r.color;
-      // (Co-op: friends off screen are pointed to at the edge, a downed one says how to help; a downed teammate in 2v2 too.)
+      // (Co-op: friends off screen are pointed to at the edge; a downed one gets the help sign: a beam over them, HELP!
+      // with their time left on the tag, a heartbeat (the playtest of 2026-11-21); a downed teammate in 2v2 too.)
       const mate = !this.net.versus || (this.net.mode === 'duo' && m?.team === s.me?.team);
+      const dist = Math.hypot(r.at.x - c.x, r.at.z - c.z);
+      r.help = r.down && mate && !this.d.combat.isDown;
+      if (r.help) { helpDown = true; if (dist < REVIVE_RANGE) helpNear = true; }
+      r.render(now, dt);
       tags.push({
         x: r.at.x, y: r.at.y, z: r.at.z, name: r.name, color, hp: r.hp, max: r.max, rank: r.last?.rk, bounty: !!(r.flags & 4), down: r.down,
-        show: !!r.last && !(r.flags & 8), edge: !this.net.versus,
-        prompt: r.down && mate ? (Math.hypot(r.at.x - this.d.controller.pos.x, r.at.z - this.d.controller.pos.z) < REVIVE_RANGE ? 'HOLD F TO REVIVE' : 'DOWN · GO HELP') : undefined,
+        show: !!r.last && !(r.flags & 8), edge: !this.net.versus || (r.down && mate),
+        prompt: r.down && mate ? helpPrompt(dist, this.net.downLeft(r.slot)) : undefined,
       });
     }
     this.hud.tags(tags);
+    this.helpT += dt;
+    if (helpPing(this.helpT, this.helpLast, helpDown, helpNear)) { this.helpLast = this.helpT; this.d.audio.heartbeat(); }
     const scale = !this.net.versus && s.members.length > 1 ? ` · MOBS ×${coopHpScale(s.members.length, false).toFixed(1)} HP` : '';
     this.hud.badge(this.playing ? `${MODE_NAMES[this.net.mode].toUpperCase()} · ROOM ${this.code} · ${s.members.length}/4${scale}${s.isHost ? '' : ` · ${s.me?.ping ?? 0} ms`}` : null);
     this.drawMatch(this.net.matchState);
@@ -343,7 +356,13 @@ export class Multiplayer {
     // (The winner's moment has the screen to itself.)
     this.hud.cinematic(!!this.victory);
     if (this.victory) { this.hud.match(null); this.hud.board(null); this.hud.storm(false); return; }
-    if (!ms) { this.hud.match(null); this.hud.countdown(null); this.hud.death(null); this.hud.board(null); this.hud.storm(false); return; }
+    if (!ms) {
+      this.hud.match(null); this.hud.countdown(null); this.hud.board(null); this.hud.storm(false);
+      // (Co-op: the downed player is told they are waiting for a friend, and for how long.)
+      const left = this.net?.downFor ?? null;
+      if (left !== null) { const v = downedSelf(left); this.hud.death(v.title, v.line); } else this.hud.death(null);
+      return;
+    }
     const me = ms.p[s.slot];
     const nm = (slot: number) => s.member(slot)?.name ?? `P${slot + 1}`;
     let line: string;
@@ -363,7 +382,7 @@ export class Multiplayer {
       const killer = me.lastKiller >= 0 ? nm(me.lastKiller) : null;
       const w = this.watching >= 0 ? nm(this.watching) : null;
       this.hud.death(killer ? `KILLED BY ${killer.toUpperCase()}` : me.spectator ? 'WATCHING' : 'YOU FELL',
-        me.down ? 'Your teammate can pick you up (F)' : `Out until the next round${w ? ` · watching ${w} (Space: next)` : ''}`);
+        me.down ? 'Your teammate can pick you up (hold Q)' : `Out until the next round${w ? ` · watching ${w} (Space: next)` : ''}`);
     } else this.hud.death(null);
     if (ms.phase === 'round-over' && ms.lastRound !== null && ms.lastRound >= 0 && ms.mode === 'ffa') this.hud.countdown(`${nm(ms.lastRound).toUpperCase()} TAKES ROUND ${ms.round}`);
     const a = this.net!.arenaDef, c = this.d.controller;

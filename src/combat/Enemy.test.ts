@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MODELS } from '../data/models';
 import { Color, SRGBColorSpace } from 'three';
 import { ELEMENT_COLOR } from './Elements';
-import { attackClips, dissolveEdge, pickMark, separate, SEPARATION, topplePose, turnToward, TURN_RATE } from './Enemy';
+import { attackClips, dissolveEdge, hpShare, pickMark, separate, SEPARATION, topplePose, turnToward, TURN_RATE } from './Enemy';
 
 describe('attackClips', () => {
   it('throws (a boulder, a log, a cup) with the throw clip before the plain swing', () => {
@@ -206,5 +206,32 @@ describe('legs off (award cut, 2026-11-18)', () => {
     expect(still / 240).toBeGreaterThan(0.5);
     e.lost.add('rightLeg');
     expect(e.pace).toBeCloseTo(p0 * 0.35);
+  });
+});
+
+describe('hpShare (the playtest of 2026-11-21: boss bars ran past their panel in co-op)', () => {
+  it('measures health against the co-op-scaled maximum', () => {
+    expect(hpShare({ hp: 1800, hpScale: 1.8, def: { maxHp: 1000 } })).toBeCloseTo(1);
+    expect(hpShare({ hp: 900, hpScale: 1.8, def: { maxHp: 1000 } })).toBeCloseTo(0.5);
+  });
+  it('never leaves 0..1 (a snapshot ahead of the scale, a dead body)', () => {
+    expect(hpShare({ hp: 4000, hpScale: 1, def: { maxHp: 1000 } })).toBe(1);
+    expect(hpShare({ hp: -5, hpScale: 1, def: { maxHp: 1000 } })).toBe(0);
+  });
+});
+
+describe('pickMark with the hero down (the playtest of 2026-11-21: bosses kept hitting the dead player)', () => {
+  const marks = [{ x: 0, z: 0 }, { x: 30, z: 0 }, { x: 12, z: 0 }];
+  it('a boss leaves a downed hero for the nearest one still standing', () => {
+    expect(pickMark(1, 0, marks, 0, 10, true, 1, true)).toBe(2);
+  });
+  it('a mob does too, even past its aggro range', () => {
+    expect(pickMark(1, 0, marks, 0, 5, false, 1, true)).toBe(2);
+  });
+  it('with nobody else up, it stays on the hero (and does nothing to a downed one)', () => {
+    expect(pickMark(1, 0, [{ x: 0, z: 0 }], 0, 10, true, 1, true)).toBe(0);
+  });
+  it('a boss still keeps to a hero who stands', () => {
+    expect(pickMark(1, 0, marks, 0, 10, true, 1, false)).toBe(0);
   });
 });

@@ -33,7 +33,7 @@ import { kingdomNight, kingdomSkyColors } from './world/Kingdom';
 import { Inventory } from './items/Inventory';
 import { riverAt, WORLD } from './world/Terrain';
 import { ITEMS } from './items/Items';
-import { CONTROLLER, createControllerState, haltController, startDash, stepController } from './player/CharacterController';
+import { CONTROLLER, createControllerState, downedInput, haltController, startDash, stepController, type ControllerInput } from './player/CharacterController';
 import { FUNGUS, FungusWalk } from './player/MushroomRise';
 import { FungusWall } from './render/FungusWall';
 import { Party } from './player/Party';
@@ -78,6 +78,7 @@ import { levelSpot } from './world/LevelSpot';
 import { modelLandmark } from './world/ModelLandmark';
 import { type NpcDef } from './world/NPCs';
 import { Multiplayer } from './net/Multiplayer';
+import { REVIVE_KEY } from './net/NetGame';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const game = new Game();
@@ -1189,7 +1190,7 @@ game
       else if (combat.held) { /* the combat system carries the hero */ }
       else {
       growShrooms(dt);
-      stepController(controller, {
+      const held: ControllerInput = {
         move,
         sprint: input.isDown('ShiftLeft') || input.isDown('ShiftRight'),
         // (On the fungus walk Space, C and X steer the wall instead.)
@@ -1201,7 +1202,9 @@ game
         descend: input.isDown('KeyC') && !fungus.walking,
         stopFly: input.locked && input.justPressed('KeyX'),
         hold: combat.busy || combat.charging > 0,
-      }, world, dt);
+      };
+      // Downed (0 HP, waiting for a revive): no keys move the body; gravity takes it to the ground (2026-11-21).
+      stepController(controller, combat.isDown ? downedInput(held) : held, world, dt);
       standOnShrooms();
       }
       // Bodies on foot stand their ground (CombatSystem.blockHero), after the step so no frame shows the hero inside one.
@@ -1271,7 +1274,7 @@ game
       // Online: the session's step (poses, mobs, the match), after the hero moved. Z pings where the crosshair is.
       if (mp) {
         if (input.locked && mp.net && input.justPressed('KeyZ')) mp.net.ping(spellAim(60).at, 'go');
-        mp.update(dt, { locked: input.locked, fHeld: input.isDown('KeyF'), tabHeld: input.isDown('Tab'), enter: input.justPressed('Enter'), join: input.justPressed('KeyH'), next: input.justPressed('Space') && combat.isDown });
+        mp.update(dt, { locked: input.locked, reviveHeld: input.isDown(REVIVE_KEY), tabHeld: input.isDown('Tab'), enter: input.justPressed('Enter'), join: input.justPressed('KeyH'), next: input.justPressed('Space') && combat.isDown });
       }
       input.endStep();
     },

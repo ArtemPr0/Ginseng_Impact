@@ -368,7 +368,9 @@ export class NetHud {
       // (PvP tags only near and on screen; a co-op friend is always findable, near or far, ahead or behind.)
       if (!t.edge && (at.edge || dist > 140)) { d.style.display = 'none'; return; }
       d.style.display = 'block';
-      d.style.left = `${at.x}px`;
+      // (Held at the edge: the whole tag stays on screen, not half of it past the border; its text sets its width.)
+      const half = at.edge ? Math.min(w / 2, d.offsetWidth / 2 + 8) : 0;
+      d.style.left = `${at.edge ? Math.max(half, Math.min(w - half, at.x)) : at.x}px`;
       d.style.top = `${at.y}px`;
       d.style.color = hex(t.color);
       d.style.opacity = at.edge ? '0.9' : String(Math.max(0.45, 1 - dist / 160));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTROLLER, createControllerState, haltController, startDash, startLeap, startLunge, stepController, type ControllerInput, type WorldQuery } from './CharacterController';
+import { CONTROLLER, createControllerState, downedInput, fallDown, haltController, startDash, startLeap, startLunge, stepController, type ControllerInput, type WorldQuery } from './CharacterController';
 
 const flat: WorldQuery = { heightAt: () => 0 };
 const idle = (): ControllerInput => ({ move: { x: 0, z: 0 }, sprint: false, jump: false, jumpHeld: false, fly: false });
@@ -467,5 +467,38 @@ describe('stepController — a thin broken wall over a drop (headless check 2026
     }
     expect(flips).toBeLessThanOrEqual(2);
     expect(s.pos.y).toBeGreaterThan(2);
+  });
+});
+
+describe('a downed hero (the playtest of 2026-11-21: floated in the air, flew again after a revive)', () => {
+  const holdingUp = (): ControllerInput => ({ ...idle(), move: { x: 1, z: 0 }, jumpHeld: true, ascend: true, hold: true });
+
+  it('drops out of flight straight to the ground, whatever keys are held', () => {
+    const s = createControllerState({ x: 0, y: 12, z: 0 });
+    s.mode = 'fly';
+    fallDown(s);
+    expect(s.mode).toBe('air');
+    run(downedInput(holdingUp()), 180, flat, s);
+    expect(s.mode).toBe('ground');
+    expect(s.pos.y).toBeCloseTo(0, 1);
+    expect(Math.abs(s.pos.x)).toBeLessThan(0.5);
+  });
+
+  it('cannot take off, jump or walk while down', () => {
+    const s = createControllerState({ x: 0, y: 6, z: 0 });
+    s.mode = 'air';
+    stepController(s, downedInput({ ...idle(), fly: true, jump: true, move: { x: 0, z: 1 } }), flat, 1 / 60);
+    expect(s.mode).toBe('air');
+    const g = createControllerState({ x: 0, y: 0, z: 0 });
+    run(downedInput({ ...idle(), jump: true, move: { x: 0, z: 1 } }), 30, flat, g);
+    expect(g.pos.y).toBeCloseTo(0);
+    expect(Math.abs(g.pos.z)).toBeLessThan(0.05);
+  });
+
+  it('lets go of a wall too', () => {
+    const s = createControllerState({ x: 0, y: 4, z: 0 });
+    s.mode = 'climb';
+    fallDown(s);
+    expect(s.mode).toBe('air');
   });
 });

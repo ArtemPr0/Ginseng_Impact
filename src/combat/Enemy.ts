@@ -61,9 +61,17 @@ export interface Mark { x: number; y: number; z: number }
  * within `aggro` and nearer than whom it fights now (`current`) by MARK_MARGIN; the hero always counts. A boss keeps
  * to the hero (bosses face the hero).
  */
-export function pickMark(x: number, z: number, marks: ReadonlyArray<{ x: number; z: number }>, current: number, aggro: number, boss: boolean, margin = MARK_MARGIN): number {
-  if (boss || marks.length < 2) return 0;
+export function pickMark(x: number, z: number, marks: ReadonlyArray<{ x: number; z: number }>, current: number, aggro: number, boss: boolean, margin = MARK_MARGIN, heroDown = false): number {
+  if (marks.length < 2) return 0;
   const far = (i: number) => Math.hypot(marks[i].x - x, marks[i].z - z);
+  // A downed hero (waiting for a revive) is no mark while anyone else stands: the nearest of them, at any range
+  // (the playtest of 2026-11-21).
+  if (heroDown) {
+    let best = 1;
+    for (let i = 2; i < marks.length; i++) if (far(i) < far(best)) best = i;
+    return best;
+  }
+  if (boss) return 0;
   let best = current > 0 && current < marks.length ? current : 0;
   let bd = far(best);
   if (best > 0 && bd > aggro) { best = 0; bd = far(0); }
@@ -576,8 +584,8 @@ export class Enemy {
    * through a wind-up and its blow, turns to them at its turn rate and closes in. Returns an action the combat system
    * must resolve this step, against `mark`.
    */
-  update(dt: number, marks: ReadonlyArray<Mark>): EnemyAction {
-    const player = this.chooseMark(marks);
+  update(dt: number, marks: ReadonlyArray<Mark>, heroDown = false): EnemyAction {
+    const player = this.chooseMark(marks, heroDown);
     this.heroY = player.y;
     this.markAt.x = player.x; this.markAt.y = player.y; this.markAt.z = player.z;
     if (this.eyePivot) {
@@ -781,12 +789,12 @@ export class Enemy {
   }
 
   /** Whom it goes for this step (pickMark), held fast through a wind-up and its blow (the blow goes where it was aimed). */
-  private chooseMark(marks: ReadonlyArray<Mark>): Mark {
+  private chooseMark(marks: ReadonlyArray<Mark>, heroDown = false): Mark {
     let i = this.markRef ? marks.indexOf(this.markRef) : 0;
     // (Its companion went home, or a brawl handed it only its foe: back to the first.)
     if (i < 0) i = 0;
     const s = this.brain.state;
-    if (s !== 'windup' && s !== 'attack') i = pickMark(this.pos.x, this.pos.z, marks, i, this.brain.p.aggroRange, !!this.def.boss);
+    if (s !== 'windup' && s !== 'attack') i = pickMark(this.pos.x, this.pos.z, marks, i, this.brain.p.aggroRange, !!this.def.boss, MARK_MARGIN, heroDown);
     this.markRef = i > 0 ? marks[i] : null;
     return marks[i];
   }
@@ -1722,6 +1730,12 @@ const TOPPLE_SINK = 0.3;
  * is backwards, as driveStatic reads it) and sunk (metres). Gravity's shape, like the heap's tip: slow to start, fast
  * at the end, a little rebound as it lands.
  */
+/** Health as a share of the co-op-scaled maximum, 0..1: what every bar shows (a co-op boss has 1.8x its def's hp). */
+export function hpShare(e: { hp: number; hpScale: number; def: { maxHp: number } }): number {
+  const max = e.def.maxHp * e.hpScale;
+  return max > 0 ? Math.min(1, Math.max(0, e.hp / max)) : 0;
+}
+
 export function topplePose(t: number): { pitch: number; sink: number } {
   const k = Math.min(1, Math.max(0, t / TOPPLE_LEN));
   const e = k * k;

@@ -26,7 +26,7 @@ import type { Hud } from '../ui/Hud';
 import { glowSprite } from '../render/Glow';
 import { CastCharge, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
 import { ELEMENT_COLOR, REACTIONS, applyElement, type Element, type ReactionId } from './Elements';
-import { dissolveEdge, Enemy, litWood, separate, type EnemyHome, type Mark } from './Enemy';
+import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type Mark } from './Enemy';
 import { AttackTokens } from './EnemyBrain';
 import {
   BODY_REACH, BREATH_HALF, coneReach, CONTACT_REACH, GLARE_RADIUS, GRAB_HALF, HANDOFF, landing, landingWarn, MELEE_HALF, meleeReach, PUNCH_HALF, ROAR_REACH,
@@ -61,7 +61,7 @@ import { SpellBook, SPELLS } from './Spells';
 import { spellPress } from './SpellBar';
 import { SpellCast } from './SpellCast';
 import type { BlowKind } from '../world/Breakables';
-import { CONTROLLER, rolling, startLeap, startLunge } from '../player/CharacterController';
+import { CONTROLLER, fallDown, rolling, startLeap, startLunge } from '../player/CharacterController';
 
 interface Projectile {
   pos: Vector3; vel: Vector3; life: number; owner: 'player' | 'enemy';
@@ -1318,7 +1318,7 @@ export class CombatSystem {
       const foe = e.brawling ? e.brawlTarget : null;
       if (foe) this.brawlMark[0] = foe.pos;
       this.solids?.before(e);
-      const action = e.update(dt, foe ? this.brawlMark : this.marks);
+      const action = e.update(dt, foe ? this.brawlMark : this.marks, !foe && this.downed !== null);
       this.solids?.after(e);
       this.trample(e, dt);
       // Its wind-up's warning on the ground, filling with the wind-up (gone with a blow that will not come).
@@ -1329,7 +1329,7 @@ export class CombatSystem {
       bossFight ||= boss;
       // The first sight of a boss is an event: its name, its roar, the ground shaking. Not again for two minutes.
       if (boss && this.time - (this.bossMet.get(e.id) ?? -Infinity) > 120) {
-        d.hud.announce(`${e.def.name}${e.def.title ? ` · ${e.def.title}` : ''}`, { seconds: 3, priority: 2 });
+        d.hud.bossIntro(e.def.name, e.def.title ?? '');
         d.audio.roar();
         d.onShake?.(0.7);
         d.onPulse?.(0.5);
@@ -1368,7 +1368,7 @@ export class CombatSystem {
       if (!e.alive && e.noRespawn && !e.object.visible) this.despawn(e);
     }
     d.sky.setBloodMoon(bloodSky(anyAggro, this.burstCast !== null, this.bloodMoon));
-    if (bossNear) d.hud.setBoss(bossNear.def.name, bossNear.def.title ?? '', bossNear.hp / bossNear.def.maxHp, true);
+    if (bossNear) d.hud.setBoss(bossNear.def.name, bossNear.def.title ?? '', hpShare(bossNear), true);
     else d.hud.setBoss('', '', 0, false);
     // The score's boss layer: on while a boss has the hero in its sights (or brawls in the smoke), off once it falls or
     // gives up the chase.
@@ -3703,6 +3703,8 @@ export class CombatSystem {
     this.carry.drop();
     for (const cb of this.combos.values()) { cb.swinging = false; cb.swingTime = 0; }
     this.iframes = DOWN_HOLD + 1;
+    // Out of flight (or off a wall): the body falls straight to the ground (the playtest of 2026-11-21).
+    fallDown(this.d.controller);
     this.d.events?.emit({ kind: 'down', hero: this.active.id as HeroId });
     // (A wipe gets one banner, the fog's, from finishDown.)
     if (this.d.party.members.some((m) => m !== this.active && (this.hp.get(m.id) ?? 0) > 0)) this.d.hud.announce(`${this.active.name} falls`);
@@ -3965,8 +3967,8 @@ export class CombatSystem {
       const sc = e.def.scale ?? 1;
       const dist = Math.hypot(e.pos.x - cam.position.x, e.pos.z - cam.position.z);
       this.screen.set(e.pos.x, e.pos.y + e.def.height * sc + 0.4, e.pos.z).project(cam);
-      const visible = this.screen.z < 1 && Math.abs(this.screen.x) < 1.1 && Math.abs(this.screen.y) < 1.1 && dist < (e.def.boss ? 120 : 60) && (e.aggro || e.hp < e.def.maxHp) && !e.def.boss;
-      this.d.hud.enemyBar(e.id, e.def.name, (this.screen.x + 1) / 2 * window.innerWidth, (1 - this.screen.y) / 2 * window.innerHeight, e.hp / e.def.maxHp, e.aura ? ELEMENT_COLOR[e.aura.element] : null, visible, e.aura ? e.aura.element : null);
+      const visible = this.screen.z < 1 && Math.abs(this.screen.x) < 1.1 && Math.abs(this.screen.y) < 1.1 && dist < (e.def.boss ? 120 : 60) && (e.aggro || hpShare(e) < 1) && !e.def.boss;
+      this.d.hud.enemyBar(e.id, e.def.name, (this.screen.x + 1) / 2 * window.innerWidth, (1 - this.screen.y) / 2 * window.innerHeight, hpShare(e), e.aura ? ELEMENT_COLOR[e.aura.element] : null, visible, e.aura ? e.aura.element : null);
     }
     // The blade's ribbon, fed every drawn frame from where the hand put the blade this frame, while the cut is live.
     const blade = this.bladeColor();

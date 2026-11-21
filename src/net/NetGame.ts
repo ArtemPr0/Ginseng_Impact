@@ -34,6 +34,8 @@ export const MOB_RANGE = 130;
 const MOB_REFRESH = 1000;
 const MOBS_PER_MSG = 70;
 export const REVIVE_HOLD = 3;
+/** The revive key: held next to a downed friend (Q: F is every door, talk and chest nearby; the playtest of 2026-11-21). */
+export const REVIVE_KEY = 'KeyQ';
 export const REVIVE_RANGE = 2.6;
 /** How often the host sends its whole list of houses down (ms). */
 const BSET_EVERY = 5000;
@@ -132,6 +134,8 @@ export class NetGame implements CombatNet {
   downFor: number | null = null;
   /** Who is down, as the others say (co-op and 2v2: who can be revived). */
   readonly downed = new Set<number>();
+  /** When each downed friend went down (this machine's clock, ms): the help sign counts their time down. */
+  private readonly downedAt = new Map<number, number>();
   private reviveT = 0;
   private reviveOf = -1;
   private stormT = 0;
@@ -206,7 +210,7 @@ export class NetGame implements CombatNet {
     this.w.arena(null, []);
     this.w.freeze(false);
     this.w.matchChanged(null);
-    if (this.role === 'host') this.w.setCoopScale(() => 1);
+    if (this.role === 'host') { this.w.setCoopScale(() => 1); this.s.send({ t: 'scale', n: 1 }); }
   }
 
   // ---- per fixed step ----
@@ -338,6 +342,18 @@ export class NetGame implements CombatNet {
     this.s.send({ t: 'shot', from: v3(from), v: v3(vel), owner, kind, color, size: r2(size), ...(trail ? { trail } : {}), g: r2(gravity) });
   }
 
+  private markDown(slot: number): void {
+    if (!this.downed.has(slot)) this.downedAt.set(slot, this.w.now());
+    this.downed.add(slot);
+  }
+
+  /** Seconds a downed friend has before they get up by the host on their own (COOP_DOWN), or null if they stand. */
+  downLeft(slot: number): number | null {
+    if (!this.downed.has(slot) || slot === this.slot) return null;
+    const at = this.downedAt.get(slot);
+    return at === undefined ? COOP_DOWN : Math.max(0, COOP_DOWN - (this.w.now() - at) / 1000);
+  }
+
   /** The local hero fell. True: held down here until a respawn or a revive (no party switch, no wipe). */
   down(): boolean {
     if (!this.versus) {
@@ -346,7 +362,7 @@ export class NetGame implements CombatNet {
       // (One hero each: no switching to the next on a death; a friend revives you, or you get up by the host.)
       this.downFor = COOP_DOWN;
       this.s.send({ t: 'downed', slot: this.slot, on: 1 });
-      this.w.toast('You are down: a friend can hold F next to you to revive you', 0xff8a8a);
+      this.w.toast('You are down: a friend can hold Q next to you to revive you', 0xff8a8a);
       return true;
     }
     const credit = this.lastHit && this.w.now() - this.lastHit.at < CREDIT * 1000 ? this.lastHit : null;
@@ -427,6 +443,11 @@ export class NetGame implements CombatNet {
         this.w.boardIn(Array.isArray(m.l) ? m.l.slice(0, 60) : []);
         if (m.ask) this.s.sendTo(from, { t: 'board', l: this.w.boardOut() });
         break;
+      case 'scale': {
+        const n = Math.max(1, Math.min(8, Math.round(Number(m.n) || 1)));
+        if (from === 0 && this.role !== 'host') this.w.setCoopScale((boss) => coopHpScale(n, boss));
+        break;
+      }
       case 'bstate': if (from === 0 && this.role !== 'host') this.w.remoteState(m.k, m.st); break;
       case 'lift': this.w.remoteLift(m.k, from); break;
       case 'bset': if (from === 0 && this.role !== 'host' && Array.isArray(m.k)) this.w.reconcile(m.k.slice(0, 2000).map(String)); break;
@@ -479,8 +500,8 @@ export class NetGame implements CombatNet {
         else this.w.feed(m.by, m.spell, m.slot);
         break;
       case 'downed':
-        if (m.on) this.downed.add(m.slot); else this.downed.delete(m.slot);
-        if (m.on) this.w.toast(`${this.name(m.slot)} is down! Hold F next to them`, 0xff8a8a);
+        if (m.on) this.markDown(m.slot); else this.downed.delete(m.slot);
+        if (m.on) this.w.toast(`${this.name(m.slot)} is down! Hold Q next to them`, 0xff8a8a);
         break;
       case 'revive': this.revived(from, m); break;
       case 'place':
@@ -561,7 +582,7 @@ export class NetGame implements CombatNet {
       const calls = this.streaks.kill(m.by, m.slot, match.s.clock).filter((c) => c.id !== 'spree' && c.id !== 'rampage');
       for (const c of calls) this.broadcastCall(calloutMsg(c, this.name(c.slot)));
       const v = match.s.p[m.slot];
-      if (v?.down) { this.downed.add(m.slot); this.s.send({ t: 'downed', slot: m.slot, on: 1 }); }
+      if (v?.down) { this.markDown(m.slot); this.s.send({ t: 'downed', slot: m.slot, on: 1 }); }
     }
     const killer = match.s.p[m.by];
     const victimHp = m.by === this.slot ? this.w.pose().hp : this.poses.get(m.by)?.hp ?? Infinity;
@@ -604,11 +625,11 @@ export class NetGame implements CombatNet {
   }
 
   // ---- revives ----
-  /** Called each step: the local player holding F (`holding`) next to a downed friend. */
-  holdingF = false;
+  /** Set each step: the local player holds the revive key (Q) next to a downed friend. */
+  holdingRevive = false;
 
   private reviveStep(dt: number): void {
-    if (!this.holdingF || this.w.heroDown() || !this.downed.size) { if (this.reviveOf >= 0) this.w.reviving(null, 0); this.reviveOf = -1; this.reviveT = 0; return; }
+    if (!this.holdingRevive || this.w.heroDown() || !this.downed.size) { if (this.reviveOf >= 0) this.w.reviving(null, 0); this.reviveOf = -1; this.reviveT = 0; return; }
     const me = this.w.pose();
     let best = -1, bd = REVIVE_RANGE;
     for (const slot of this.downed) {
@@ -687,6 +708,8 @@ export class NetGame implements CombatNet {
   private rescale(): void {
     const n = this.s.members.length;
     this.w.setCoopScale((boss) => coopHpScale(n, boss));
+    // (Guests measure their bars against it: mob health arrives already scaled.)
+    this.s.send({ t: 'scale', n });
   }
 
   private checkAgain(): void {

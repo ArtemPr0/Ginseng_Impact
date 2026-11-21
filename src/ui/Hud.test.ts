@@ -509,3 +509,38 @@ describe('Hud spell bar (1-7, 2026-11-16)', () => {
     expect(html).not.toContain('Earthsplitter');
   });
 });
+
+describe('Hud boss card (the playtest of 2026-11-21)', () => {
+  beforeEach(() => { vi.useFakeTimers(); (globalThis as { window?: unknown }).window = globalThis; });
+  afterEach(() => { vi.useRealTimers(); delete (globalThis as { window?: unknown }).window; });
+
+  it('keeps the boss bar inside its panel, whatever share it is handed', () => {
+    const root = stubContainer();
+    const hud = new Hud(root as unknown as HTMLElement);
+    hud.setBoss('The Moon Wyrm', 'That Circles the Lonely Towers', 1.8, true);
+    expect(root.querySelector('#hud-boss-fill').style.width).toBe('100%');
+    hud.setBoss('The Moon Wyrm', 'That Circles the Lonely Towers', -0.2, true);
+    expect(root.querySelector('#hud-boss-fill').style.width).toBe('0%');
+  });
+
+  it('shows a boss intro as a two-line card (name, then title), not one long wrapping line', () => {
+    const root = stubContainer();
+    const hud = new Hud(root as unknown as HTMLElement);
+    const banner = root.querySelector('#hud-banner');
+    hud.bossIntro('The Moon Wyrm', 'That Circles the Lonely Towers');
+    expect(banner.classList.contains('card')).toBe(true);
+    expect(banner.innerHTML).toContain('<div class="hud-banner-main">The Moon Wyrm</div>');
+    expect(banner.innerHTML).toContain('<div class="hud-banner-sub">That Circles the Lonely Towers</div>');
+    vi.advanceTimersByTime(3200);
+    hud.announce('+1500 Moon Shards');
+    expect(banner.classList.contains('card')).toBe(false);
+    expect(banner.textContent).toBe('+1500 Moon Shards');
+  });
+
+  it('escapes what it writes into the card', () => {
+    const root = stubContainer();
+    const hud = new Hud(root as unknown as HTMLElement);
+    hud.bossIntro('<b>x</b>', '');
+    expect(root.querySelector('#hud-banner').innerHTML).toContain('&lt;b&gt;x&lt;/b&gt;');
+  });
+});

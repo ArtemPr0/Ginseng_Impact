@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { Enemy } from '../combat/Enemy';
 import { LoopbackHub } from './Transport';
 import { Session } from './Session';
-import { NetGame, REVIVE_HOLD, type LocalPose, type NetWorld } from './NetGame';
+import { NetGame, REVIVE_HOLD, REVIVE_KEY, type LocalPose, type NetWorld } from './NetGame';
 import type { GameMode } from './Protocol';
 
 type Pt = { x: number; y: number; z: number };
@@ -135,6 +135,12 @@ function party(n: number, mode: GameMode = 'coop', opts: { teams?: Array<0 | 1> 
 }
 
 describe('co-op over the wire', () => {
+  it('gives guests the host\'s mob scale, so their boss bars measure against it (2026-11-21)', () => {
+    const { worlds } = party(1);
+    expect(worlds[0].scale).toBeCloseTo(1.6);
+    expect(worlds[1].scale).toBeCloseTo(1.6);
+  });
+
   it('shows everyone where everyone is (20 Hz poses)', () => {
     const { worlds, run } = party(2);
     worlds[1].me.x = 12; worlds[1].me.z = -4;
@@ -195,7 +201,7 @@ describe('co-op over the wire', () => {
     expect(worlds[2].log).not.toContain('cast 2 orlan');
   });
 
-  it('downs a player whose whole party fell, and a friend holding F for 3 s picks them up', () => {
+  it('downs a player whose whole party fell, and a friend holding Q for 3 s picks them up', () => {
     const { worlds, run, games } = party(1);
     worlds[1].down = true;
     expect(games[1].down()).toBe(true);
@@ -203,10 +209,34 @@ describe('co-op over the wire', () => {
     expect(games[0].downed.has(1)).toBe(true);
     worlds[0].me.x = worlds[1].me.x + 1;
     run(300);
-    games[0].holdingF = true;
+    games[0].holdingRevive = true;
     run(REVIVE_HOLD * 1000 + 400);
     expect(worlds[1].respawns.at(-1)?.share).toBe(0.4);
     expect(worlds[1].down).toBe(false);
+  });
+
+  it('revives on Q, not F (F is every door and talk: the playtest of 2026-11-21), and says so', () => {
+    expect(REVIVE_KEY).toBe('KeyQ');
+    const { worlds, run, games } = party(1);
+    worlds[1].down = true;
+    games[1].down();
+    run(400);
+    expect(worlds[1].toasts.join(' ')).toMatch(/hold Q/i);
+    expect(worlds[0].toasts.join(' ')).toMatch(/hold Q/i);
+    expect(worlds[0].toasts.join(' ')).not.toMatch(/hold F/i);
+  });
+
+  it('knows how long a downed friend has left (the help sign counts it down)', () => {
+    const { worlds, run, games } = party(1);
+    worlds[1].down = true;
+    games[1].down();
+    run(400);
+    run(2000);
+    const left = games[0].downLeft(1);
+    expect(left).not.toBeNull();
+    expect(left!).toBeGreaterThan(26);
+    expect(left!).toBeLessThan(29);
+    expect(games[0].downLeft(0)).toBeNull();
   });
 
   it('never swaps a fallen hero for another: down, even with the party\'s others standing (playtest 2026-11-20)', () => {

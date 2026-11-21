@@ -3,7 +3,7 @@
  * poses, interpolated a little in the past), a coloured ring under their feet, their spells replayed (a SpellCast
  * of their own that strikes nothing), and a stand-in controller whose position the host's mobs aim at.
  */
-import { AdditiveBlending, DoubleSide, Mesh, MeshBasicMaterial, RingGeometry, type Object3D, type Scene } from 'three';
+import { AdditiveBlending, CylinderGeometry, DoubleSide, Mesh, MeshBasicMaterial, RingGeometry, type Object3D, type Scene } from 'three';
 import { ROSTER } from '../characters/roster';
 import { Rig, type RigPose } from '../characters/Rig';
 import { yawToRotation } from '../models/ModelRig';
@@ -31,6 +31,10 @@ export class RemotePlayer {
   private shown: Rig | null = null;
   private zone: string | null | undefined = undefined;
   readonly ring: Mesh;
+  /** A tall pulsing pillar of their colour over them while they are down and a friend can help (the help sign). */
+  readonly beam: Mesh;
+  /** Set each frame by the session: they are down and this player can revive them. */
+  help = false;
   caster: SpellCast | null = null;
   /** PvP: their body as everything here can hit (CombatSystem.addRival). */
   rival: Enemy | null = null;
@@ -54,6 +58,9 @@ export class RemotePlayer {
     this.ring = new Mesh(new RingGeometry(0.55, 0.75, 40), new MeshBasicMaterial({ color, transparent: true, opacity: 0.75, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.renderOrder = 2;
+    this.beam = new Mesh(new CylinderGeometry(0.45, 0.7, 36, 16, 1, true), new MeshBasicMaterial({ color, transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }));
+    this.beam.renderOrder = 2;
+    this.beam.visible = false;
   }
 
   get alive(): boolean { return this.last !== null && !(this.flags & (POSE.DEAD | POSE.DOWN)) && !(this.flags & POSE.SPECTATE); }
@@ -110,6 +117,7 @@ export class RemotePlayer {
       this.h.adopt(zone, rig.root);
       this.h.adopt(zone, rig.trailObject);
       this.h.adopt(zone, this.ring);
+      this.h.adopt(zone, this.beam);
     }
     const spectating = (p.fl & POSE.SPECTATE) !== 0;
     rig.root.visible = !spectating;
@@ -121,6 +129,11 @@ export class RemotePlayer {
     const ground = this.h.heightAt(s.x, s.z, s.y + 0.5);
     this.ring.position.set(s.x, Math.max(ground, s.y - 0.3) + 0.06, s.z);
     (this.ring.material as MeshBasicMaterial).opacity = p.fl & POSE.SHIELD ? 0.35 + 0.35 * Math.sin(now / 60) : 0.75;
+    this.beam.visible = this.help && !spectating;
+    if (this.beam.visible) {
+      this.beam.position.set(s.x, Math.max(ground, s.y - 0.3) + 18, s.z);
+      (this.beam.material as MeshBasicMaterial).opacity = 0.28 + 0.22 * Math.sin(now / 160);
+    }
     // Ages in the pose were taken at its send time: add what has passed since, as drawn.
     const age = Math.max(0, (now - INTERP_DELAY - p.ts) / 1000);
     const speed = Math.hypot(p.vx, p.vz);
@@ -168,6 +181,9 @@ export class RemotePlayer {
   dispose(): void {
     for (const r of this.rigs.values()) { r.root.removeFromParent(); r.trailObject.removeFromParent(); }
     this.ring.removeFromParent();
+    this.beam.removeFromParent();
+    this.beam.geometry.dispose();
+    (this.beam.material as MeshBasicMaterial).dispose();
     this.rigs.clear();
     this.shown = null;
   }
