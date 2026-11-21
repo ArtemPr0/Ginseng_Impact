@@ -18,3 +18,11 @@ export function heirOf(members: ReadonlyArray<{ slot: number }>, gone = 0): numb
 export function retryDelay(n: number): number {
   return Math.min(8000, 1000 * 2 ** Math.max(0, n));
 }
+
+/**
+ * Whether attempt `n` of a migration claims the room's id (true) or dials it (false). The heir tries both, turn about:
+ * the host may not have left at all (it dropped this player and still holds the id), or another friend took it first.
+ */
+export function claimsRoom(heir: boolean, n: number): boolean {
+  return heir && n % 2 === 0;
+}

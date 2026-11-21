@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heirOf, MIGRATE_FOR, retryDelay } from './Migration';
+import { claimsRoom, heirOf, MIGRATE_FOR, retryDelay } from './Migration';
 import { LoopbackHub } from './Transport';
 import { Session } from './Session';
 
@@ -39,5 +39,12 @@ describe('host migration (the playtest of 2026-11-21: the host left and nobody c
     expect(a2.members.map((m) => m.name)).toEqual(['Musa', 'Lee', 'Host']);
     expect(b2.phase).toBe('playing');
     expect(back.phase).toBe('playing');
+  });
+});
+
+describe('the heir also dials (the review of 2026-11-21: a live host that dropped it kept the room id)', () => {
+  it('claims the room first, then dials it, turn about: whichever answers decides', () => {
+    expect([0, 1, 2, 3].map((n) => claimsRoom(true, n))).toEqual([true, false, true, false]);
+    expect([0, 1, 2].map((n) => claimsRoom(false, n))).toEqual([false, false, false]);
   });
 });

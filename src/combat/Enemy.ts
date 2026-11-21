@@ -863,14 +863,23 @@ export class Enemy {
     let gNow = this.world.heightAt(this.pos.x, this.pos.z, feet);
     // Something tall sprang up under it (an Overgrowth trunk, a stone wall, a fungus slice): never lifted onto it
     // (the playtest of 2026-11-21: a skeleton stood on Orlan's head); it stands on what was there and steps out sideways.
+    const inside = gNow;
     const buried = !this.def.flying && gNow > feet + STEP_UP;
+    let out: { x: number; z: number } | null = null;
     if (buried) {
       gNow = this.floorUnder(this.pos.x, this.pos.z, feet);
-      const out = this.stepOut(feet, gNow);
+      out = this.stepOut(feet, gNow);
       if (out) { nx = out.x; nz = out.z; }
     }
-    const ok = (x: number, z: number) => this.walkable(x, z, feet, gNow);
-    if (this.def.flying || buried || ok(nx, nz)) {
+    // Still inside it (no way out within reach): it may move through what buried it, never into anything taller
+    // (a wall beside it) nor off a drop (the review of 2026-11-21).
+    const ok = buried && !out
+      ? (x: number, z: number) => {
+        const f = this.floorUnder(x, z, feet);
+        return this.world.heightAt(x, z, feet) <= inside + 0.01 && f - gNow < STEP_UP && f - gNow > -2.5;
+      }
+      : (x: number, z: number) => this.walkable(x, z, feet, gNow);
+    if (this.def.flying || out || ok(nx, nz)) {
       this.pos.x = nx;
       this.pos.z = nz;
     } else {

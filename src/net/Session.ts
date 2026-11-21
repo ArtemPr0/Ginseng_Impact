@@ -292,6 +292,10 @@ export class Session {
         this.t.send(from, 'r', { t: 'welcome', slot: again } satisfies Wire);
         this.shareRoster();
         if (this.phase === 'playing' && this.started) this.t.send(from, 'r', { t: 'start', info: { ...this.started, late: true } } satisfies Wire);
+        // Seen to leave and come back: the host lets go of what the old tab held (a crown) and catches the new one up
+        // (broken houses, world events, the board), as for any late joiner (the review of 2026-11-21).
+        for (const f of this.fns.leave) f(again);
+        for (const f of this.fns.join) f(again);
         return;
       }
       const s = this.freeSlot();

@@ -21,7 +21,7 @@ import { ArenaRank } from './ArenaRank';
 import { NetGame, REVIVE_RANGE, type LocalPose, type NetWorld } from './NetGame';
 import { coopHpScale } from './Scaling';
 import { downedSelf, helpPing, helpPrompt } from './HelpSign';
-import { heirOf, MIGRATE_FOR, retryDelay } from './Migration';
+import { claimsRoom, heirOf, MIGRATE_FOR, retryDelay } from './Migration';
 import { tabId } from './TabId';
 import { PeerTransport } from './PeerTransport';
 import { GEAR, MODE_NAMES, NET_VERSION, type ArenaId, SLOT_COLORS, TEAM_COLORS, TEAM_NAMES, type GameMsgOf, type PoseMsg } from './Protocol';
@@ -121,6 +121,8 @@ export class Multiplayer {
   private victory: { v: Victory; slot: number; ms: MatchState } | null = null;
   /** Dead in a round: whose fight the camera follows (Space for the next). */
   private watching = -1;
+  /** The session's own clock while it lives (open → teardown). */
+  private ticker: ReturnType<typeof setInterval> | undefined;
 
   /** The longest dream clock among co-op friends in the dream now (null: none): whoever follows them in wakes with them. */
   friendDreamLeft(): number | null {
@@ -161,7 +163,10 @@ export class Multiplayer {
   }
 
   /** This tab in a room (a refresh comes back to its own slot; another tab is another player). */
-  private readonly tab = tabId(typeof sessionStorage === 'undefined' ? null : (() => { try { return sessionStorage; } catch { return null; } })());
+  private readonly tab = tabId(
+    typeof sessionStorage === 'undefined' ? null : (() => { try { return sessionStorage; } catch { return null; } })(),
+    typeof window === 'undefined' ? undefined : (fn) => window.addEventListener('pagehide', fn),
+  );
 
   private joinHost(): void {
     const n = this.net;
@@ -237,6 +242,11 @@ export class Multiplayer {
   private open(t: Transport, role: 'host' | 'guest', hostId?: string): void {
     const s = new Session({ transport: t, role, host: hostId, ver: NET_VERSION, me: { name: this.name, hero: this.d.heroIndex(), rank: this.rank.rank, id: this.tab }, now: () => performance.now() });
     this.session = s;
+    // The session's pings and silence checks run off the game's step, which stands still in the lobby (paused, not yet
+    // online): ticked here too, even in a background tab, or the host dropped every friend who waited 10 s in the
+    // lobby the moment it pressed START (the review of 2026-11-21).
+    clearInterval(this.ticker);
+    this.ticker = setInterval(() => { if (this.session === s && s.phase !== 'ended') s.tick(); }, 400);
     const n = new NetGame(s, this.world());
     this.net = n;
     s.onChange(() => { if (s.phase === 'lobby') this.stage = 'lobby'; });
@@ -295,7 +305,7 @@ export class Multiplayer {
     if (!m) return;
     this.stage = 'connecting';
     const id = peerIdFor(m.code);
-    if (m.heir) {
+    if (claimsRoom(m.heir, m.tries)) {
       const t = new PeerTransport({ listenAs: id });
       this.open(t, 'host');
       // (Started as soon as the room's id is ours: the others come back in as late joiners.)
@@ -326,6 +336,7 @@ export class Multiplayer {
   }
 
   private teardown(): void {
+    clearInterval(this.ticker);
     this.release();
     this.victory = null;
     this.hud.cinematic(false);

@@ -1125,7 +1125,8 @@ mp = new Multiplayer({
   leaveArena: () => { const w = worldSpot(hereSpot(), lastOutside, spawnSpot()); teleport(w.x, w.y, w.z, w.yaw); },
   gear: () =>
     (fungus.walking ? GEAR.FUNGUS : 0) | (adventures.quests.stage('croak') === 'bagged' ? GEAR.SACK : 0)
-    | (area.crown.state?.() === 'hero' ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.riding ? GEAR.RIDE : 0) | (CARRIAGE.driving ? GEAR.CART : 0),
+    | (area.crown.state?.() === 'hero' ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.riding ? GEAR.RIDE : 0) | (CARRIAGE.driving ? GEAR.CART : 0)
+    | (combat.burstGuard ? GEAR.GUARD : 0),
   gearModel: (kind) => {
     if (kind === 'fungus') return spellModel('giant-mushroom');
     const id = kind === 'sack' ? 'croak-bag' : 'giant-crown';

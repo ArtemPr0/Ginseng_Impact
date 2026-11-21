@@ -817,6 +817,9 @@ export class CombatSystem {
     return this.combo.swinging || this.casting !== null || this.heavy !== null || (b !== null && !spinning) || this.downed !== null;
   }
 
+  /** A burst's opening, when nothing lands on its caster (sent in the pose: the host judges PvP blows by it). */
+  get burstGuard(): boolean { return !!this.burstCast && this.iframes > 0; }
+
   /** The burst in progress (the rig animates the cyclone's pour and spin from it). */
   get burstState(): { kind: BurstKind; t: number } | undefined {
     return this.burstCast ? { kind: this.burstCast.kind, t: this.burstCast.t } : undefined;

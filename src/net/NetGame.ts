@@ -17,7 +17,7 @@ import type { Aura } from '../combat/Elements';
 import { ARENAS, ARENA_ONLY_ZONES, type Arena } from '../data/arenas';
 import { INTERP_DELAY, SnapBuffer } from './Interp';
 import { Match, stormRadius, type MatchState } from './Match';
-import { POSE, lostParts, packMob, roundPose, unpackMob, type ArenaId, type GameMode, type GameMsg, type GameMsgOf, type MobSnap, type PoseMsg } from './Protocol';
+import { GEAR, POSE, lostParts, packMob, roundPose, unpackMob, type ArenaId, type GameMode, type GameMsg, type GameMsgOf, type MobSnap, type PoseMsg } from './Protocol';
 import { PVP, pvpDamage } from './PvpTuning';
 import { SHARE_RANGE, coopHpScale } from './Scaling';
 import type { Session, StartInfo } from './Session';
@@ -402,7 +402,8 @@ export class NetGame implements CombatNet {
 
   /** Seconds a downed friend has before they get up by the host on their own (COOP_DOWN), or null if they stand. */
   downLeft(slot: number): number | null {
-    if (!this.downed.has(slot) || slot === this.slot) return null;
+    // (Co-op only: in 2v2 the match decides who gets up, so there is no clock to show.)
+    if (!this.downed.has(slot) || slot === this.slot || this.versus) return null;
     const at = this.downedAt.get(slot);
     return at === undefined ? COOP_DOWN : Math.max(0, COOP_DOWN - (this.w.now() - at) / 1000);
   }
@@ -458,6 +459,9 @@ export class NetGame implements CombatNet {
 
   private keepWev(m: GameMsgOf<'wev'>, by: number): void {
     if (typeof m.k !== 'string' || typeof m.st !== 'string' || m.k.length > 32 || m.st.length > 32) return;
+    // (A late joiner needs Yung Lune's empty throne while he fights, never the end of a fight they missed: a replayed
+    // 'beaten' paid them his purse. Seated again is how every world starts: nothing to keep.)
+    if (m.k === 'lune' && m.st !== 'up') { this.wevs.delete(m.k); return; }
     this.wevs.set(m.k, { st: m.st, at: m.at, zone: m.zone, by });
   }
   lifted(k: string): void { this.s.send({ t: 'lift', k }); }
@@ -551,6 +555,9 @@ export class NetGame implements CombatNet {
         if (this.role !== 'host' || typeof m.id !== 'number') return;
         // First grab wins: the host gives it to whoever asked while it still lay there, and tells everyone.
         if (this.w.lootAsked(m.id, from)) this.s.send({ t: 'taken', id: m.id, by: from });
+        // Not here any more (taken, gone, or from before this host): off the asker's screen too, or it flickered back
+        // after each ask for good (the review of 2026-11-21).
+        else this.s.sendTo(from, { t: 'taken', id: m.id, by: -1 });
         break;
       case 'taken':
         if (this.role === 'host' || from !== 0 || typeof m.id !== 'number') return;
@@ -648,10 +655,12 @@ export class NetGame implements CombatNet {
     this.ack(by, { t: 'pvpack', victim: m.victim, dmg });
   }
 
-  /** Whether `slot` is inside a roll's own frames now (their pose's dodge clock, aged by how old the pose is). */
+  /** Whether `slot` is inside a roll's own frames now, or a burst's guarded opening (their pose's dodge clock, aged by how old the pose is). */
   private rolling(slot: number): boolean {
     const p = slot === this.slot ? this.w.pose() : this.poses.get(slot);
-    if (!p || p.dg === undefined) return false;
+    if (!p) return false;
+    if ((p.gr ?? 0) & GEAR.GUARD) return true;
+    if (p.dg === undefined) return false;
     const age = slot === this.slot ? 0 : Math.max(0, (this.w.now() - (p as PoseMsg).ts) / 1000);
     return p.dg + age < PVP.roll;
   }

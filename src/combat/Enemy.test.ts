@@ -267,6 +267,20 @@ describe('a solid appearing under a mob (the playtest of 2026-11-21: a skeleton 
     for (let i = 0; i < 30; i++) e.update(0.02, [{ x: 0, y: 0, z: 40 }]);
     expect(Math.hypot(e.pos.x - trunk.x, e.pos.z - trunk.z)).toBeGreaterThan(trunk.r);
   });
+  it('with no way out nearby, it still never walks through a wall beside it (the review of 2026-11-21)', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const { HeightWorld } = await import('../world/Colliders');
+    const w = new HeightWorld({ heightAt: () => 0 });
+    const e = new Enemy(ENEMY_DEFS.beast, { x: 0, z: 0 } as never, w);
+    for (let i = 0; i < 10; i++) e.update(0.02, [{ x: 8, y: 0, z: 0 }]);
+    // A wide stone circle grows up under it (no free ground within 4 m), a castle wall 1 m away the way it chases.
+    w.moving.push({ kind: 'cyl', x: e.pos.x, z: e.pos.z, r: 7, top: 3 });
+    w.moving.push({ kind: 'box', x: e.pos.x + 2.5, z: e.pos.z, hw: 1, hd: 8, top: 10 });
+    const x0 = e.pos.x;
+    for (let i = 0; i < 120; i++) e.update(0.02, [{ x: 8, y: 0, z: 0 }]);
+    expect(e.pos.x).toBeLessThan(x0 + 1.5);
+  });
   it('still climbs a step (a kerb, a stair) as before', async () => {
     const { Enemy } = await import('./Enemy');
     const { ENEMY_DEFS } = await import('../data/enemies');

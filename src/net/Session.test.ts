@@ -170,6 +170,17 @@ describe('one join, one slot (the playtest of 2026-11-21: Musa showed up twice i
     expect(b.phase).toBe('lobby');
     void a;
   });
+  it('a browser back in its old slot is seen to leave and join again: the host clears what it held and catches it up', () => {
+    const { hub, host, run, now } = rig(0);
+    new Session({ transport: hub.connect('M1', 'H'), role: 'guest', host: 'H', ver: 'v1', me: { name: 'Musa', hero: 2, rank: 4, id: 'browser-musa' }, now });
+    run();
+    const seen: string[] = [];
+    host.onLeave((s) => seen.push(`leave ${s}`));
+    host.onJoin((s) => seen.push(`join ${s}`));
+    new Session({ transport: hub.connect('M2', 'H'), role: 'guest', host: 'H', ver: 'v1', me: { name: 'Musa', hero: 2, rank: 4, id: 'browser-musa' }, now });
+    run();
+    expect(seen).toEqual(['leave 1', 'join 1']);
+  });
   it('two friends with the same name but different browsers both get in', () => {
     const { hub, host, run, now } = rig(0);
     new Session({ transport: hub.connect('M1', 'H'), role: 'guest', host: 'H', ver: 'v1', me: { name: 'Sam', hero: 0, rank: 1, id: 'one' }, now });
