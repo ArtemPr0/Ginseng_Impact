@@ -6,6 +6,7 @@ import type { Audio } from '../audio/Audio';
 import { CombatSfx, hitMaterial } from '../audio/CombatSfx';
 import type { CharacterDef } from '../characters/roster';
 import type { Game } from '../core/Game';
+import { frogSpots, frogStep } from './PitFrogs';
 import { ENEMY_DEFS, ENEMY_SPAWNS, ORBIT_SHOT, type BossAttackKind, type EnemyDef, type EnemyKind, type ThrowLook } from '../data/enemies';
 import type { ClipName } from '../data/models';
 import { voiceUrl } from '../data/voices';
@@ -436,6 +437,8 @@ export interface CombatNet {
   pvp(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, spell: string, element: Element | null): void;
   /** Holding rival `e` (Aldric's fist, Orlan's mind) at `at`: their own game pins them there. */
   hold(e: Enemy, at: { x: number; y: number; z: number }): void;
+  /** PvP: this player carries or threw the Pit's frog `i` (PitFrogs), now at `at`. */
+  frog?(i: number, at: { x: number; y: number; z: number }): void;
   /** Co-op: this player's own hired soldier got them up (`by`: its name). */
   reviveSelf?(by: string): void;
   /** A guest holding / throwing the host's mob `e`: the host pins it at the grip, then flies the throw. */
@@ -1002,6 +1005,7 @@ export class CombatSystem {
     this.updateGraveRising(dt);
     this.ink.update(dt);
     this.updateWhirls(dt);
+    this.updateFrogs(dt);
     this.clock += dt;
     this.streak.update(dt);
     // The lock lets go of a target that fell or is too far to matter (despawn lets go of one that left the world).
@@ -3911,6 +3915,56 @@ export class CombatSystem {
     this.enemies.push(e);
     this.d.scene.add(e.object);
     return e;
+  }
+
+  /** The Pit's frogs (PitFrogs): each screen's own, sat about the ring for a PvP match there; null clears them. */
+  private frogs: Array<{ e: Enemy; home: { x: number; z: number }; away: number; pinned: number }> = [];
+
+  pitFrogs(a: { x: number; z: number; r: number } | null): void {
+    for (const f of this.frogs) this.despawn(f.e);
+    this.frogs = [];
+    if (!a) return;
+    const def = ENEMY_DEFS['pit-frog'];
+    for (const s of frogSpots(a)) {
+      // (Past the stash, never sent: netId -1 keeps it out of every snapshot.)
+      const e = new Enemy(def, { x: s.x, z: s.z }, this.d.world);
+      e.netId = -1;
+      e.noRespawn = true;
+      this.enemies.push(e);
+      this.d.scene.add(e.object);
+      this.frogs.push({ e, home: s, away: 0, pinned: -1 });
+    }
+  }
+
+  /** Another player carries or threw frog `i`: it is at `at` on this screen too. */
+  frogAt(i: number, at: { x: number; y: number; z: number }): void {
+    const f = this.frogs[i];
+    if (!f || !f.e.alive || this.carry.holds(f.e)) return;
+    f.e.pos.x = at.x; f.e.pos.y = at.y; f.e.pos.z = at.z;
+    f.e.held = true; f.e.thrown = null;
+    f.pinned = this.time;
+  }
+
+  /** A thrown frog that has lain where it landed a while hops back to its spot (with a puff), mended. */
+  private updateFrogs(dt: number): void {
+    for (let i = 0; i < this.frogs.length; i++) {
+      const f = this.frogs[i], e = f.e;
+      if (!e.alive) continue;
+      // Another player has it: held where they say, let go (onto the ground) once they stop saying.
+      if (f.pinned >= 0) {
+        if (this.time - f.pinned < 0.3) continue;
+        f.pinned = -1; e.held = false;
+        e.pos.y = this.d.world.heightAt(e.pos.x, e.pos.z, e.pos.y + 1);
+      }
+      // This player has it (in hand, in mind, or flying): the others see it there.
+      if (e.held || e.thrown) this.net?.frog?.(i, e.pos);
+      const off = Math.hypot(e.pos.x - f.home.x, e.pos.z - f.home.z);
+      if (!frogStep(f, dt, { held: e.held, flying: !!e.thrown, off })) continue;
+      this.fx.dust(_v.set(e.pos.x, e.pos.y + 0.2, e.pos.z), 0.8);
+      e.pos.x = f.home.x; e.pos.z = f.home.z; e.pos.y = this.d.world.heightAt(f.home.x, f.home.z, e.pos.y + 30);
+      e.hp = e.def.maxHp;
+      this.fx.dust(_v.set(e.pos.x, e.pos.y + 0.2, e.pos.z), 0.8);
+    }
   }
 
   removeRival(e: Enemy): void {

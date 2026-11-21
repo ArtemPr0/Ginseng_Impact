@@ -9,6 +9,7 @@
  * A guest's blow on a mob is felt at once and resolved by the host; a blow on another player goes through the host to
  * that player, whose game applies it. Deaths of mobs come from the host to everyone.
  */
+import { FROGS } from '../combat/PitFrogs';
 import type { CombatNet } from '../combat/CombatSystem';
 import type { Enemy } from '../combat/Enemy';
 import type { EnemyState } from '../combat/EnemyBrain';
@@ -25,6 +26,8 @@ import { Streaks, underdog, type Callout } from './Streaks';
 
 type V3 = [number, number, number];
 type Pt = { x: number; y: number; z: number };
+/** A frog message that makes sense: one of the Pit's frogs, somewhere real. */
+const okFrog = (m: { i: unknown; at: unknown }) => Number.isInteger(m.i) && (m.i as number) >= 0 && (m.i as number) < FROGS && okV3(m.at);
 const okV3 = (a: unknown): a is V3 => Array.isArray(a) && a.length === 3 && a.every((x) => typeof x === 'number' && Number.isFinite(x));
 
 export const POSE_EVERY = 50;
@@ -74,6 +77,8 @@ export interface NetWorld {
   held(at: Pt | null): void;
   /** A guest threw this host's mob with velocity `v`: fly it here (the host's carry lands it, hurts it, breaks things). */
   throwMob(e: Enemy, v: Pt): void;
+  /** Another player carries or threw the Pit's frog `i`: it is at `at` now. */
+  frogAt?(i: number, at: Pt): void;
   /** Puts the local player on hero `i` (the one they picked in the lobby; it stays for the whole game). */
   setHero(i: number): void;
   // ---- others ----
@@ -476,6 +481,17 @@ export class NetGame implements CombatNet {
     else this.s.sendTo(m.victim, { ...m, by }, 'u');
   }
 
+  /** This player carries or threw the Pit's frog `i`, now at `at`: the others see it there (~15 a second). */
+  frog(i: number, at: Pt): void {
+    const now = this.w.now();
+    if (now - (this.frogSent.get(i) ?? -Infinity) < 66) return;
+    this.frogSent.set(i, now);
+    const m: GameMsgOf<'frog'> = { t: 'frog', i, at: v3(at) };
+    if (!okFrog(m)) return;
+    this.s.send(m, 'u');
+  }
+  private readonly frogSent = new Map<number, number>();
+
   fling(e: Enemy, v: Pt): void {
     if (e.rival < 0) return;
     const m: GameMsgOf<'fling'> = { t: 'fling', victim: e.rival, v: v3(v), by: this.slot };
@@ -654,6 +670,9 @@ export class NetGame implements CombatNet {
         else { this.guestHeld.delete(e); e.held = false; this.w.throwMob(e, { x: m.v[0], y: m.v[1], z: m.v[2] }); }
         break;
       }
+      case 'frog':
+        if (okFrog(m)) this.w.frogAt?.(m.i, { x: m.at[0], y: m.at[1], z: m.at[2] });
+        break;
       case 'hold':
         if (this.role === 'host') this.applyHold(from, m);
         else if (from === 0 && m.victim === this.slot && Array.isArray(m.at) && m.at.length === 3 && m.at.every(Number.isFinite)) this.w.held({ x: m.at[0], y: m.at[1], z: m.at[2] });
