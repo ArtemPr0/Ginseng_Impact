@@ -1141,6 +1141,8 @@ mp = new Multiplayer({
 adventures.onWorldEvent = (k, st, at) => mp?.worldEvent(k, st, at, REALMS.find((r) => Math.hypot(controller.pos.x - r.x, controller.pos.z - r.z) < r.radius)?.id ?? null);
 area.crown.onChange = (st) => mp?.worldEvent('crown', st);
 adventures.dreamClock = () => mp?.friendDreamLeft() ?? null;
+adventures.players = () => [controller.pos, ...(mp?.friendsAt() ?? [])];
+adventures.guest = () => !!mp?.coopGuest;
 {
   const q = new URLSearchParams(location.search);
   const bots = Number(q.get('mpbots'));

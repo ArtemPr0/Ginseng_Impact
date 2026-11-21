@@ -69,6 +69,13 @@ describe('pickMark: whom an enemy goes for', () => {
   it('a stale index (its companion went home) falls back to the hero', () => {
     expect(pickMark(3, 0, [hero], 2, 18, false)).toBe(0);
   });
+  it('a boss with the hero out of reach goes for the friend who is in it (co-op, 2026-11-21: the ring\'s boss stood idle)', () => {
+    // The host far away on the island; the friend who raised him 18 m off.
+    expect(pickMark(0, -998, [{ x: 0, z: 40 }, { x: 0.3, z: -980 }], 0, 24, true)).toBe(1);
+    // ...and keeps to them while the hero stays out of reach, back to the hero once the hero is in it.
+    expect(pickMark(0, -998, [{ x: 0, z: 40 }, { x: 0.3, z: -980 }], 1, 24, true)).toBe(1);
+    expect(pickMark(0, -998, [{ x: 0, z: -990 }, { x: 0.3, z: -980 }], 1, 24, true)).toBe(0);
+  });
 });
 
 describe('turnToward: the turn rate', () => {

@@ -1,7 +1,7 @@
 import { Group, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ENEMY_DEFS } from '../data/enemies';
-import { DREAM, DREAM_TERRACE, GRAVE_RING, GRAVEYARD, LAYOUT } from '../data/world';
+import { DREAM, DREAM_TERRACE, GRAVE_RING, GRAVEYARD, LAYOUT, LUNE_CASTLE } from '../data/world';
 import { VOICES } from '../data/voices';
 import type { Npc } from '../world/NPCs';
 import { Adventures, DREAM_SECONDS, type AdventureDeps } from './Adventures';
@@ -367,5 +367,67 @@ describe('the Frog King\'s dream (the playtest of 2026-11-21: five minutes in it
     const { a } = setup([FAR_KING]);
     a.update(1);
     expect(a.dreamLeft).toBe(0);
+  });
+});
+
+describe('bosses in co-op: the host raises them for whoever stands there (the playtest of 2026-11-21)', () => {
+  const far = { x: 0, z: 40 };
+  it('a guest in the candle ring raises nothing here (the host does, and its boss comes over the wire)', () => {
+    const { a, fight, controller } = setup([]);
+    a.guest = () => true;
+    controller.pos.set(GRAVE_RING.x, 0, GRAVE_RING.z);
+    a.update(0.1);
+    expect(fight.spawnBoss).not.toHaveBeenCalled();
+  });
+
+  it('the host raises the Grave Cyclops when a friend steps into the ring, and keeps him while a friend is in the alley', () => {
+    const { a, fight, controller } = setup([]);
+    let friend: { x: number; z: number } = { x: GRAVE_RING.x + 30, z: GRAVE_RING.z };
+    a.guest = () => false;
+    a.players = () => [controller.pos, friend];
+    controller.pos.set(far.x, 0, far.z);
+    a.update(0.1);
+    expect(fight.spawnBoss).not.toHaveBeenCalled();
+    friend = { x: GRAVE_RING.x + 0.5, z: GRAVE_RING.z };
+    a.update(0.1);
+    expect(fight.spawnBoss).toHaveBeenCalledTimes(1);
+    a.update(1);
+    expect(fight.despawn).not.toHaveBeenCalled();
+    friend = { x: far.x, z: far.z };
+    a.update(0.1);
+    expect(fight.despawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a guest\'s challenge to Yung Lune goes to the host, who raises him; every screen sees him leave the throne and sit back', () => {
+    const sent: string[] = [];
+    const g = setup([npc('yunglean', 1000, -74)]);
+    g.a.guest = () => true;
+    g.a.onWorldEvent = (k, st) => { sent.push(`${k}:${st}`); };
+    g.a.dw.challengeKing();
+    expect(g.fight.spawnBoss).not.toHaveBeenCalled();
+    expect(sent).toEqual(['lune:challenge']);
+
+    const h = setup([npc('yunglean', 1000, -74)]);
+    const fromHost: string[] = [];
+    h.a.guest = () => false;
+    h.a.onWorldEvent = (k, st) => { fromHost.push(`${k}:${st}`); };
+    h.a.players = () => [h.controller.pos, { x: LUNE_CASTLE.x + 3, z: LUNE_CASTLE.z }];
+    h.a.worldEvent('lune', 'challenge', undefined, null);
+    expect(h.fight.spawnBoss).toHaveBeenCalledTimes(1);
+    expect(fromHost).toEqual(['lune:up']);
+    // (The host is far away; the friend in the throne room keeps the fight going.)
+    h.a.update(0.5);
+    expect(h.fight.despawn).not.toHaveBeenCalled();
+    h.boss.alive = false;
+    h.a.update(3);
+    expect(fromHost).toEqual(['lune:up', 'lune:beaten']);
+
+    const king = g.world.npcs.find((n) => n.def.id === 'yunglean')!;
+    g.a.worldEvent('lune', 'up', undefined, null);
+    expect(king.hidden).toBe(true);
+    g.controller.pos.set(LUNE_CASTLE.x + 3, 0, LUNE_CASTLE.z);
+    g.a.worldEvent('lune', 'beaten', undefined, null);
+    expect(king.hidden).toBe(false);
+    expect(g.a.quests.stage('crown')).toBe('done');
   });
 });

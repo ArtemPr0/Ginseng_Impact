@@ -529,6 +529,8 @@ export class CombatSystem {
   private readonly bonesOf = new Map<number, Object3D[]>();
   /** Seconds of Blood Moon left: every blow tears something off. */
   bloodMoon = 0;
+  /** A friend's Blood Moon: the sky only (their severing and healing stay theirs). */
+  friendsMoon = 0;
   /** Seconds before another "Not ready" may show. */
   private refusedTip = 0;
   /** Every hero's spell cooldowns (bar slots 3-7), and the spells in the world. */
@@ -1367,7 +1369,8 @@ export class CombatSystem {
       const e = this.enemies[i];
       if (!e.alive && e.noRespawn && !e.object.visible) this.despawn(e);
     }
-    d.sky.setBloodMoon(bloodSky(anyAggro, this.burstCast !== null, this.bloodMoon));
+    if (this.friendsMoon > 0) this.friendsMoon = Math.max(0, this.friendsMoon - dt);
+    d.sky.setBloodMoon(bloodSky(anyAggro, this.burstCast !== null, this.bloodMoon, this.friendsMoon));
     if (bossNear) d.hud.setBoss(bossNear.def.name, bossNear.def.title ?? '', hpShare(bossNear), true);
     else d.hud.setBoss('', '', 0, false);
     // The score's boss layer: on while a boss has the hero in its sights (or brawls in the smoke), off once it falls or
@@ -2246,8 +2249,11 @@ export class CombatSystem {
         break;
       }
       case 'blink': {
-        const bx = c.pos.x - Math.cos(c.yaw) * 4;
-        const bz = c.pos.z - Math.sin(c.yaw) * 4;
+        // Behind whom it fights: the hero by their facing; a co-op friend by the line from it to them.
+        const mine = Math.hypot(t.x - c.pos.x, t.z - c.pos.z) < 0.01;
+        const back = mine ? c.yaw : Math.atan2(t.z - e.pos.z, t.x - e.pos.x);
+        const bx = t.x - Math.cos(back) * (mine ? 4 : -4);
+        const bz = t.z - Math.sin(back) * (mine ? 4 : -4);
         // Only onto open ground near its own level (never into a wall or over a drop).
         const w = this.d.world as Partial<HeightWorld> & WorldQuery;
         // (A flyer only needs open air: its own height is not the ground's.)
@@ -2262,7 +2268,7 @@ export class CombatSystem {
         e.pos.x = bx;
         e.pos.z = bz;
         // (A blink is a jump through the air: it arrives facing the hero, no turn needed.)
-        e.yaw = Math.atan2(c.pos.z - bz, c.pos.x - bx);
+        e.yaw = Math.atan2(t.z - bz, t.x - bx);
         this.fx.flash(_v.set(bx, e.pos.y + 3, bz), color, 6);
         this.d.audio.dodge();
         // It arrives striking: a blink behind the hero is the start of a blow.
@@ -2397,7 +2403,8 @@ export class CombatSystem {
         const eye = new Vector3(e.pos.x, e.pos.y + e.def.height * sc * 0.5, e.pos.z);
         this.fx.flash(eye, 0xff2a2a, 7);
         this.d.hud.announce('The eye is gathering a glare · look away', { priority: 1 });
-        const follow = (p: Vector3): void => { p.set(c.pos.x, this.d.world.heightAt(c.pos.x, c.pos.z, c.pos.y + 1), c.pos.z); };
+        // (Round whom it fights: a co-op friend's ring is at them, and only the hero here is caught by their gaze.)
+        const follow = (p: Vector3): void => { const m = this.aimOf(e, this.aimTmp); p.set(m.x, this.d.world.heightAt(m.x, m.z, m.y + 1), m.z); };
         const ring = new Vector3();
         follow(ring);
         this.strikeLater(1.1, 'ring', GLARE_RADIUS, WARN_COLOR.hold, ring, () => {
@@ -2447,7 +2454,7 @@ export class CombatSystem {
         this.summoned.set(e.id, list);
         for (let i = 0; i < 3 - list.length; i++) {
           const a = Math.random() * Math.PI * 2;
-          const m = this.spawnEnemy(MIRROR_DEF, c.pos.x + Math.cos(a) * 11, c.pos.z + Math.sin(a) * 11, true);
+          const m = this.spawnEnemy(MIRROR_DEF, t.x + Math.cos(a) * 11, t.z + Math.sin(a) * 11, true);
           m.summoned = true;
           m.brain.state = 'chase';
           list.push(m);
@@ -3951,7 +3958,8 @@ export class CombatSystem {
       shake: (n) => { const k = Math.hypot(controller.pos.x - d.controller.pos.x, controller.pos.z - d.controller.pos.z); if (k < 25) d.onShake?.(n * (1 - k / 25) * 0.6); },
       heightAt: (x, z, y) => d.world.heightAt(x, z, y),
       debris: () => [self.gore.sim, ...(d.debris?.() ?? [])],
-      bloodMoon: () => {}, armor: () => {}, announce: () => {}, tip: () => {},
+      bloodMoon: (seconds) => { self.friendsMoon = Math.max(self.friendsMoon, friendMoon(controller.pos, d.controller.pos, seconds)); },
+      armor: () => {}, announce: () => {}, tip: () => {},
       // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
     });
@@ -4016,6 +4024,14 @@ function webDisc(r: number, opacity: number): Group {
 /** Rock Armor: the share of a blow the hero takes while it lasts. */
 export function armorShare(armorLeft: number): number { return armorLeft > 0 ? 0.5 : 1; }
 
-export function bloodSky(_anyAggro: boolean, bursting: boolean, bloodMoon: number): boolean {
-  return bursting || bloodMoon > 0;
+export function bloodSky(_anyAggro: boolean, bursting: boolean, bloodMoon: number, friendsMoon = 0): boolean {
+  return bursting || bloodMoon > 0 || friendsMoon > 0;
+}
+
+/** How far off a friend's Blood Moon still reddens this sky: the whole island, never another realm (they are 900+ m off). */
+export const FRIEND_MOON_SEEN = 400;
+/** A friend's Blood Moon cast at `from`: the seconds it reddens this sky for a hero at `me` (the playtest of 2026-11-21:
+ *  "when the soldier does blood moon, only he can see it"). */
+export function friendMoon(from: { x: number; z: number }, me: { x: number; z: number }, seconds: number): number {
+  return Math.hypot(from.x - me.x, from.z - me.z) < FRIEND_MOON_SEEN ? seconds : 0;
 }

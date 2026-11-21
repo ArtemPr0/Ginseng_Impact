@@ -61,7 +61,7 @@ export interface Mark { x: number; y: number; z: number }
 /**
  * Which of `marks` an enemy at (x, z) goes for: marks[0] is the hero, the rest companions. A companion draws it only
  * within `aggro` and nearer than whom it fights now (`current`) by MARK_MARGIN; the hero always counts. A boss keeps
- * to the hero (bosses face the hero).
+ * to the hero while the hero is within `aggro`, else goes for the nearest other mark within it.
  */
 export function pickMark(x: number, z: number, marks: ReadonlyArray<{ x: number; z: number }>, current: number, aggro: number, boss: boolean, margin = MARK_MARGIN, heroDown = false): number {
   if (marks.length < 2) return 0;
@@ -73,7 +73,14 @@ export function pickMark(x: number, z: number, marks: ReadonlyArray<{ x: number;
     for (let i = 2; i < marks.length; i++) if (far(i) < far(best)) best = i;
     return best;
   }
-  if (boss) return 0;
+  // A boss faces the hero while the hero is within its reach; out of it, the nearest other within it (a co-op friend in
+  // the ring the host is far from: the playtest of 2026-11-21, a boss raised for a friend stood idle).
+  if (boss) {
+    if (far(0) <= aggro) return 0;
+    let best = 0, bd = Infinity;
+    for (let i = 1; i < marks.length; i++) { const d = far(i); if (d <= aggro && d < bd) { best = i; bd = d; } }
+    return best;
+  }
   let best = current > 0 && current < marks.length ? current : 0;
   let bd = far(best);
   if (best > 0 && bd > aggro) { best = 0; bd = far(0); }

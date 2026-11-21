@@ -70,6 +70,10 @@ export class Adventures {
   readonly dw: DialogueWorld;
   /** Where the conversations come from once main.ts attaches it (null: only the rowers talk, from Dialogue.ts). */
   story: Story | null = null;
+  /** Co-op: every player here (this hero and friends), for the rings and rooms that raise bosses (null: this hero). */
+  players: (() => Array<{ x: number; z: number }>) | null = null;
+  /** Co-op: whether this machine is a guest (the host raises bosses; theirs come over the wire to everyone). */
+  guest: (() => boolean) | null = null;
   /** Co-op: the longest dream clock among friends in the dream (null: none), so whoever follows one in wakes with them. */
   dreamClock: (() => number | null) | null = null;
   /** Co-op: something here others must see too (Croak into the sack, out of it at `at` = x, y, z, yaw). */
@@ -187,6 +191,7 @@ export class Adventures {
    * stays there.
    */
   worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null): void {
+    if (k === 'lune') { this.luneEvent(st); return; }
     if (k !== 'croak' || this.quests.stage('croak') === 'bagged') return;
     if (st === 'bagged') { this.showCroak(false); return; }
     if (st !== 'out' || !at || at.length < 4 || !at.every(Number.isFinite)) return;
@@ -194,6 +199,21 @@ export class Adventures {
     if (croak) { croak.pos.set(at[0], at[1], at[2]); croak.yaw = at[3]; }
     this.showCroak(true);
     if (croak) this.d.world.moveNpcToZone(croak, zone);
+  }
+
+  /**
+   * Yung Lune in co-op: a guest's challenge reaches the host, who raises him; the host's "up" takes him off the throne
+   * on every screen, "seated" / "beaten" put him back (the purse for a friend who was in the throne room for the win).
+   */
+  private luneEvent(st: string): void {
+    const host = !this.guest?.();
+    if (st === 'challenge') { if (host) this.challengeKing(); return; }
+    if (host) return;
+    if (st === 'up') this.seatLune(false);
+    else if (st === 'seated' || st === 'beaten') {
+      const p = this.d.controller.pos;
+      this.luneSits(st === 'beaten' && Math.hypot(p.x - LUNE_CASTLE.x, p.z - LUNE_CASTLE.z) < LUNE_CASTLE.radius);
+    }
   }
 
   private enterDream(): void {
@@ -238,13 +258,27 @@ export class Adventures {
   private kingFight: { e: Enemy; t: number; beatenFor: number } | null = null;
 
   private challengeKing(): void {
+    // A guest asks the host, who raises him for everyone (the playtest of 2026-11-21: a boss only one friend could see).
+    if (this.guest?.()) { this.onWorldEvent?.('lune', 'challenge'); return; }
     const npc = this.npc('yunglean');
     if (!npc || this.kingFight) return;
-    npc.hidden = true;
-    npc.object.visible = false;
+    this.seatLune(false);
     const e = this.d.fight.spawnBoss('rift-king', npc.pos.x, npc.pos.z + 3, Math.PI / 2);
     this.kingFight = { e, t: 0, beatenFor: 0 };
-    this.d.hud.announce('Yung Lune rises from the throne');
+    this.onWorldEvent?.('lune', 'up');
+  }
+
+  /** Yung Lune on his throne (seated) or off it (up and fighting). */
+  private seatLune(seated: boolean): void {
+    const npc = this.npc('yunglean');
+    if (npc) { npc.hidden = !seated; npc.object.visible = seated; }
+    if (!seated) this.d.hud.announce('Yung Lune rises from the throne');
+  }
+
+  /** Whether any player here (this hero, and friends in co-op) is within `r` of (x, z). */
+  private anyWithin(x: number, z: number, r: number): boolean {
+    for (const p of this.players?.() ?? [this.d.controller.pos]) if (Math.hypot(p.x - x, p.z - z) < r) return true;
+    return false;
   }
 
   /** The Grave Cyclops the candle ring raised (null when none), and whether the ring waits for you to step out first. */
@@ -255,13 +289,14 @@ export class Adventures {
 
   /** The candle ring in the Alley of Graves: step in and the Grave Cyclops climbs out of the ground ahead of you. */
   private updateGraveRing(dt: number): void {
-    const c = this.d.controller;
-    const inRing = Math.hypot(c.pos.x - GRAVE_RING.x, c.pos.z - GRAVE_RING.z) < GRAVE_RING.r;
+    if (this.guest?.()) return;
+    // Anyone in the ring raises him (a friend too: the host raises him for all); he goes when nobody is left in the alley.
+    const inRing = this.anyWithin(GRAVE_RING.x, GRAVE_RING.z, GRAVE_RING.r);
     if (!inRing) this.ringSpent = false;
     this.ringRest = Math.max(0, this.ringRest - dt);
     const f = this.graveFight;
     if (f) {
-      const left = Math.hypot(c.pos.x - GRAVEYARD.x, c.pos.z - GRAVEYARD.z) > GRAVEYARD.radius;
+      const left = !this.anyWithin(GRAVEYARD.x, GRAVEYARD.z, GRAVEYARD.radius);
       if (f.e.alive && !left) return;
       if (!f.e.alive && !left) { f.beatenFor += dt; if (f.beatenFor < 2.5) return; }
       if (!f.e.alive) this.ringRest = 300;
@@ -283,23 +318,26 @@ export class Adventures {
     const f = this.kingFight;
     if (!f) return;
     f.t += dt;
-    const c = this.d.controller;
-    // (He fights in his castle's throne room: leaving it is leaving the fight.)
-    const left = Math.hypot(c.pos.x - LUNE_CASTLE.x, c.pos.z - LUNE_CASTLE.z) > LUNE_CASTLE.radius || f.e.returning;
+    // (He fights in his castle's throne room: everyone leaving it is leaving the fight.)
+    const left = !this.anyWithin(LUNE_CASTLE.x, LUNE_CASTLE.z, LUNE_CASTLE.radius) || f.e.returning;
     if (f.e.alive && !left) return;
     if (!f.e.alive) { f.beatenFor += dt; if (f.beatenFor < 2.5) return; }
     // Beaten or left: he sits back down.
     this.d.fight.despawn(f.e);
-    const npc = this.npc('yunglean');
-    if (npc) { npc.hidden = false; npc.object.visible = true; }
-    if (!f.e.alive) {
-      void this.d.audio.voice(voiceUrl('lean-beaten'), 1);
-      // The purse is for the first win (the graph's 'crown', paid once: his death may have paid it already); after
-      // that the fight is its own reward (and his drops).
-      this.quests.step('crown', 'done', this.wallet);
-      this.d.hud.announce('Yung Lune sits back down');
-    }
     this.kingFight = null;
+    this.onWorldEvent?.('lune', f.e.alive ? 'seated' : 'beaten');
+    this.luneSits(!f.e.alive);
+  }
+
+  /** Yung Lune back on his throne; beaten, his line and (the first time) his purse. */
+  private luneSits(beaten: boolean): void {
+    this.seatLune(true);
+    if (!beaten) return;
+    void this.d.audio.voice(voiceUrl('lean-beaten'), 1);
+    // The purse is for the first win (the graph's 'crown', paid once: his death may have paid it already); after
+    // that the fight is its own reward (and his drops).
+    this.quests.step('crown', 'done', this.wallet);
+    this.d.hud.announce('Yung Lune sits back down');
   }
 
   /**

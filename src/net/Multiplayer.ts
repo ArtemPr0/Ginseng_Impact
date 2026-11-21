@@ -127,6 +127,17 @@ export class Multiplayer {
     return best > 0 ? best : null;
   }
 
+  /** Where each co-op friend is now (none: solo or versus): a friend in a boss ring raises the boss too. */
+  friendsAt(): Array<{ x: number; z: number }> {
+    const out: Array<{ x: number; z: number }> = [];
+    if (!this.net || this.net.versus) return out;
+    for (const r of this.remotes.values()) if (r.last) out.push(r.at);
+    return out;
+  }
+
+  /** A co-op guest: the host raises the bosses, and theirs come to this screen over the wire. */
+  get coopGuest(): boolean { return !!this.net && !this.net.versus && this.net.role === 'guest'; }
+
   /** Something here every co-op friend must see (Croak into the sack or out of it, the crown taken or given back). */
   worldEvent(k: string, st: string, at?: number[], zone?: string | null): void {
     if (this.net && !this.net.versus) this.net.worldEvent(k, st, at, zone);

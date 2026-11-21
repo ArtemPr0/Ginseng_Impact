@@ -3,7 +3,7 @@ import { BoxGeometry, Color, Group, Mesh, MeshStandardMaterial, Vector3 } from '
 import { EARTH_DUST, SpellCast } from './SpellCast';
 import { SPELLS } from './Spells';
 import { fakeHost } from './spellHost.fixture';
-import { bloodSky } from './CombatSystem';
+import { bloodSky, friendMoon } from './CombatSystem';
 
 function mob(x: number, z: number, o: Record<string, unknown> = {}) {
   return {
@@ -69,6 +69,14 @@ describe('Blood Moon (playtest: the sky was already red in every fight)', () => 
     expect(bloodSky(true, false, 0)).toBe(false);
     expect(bloodSky(false, false, 3)).toBe(true);
     expect(bloodSky(false, true, 0)).toBe(true);
+  });
+  it('a friend\'s Blood Moon reddens this sky too, but never this hero\'s own Blood Moon powers (2026-11-21)', () => {
+    expect(bloodSky(false, false, 0, 5)).toBe(true);
+    expect(bloodSky(false, false, 0, 0)).toBe(false);
+  });
+  it('a friend\'s Blood Moon is seen across the island, not from another realm (2026-11-21)', () => {
+    expect(friendMoon({ x: 40, z: -20 }, { x: -60, z: 70 }, 8)).toBe(8);
+    expect(friendMoon({ x: 1000, z: 0 }, { x: 0, z: 0 }, 8)).toBe(0);
   });
 });
 
