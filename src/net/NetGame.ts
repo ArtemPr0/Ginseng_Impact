@@ -119,7 +119,16 @@ export interface NetWorld {
   reviving(slot: number | null, t: number): void;
   /** The host's word on this player's blow on `victim`: `dmg` landed, or a spawn shield took it. */
   pvpLanded(victim: number, dmg: number, shield: boolean): void;
+  /** Guest: the host's shared pile (co-op loot, `d` unchecked), to throw here as it was thrown there. */
+  netLoot(p: SharedLoot[]): void;
+  /** Host: `by` grabbed shared pickup `id`: true if it still lay here (now gone here; it is theirs). */
+  lootAsked(id: number, by: number): boolean;
+  /** Guest: shared pickup `id` was taken (`mine`: by this player, into their bag). */
+  lootTaken(id: number, mine: boolean): void;
 }
+
+/** A pickup of a shared pile on the wire (`d`: its drop, checked by the world before it is thrown). */
+export interface SharedLoot { id: number; d: unknown; at: V3; v: V3 }
 
 interface MobBuf { buf: SnapBuffer<MobSnap>; lost: number }
 
@@ -337,6 +346,29 @@ export class NetGame implements CombatNet {
     else this.s.sendTo(0, m);
   }
 
+  /** How many rolls a kill's loot gets: one for each player near it (co-op: one shared pile, more with more friends). */
+  lootRolls(e: { pos: { x: number; z: number } }): number {
+    let n = 0;
+    for (const m of this.s.members) {
+      const at = m.slot === this.slot ? this.w.pose() : this.w.remoteAt(m.slot);
+      if (at && Math.hypot(at.x - e.pos.x, at.z - e.pos.z) <= SHARE_RANGE) n++;
+    }
+    return Math.max(1, n);
+  }
+
+  /** Host: a shared pile thrown here, the same to every guest (the playtest of 2026-11-21: one pile for everyone). */
+  loot(list: Array<{ id: number; drop: unknown; at: V3; vel: V3 }>): void {
+    if (this.role !== 'host' || !list.length) return;
+    this.s.send({ t: 'loot', p: list.map((q) => ({ id: q.id, d: q.drop, at: q.at, v: q.vel })) });
+  }
+
+  /** A grab of shared pickup `id`: the host decides at once (and tells everyone); a guest asks the host (false). */
+  claimLoot(id: number): boolean {
+    if (this.role === 'host') { this.s.send({ t: 'taken', id, by: this.slot }); return true; }
+    this.s.sendTo(0, { t: 'take', id });
+    return false;
+  }
+
   killed(e: Enemy, by: number): void {
     const near: number[] = [];
     for (const m of this.s.members) {
@@ -509,6 +541,21 @@ export class NetGame implements CombatNet {
         if (e) this.w.netHit(e, m.dmg, { x: m.dir[0], z: m.dir[1] }, m.kb, (m.el as Element) ?? null, !!m.heavy, !!m.crit, from, { x: m.at[0], y: m.at[1], z: m.at[2] });
         break;
       }
+      case 'loot': {
+        if (this.role === 'host' || from !== 0 || !Array.isArray(m.p)) return;
+        const v3ok = (a: unknown): a is V3 => Array.isArray(a) && a.length === 3 && a.every((x) => typeof x === 'number' && Number.isFinite(x));
+        this.w.netLoot(m.p.slice(0, 96).filter((q) => q && typeof q.id === 'number' && Number.isFinite(q.id) && v3ok(q.at) && v3ok(q.v)));
+        break;
+      }
+      case 'take':
+        if (this.role !== 'host' || typeof m.id !== 'number') return;
+        // First grab wins: the host gives it to whoever asked while it still lay there, and tells everyone.
+        if (this.w.lootAsked(m.id, from)) this.s.send({ t: 'taken', id: m.id, by: from });
+        break;
+      case 'taken':
+        if (this.role === 'host' || from !== 0 || typeof m.id !== 'number') return;
+        this.w.lootTaken(m.id, m.by === this.slot);
+        break;
       case 'kill': {
         if (this.role === 'host' || from !== 0) return;
         const e = this.w.enemyByNet(m.id);

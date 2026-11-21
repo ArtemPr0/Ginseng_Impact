@@ -524,6 +524,7 @@ function teleport(x: number, y: number, z: number, yaw: number, name?: string): 
   portalCooldown = 1.5;
 }
 combat.loot.onAbsorbed = (rarity) => audio.absorb(rarity);
+combat.loot.onGranted = (p) => gotItem(p);
 const adventures = new Adventures({
   controller, world: area, hud, audio, inventory, teleport, events, activeRig: () => rigs[party.activeIndex], debuffs: () => combat.debuffs,
   trip: (strength, seconds) => renderer.trip(strength, seconds),
@@ -1000,8 +1001,14 @@ window.addEventListener('resize', () => {
 
 const HARVEST = new Set(['wood', 'plank', 'stone']);
 
-/** An item on the ground becomes the hero's: it flies in, chimes by rarity (a jackpot for the rare ones), is announced. */
+/** Walked onto or picked with F: a shared pickup (co-op) is asked of the host first, and comes back through onGranted. */
 function takeItem(pickup: Pickup): void {
+  if (pickup.drop.kind !== 'item' || !combat.loot.claim(pickup)) return;
+  gotItem(pickup);
+}
+
+/** An item on the ground becomes the hero's: it flies in, chimes by rarity (a jackpot for the rare ones), is announced. */
+function gotItem(pickup: Pickup): void {
   if (pickup.drop.kind !== 'item') return;
   const def = ITEMS[pickup.drop.itemId];
   combat.loot.take(pickup);

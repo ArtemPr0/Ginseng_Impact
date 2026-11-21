@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 // (The glow sprites paint on a canvas; a plain sprite stands in outside the browser.)
 vi.mock('../render/Glow', async () => { const { Sprite } = await import('three'); return { glowSprite: (color: number) => { const sp = new Sprite(); sp.userData.glow = color; return sp; } }; });
-import { LootField, rollDrops, type ItemDrop } from './Loot';
+import { LootField, rollDrops, validDrop, type ItemDrop } from './Loot';
 import { BoxGeometry, CylinderGeometry, type Mesh, type MeshStandardMaterial, OctahedronGeometry, Scene, Vector3 } from 'three';
 import { itemGlow } from '../items/ItemLooks';
 import { AFFIX_TOKENS, ITEMS, rollAffix } from '../items/Items';
@@ -178,5 +178,92 @@ describe('an item on the ground', () => {
       field.pickups[0].object.traverse((o) => { if (o.userData.glow !== undefined) glows.push(o.userData.glow); });
       expect(glows, id).toContain(itemGlow(id));
     }
+  });
+});
+
+describe('one shared pile in co-op (the playtest of 2026-11-21: a friend took the boss loot, it still lay on my screen)', () => {
+  const land = (f: LootField, at = new Vector3(50, 0, 0)) => { for (let i = 0; i < 60; i++) f.update(0.05, at); };
+
+  it('the host\'s pile lands the same on every screen: each pickup with its id, where it starts and how it is thrown', () => {
+    const host = new LootField(new Scene(), () => 0);
+    const sent = host.spawn([{ kind: 'shards', amount: 12 }, { kind: 'item', itemId: 'yeti-pelt', count: 1 }], new Vector3(3, 1, 4), true);
+    expect(sent.length).toBe(host.pickups.length);
+    expect(new Set(sent.map((s) => s.id)).size).toBe(sent.length);
+    const guest = new LootField(new Scene(), () => 0);
+    guest.spawnShared(sent);
+    land(host); land(guest);
+    for (const s of sent) {
+      const a = host.byId(s.id)!, b = guest.byId(s.id)!;
+      expect(b.drop).toEqual(a.drop);
+      expect(b.pos.distanceTo(a.pos)).toBeLessThan(1e-6);
+    }
+  });
+
+  it('a guest asks the host before taking: the pickup waits (no second grab), and is theirs only when the host says so', () => {
+    const guest = new LootField(new Scene(), () => 0);
+    const asked: number[] = [];
+    guest.ask = (id) => { asked.push(id); return false; };
+    const sent = new LootField(new Scene(), () => 0).spawn([{ kind: 'item', itemId: 'yeti-pelt', count: 1 }], new Vector3(), true);
+    guest.spawnShared(sent);
+    land(guest);
+    const p = guest.pickups[0];
+    expect(guest.claim(p)).toBe(false);
+    expect(asked).toEqual([sent[0].id]);
+    expect(guest.touching(p.pos)).toEqual([]);
+    expect(guest.nearest(p.pos, 3)).toBeNull();
+    const got: string[] = [];
+    guest.onGranted = (q) => { if (q.drop.kind === 'item') got.push(q.drop.itemId); };
+    guest.taken(sent[0].id, true);
+    expect(got).toEqual(['yeti-pelt']);
+    expect(guest.pickups).toEqual([]);
+  });
+
+  it('what a friend took goes from this screen; a host decides its own grabs at once', () => {
+    const f = new LootField(new Scene(), () => 0);
+    const sent = f.spawn([{ kind: 'item', itemId: 'yeti-pelt', count: 1 }, { kind: 'item', itemId: 'moon-dew', count: 2 }], new Vector3(), true);
+    const granted: number[] = [];
+    f.onGranted = () => granted.push(1);
+    f.taken(sent[0].id, false);
+    expect(f.pickups.map((p) => p.drop.kind === 'item' && p.drop.itemId)).toEqual(['moon-dew']);
+    expect(granted).toEqual([]);
+    f.ask = () => true;
+    expect(f.claim(f.pickups[0])).toBe(true);
+  });
+
+  it('a coin reached on a guest waits for the host too; the gold comes when the host gives it', () => {
+    const guest = new LootField(new Scene(), () => 0);
+    guest.ask = () => false;
+    guest.spawnShared(new LootField(new Scene(), () => 0).spawn([{ kind: 'shards', amount: 5 }], new Vector3(), true));
+    let gold = 0;
+    for (let i = 0; i < 80; i++) gold += guest.update(0.05, new Vector3(0, 0, 0));
+    expect(gold).toBe(0);
+    const ids = guest.pickups.map((p) => p.id);
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) guest.taken(id, true);
+    gold += guest.update(0.05, new Vector3(0, 0, 0));
+    expect(gold).toBe(5);
+  });
+
+  it('a pickup nobody answered for (the host gone) can be taken again after a moment', () => {
+    const guest = new LootField(new Scene(), () => 0);
+    guest.ask = () => false;
+    guest.spawnShared(new LootField(new Scene(), () => 0).spawn([{ kind: 'item', itemId: 'yeti-pelt', count: 1 }], new Vector3(), true));
+    land(guest);
+    const p = guest.pickups[0];
+    guest.claim(p);
+    for (let i = 0; i < 80; i++) guest.update(0.05, new Vector3(50, 0, 0));
+    expect(guest.touching(p.pos)).toEqual([p]);
+  });
+});
+
+describe('validDrop: a drop off the wire', () => {
+  it('keeps real items and coin amounts, refuses the rest', () => {
+    expect(validDrop({ kind: 'item', itemId: 'yeti-pelt', count: 2 })).toEqual({ kind: 'item', itemId: 'yeti-pelt', count: 2 });
+    expect(validDrop({ kind: 'shards', amount: 7 })).toEqual({ kind: 'shards', amount: 7 });
+    expect(validDrop({ kind: 'item', itemId: 'no-such-thing', count: 1 })).toBeNull();
+    expect(validDrop({ kind: 'item', itemId: 'yeti-pelt', count: 1e9 })).toBeNull();
+    expect(validDrop({ kind: 'shards', amount: -3 })).toBeNull();
+    expect(validDrop({ kind: 'item', itemId: 'constructor', count: 1 })).toBeNull();
+    expect(validDrop(null)).toBeNull();
   });
 });

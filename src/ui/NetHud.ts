@@ -264,7 +264,7 @@ export class NetHud {
     c.append(el('div', 'nh-label', v.playing ? 'MODE · PLAYING NOW' : v.isHost ? 'MODE' : `MODE · ${v.hostName.toUpperCase()} PICKS`));
     const modes = el('div', 'nh-modes');
     const blurbs: Record<GameMode, string> = {
-      coop: 'Explore the kingdom together. Tougher mobs, everyone gets their own loot, revive fallen friends.',
+      coop: 'Explore the kingdom together. Tougher mobs, loot is shared: first to grab it keeps it, revive fallen friends.',
       ffa: 'Everyone for themselves. One life a round: last one standing takes it. First to 3 rounds.',
       duo: 'Two teams of two. Revive your teammate; last team standing takes the round. First to 3 rounds.',
     };

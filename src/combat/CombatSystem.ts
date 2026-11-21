@@ -34,7 +34,7 @@ import {
   type WarnShape, type WarnSpec,
 } from './Warnings';
 import { chainTo, steer, type Homing, type NearestQuarry } from './Homing';
-import { LootField, rollDrops } from './Loot';
+import { LootField, rollDrops, type Drop, type SharedPickup } from './Loot';
 import { dressLoot } from './LootLooks';
 import { aimYaw, nearRay, rayTarget, starfallAt } from './Aim';
 import { BURST, COMBO, CYCLONE, SKILLS, type AttackDef, type BurstKind, type CrescentShape, type GroundEffectDef, type HitShape, type StarfallShape, type VolleyShape } from './Skills';
@@ -432,6 +432,10 @@ export interface CombatNet {
   hit(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, element: Element | null, heavy: boolean, crit: boolean, at: Vector3): void;
   pvp(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, spell: string, element: Element | null): void;
   killed(e: Enemy, by: number): void;
+  /** Rolls for a kill's shared pile (one per player near it), and the pile sent to every guest (host). */
+  lootRolls(e: Enemy): number;
+  loot(list: SharedPickup[]): void;
+  readonly versus: boolean;
   spawned(e: Enemy): void;
   despawned(e: Enemy): void;
   cast(hero: string, slot: number, aim: Vector3, kick: boolean): void;
@@ -3097,13 +3101,20 @@ export class CombatSystem {
     this.burstEnergy = Math.min(BURST_MAX, this.burstEnergy + 18);
     // Under the Blood Moon every kill gives back 3 % of the hero's health.
     if (this.bloodMoon > 0) this.healActive(this.maxOf(this.active) * 0.03);
-    // Summoned mobs drop nothing (they would be an endless farm). (In co-op everyone near rolls their own loot.)
-    if (!e.summoned && (o.loot ?? true)) {
+    // Summoned mobs drop nothing (they would be an endless farm). Co-op: one shared pile, rolled by the host once for
+    // each player near the kill and sent to all; first to grab a thing keeps it (the playtest of 2026-11-21: a friend
+    // took the boss loot and it still lay on this screen). A guest throws nothing of its own for the host's mobs.
+    const net = this.net, shared = !!net && !net.versus && e.netId >= 0 && e.rival < 0;
+    if (!e.summoned && (o.loot ?? true) && !(shared && net!.role === 'guest')) {
       // A flyer killed over a drop (the Blood Eye over the chasm) leaves its loot where the hero can reach it.
       const gy = this.d.world.heightAt(e.pos.x, e.pos.z, e.pos.y + 1);
       const c = this.d.controller;
       const at = gy < e.pos.y - 25 ? new Vector3(c.pos.x, c.pos.y + 1, c.pos.z) : new Vector3(e.pos.x, gy + 1, e.pos.z);
-      this.loot.spawn(rollDrops(e.def.drops, e.def.shards), at);
+      if (shared) {
+        const drops: Drop[] = [];
+        for (let i = net!.lootRolls(e); i > 0; i--) drops.push(...rollDrops(e.def.drops, e.def.shards));
+        net!.loot(this.loot.spawn(drops, at, true));
+      } else this.loot.spawn(rollDrops(e.def.drops, e.def.shards), at);
     }
     if (e.def.boss) {
       // The boss goes down in slow motion (Juice.SLOW_MO), the world easing back after. (Not on a host: its slow

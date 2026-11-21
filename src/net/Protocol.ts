@@ -151,6 +151,11 @@ export type GameMsg =
   | { t: 'hit'; id: number; dmg: number; kb: number; dir: [number, number]; el: string | null; heavy: 0 | 1; crit: 0 | 1; at: V3 }
   /** Host → all: a mob died (by: slot of the killer, -1 none; near: slots near enough to share it). */
   | { t: 'kill'; id: number; by: number; near: number[]; boss: 0 | 1; kind: string; at: V3 }
+  /** Host → all: a shared pile (co-op loot, one for everyone): each pickup's id, drop, where it starts, how it is thrown. */
+  | { t: 'loot'; p: Array<{ id: number; d: unknown; at: V3; v: V3 }> }
+  /** Guest → host: I grabbed shared pickup `id`. Host → all: it is `by`'s (gone from every other screen). */
+  | { t: 'take'; id: number }
+  | { t: 'taken'; id: number; by: number }
   /** Host → all: a mob came (dynamic spawns: summons, grave risers) or went. */
   | { t: 'spawn'; id: number; kind: string; at: V3; yaw: number; summoned: 0 | 1 }
   | { t: 'despawn'; id: number }

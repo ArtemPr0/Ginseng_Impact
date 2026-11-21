@@ -7,6 +7,7 @@ import { Vector3, type PerspectiveCamera, type Scene, type Object3D } from 'thre
 import type { CombatSystem } from '../combat/CombatSystem';
 import type { Element } from '../combat/Elements';
 import type { Enemy } from '../combat/Enemy';
+import { validDrop, type SharedPickup } from '../combat/Loot';
 import type { ControllerState } from '../player/CharacterController';
 import type { Game } from '../core/Game';
 import type { Hud } from '../ui/Hud';
@@ -166,6 +167,8 @@ export class Multiplayer {
     this.hud = new NetHud(d.camera);
     this.name = safeStorage()?.getItem('ginseng.net.name') || `Moth ${Math.floor(Math.random() * 900 + 100)}`;
     const h = this.hud;
+    // A grab of a shared pickup (co-op): the host decides; a guest asks it (LootField.claim).
+    d.combat.loot.ask = (id) => (this.net && !this.net.versus ? this.net.claimLoot(id) : true);
     h.onHost = (name) => this.host(name);
     h.onJoin = (code, name) => this.join(code, name);
     h.onLeave = () => this.leave();
@@ -734,6 +737,18 @@ export class Multiplayer {
         d.combat.pvpLanded(victim, dmg, shield);
         if (!shield) self.hud.hitmark(false);
       },
+      // One shared pile (co-op loot): the host's, thrown here as there; first grab keeps it (the host decides).
+      netLoot(list) {
+        const ok: SharedPickup[] = [];
+        for (const q of list) { const drop = validDrop(q.d); if (drop) ok.push({ id: q.id, drop, at: q.at, vel: q.v }); }
+        d.combat.loot.spawnShared(ok);
+      },
+      lootAsked(id) {
+        if (!d.combat.loot.byId(id)) return false;
+        d.combat.loot.taken(id, false);
+        return true;
+      },
+      lootTaken(id, mine) { d.combat.loot.taken(id, mine); },
       reviving(slot, t) {
         if (slot === null) return;
         // (setInteract writes HTML: a player's name is escaped.)
@@ -828,6 +843,9 @@ export class BotWorld implements NetWorld {
   freeze(): void {}
   setHero(): void {}
   pvpLanded(): void {}
+  netLoot(): void {}
+  lootAsked(): boolean { return false; }
+  lootTaken(): void {}
   remotePose(slot: number, p: PoseMsg): void { this.at.set(slot, { x: p.x, y: p.y, z: p.z }); }
   remoteGone(): void {}
   remoteCast(): void {}

@@ -1,5 +1,5 @@
 import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, Scene, type Sprite, Vector3 } from 'three';
-import { ITEMS, rollAffix, type Affix } from '../items/Items';
+import { AFFIX_TOKENS, ITEMS, rollAffix, type Affix } from '../items/Items';
 import { itemGlow } from '../items/ItemLooks';
 import { PALETTE } from '../render/palette';
 import { glowSprite } from '../render/Glow';
@@ -43,7 +43,38 @@ export function rollDrops(table: DropEntry[] | undefined, shards: [number, numbe
   return out;
 }
 
-export interface Pickup { drop: Drop; object: Group; pos: Vector3; vel: Vector3; life: number; spin: number; landed: boolean }
+/** A drop that came over the wire (a co-op host's pile), or null: a real item in a sane count, or a coin amount. */
+export function validDrop(d: unknown): Drop | null {
+  if (!d || typeof d !== 'object') return null;
+  const o = d as Record<string, unknown>;
+  const whole = (n: unknown, max: number): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= max;
+  if (o.kind === 'shards') return whole(o.amount, 100_000) ? { kind: 'shards', amount: o.amount } : null;
+  if (o.kind !== 'item' || typeof o.itemId !== 'string' || !Object.prototype.hasOwnProperty.call(ITEMS, o.itemId) || !whole(o.count, 999)) return null;
+  const out: ItemDrop = { kind: 'item', itemId: o.itemId, count: o.count };
+  const a = o.affix as Record<string, unknown> | undefined;
+  if (a && typeof a === 'object' && typeof a.name === 'string' && a.name.length <= 40) {
+    const num = (k: string) => (typeof a[k] === 'number' && Number.isFinite(a[k]) ? (a[k] as number) : undefined);
+    out.affix = { name: a.name, atk: num('atk'), hp: num('hp'), crit: num('crit'), element: typeof a.element === 'string' && Object.prototype.hasOwnProperty.call(AFFIX_TOKENS, a.element) ? (a.element as Affix['element']) : undefined };
+    for (const k of ['atk', 'hp', 'crit', 'element'] as const) if (out.affix[k] === undefined) delete out.affix[k];
+  }
+  return out;
+}
+
+export interface Pickup {
+  drop: Drop; object: Group; pos: Vector3; vel: Vector3; life: number; spin: number; landed: boolean;
+  /** Co-op: the host's id for it, the same on every screen (-1: this screen's own pickup). */
+  id: number;
+  /** Seconds left waiting for the host's answer to a grab (0: not asked); hidden and untouchable meanwhile. */
+  pending: number;
+}
+
+/** A pickup of a shared pile as the host sends it (co-op): its id, its drop, where it starts and how it is thrown. */
+export interface SharedPickup { id: number; drop: Drop; at: [number, number, number]; vel: [number, number, number] }
+
+/** How long a grab waits for the host's answer before the pickup can be taken again (the host gone, a lost message). */
+const ASK_WAIT = 2.5;
+/** The next shared pickup's id (a random start: a friend who takes over the room keeps clear of the old host's ids). */
+let nextShared = 1 + Math.floor(Math.random() * 1e6) * 1024;
 
 /** A taken item on its way into the hero: lifts, spirals in, shrinks to a spark. */
 interface Absorbing { object: Group; from: Vector3; t: number; turn: number; rarity: number; color: number }
@@ -60,6 +91,16 @@ export class LootField {
   private readonly sparkles: Sparkle[] = [];
   /** Called when a taken item reaches the hero (its rarity, 0 for shards): the whoosh and chime. */
   onAbsorbed: ((rarity: number) => void) | null = null;
+  /**
+   * Co-op (the playtest of 2026-11-21: one shared pile, first to grab it keeps it): a grab of a shared pickup asks this,
+   * which tells the host (or, on the host, everyone) and says whether it is this player's now (true on the host). A
+   * guest's grab waits for the host's answer (`taken`).
+   */
+  ask: ((id: number) => boolean) | null = null;
+  /** The host gave this player an item they asked for: take it (`take`) into the bag. */
+  onGranted: ((p: Pickup) => void) | null = null;
+  /** Gold the host gave this player since the last step (coins they reached). */
+  private owed = 0;
 
   /**
    * `dress` puts an item's own look into its pickup (ItemLooks: a small model or a drawn icon; combat/LootLooks), the
@@ -71,16 +112,59 @@ export class LootField {
     private readonly dress: ((object: Group, itemId: string) => void) | null = null,
   ) {}
 
-  spawn(drops: Drop[], at: Vector3): void {
+  /** Throws `drops` out at `at`; `shared` (a co-op host's pile): each gets an id, and what to send is returned. */
+  spawn(drops: Drop[], at: Vector3, shared = false): SharedPickup[] {
+    const out: SharedPickup[] = [];
+    const put = (drop: Drop): void => {
+      const p = this.place(drop, at, shared ? nextShared++ : -1);
+      if (shared) out.push({ id: p.id, drop, at: [at.x, at.y, at.z], vel: [p.vel.x, p.vel.y, p.vel.z] });
+    };
     for (const drop of drops) {
       if (drop.kind === 'shards') {
         const motes = Math.min(8, Math.max(2, Math.round(drop.amount / 6)));
-        for (let i = 0; i < motes; i++) this.place({ kind: 'shards', amount: i === 0 ? drop.amount - Math.floor(drop.amount / motes) * (motes - 1) : Math.floor(drop.amount / motes) }, at);
-      } else this.place(drop, at);
+        for (let i = 0; i < motes; i++) put({ kind: 'shards', amount: i === 0 ? drop.amount - Math.floor(drop.amount / motes) * (motes - 1) : Math.floor(drop.amount / motes) });
+      } else put(drop);
     }
+    return out;
   }
 
-  private place(drop: Drop, at: Vector3): void {
+  /** The host's pile (co-op), thrown here as it was there: the same pickups, landing in the same places. */
+  spawnShared(list: SharedPickup[]): void {
+    for (const s of list) if (!this.byId(s.id)) this.place(s.drop, new Vector3(...s.at), s.id, new Vector3(...s.vel));
+  }
+
+  byId(id: number): Pickup | undefined {
+    return this.pickups.find((p) => p.id === id);
+  }
+
+  /** Whether this player may take `p` now: their own pickup, or the host's say; a guest's grab waits for the host. */
+  claim(p: Pickup): boolean {
+    if (p.pending > 0) return false;
+    if (p.id < 0 || !this.ask || this.ask(p.id)) return true;
+    p.pending = ASK_WAIT;
+    p.object.visible = false;
+    return false;
+  }
+
+  /** The host's word on a shared pickup: this player's (`mine`: into the bag, the gold to the purse) or a friend's (gone). */
+  taken(id: number, mine: boolean): void {
+    const p = this.byId(id);
+    if (!p) return;
+    p.pending = 0;
+    p.object.visible = true;
+    if (mine && p.drop.kind === 'item') {
+      this.onGranted?.(p);
+      if (this.pickups.includes(p)) this.take(p);
+      return;
+    }
+    if (mine && p.drop.kind === 'shards') this.owed += p.drop.amount;
+    this.pickups.splice(this.pickups.indexOf(p), 1);
+    this.scene.remove(p.object);
+    disposeObject(p.object, true);
+    this.sparkle(p.pos, p.drop.kind === 'item' ? itemGlow(p.drop.itemId) : 0xffc23a);
+  }
+
+  private place(drop: Drop, at: Vector3, id = -1, thrown?: Vector3): Pickup {
     const object = new Group();
     let spin = 1.5;
     if (drop.kind === 'shards') {
@@ -102,10 +186,12 @@ export class LootField {
     object.position.copy(at);
     this.scene.add(object);
     const a = Math.random() * Math.PI * 2;
-    this.pickups.push({
-      drop, object, pos: at.clone(), vel: new Vector3(Math.cos(a) * 3, 6 + Math.random() * 3, Math.sin(a) * 3),
-      life: 0, spin, landed: false,
-    });
+    const p: Pickup = {
+      drop, object, pos: at.clone(), vel: thrown ?? new Vector3(Math.cos(a) * 3, 6 + Math.random() * 3, Math.sin(a) * 3),
+      life: 0, spin, landed: false, id, pending: 0,
+    };
+    this.pickups.push(p);
+    return p;
   }
 
   /** Nearest item pickup within `range` of the player, for the F prompt. */
@@ -113,7 +199,7 @@ export class LootField {
     let best: Pickup | null = null;
     let bd = range;
     for (const p of this.pickups) {
-      if (p.drop.kind !== 'item') continue;
+      if (p.drop.kind !== 'item' || p.pending > 0) continue;
       const d = this.tmp.copy(p.pos).sub(player).length();
       if (d < bd) { bd = d; best = p; }
     }
@@ -124,7 +210,7 @@ export class LootField {
   touching(player: Vector3, reach = 1.6): Pickup[] {
     const out: Pickup[] = [];
     for (const p of this.pickups) {
-      if (p.drop.kind !== 'item' || !p.landed) continue;
+      if (p.drop.kind !== 'item' || !p.landed || p.pending > 0) continue;
       if (Math.hypot(p.pos.x - player.x, p.pos.z - player.z) < reach && Math.abs(p.pos.y - player.y) < 2) out.push(p);
     }
     return out;
@@ -149,7 +235,8 @@ export class LootField {
 
   /** Physics + coin magnet. Returns the coins collected this step. */
   update(dt: number, player: Vector3): number {
-    let collected = 0;
+    let collected = this.owed;
+    this.owed = 0;
     // Taken items: up off the ground, then a tightening spiral into the hero's chest, shrinking to a spark.
     const chest = this.chest.set(player.x, player.y + 1.15, player.z);
     for (let i = this.absorbing.length - 1; i >= 0; i--) {
@@ -189,6 +276,12 @@ export class LootField {
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i];
       p.life += dt;
+      // (A grab nobody answered: back for the taking.)
+      if (p.pending > 0) {
+        p.pending = Math.max(0, p.pending - dt);
+        if (p.pending > 0) continue;
+        p.object.visible = true;
+      }
       // Left lying for long, or fallen off the world: gone.
       if (p.life > (p.drop.kind === 'shards' ? 120 : 300) || p.pos.y < -100) { this.scene.remove(p.object); disposeObject(p.object, true); this.pickups.splice(i, 1); continue; }
       if (!p.landed) {
@@ -202,6 +295,7 @@ export class LootField {
         const dist = d.length();
         if (dist < 4.5) {
           p.pos.addScaledVector(d.normalize(), (14 + (4.5 - dist) * 8) * dt);
+          if (dist < 0.6 && !this.claim(p)) continue;
           if (dist < 0.6) { collected += p.drop.amount; this.scene.remove(p.object); disposeObject(p.object, true); this.pickups.splice(i, 1); this.sparkle(p.pos, 0xffc23a); continue; }
         }
       }

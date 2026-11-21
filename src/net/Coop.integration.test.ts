@@ -115,6 +115,13 @@ class FakeWorld implements NetWorld {
   matchChanged(): void {}
   over(): void { this.overs++; }
   reviving(_slot: number | null, t: number): void { this.revivingT = t; }
+  /** The shared pile here (co-op loot): ids lying on this screen, and what this player got. */
+  readonly lying = new Set<number>();
+  readonly gotLoot: number[] = [];
+  readonly lootIn: Array<{ id: number; d: unknown }> = [];
+  netLoot(p: Array<{ id: number; d: unknown }>): void { for (const q of p) { this.lying.add(q.id); this.lootIn.push({ id: q.id, d: q.d }); } }
+  lootAsked(id: number): boolean { return this.lying.delete(id); }
+  lootTaken(id: number, mine: boolean): void { if (this.lying.delete(id) && mine) this.gotLoot.push(id); }
 }
 
 const nets = new WeakMap<FakeWorld, NetGame>();
@@ -143,6 +150,34 @@ function party(n: number, mode: GameMode = 'coop', opts: { teams?: Array<0 | 1> 
 }
 
 describe('co-op over the wire', () => {
+  it('one shared pile: the host\'s loot lands on every screen, the first grab keeps it and it goes from everyone else (2026-11-21)', () => {
+    const { worlds, games, run } = party(2);
+    // Both guests stand near the kill (3 m, 5 m): the pile gets a roll for each player near it.
+    expect(games[0].lootRolls({ pos: { x: 0, z: 0 } })).toBe(3);
+    worlds[2].me.x = 400; run(400);
+    expect(games[0].lootRolls({ pos: { x: 0, z: 0 } })).toBe(2);
+    worlds[0].lying.add(7).add(8);
+    games[0].loot([
+      { id: 7, drop: { kind: 'item', itemId: 'yeti-pelt', count: 1 }, at: [1, 2, 3], vel: [0, 6, 1] },
+      { id: 8, drop: { kind: 'shards', amount: 4 }, at: [1, 2, 3], vel: [1, 6, 0] },
+    ]);
+    run(400);
+    for (const w of [worlds[1], worlds[2]]) expect(w.lootIn).toEqual([{ id: 7, d: { kind: 'item', itemId: 'yeti-pelt', count: 1 } }, { id: 8, d: { kind: 'shards', amount: 4 } }]);
+    // Guest 1 grabs the pelt: it asks; the host gives it; it is gone from every screen, theirs alone.
+    expect(games[1].claimLoot(7)).toBe(false);
+    expect(games[2].claimLoot(7)).toBe(false);
+    run(600);
+    expect(worlds[1].gotLoot).toEqual([7]);
+    expect(worlds[2].gotLoot).toEqual([]);
+    expect([...worlds[0].lying]).toEqual([8]);
+    expect([...worlds[2].lying]).toEqual([8]);
+    // The host takes the coin itself: at once, and it goes from the guests' screens.
+    expect(games[0].claimLoot(8)).toBe(true);
+    run(400);
+    expect(worlds[1].lying.size + worlds[2].lying.size).toBe(0);
+    expect(worlds[1].gotLoot).toEqual([7]);
+  });
+
   it('carries each hero\'s dream clock, whole seconds, so a friend who follows them in wakes with them (2026-11-21)', () => {
     const { worlds, run } = party(1);
     worlds[1].me.dl = 81.7;
