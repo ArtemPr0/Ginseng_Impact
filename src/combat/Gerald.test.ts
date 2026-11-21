@@ -41,3 +41,24 @@ describe('Big Gerald reborn (round 2 of the co-op playtest, 2026-11-21)', () => 
     expect(s.canGrab()).toBe(true);
   });
 });
+
+describe('who Big Gerald can seize, and whose blows free them (the review of 2026-11-21)', async () => {
+  const G = await import('./Gerald');
+  const free = { seized: false, grabbed: false, downed: false, hurled: 0, flung: 0, iframes: 0 };
+  it('never someone down, already held, still flying from his last throw, or rolling (i-frames)', () => {
+    expect(G.canSeize(free)).toBe(true);
+    for (const k of ['seized', 'grabbed', 'downed'] as const) expect(G.canSeize({ ...free, [k]: true })).toBe(false);
+    for (const k of ['hurled', 'flung', 'iframes'] as const) expect(G.canSeize({ ...free, [k]: 0.5 })).toBe(false);
+  });
+  it('a friend he threw is safe from another seize until they have landed (THROW_GRACE after the throw)', () => {
+    expect(G.allyThrowable(undefined, 10)).toBe(true);
+    expect(G.allyThrowable(10, 10 + G.THROW_GRACE - 0.1)).toBe(false);
+    expect(G.allyThrowable(10, 10 + G.THROW_GRACE + 0.1)).toBe(true);
+  });
+  it('only a blow struck near the held one counts on the arm: not a companion\'s, not a shot from afar', () => {
+    const held = { x: 0, z: 0 };
+    expect(G.armBlow(held, { x: 2, z: 1 }, false)).toBe(true);
+    expect(G.armBlow(held, { x: 20, z: 0 }, false)).toBe(false);
+    expect(G.armBlow(held, { x: 1, z: 0 }, true)).toBe(false);
+  });
+});

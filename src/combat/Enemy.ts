@@ -871,8 +871,7 @@ export class Enemy {
     // (Kept in its water, the Lake Lurker in his pond: it goes along the edge, never out over the bank.)
     const pen = this.def.keepIn;
     if (pen) {
-      const kx = nx - pen.x, kz = nz - pen.z, kd = Math.hypot(kx, kz);
-      if (kd > pen.r) { nx = pen.x + (kx / kd) * pen.r; nz = pen.z + (kz / kd) * pen.r; }
+      [nx, nz] = penStep(pen, this.pos.x, this.pos.z, nx, nz, Math.max(0.05, this.def.speed * dt));
     }
     // On the legs it has left (one: only in the air of each hop; none and no arms: only as it lunges), whichever way
     // it is going: chasing, patrolling or walking home. A knock still carries it.
@@ -1798,6 +1797,20 @@ const TOPPLE_SINK = 0.3;
  * at the end, a little rebound as it lands.
  */
 /** Health as a share of the co-op-scaled maximum, 0..1: what every bar shows (a co-op boss has 1.8x its def's hp). */
+/**
+ * A penned mob's step from (x, z) toward (nx, nz): inside its pen, kept to the edge; pushed out of it (a whirl, a
+ * pull), back toward the nearest edge by at most `step`, never jumping there in one frame.
+ */
+export function penStep(pen: { x: number; z: number; r: number }, x: number, z: number, nx: number, nz: number, step: number): [number, number] {
+  const ox = x - pen.x, oz = z - pen.z, od = Math.hypot(ox, oz);
+  if (od > pen.r) {
+    const back = Math.min(step, od - pen.r);
+    return [x - (ox / od) * back, z - (oz / od) * back];
+  }
+  const kx = nx - pen.x, kz = nz - pen.z, kd = Math.hypot(kx, kz);
+  return kd > pen.r ? [pen.x + (kx / kd) * pen.r, pen.z + (kz / kd) * pen.r] : [nx, nz];
+}
+
 /** A boss's next move: one in range whose phase it has reached (BossAttack.from), by weight; null if none. */
 export function pickAttack(attacks: readonly BossAttack[], dist: number, phase: 1 | 2 | 3, rnd: () => number = Math.random): BossAttack | null {
   const usable = attacks.filter((a) => a.range >= dist && (a.from ?? 1) <= phase);

@@ -362,3 +362,15 @@ describe('a boss with no move in reach (Big Gerald reborn, 2026-11-21)', () => {
     expect(empty).toBe(0);
   });
 });
+
+describe('a mob kept in its pen (the review of 2026-11-21)', () => {
+  it('pushed out, it walks back one step at a time, never jumps to the edge', async () => {
+    const { penStep } = await import('./Enemy');
+    const pen = { x: 0, z: 0, r: 10 };
+    const [x, z] = penStep(pen, 14, 0, 14, 0, 0.3);
+    expect(x).toBeCloseTo(13.7, 5); expect(z).toBe(0);
+    const [ix, iz] = penStep(pen, 5, 0, 12, 0, 0.3);
+    expect(ix).toBe(10); expect(iz).toBe(0);
+    expect(penStep(pen, 1, 1, 2, 2, 0.3)).toEqual([2, 2]);
+  });
+});

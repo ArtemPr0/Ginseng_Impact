@@ -83,3 +83,21 @@ export class Seize {
     this.stun = Math.max(0, this.stun - dt);
   }
 }
+
+/** Seconds after a throw a friend is safe from another seize (their flight; the host cannot see them land). */
+export const THROW_GRACE = 2.2;
+
+/** Whether the hero can be seized now: never down, held, still flying from a throw, or in a roll's i-frames. */
+export function canSeize(h: { seized: boolean; grabbed: boolean; downed: boolean; hurled: number; flung: number; iframes: number }): boolean {
+  return !h.seized && !h.grabbed && !h.downed && h.hurled <= 0 && h.flung <= 0 && h.iframes <= 0;
+}
+
+/** Whether a friend thrown at `thrownAt` (s; undefined: never) can be seized again at `now`. */
+export function allyThrowable(thrownAt: number | undefined, now: number): boolean {
+  return thrownAt === undefined || now - thrownAt > THROW_GRACE;
+}
+
+/** Whether a blow struck from `from` counts on the arm holding someone at `held`: near them, and not a companion's. */
+export function armBlow(held: { x: number; z: number }, from: { x: number; z: number }, companion: boolean): boolean {
+  return !companion && Math.hypot(from.x - held.x, from.z - held.z) < ARM_REACH;
+}

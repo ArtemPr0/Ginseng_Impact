@@ -1,4 +1,4 @@
-import { ARM_REACH, bossPhase, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
+import { allyThrowable, armBlow, bossPhase, canSeize, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
 import { summonKind } from './summon';
 import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Material, type Object3D } from 'three';
 import { CoinStreak, Hype, isOverkill } from '../game/Hype';
@@ -514,6 +514,8 @@ export class CombatSystem {
   private seized: { e: Enemy; t: number; start: { x: number; y: number; z: number }; phase: number } | null = null;
   private readonly grips = new Map<Enemy, Seize>();
   private readonly allySeized = new Map<number, { e: Enemy; t: number }>();
+  /** Host: when each friend was last thrown (Gerald.THROW_GRACE). */
+  private readonly allyThrown = new Map<number, number>();
   /** Seconds the thrown hero still breaks through what they fly into. */
   private hurled = 0;
   /**
@@ -1111,7 +1113,7 @@ export class CombatSystem {
         this.grab = null;
         // Thrown about twelve metres the way the giant faces.
         this.shove(fx, fz, 16, 9.5, true);
-        c.flung = 1.5;
+        c.flung = Math.max(c.flung, 1.5);
         this.iframes = 0;
         if (e.alive) this.damagePlayer(e.def.atk * 1.2, e.def.element, e.def.kind);
         this.d.onShake?.(0.7);
@@ -2240,22 +2242,24 @@ export class CombatSystem {
         const p = new Vector3(tx, ty, tz);
         e.octo?.slamAt(tx, ty + 1, tz, 0.25);
         this.d.audio.swing(true);
-        this.strikeLater(0.35, 'disc', SEIZE_RADIUS, WARN_COLOR.hold, p, () => {
+        this.strikeLater(0.35, 'disc', SEIZE_RADIUS + BODY_REACH, WARN_COLOR.hold, p, () => {
           if (!e.alive) return false;
           const grip = this.gripOf(e);
           if (!grip.canGrab()) return false;
           const phase = bossPhase(hpShare(e));
           this.fx.shock(p, color, SEIZE_RADIUS * 1.6, 0.35);
           // (Never again in mid-flight from his last throw: they land first.)
-          if (!this.seized && !this.grab && !this.downed && this.hurled <= 0 && c.flung <= 0 && Math.hypot(c.pos.x - tx, c.pos.z - tz) < SEIZE_RADIUS + BODY_REACH) {
+          const me = { seized: !!this.seized, grabbed: !!this.grab, downed: !!this.downed, hurled: this.hurled, flung: c.flung, iframes: this.iframes };
+          if (canSeize(me) && !rolling(c) && Math.hypot(c.pos.x - tx, c.pos.z - tz) < SEIZE_RADIUS + BODY_REACH) {
             this.seizeBy(e, phase);
             this.damagePlayer(e.def.atk * 0.3, e.def.element, e.def.kind);
             return true;
           }
           for (const a of this.d.allies?.() ?? []) {
-            if (a.slot === undefined || !a.seize || a.hp <= 0 || this.allySeized.has(a.slot)) continue;
+            if (a.slot === undefined || !a.seize || a.hp <= 0 || this.allySeized.has(a.slot) || !allyThrowable(this.allyThrown.get(a.slot), this.time)) continue;
             if (Math.hypot(a.pos.x - tx, a.pos.z - tz) >= SEIZE_RADIUS + BODY_REACH) continue;
             a.seize(e, phase);
+            a.blow?.(e.def.atk * 0.3, e.def.element, e.def.kind, e.pos);
             grip.grab(0);
             this.allySeized.set(a.slot, { e, t: 0 });
             return true;
@@ -2269,7 +2273,7 @@ export class CombatSystem {
         for (let k = 0; k < warnCount('erupt'); k++) {
           const at = landing('erupt', t, k);
           const p = new Vector3(at.x, this.d.world.heightAt(at.x, at.z, t.y + 1), at.z);
-          this.strikeLater(0.6 + k * 0.1, 'disc', ERUPT_RADIUS, WARN_COLOR.blow, p, () => {
+          this.strikeLater(0.6 + k * 0.1, 'disc', ERUPT_RADIUS + BODY_REACH, WARN_COLOR.blow, p, () => {
             if (!e.alive) return false;
             this.burstArm(p);
             this.fx.dust(p, 2.6);
@@ -2277,7 +2281,7 @@ export class CombatSystem {
             this.d.onShake?.(0.4);
             this.d.audio.stomp();
             const hit = this.strike(e, 0.9, (x, z) => Math.hypot(x - p.x, z - p.z) < ERUPT_RADIUS + BODY_REACH);
-            if (hit && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < ERUPT_RADIUS + BODY_REACH) {
+            if (hit && !this.isDown && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < ERUPT_RADIUS + BODY_REACH) {
               const [dx, dz] = groveToss(c.pos, p, e.pos);
               this.shove(dx, dz, 4, 10, true);
             }
@@ -2439,7 +2443,7 @@ export class CombatSystem {
         for (let k = 0; k < 3; k++) {
           const d = r0 + (range - r0) * (0.22 + 0.27 * k);
           const x = e.pos.x + dir.x * d, z = e.pos.z + dir.z * d;
-          this.whips.push({ e, at: new Vector3(x, this.d.world.heightAt(x, z, t.y + 1), z), dir, t: -k * 0.06, yaw, range, blow: k === 0, arm: this.whipArm() });
+          this.whips.push({ e, at: new Vector3(x, this.d.world.heightAt(x, z, t.y + 1), z), from: { x: e.pos.x, z: e.pos.z }, dir, t: -k * 0.06, yaw, range, blow: k === 0, arm: this.whipArm() });
         }
         this.d.audio.swing(true);
         break;
@@ -3097,7 +3101,7 @@ export class CombatSystem {
    */
   private hitEnemy(e: Enemy, atk: number, mult: number, element: Element | null, knockback: number, hitStop: number, o: HitOpts = {}): void {
     const c = this.d.controller;
-    if (this.grips.has(e) && !o.dot) this.rescueHit(e, c.pos);
+    if (this.grips.has(e) && !o.dot && !o.companion) this.rescueHit(e, c.pos);
     const dot = o.dot ?? false;
     const own = !dot && !o.companion;
     const heavy = !dot && (o.heavy ?? hitStop >= 0.08);
@@ -3762,6 +3766,7 @@ export class CombatSystem {
     if (warned) { for (const w of warned) this.fx.endTelegraph(w.id); this.windups.delete(e.id); }
     if (this.grab?.e === e) this.grab = null;
     if (this.seized?.e === e) this.letGo();
+    this.dropGrips(e);
     if (this.lockTarget === e) this.lockTarget = null;
     for (const o of this.enemies) if (o.brawlTarget === e) o.brawlTarget = null;
   }
@@ -3871,7 +3876,10 @@ export class CombatSystem {
     for (const [slot, h] of this.allySeized) {
       h.t += dt;
       const a = this.d.allies?.().find((x) => x.slot === slot);
-      if (!a || !h.e.alive || h.t > HOLD_TIME + 0.4) { this.allySeized.delete(slot); h.e.holding = null; if (h.e.alive) this.gripOf(h.e).release(); continue; }
+      if (!a || !h.e.alive || h.t > HOLD_TIME + 0.4) {
+        if (h.t > HOLD_TIME + 0.4) this.allyThrown.set(slot, this.time);
+        this.allySeized.delete(slot); h.e.holding = null; if (h.e.alive) this.gripOf(h.e).release(); continue;
+      }
       h.e.holding = { x: a.pos.x, y: a.pos.y + 1, z: a.pos.z };
     }
     const s = this.seized;
@@ -3891,7 +3899,7 @@ export class CombatSystem {
         this.gripOf(e).release();
         this.seized = null;
         this.shove(dx, dz, 18, 7, true);
-        c.flung = 1.5;
+        c.flung = Math.max(c.flung, 1.5);
         this.hurled = 1.6;
         this.iframes = 0;
         this.damagePlayer(e.def.atk * 1.1, e.def.element, e.def.kind);
@@ -3926,12 +3934,23 @@ export class CombatSystem {
   seizeBy(e: Enemy, phase: number): void {
     const c = this.d.controller;
     if (this.seized || this.downed) return;
-    this.grab = null; this.letGo(); this.hurled = 0;
+    this.grab = null;
     this.carry.drop();
     this.seized = { e, t: 0, start: { x: c.pos.x, y: c.pos.y, z: c.pos.z }, phase };
     this.gripOf(e).grab(0);
     this.d.hud.announce('Seized! Hit the arm to break free', { priority: 1 });
     this.d.audio.roar();
+  }
+
+  /** Every grip of `e` (every boss's when none) let go: friends held are told, its arm holds nothing (a despawn, a wipe). */
+  private dropGrips(e?: Enemy): void {
+    for (const [slot, h] of this.allySeized) {
+      if (e && h.e !== e) continue;
+      this.allySeized.delete(slot);
+      h.e.holding = null;
+      this.d.unseize?.(slot);
+    }
+    if (e) this.grips.delete(e); else this.grips.clear();
   }
 
   /** Let go of the hero (a rescue, a down, a reset): they drop where they are. */
@@ -3950,14 +3969,14 @@ export class CombatSystem {
   private rescueHit(e: Enemy, from: { x: number; z: number }): void {
     const s = this.seized;
     const c = this.d.controller;
-    if (s && s.e === e && Math.hypot(from.x - c.pos.x, from.z - c.pos.z) < ARM_REACH) {
+    if (s && s.e === e && armBlow(c.pos, from, false)) {
       if (this.gripOf(e).armHit()) { this.letGo(); this.d.hud.announce('Free!', { priority: 1 }); }
       return;
     }
     for (const [slot, h] of this.allySeized) {
       if (h.e !== e) continue;
       const a = this.d.allies?.().find((x) => x.slot === slot);
-      if (!a || Math.hypot(from.x - a.pos.x, from.z - a.pos.z) >= ARM_REACH) continue;
+      if (!a || !armBlow(a.pos, from, false)) continue;
       if (this.gripOf(e).armHit()) { this.allySeized.delete(slot); e.holding = null; this.d.unseize?.(slot); }
     }
   }
@@ -4044,7 +4063,7 @@ export class CombatSystem {
       this.delayed.length = 0;
       for (const j of tidy) j.fn();
       this.mireLeft = 0;
-      this.grab = null; this.letGo(); this.hurled = 0;
+      this.grab = null; this.letGo(); this.hurled = 0; this.dropGrips();
       this.poisonLeft = 0;
       this.slowLeft = 0;
       this.webLeft = 0;
@@ -4172,7 +4191,7 @@ export class CombatSystem {
   }
 
   /** The Warden's lash: its whips in the ground, each `t` s since it burst up (the first one strikes for the lash). */
-  private readonly whips: Array<{ e: Enemy; at: Vector3; dir: { x: number; z: number }; t: number; yaw: number; range: number; blow: boolean; arm: TentacleArm | null; chain?: Chain }> = [];
+  private readonly whips: Array<{ e: Enemy; at: Vector3; from: { x: number; z: number }; dir: { x: number; z: number }; t: number; yaw: number; range: number; blow: boolean; arm: TentacleArm | null; chain?: Chain }> = [];
   private readonly whipPool: TentacleArm[] = [];
   private whipMat: Material | Material[] | null = null;
   private readonly floorArms: Array<{ arm: TentacleArm; at: Vector3; t: number; chain: Chain; spin: number }> = [];
@@ -4235,10 +4254,11 @@ export class CombatSystem {
       if (w.blow && w.t >= LASH.crack) {
         w.blow = false;
         if (w.e.alive) {
-          const lane = (x: number, z: number): boolean => inCone(w.e.pos, w.yaw, { x, z }, w.range, LASH_HALF);
-          const hitHero = lane(c.pos.x, c.pos.z) && !this.isDown;
+          // (The lane it warned, from where it stood then: a step or a knock since must not move it.)
+          const lane = (x: number, z: number): boolean => inCone(w.from, w.yaw, { x, z }, w.range, LASH_HALF);
+          const inLane = lane(c.pos.x, c.pos.z);
           this.strike(w.e, 1.1, (x, z) => lane(x, z));
-          if (hitHero) this.shove(w.dir.x, w.dir.z, 7, 6, true);
+          if (inLane && !this.isDown) this.shove(w.dir.x, w.dir.z, 7, 6, true);
           this.d.onShake?.(0.3);
           this.d.audio.stomp();
         }
@@ -4391,7 +4411,7 @@ export class CombatSystem {
     this.enemies.push(...keep);
     for (const p of this.projectiles.filter((q) => q.owner === 'enemy')) this.removeProjectile(p);
     this.lockTarget = null;
-    this.grab = null; this.letGo(); this.hurled = 0;
+    this.grab = null; this.letGo(); this.hurled = 0; this.dropGrips();
   }
 
   restoreMobs(): void {
