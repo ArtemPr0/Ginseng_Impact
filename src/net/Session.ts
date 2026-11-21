@@ -30,13 +30,14 @@ export interface SessionOpts {
   /** The host's transport id (guests). */
   host?: string;
   ver: string;
-  me: { name: string; hero: number; rank: number };
+  /** `id`: this browser's own (Board's), so a reconnect under a new link takes back its slot instead of a second one. */
+  me: { name: string; hero: number; rank: number; id?: string };
   /** Milliseconds, any monotonic clock. */
   now: () => number;
 }
 
 type Wire =
-  | { t: 'hello'; ver: string; name: string; hero: number; rank: number }
+  | { t: 'hello'; ver: string; name: string; hero: number; rank: number; id?: string }
   | { t: 'welcome'; slot: number }
   | { t: 'deny'; why: EndReason }
   | { t: 'roster'; members: Member[]; mode: GameMode; arena?: ArenaId }
@@ -49,6 +50,12 @@ type Wire =
   | { t: 'g'; m: GameMsg; to?: number; f?: number };
 
 const PING_EVERY = 1000;
+/**
+ * Silence this long (ms) is a peer gone (the playtest of 2026-11-21: a closed tab never reported its WebRTC link closed,
+ * so a guest waited on a host who was not there and the room was never carried on). Guests ping every second and the
+ * host answers; a hidden tab keeps ticking on its worker (Game.background), so only a gone peer is this quiet.
+ */
+export const SILENT_FOR = 10_000;
 const ARENAS: ArenaId[] = ['pit', 'plaza', 'throne', 'bridge'];
 
 export class Session {
@@ -65,8 +72,13 @@ export class Session {
   private readonly t: Transport;
   private readonly peerOf = new Map<number, string>();
   private readonly slotOf = new Map<string, number>();
+  /** Host: each slot's browser id (never shared in the roster). */
+  private readonly idOf = new Map<number, string>();
   private readonly fns = { game: [] as Array<(from: number, m: GameMsg, chan: Chan) => void>, change: [] as Array<() => void>, start: [] as Array<(s: StartInfo) => void>, end: [] as Array<(r: EndReason) => void>, leave: [] as Array<(slot: number) => void>, join: [] as Array<(slot: number) => void> };
   private pingAt = 0;
+  /** Guest: when the host was last heard. Host: when each slot was last heard. */
+  private heardAt = 0;
+  private readonly heard = new Map<number, number>();
   private seed = 0;
 
   constructor(private readonly o: SessionOpts) {
@@ -80,7 +92,8 @@ export class Session {
       this.phase = 'lobby';
       this.t.onClose((peer) => this.dropPeer(peer));
     } else {
-      this.t.onOpen((peer) => this.t.send(peer, 'r', { t: 'hello', ver: o.ver, name: o.me.name, hero: o.me.hero, rank: o.me.rank } satisfies Wire));
+      // (A link that opens again after the session ended, a signalling reconnect, says nothing: no second slot.)
+      this.t.onOpen((peer) => { if (this.phase !== 'ended') this.t.send(peer, 'r', { t: 'hello', ver: o.ver, name: o.me.name, hero: o.me.hero, rank: o.me.rank, ...(o.me.id ? { id: o.me.id } : {}) } satisfies Wire); });
       this.t.onClose(() => { if (this.phase !== 'ended') this.end('host-left'); });
     }
   }
@@ -183,6 +196,15 @@ export class Session {
 
   tick(): void {
     const now = this.o.now();
+    if (this.role === 'guest' && (this.phase === 'lobby' || this.phase === 'playing') && now - this.heardAt > SILENT_FOR) { this.end('host-left'); return; }
+    if (this.role === 'host' && this.phase !== 'ended') {
+      for (const [slot, at] of this.heard) {
+        if (now - at <= SILENT_FOR) continue;
+        this.heard.delete(slot);
+        const peer = this.peerOf.get(slot);
+        if (peer !== undefined) { this.dropPeer(peer); this.t.drop(peer); }
+      }
+    }
     if (this.role === 'guest' && this.o.host && this.phase !== 'ended' && this.phase !== 'connecting' && now - this.pingAt >= PING_EVERY) {
       this.pingAt = now;
       this.t.send(this.o.host, 'r', { t: 'ping', s: now } satisfies Wire);
@@ -218,6 +240,8 @@ export class Session {
     if (this.phase === 'ended') return;
     this.phase = 'ended';
     this.endReason = why;
+    // (However it ended, the link goes too: a stale peer would keep its room code claimed, or reopen and say hello.)
+    this.t.close();
     for (const f of this.fns.end) f(why);
   }
 
@@ -226,6 +250,8 @@ export class Session {
     if (slot === undefined) return;
     this.slotOf.delete(peer);
     this.peerOf.delete(slot);
+    this.idOf.delete(slot);
+    this.heard.delete(slot);
     // (Told before the member goes, so the toast can still say who.)
     for (const f of this.fns.leave) f(slot);
     this.members = this.members.filter((m) => m.slot !== slot);
@@ -245,14 +271,39 @@ export class Session {
 
   private hostReceive(from: string, chan: Chan, w: Wire): void {
     const slot = this.slotOf.get(from);
+    if (slot !== undefined) this.heard.set(slot, this.o.now());
     if (w.t === 'hello') {
       if (slot !== undefined) return;
       const deny = (why: EndReason) => { this.t.send(from, 'r', { t: 'deny', why } satisfies Wire); this.t.drop(from); };
       if (w.ver !== this.o.ver) return deny('version');
+      const id = typeof w.id === 'string' ? w.id.slice(0, 64) : '';
+      // The same browser again under a new link (a reconnect, a refresh): its old slot, not a second one (2026-11-21).
+      const again = id ? [...this.idOf].find(([, v]) => v === id)?.[0] : undefined;
+      if (again !== undefined && this.member(again)) {
+        const old = this.peerOf.get(again);
+        if (old !== undefined) { this.slotOf.delete(old); this.t.drop(old); }
+        this.slotOf.set(from, again);
+        this.peerOf.set(again, from);
+        this.heard.set(again, this.o.now());
+        const m = this.member(again)!;
+        m.name = String(w.name).slice(0, 16) || m.name;
+        m.hero = Math.max(0, Math.min(2, w.hero | 0));
+        m.rank = w.rank | 0;
+        this.t.send(from, 'r', { t: 'welcome', slot: again } satisfies Wire);
+        this.shareRoster();
+        if (this.phase === 'playing' && this.started) this.t.send(from, 'r', { t: 'start', info: { ...this.started, late: true } } satisfies Wire);
+        // Seen to leave and come back: the host lets go of what the old tab held (a crown) and catches the new one up
+        // (broken houses, world events, the board), as for any late joiner (the review of 2026-11-21).
+        for (const f of this.fns.leave) f(again);
+        for (const f of this.fns.join) f(again);
+        return;
+      }
       const s = this.freeSlot();
       if (s < 0) return deny('full');
       this.slotOf.set(from, s);
       this.peerOf.set(s, from);
+      if (id) this.idOf.set(s, id);
+      this.heard.set(s, this.o.now());
       const team = (this.members.filter((m) => m.team === 0).length <= this.members.filter((m) => m.team === 1).length ? 0 : 1) as 0 | 1;
       this.members.push({ slot: s, name: String(w.name).slice(0, 16) || `Player ${s + 1}`, hero: Math.max(0, Math.min(2, w.hero | 0)), ready: false, team, color: SLOT_COLORS[s], vote: null, ping: 0, rank: w.rank | 0 });
       this.members.sort((a, b) => a.slot - b.slot);
@@ -280,6 +331,7 @@ export class Session {
   }
 
   private guestReceive(chan: Chan, w: Wire): void {
+    this.heardAt = this.o.now();
     switch (w.t) {
       case 'welcome': this.slot = w.slot; if (this.phase === 'connecting') this.phase = 'lobby'; break;
       case 'deny': this.t.close(); this.end(w.why); break;

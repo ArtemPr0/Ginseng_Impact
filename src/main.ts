@@ -1,4 +1,6 @@
 import { CROWN, crownBase } from './world/Crown';
+import { CROWN_FIT } from './world/CastleHall';
+import { GEAR } from './net/Protocol';
 import { CameraBob } from './render/CameraBob';
 import { SKILLS } from './combat/Skills';
 import { aimPoint, AIM_RANGE, SpellBuffer, spellRange, AimHold, aimShape, holeLift } from './combat/Aim';
@@ -7,7 +9,8 @@ import { SPELLS } from './combat/Spells';
 import { BAR, barActs, barKey, chargeMove, LmbGesture, shootsOnTheMove, SpellBar } from './combat/SpellBar';
 import { LiftGlow } from './render/LiftGlow';
 import { MindBeam } from './render/MindBeam';
-import { Color, DirectionalLight, FogExp2, Frustum, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
+import { Color, DirectionalLight, FogExp2, Frustum, Group, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HarvestLedger, harvestOf } from './world/Harvest';
 import { Ejecta } from './render/Ejecta';
 import { Billow } from './render/Billow';
@@ -33,7 +36,7 @@ import { kingdomNight, kingdomSkyColors } from './world/Kingdom';
 import { Inventory } from './items/Inventory';
 import { riverAt, WORLD } from './world/Terrain';
 import { ITEMS } from './items/Items';
-import { CONTROLLER, createControllerState, haltController, startDash, stepController } from './player/CharacterController';
+import { CONTROLLER, createControllerState, downedInput, haltController, startDash, stepController, type ControllerInput } from './player/CharacterController';
 import { FUNGUS, FungusWalk } from './player/MushroomRise';
 import { FungusWall } from './render/FungusWall';
 import { Party } from './player/Party';
@@ -78,6 +81,10 @@ import { levelSpot } from './world/LevelSpot';
 import { modelLandmark } from './world/ModelLandmark';
 import { type NpcDef } from './world/NPCs';
 import { Multiplayer } from './net/Multiplayer';
+import { REVIVE_KEY } from './net/NetGame';
+import { needsRecover } from './player/FallRecover';
+import { worldSpot, type Spot } from './game/ArenaExit';
+import { ARENA_ONLY_ZONES } from './data/arenas';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const game = new Game();
@@ -143,6 +150,15 @@ const liftGlow = new LiftGlow();
 scene.add(liftGlow.group);
 /** Meshy models spells are made of (the Stone Wall's stone), loaded once on first ask. */
 const spellModels = new Map<string, Object3D | null>();
+/** What a friend's hero wears (the sack, the crown): loaded once, copied for each friend (Multiplayer gearModel). */
+const gearGltfs = new Map<string, GLTF | null>();
+function gearGltf(id: string): GLTF | null {
+  if (!gearGltfs.has(id)) {
+    gearGltfs.set(id, null);
+    void loadModelOrWarn(id, MODELS[id]?.label).then((g) => { if (g) gearGltfs.set(id, g); });
+  }
+  return gearGltfs.get(id) ?? null;
+}
 function spellModel(id: string): Object3D | null {
   if (!spellModels.has(id)) {
     spellModels.set(id, null);
@@ -230,10 +246,11 @@ const light = { hemi: 0.7, moon: 1.5, fill: 0.75, cameraFill: 0 };
 const lightSky = new Color(PALETTE.cobalt), lightGround = new Color(PALETTE.abyss), lightFill = new Color(0x8fa5f0);
 const lightTo = new Color();
 const fillFixed = new Vector3(), fillCam = new Vector3(), fillAim = new Vector3();
-/** On the carriage's bench, facing where it goes. */
+/** On the carriage's bench, facing where it goes (riding along: on the seat beside the driver). */
 const benchAt = new Vector3();
+const rideSeatAt = new Vector3();
 function pinToCarriage(): void {
-  CARRIAGE.bench(benchAt);
+  if (CARRIAGE.riding) CARRIAGE.seat(benchAt); else CARRIAGE.bench(benchAt);
   controller.pos.x = benchAt.x; controller.pos.y = benchAt.y; controller.pos.z = benchAt.z;
   controller.vel.x = controller.vel.y = controller.vel.z = 0;
   controller.mode = 'ground';
@@ -265,7 +282,8 @@ let interactIn = 0;
 const atParam = new URLSearchParams(location.search).get('at')?.split(',').map(Number);
 /** Where the hero last stood well clear of an edge, how far below it counts as lost, and the height of the void. */
 const safeStand = new Vector3();
-const FALL_RECOVER = 24;
+/** The last spot in the world (not an arena-only realm) the hero stood on: the save and co-op's way out of the Pit. */
+let lastOutside: Spot | null = null;
 const ABYSS_LINE = WORLD.abyssY + 10;
 let safeClock = 0;
 
@@ -507,6 +525,7 @@ function teleport(x: number, y: number, z: number, yaw: number, name?: string): 
   portalCooldown = 1.5;
 }
 combat.loot.onAbsorbed = (rarity) => audio.absorb(rarity);
+combat.loot.onGranted = (p) => gotItem(p);
 const adventures = new Adventures({
   controller, world: area, hud, audio, inventory, teleport, events, activeRig: () => rigs[party.activeIndex], debuffs: () => combat.debuffs,
   trip: (strength, seconds) => renderer.trip(strength, seconds),
@@ -701,12 +720,15 @@ function placeDistrict(zone: Zone): string | null {
 }
 const openedChests = new Set<string>();
 const chestProps = new Map<string, Object3D>();
+function hereSpot(): Spot { return { zone: placeZone(), x: controller.pos.x, y: controller.pos.y, z: controller.pos.z, yaw: controller.yaw }; }
+function spawnSpot(): Spot { return { zone: 'island', x: SPAWN.x, y: world.heightAt(SPAWN.x, SPAWN.z, 999), z: SPAWN.z, yaw: controller.yaw }; }
 function snapshot(): SaveV1 {
   const hp: Record<string, number> = {};
   for (const [id, n] of combat.hp) hp[id] = n;
   return {
-    v: 1, t: Date.now(), zone: placeZone(),
-    pos: { x: controller.pos.x, y: controller.pos.y, z: controller.pos.z }, yaw: controller.yaw,
+    v: 1, t: Date.now(),
+    // (Never the Pit: a refresh mid-session used to put a co-op guest back in the arena; 2026-11-21.)
+    ...(() => { const w = worldSpot(hereSpot(), lastOutside, spawnSpot()); return { zone: w.zone as Zone, pos: { x: w.x, y: w.y, z: w.z }, yaw: w.yaw }; })(),
     hero: party.active.id, hp, inventory: inventory.snapshot(),
     quests: adventures.quests.snapshot(), slain: adventures.quests.slain(),
     flags: worldState.snapshot().flags, state: worldState.snapshot(), progress: { xp: progress.xp, level: progress.level },
@@ -774,7 +796,8 @@ function applySave(s: SaveV1): void {
   }
   for (const [id, obj] of chestProps) obj.visible = !openedChests.has(id);
   for (const id of s.companions) { const npc = area.npcs.find((n) => n.def.id === id); if (npc) hireNpc(npc.def, true); }
-  teleport(s.pos.x, s.pos.y, s.pos.z, s.yaw);
+  // (A save from inside the Pit, made before 2026-11-21, opens at the spawn: never in the arena.)
+  { const w = worldSpot({ zone: s.zone, x: s.pos.x, y: s.pos.y, z: s.pos.z, yaw: s.yaw }, null, spawnSpot()); teleport(w.x, w.y, w.z, w.yaw); }
 }
 let resumed = false;
 /** The save comes back on the first click into the game, or when a multiplayer match starts (before it places you). */
@@ -979,8 +1002,14 @@ window.addEventListener('resize', () => {
 
 const HARVEST = new Set(['wood', 'plank', 'stone']);
 
-/** An item on the ground becomes the hero's: it flies in, chimes by rarity (a jackpot for the rare ones), is announced. */
+/** Walked onto or picked with F: a shared pickup (co-op) is asked of the host first, and comes back through onGranted. */
 function takeItem(pickup: Pickup): void {
+  if (pickup.drop.kind !== 'item' || !combat.loot.claim(pickup)) return;
+  gotItem(pickup);
+}
+
+/** An item on the ground becomes the hero's: it flies in, chimes by rarity (a jackpot for the rare ones), is announced. */
+function gotItem(pickup: Pickup): void {
   if (pickup.drop.kind !== 'item') return;
   const def = ITEMS[pickup.drop.itemId];
   combat.loot.take(pickup);
@@ -1093,7 +1122,41 @@ mp = new Multiplayer({
   locked: () => input.locked,
   resume: () => { if (!debugAt) resume(); },
   arenaOn: (on) => { if (on) for (const n of area.npcs) n.standAside(); },
+  leaveArena: () => { const w = worldSpot(hereSpot(), lastOutside, spawnSpot()); teleport(w.x, w.y, w.z, w.yaw); },
+  gear: () =>
+    (fungus.walking ? GEAR.FUNGUS : 0) | (adventures.quests.stage('croak') === 'bagged' ? GEAR.SACK : 0)
+    | (area.crown.state?.() === 'hero' ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.riding ? GEAR.RIDE : 0) | (CARRIAGE.driving ? GEAR.CART : 0)
+    | (combat.burstGuard ? GEAR.GUARD : 0),
+  gearModel: (kind) => {
+    if (kind === 'fungus') return spellModel('giant-mushroom');
+    const id = kind === 'sack' ? 'croak-bag' : 'giant-crown';
+    const g = gearGltf(id);
+    if (!g) return null;
+    const rig = new ModelRig(id, g);
+    if (kind === 'sack') { rig.root.scale.multiplyScalar(0.85); return rig.root; }
+    const fit = new Group();
+    fit.scale.setScalar(CROWN_FIT);
+    fit.add(rig.root);
+    return fit;
+  },
+  groundAt: (x, z) => area.ground.heightAt(x, z),
+  dreamLeft: () => adventures.dreamLeft,
+  rideSeat: (x, z) => {
+    if (!CARRIAGE.driving && CARRIAGE.friend === null) return null;
+    const at = CARRIAGE.seat(rideSeatAt);
+    return Math.hypot(x - at.x, z - at.z) < 6 ? { x: at.x, y: at.y, z: at.z, yaw: CARRIAGE.heading } : null;
+  },
+  worldEvent: (k, st, at, zone) => {
+    if (k === 'crown') { if (st === 'hero') area.crown.away?.(); else area.crown.back?.(); return; }
+    adventures.worldEvent(k, st, at, zone);
+  },
 });
+// Co-op: what happens to Croak and the crown here, every friend sees (the playtest of 2026-11-21).
+adventures.onWorldEvent = (k, st, at) => mp?.worldEvent(k, st, at, REALMS.find((r) => Math.hypot(controller.pos.x - r.x, controller.pos.z - r.z) < r.radius)?.id ?? null);
+area.crown.onChange = (st) => mp?.worldEvent('crown', st);
+adventures.dreamClock = () => mp?.friendDreamLeft() ?? null;
+adventures.players = () => [controller.pos, ...(mp?.friendsAt() ?? [])];
+adventures.guest = () => !!mp?.coopGuest;
 {
   const q = new URLSearchParams(location.search);
   const bots = Number(q.get('mpbots'));
@@ -1178,8 +1241,15 @@ game
       if (resumed) save.tick(dt, snapshot);
       if (input.locked) { const z = placeZone(), d = placeDistrict(z); audio.score.zone(z, d); ambience.zone(d === 'frost' ? 'frost' : z, dt); }
       controller.speedScale = (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK * (fungus.walking ? FUNGUS.run : 1);
+      // Co-op: a friend's driving moves this carriage; both on the reins at once, the lower slot drives.
+      CARRIAGE.share(mp?.cartDriver() ?? null, mp?.slot ?? 0, dt);
       if (adventures.riding) { if (space) adventures.leaveBoat(); }
       // Driving the carriage: W/S and A/D take the reins, Space climbs down.
+      // Riding along beside a friend who drives (co-op): Space climbs down.
+      else if (CARRIAGE.riding) {
+        if (space) { CARRIAGE.riding = false; controller.vel.y = 5; controller.mode = 'air'; }
+        else pinToCarriage();
+      }
       else if (CARRIAGE.driving) {
         if (space) { CARRIAGE.driving = false; CARRIAGE.speed = 0; controller.vel.y = 5; controller.mode = 'air'; }
         else CARRIAGE.drive(input.locked ? (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0) : 0, input.locked ? (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0) : 0, dt);
@@ -1189,7 +1259,7 @@ game
       else if (combat.held) { /* the combat system carries the hero */ }
       else {
       growShrooms(dt);
-      stepController(controller, {
+      const held: ControllerInput = {
         move,
         sprint: input.isDown('ShiftLeft') || input.isDown('ShiftRight'),
         // (On the fungus walk Space, C and X steer the wall instead.)
@@ -1201,25 +1271,32 @@ game
         descend: input.isDown('KeyC') && !fungus.walking,
         stopFly: input.locked && input.justPressed('KeyX'),
         hold: combat.busy || combat.charging > 0,
-      }, world, dt);
+      };
+      // Downed (0 HP, waiting for a revive): no keys move the body; gravity takes it to the ground (2026-11-21).
+      stepController(controller, combat.isDown ? downedInput(held) : held, world, dt);
       standOnShrooms();
       }
       // Bodies on foot stand their ground (CombatSystem.blockHero), after the step so no frame shows the hero inside one.
-      if (!adventures.riding && !CARRIAGE.driving) combat.blockHero();
+      if (!adventures.riding && !CARRIAGE.aboard) combat.blockHero();
       // A walled realm (the dream) holds the hero inside its wall: a throw, a dash or a carry past it used to leave the
       // whole realm hidden and the frame an empty navy fog (the playtest of 2026-11-18, round 4).
       keepInRealm(controller.pos, REALMS.find((r) => r.id === area.realm));
       // Off the edge of the world: nothing stops you walking off a cliff; the fog sets you back where you last stood.
-      if (input.locked && !CARRIAGE.driving) {
+      if (input.locked && !CARRIAGE.aboard) {
         const p = controller.pos;
         const under = area.ground.heightAt(p.x, p.z);
         safeClock -= dt;
         if (controller.mode === 'ground' && safeClock <= 0 && under > ABYSS_LINE) {
           safeClock = 0.4;
           const lip = [[3, 0], [-3, 0], [0, 3], [0, -3]].some(([dx, dz]) => area.ground.heightAt(p.x + dx, p.z + dz) < p.y - 3.5);
-          if (!lip && Math.abs(p.y - world.heightAt(p.x, p.z, p.y + 1)) < 0.4) safeStand.set(p.x, p.y, p.z);
+          if (!lip && Math.abs(p.y - world.heightAt(p.x, p.z, p.y + 1)) < 0.4) {
+            safeStand.set(p.x, p.y, p.z);
+            const zone = placeZone();
+            if (!ARENA_ONLY_ZONES.has(zone)) lastOutside = { zone, x: p.x, y: p.y, z: p.z, yaw: controller.yaw };
+          }
         }
-        if (p.y < safeStand.y - FALL_RECOVER && under < p.y + 1) {
+        // (Only over the void: a drop off a mountain onto the land below is a fall, not a rescue; the playtest of 2026-11-21.)
+        if (needsRecover({ y: p.y, mode: controller.mode, under: world.heightAt(p.x, p.z, p.y + 0.5), safeY: safeStand.y, abyss: ABYSS_LINE })) {
           teleport(safeStand.x, safeStand.y, safeStand.z, controller.yaw);
           combat.loseShare(0.08);
           hud.announce('The fog sets you back on solid ground', { seconds: 2.2 });
@@ -1264,30 +1341,30 @@ game
       // The F prompt, ten times a second (pressing F looks again at once).
       interactIn -= dt;
       // Walked onto: a landed item is taken without F (the full pass of 2026-11-15: no F per bone).
-      if (input.locked && hud.panel === 'none' && !combat.isDown && !adventures.riding && !CARRIAGE.driving) {
+      if (input.locked && hud.panel === 'none' && !combat.isDown && !adventures.riding && !CARRIAGE.aboard) {
         for (const p of combat.loot.touching(interactAt.set(controller.pos.x, controller.pos.y, controller.pos.z))) takeItem(p);
       }
       if (interactIn <= 0) { interactIn = 0.1; const t = interactTarget(); hud.setInteract(t ? t.label : null); }
       // Online: the session's step (poses, mobs, the match), after the hero moved. Z pings where the crosshair is.
       if (mp) {
         if (input.locked && mp.net && input.justPressed('KeyZ')) mp.net.ping(spellAim(60).at, 'go');
-        mp.update(dt, { locked: input.locked, fHeld: input.isDown('KeyF'), tabHeld: input.isDown('Tab'), enter: input.justPressed('Enter'), join: input.justPressed('KeyH'), next: input.justPressed('Space') && combat.isDown });
+        mp.update(dt, { locked: input.locked, reviveHeld: input.isDown(REVIVE_KEY), tabHeld: input.isDown('Tab'), enter: input.justPressed('Enter'), join: input.justPressed('KeyH'), next: input.justPressed('Space') && combat.isDown });
       }
       input.endStep();
     },
     render(alpha, dt) {
       // In a boat the river carries you even while a conversation pauses the game.
       adventures.pinToBoat();
-      if (CARRIAGE.driving) pinToCarriage();
+      if (CARRIAGE.aboard) pinToCarriage();
       const rig = rigs[party.activeIndex];
       // Drawn between the last two fixed steps (smooth on 120/144 Hz screens); a jump of metres is a teleport.
       drawPos.set(controller.pos.x, controller.pos.y, controller.pos.z);
-      if (!adventures.riding && !CARRIAGE.driving && !game.paused && drawPos.distanceToSquared(prevPos) < 16) drawPos.lerpVectors(prevPos, drawPos, Math.min(1, alpha));
+      if (!adventures.riding && !CARRIAGE.aboard && !game.paused && drawPos.distanceToSquared(prevPos) < 16) drawPos.lerpVectors(prevPos, drawPos, Math.min(1, alpha));
       rig.root.position.copy(drawPos);
       rig.root.rotation.y = yawToRotation(controller.yaw);
       // On the ground the body tips with the slope and leans into turns (SlopeLean); flying, swimming, climbing, in a
       // boat or on the carriage's bench it eases upright.
-      if (controller.mode === 'ground' && !adventures.riding && !CARRIAGE.driving) {
+      if (controller.mode === 'ground' && !adventures.riding && !CARRIAGE.aboard) {
         const e = 0.6, y = drawPos.y + 0.5;
         const gx = (world.heightAt(drawPos.x + e, drawPos.z, y) - world.heightAt(drawPos.x - e, drawPos.z, y)) / (2 * e);
         const gz = (world.heightAt(drawPos.x, drawPos.z + e, y) - world.heightAt(drawPos.x, drawPos.z - e, y)) / (2 * e);

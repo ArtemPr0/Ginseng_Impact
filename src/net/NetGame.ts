@@ -14,10 +14,10 @@ import type { Enemy } from '../combat/Enemy';
 import type { EnemyState } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
 import type { Aura } from '../combat/Elements';
-import { ARENAS, type Arena } from '../data/arenas';
+import { ARENAS, ARENA_ONLY_ZONES, type Arena } from '../data/arenas';
 import { INTERP_DELAY, SnapBuffer } from './Interp';
 import { Match, stormRadius, type MatchState } from './Match';
-import { POSE, lostParts, packMob, roundPose, unpackMob, type ArenaId, type GameMode, type GameMsg, type GameMsgOf, type MobSnap, type PoseMsg } from './Protocol';
+import { GEAR, POSE, lostParts, packMob, roundPose, unpackMob, type ArenaId, type GameMode, type GameMsg, type GameMsgOf, type MobSnap, type PoseMsg } from './Protocol';
 import { PVP, pvpDamage } from './PvpTuning';
 import { SHARE_RANGE, coopHpScale } from './Scaling';
 import type { Session, StartInfo } from './Session';
@@ -34,6 +34,8 @@ export const MOB_RANGE = 130;
 const MOB_REFRESH = 1000;
 const MOBS_PER_MSG = 70;
 export const REVIVE_HOLD = 3;
+/** The revive key: held next to a downed friend (Q: F is every door, talk and chest nearby; the playtest of 2026-11-21). */
+export const REVIVE_KEY = 'KeyQ';
 export const REVIVE_RANGE = 2.6;
 /** How often the host sends its whole list of houses down (ms). */
 const BSET_EVERY = 5000;
@@ -47,6 +49,10 @@ export type LocalPose = Omit<PoseMsg, 't' | 'ts' | 'fl'>;
 
 /** What the game does for the session (main.ts; a fake in the tests). */
 export interface NetWorld {
+  /** Out of an arena-only realm (the Pit) to the last spot in the world it stood on (or the spawn). */
+  leaveArena(): void;
+  /** Taken to (x, z) in `zone` (a co-op guest left in the Pit, to the host). */
+  goTo(at: Pt, zone: string): void;
   now(): number;
   pose(): LocalPose;
   /** The local hero is down (fallen, waiting). */
@@ -74,6 +80,8 @@ export interface NetWorld {
   remoteDig(m: GameMsgOf<'dig'>): void;
   /** The host's word on a house (down, or standing again). */
   remoteState(key: string, state: 'rubble' | 'intact'): void;
+  /** A friend's world event (Croak in their sack or out of it; the crown on their head or back on the keeper). */
+  worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null, from: number): void;
   remoteLift(key: string, by: number): void;
   /** The host's list of every house down now. */
   reconcile(keys: string[]): void;
@@ -109,9 +117,18 @@ export interface NetWorld {
   over(s: MatchState): void;
   /** Revive progress over a teammate (0..1), or null. */
   reviving(slot: number | null, t: number): void;
-  /** The host's word on this player's blow on `victim`: `dmg` landed, or a spawn shield took it. */
-  pvpLanded(victim: number, dmg: number, shield: boolean): void;
+  /** The host's word on this player's blow on `victim`: `dmg` landed, or a spawn shield took it, or they rolled clear. */
+  pvpLanded(victim: number, dmg: number, shield: boolean, dodged: boolean): void;
+  /** Guest: the host's shared pile (co-op loot, `d` unchecked), to throw here as it was thrown there. */
+  netLoot(p: SharedLoot[]): void;
+  /** Host: `by` grabbed shared pickup `id`: true if it still lay here (now gone here; it is theirs). */
+  lootAsked(id: number, by: number): boolean;
+  /** Guest: shared pickup `id` was taken (`mine`: by this player, into their bag). */
+  lootTaken(id: number, mine: boolean): void;
 }
+
+/** A pickup of a shared pile on the wire (`d`: its drop, checked by the world before it is thrown). */
+export interface SharedLoot { id: number; d: unknown; at: V3; v: V3 }
 
 interface MobBuf { buf: SnapBuffer<MobSnap>; lost: number }
 
@@ -132,6 +149,8 @@ export class NetGame implements CombatNet {
   downFor: number | null = null;
   /** Who is down, as the others say (co-op and 2v2: who can be revived). */
   readonly downed = new Set<number>();
+  /** When each downed friend went down (this machine's clock, ms): the help sign counts their time down. */
+  private readonly downedAt = new Map<number, number>();
   private reviveT = 0;
   private reviveOf = -1;
   private stormT = 0;
@@ -139,6 +158,10 @@ export class NetGame implements CombatNet {
   private overShown = false;
   readonly again = new Set<number>();
   private readonly poses = new Map<number, PoseMsg>();
+  /** Co-op guest who started in an arena-only realm: taken to the host once the host stands somewhere real. */
+  private followHost = false;
+  /** Host: the latest world event of each kind, and whose (a late joiner is told them). */
+  private readonly wevs = new Map<string, { st: string; at?: number[]; zone?: string | null; by: number }>();
 
   constructor(readonly s: Session, readonly w: NetWorld) {
     this.role = s.role;
@@ -168,6 +191,8 @@ export class NetGame implements CombatNet {
     this.downed.clear();
     this.downFor = null;
     this.lastHit = null;
+    // (Poses from the last match would send a follower to where the host stood in it.)
+    this.poses.clear();
     // (Everyone plays the hero they picked in the lobby, and only that one: playtest 2026-11-20.)
     const mine = this.s.me?.hero;
     if (mine !== undefined) this.w.setHero(mine);
@@ -192,6 +217,11 @@ export class NetGame implements CombatNet {
       this.match = null;
       this.w.arena(null, []);
       if (this.role === 'host') this.rescale();
+      // Nobody stays in the Pit for an adventure (the playtest of 2026-11-21: co-op after PvP kept everyone there,
+      // and a guest who refreshed came back into the arena): the host walks out to where it last stood, the others
+      // come to the host.
+      const inPit = ARENA_ONLY_ZONES.has(this.w.pose().zone);
+      if (this.role === 'host') { if (inPit) this.w.leaveArena(); this.followHost = false; } else this.followHost = inPit;
     }
   }
 
@@ -206,7 +236,7 @@ export class NetGame implements CombatNet {
     this.w.arena(null, []);
     this.w.freeze(false);
     this.w.matchChanged(null);
-    if (this.role === 'host') this.w.setCoopScale(() => 1);
+    if (this.role === 'host') { this.w.setCoopScale(() => 1); this.s.send({ t: 'scale', n: 1 }); }
   }
 
   // ---- per fixed step ----
@@ -214,6 +244,10 @@ export class NetGame implements CombatNet {
     this.s.tick();
     const now = this.w.now();
     if (this.s.phase !== 'playing') return;
+    if (this.followHost) {
+      const h = this.poses.get(0);
+      if (h && !ARENA_ONLY_ZONES.has(h.zone)) { this.followHost = false; this.w.goTo({ x: h.x + 1.5, y: h.y, z: h.z + 1.5 }, h.zone); }
+    }
     if (now - this.poseAt >= POSE_EVERY) { this.poseAt = now; this.sendPose(); }
     if (this.role === 'host') {
       if (!this.versus && now - this.mobsAt >= MOBS_EVERY) { this.mobsAt = now; this.sendMobs(now); }
@@ -312,6 +346,29 @@ export class NetGame implements CombatNet {
     else this.s.sendTo(0, m);
   }
 
+  /** How many rolls a kill's loot gets: one for each player near it (co-op: one shared pile, more with more friends). */
+  lootRolls(e: { pos: { x: number; z: number } }): number {
+    let n = 0;
+    for (const m of this.s.members) {
+      const at = m.slot === this.slot ? this.w.pose() : this.w.remoteAt(m.slot);
+      if (at && Math.hypot(at.x - e.pos.x, at.z - e.pos.z) <= SHARE_RANGE) n++;
+    }
+    return Math.max(1, n);
+  }
+
+  /** Host: a shared pile thrown here, the same to every guest (the playtest of 2026-11-21: one pile for everyone). */
+  loot(list: Array<{ id: number; drop: unknown; at: V3; vel: V3 }>): void {
+    if (this.role !== 'host' || !list.length) return;
+    this.s.send({ t: 'loot', p: list.map((q) => ({ id: q.id, d: q.drop, at: q.at, v: q.vel })) });
+  }
+
+  /** A grab of shared pickup `id`: the host decides at once (and tells everyone); a guest asks the host (false). */
+  claimLoot(id: number): boolean {
+    if (this.role === 'host') { this.s.send({ t: 'taken', id, by: this.slot }); return true; }
+    this.s.sendTo(0, { t: 'take', id });
+    return false;
+  }
+
   killed(e: Enemy, by: number): void {
     const near: number[] = [];
     for (const m of this.s.members) {
@@ -338,6 +395,19 @@ export class NetGame implements CombatNet {
     this.s.send({ t: 'shot', from: v3(from), v: v3(vel), owner, kind, color, size: r2(size), ...(trail ? { trail } : {}), g: r2(gravity) });
   }
 
+  private markDown(slot: number): void {
+    if (!this.downed.has(slot)) this.downedAt.set(slot, this.w.now());
+    this.downed.add(slot);
+  }
+
+  /** Seconds a downed friend has before they get up by the host on their own (COOP_DOWN), or null if they stand. */
+  downLeft(slot: number): number | null {
+    // (Co-op only: in 2v2 the match decides who gets up, so there is no clock to show.)
+    if (!this.downed.has(slot) || slot === this.slot || this.versus) return null;
+    const at = this.downedAt.get(slot);
+    return at === undefined ? COOP_DOWN : Math.max(0, COOP_DOWN - (this.w.now() - at) / 1000);
+  }
+
   /** The local hero fell. True: held down here until a respawn or a revive (no party switch, no wipe). */
   down(): boolean {
     if (!this.versus) {
@@ -346,7 +416,7 @@ export class NetGame implements CombatNet {
       // (One hero each: no switching to the next on a death; a friend revives you, or you get up by the host.)
       this.downFor = COOP_DOWN;
       this.s.send({ t: 'downed', slot: this.slot, on: 1 });
-      this.w.toast('You are down: a friend can hold F next to you to revive you', 0xff8a8a);
+      this.w.toast('You are down: a friend can hold Q next to you to revive you', 0xff8a8a);
       return true;
     }
     const credit = this.lastHit && this.w.now() - this.lastHit.at < CREDIT * 1000 ? this.lastHit : null;
@@ -369,6 +439,31 @@ export class NetGame implements CombatNet {
   dig(m: GameMsgOf<'dig'>): void { this.s.send(m); }
   /** A house came down or went back up here: the host's word goes to everyone (a guest's is its own business). */
   houseState(k: string, st: 'rubble' | 'intact'): void { if (this.role === 'host') this.s.send({ t: 'bstate', k, st }); }
+
+  /** Something here everyone must see too (Adventures, the castle hall): sent to all, kept by the host for late joiners. */
+  worldEvent(k: string, st: string, at?: number[], zone?: string | null): void {
+    if (this.s.phase !== 'playing') return;
+    const m: GameMsgOf<'wev'> = { t: 'wev', k, st };
+    if (at) m.at = at.map(r2);
+    if (zone !== undefined) m.zone = zone;
+    this.s.send(m);
+    if (this.role === 'host') this.keepWev(m, this.slot);
+  }
+
+  /** Host: a world event on behalf of `by` (who left): to everyone, here too, and kept. */
+  private relayWev(m: GameMsgOf<'wev'>, by: number): void {
+    this.s.send({ ...m, by });
+    this.keepWev(m, by);
+    this.w.worldEvent(m.k, m.st, m.at, m.zone ?? null, by);
+  }
+
+  private keepWev(m: GameMsgOf<'wev'>, by: number): void {
+    if (typeof m.k !== 'string' || typeof m.st !== 'string' || m.k.length > 32 || m.st.length > 32) return;
+    // (A late joiner needs Yung Lune's empty throne while he fights, never the end of a fight they missed: a replayed
+    // 'beaten' paid them his purse. Seated again is how every world starts: nothing to keep.)
+    if (m.k === 'lune' && m.st !== 'up') { this.wevs.delete(m.k); return; }
+    this.wevs.set(m.k, { st: m.st, at: m.at, zone: m.zone, by });
+  }
   lifted(k: string): void { this.s.send({ t: 'lift', k }); }
   landed(k: string, at: Pt): void { this.s.send({ t: 'land', k, at: v3(at) }); }
   say(text: string): void { const t = text.slice(0, 80); this.s.send({ t: 'chat', text: t }); this.w.chat(this.slot, t); }
@@ -427,7 +522,20 @@ export class NetGame implements CombatNet {
         this.w.boardIn(Array.isArray(m.l) ? m.l.slice(0, 60) : []);
         if (m.ask) this.s.sendTo(from, { t: 'board', l: this.w.boardOut() });
         break;
+      case 'scale': {
+        const n = Math.max(1, Math.min(8, Math.round(Number(m.n) || 1)));
+        if (from === 0 && this.role !== 'host') this.w.setCoopScale((boss) => coopHpScale(n, boss));
+        break;
+      }
       case 'bstate': if (from === 0 && this.role !== 'host') this.w.remoteState(m.k, m.st); break;
+      case 'wev': {
+        const by = from === 0 && typeof m.by === 'number' ? m.by : from;
+        if (by === this.slot) break;
+        if (this.role === 'host') this.keepWev(m, by);
+        const at = Array.isArray(m.at) && m.at.length <= 4 && m.at.every((v) => typeof v === 'number' && Number.isFinite(v)) ? m.at : undefined;
+        this.w.worldEvent(String(m.k), String(m.st), at, typeof m.zone === 'string' ? m.zone : null, by);
+        break;
+      }
       case 'lift': this.w.remoteLift(m.k, from); break;
       case 'bset': if (from === 0 && this.role !== 'host' && Array.isArray(m.k)) this.w.reconcile(m.k.slice(0, 2000).map(String)); break;
       case 'land': this.w.remoteLand(m.k, { x: m.at[0], y: m.at[1], z: m.at[2] }); break;
@@ -437,6 +545,24 @@ export class NetGame implements CombatNet {
         if (e) this.w.netHit(e, m.dmg, { x: m.dir[0], z: m.dir[1] }, m.kb, (m.el as Element) ?? null, !!m.heavy, !!m.crit, from, { x: m.at[0], y: m.at[1], z: m.at[2] });
         break;
       }
+      case 'loot': {
+        if (this.role === 'host' || from !== 0 || !Array.isArray(m.p)) return;
+        const v3ok = (a: unknown): a is V3 => Array.isArray(a) && a.length === 3 && a.every((x) => typeof x === 'number' && Number.isFinite(x));
+        this.w.netLoot(m.p.slice(0, 96).filter((q) => q && typeof q.id === 'number' && Number.isFinite(q.id) && v3ok(q.at) && v3ok(q.v)));
+        break;
+      }
+      case 'take':
+        if (this.role !== 'host' || typeof m.id !== 'number') return;
+        // First grab wins: the host gives it to whoever asked while it still lay there, and tells everyone.
+        if (this.w.lootAsked(m.id, from)) this.s.send({ t: 'taken', id: m.id, by: from });
+        // Not here any more (taken, gone, or from before this host): off the asker's screen too, or it flickered back
+        // after each ask for good (the review of 2026-11-21).
+        else this.s.sendTo(from, { t: 'taken', id: m.id, by: -1 });
+        break;
+      case 'taken':
+        if (this.role === 'host' || from !== 0 || typeof m.id !== 'number') return;
+        this.w.lootTaken(m.id, m.by === this.slot);
+        break;
       case 'kill': {
         if (this.role === 'host' || from !== 0) return;
         const e = this.w.enemyByNet(m.id);
@@ -465,7 +591,7 @@ export class NetGame implements CombatNet {
         else if (from === 0 && m.victim === this.slot) this.takePvp(m);
         break;
       case 'pvpack':
-        if (from === 0 && this.role !== 'host') this.w.pvpLanded(m.victim, m.dmg, !!m.shield);
+        if (from === 0 && this.role !== 'host') this.w.pvpLanded(m.victim, m.dmg, !!m.shield, !!m.dodge);
         break;
       case 'fling':
         if (this.role === 'host') this.applyFling(from, m);
@@ -479,8 +605,8 @@ export class NetGame implements CombatNet {
         else this.w.feed(m.by, m.spell, m.slot);
         break;
       case 'downed':
-        if (m.on) this.downed.add(m.slot); else this.downed.delete(m.slot);
-        if (m.on) this.w.toast(`${this.name(m.slot)} is down! Hold F next to them`, 0xff8a8a);
+        if (m.on) this.markDown(m.slot); else this.downed.delete(m.slot);
+        if (m.on) this.w.toast(`${this.name(m.slot)} is down! Hold Q next to them`, 0xff8a8a);
         break;
       case 'revive': this.revived(from, m); break;
       case 'place':
@@ -517,6 +643,8 @@ export class NetGame implements CombatNet {
       if (match.s.phase === 'live' && v?.alive && v.shield > 0) this.ack(by, { t: 'pvpack', victim: m.victim, dmg: 0, shield: 1 });
       return;
     }
+    // The host's word is final (the victim takes whatever comes): only a roll's own frames slip a blow.
+    if (this.rolling(m.victim)) { this.ack(by, { t: 'pvpack', victim: m.victim, dmg: 0, dodge: 1 }); return; }
     const victimMax = this.maxOf(m.victim);
     const dog = underdog(Object.fromEntries(Object.entries(match.s.p).filter(([, p]) => p.present).map(([k, p]) => [k, p.score])));
     const dmg = Math.round(pvpDamage(m.dmg, victimMax, m.spell) * (dog === by ? 1.1 : 1));
@@ -527,8 +655,18 @@ export class NetGame implements CombatNet {
     this.ack(by, { t: 'pvpack', victim: m.victim, dmg });
   }
 
+  /** Whether `slot` is inside a roll's own frames now, or a burst's guarded opening (their pose's dodge clock, aged by how old the pose is). */
+  private rolling(slot: number): boolean {
+    const p = slot === this.slot ? this.w.pose() : this.poses.get(slot);
+    if (!p) return false;
+    if ((p.gr ?? 0) & GEAR.GUARD) return true;
+    if (p.dg === undefined) return false;
+    const age = slot === this.slot ? 0 : Math.max(0, (this.w.now() - (p as PoseMsg).ts) / 1000);
+    return p.dg + age < PVP.roll;
+  }
+
   private ack(to: number, m: GameMsgOf<'pvpack'>): void {
-    if (to === this.slot) this.w.pvpLanded(m.victim, m.dmg, !!m.shield);
+    if (to === this.slot) this.w.pvpLanded(m.victim, m.dmg, !!m.shield, !!m.dodge);
     else this.s.sendTo(to, m);
   }
 
@@ -561,7 +699,7 @@ export class NetGame implements CombatNet {
       const calls = this.streaks.kill(m.by, m.slot, match.s.clock).filter((c) => c.id !== 'spree' && c.id !== 'rampage');
       for (const c of calls) this.broadcastCall(calloutMsg(c, this.name(c.slot)));
       const v = match.s.p[m.slot];
-      if (v?.down) { this.downed.add(m.slot); this.s.send({ t: 'downed', slot: m.slot, on: 1 }); }
+      if (v?.down) { this.markDown(m.slot); this.s.send({ t: 'downed', slot: m.slot, on: 1 }); }
     }
     const killer = match.s.p[m.by];
     const victimHp = m.by === this.slot ? this.w.pose().hp : this.poses.get(m.by)?.hp ?? Infinity;
@@ -604,11 +742,11 @@ export class NetGame implements CombatNet {
   }
 
   // ---- revives ----
-  /** Called each step: the local player holding F (`holding`) next to a downed friend. */
-  holdingF = false;
+  /** Set each step: the local player holds the revive key (Q) next to a downed friend. */
+  holdingRevive = false;
 
   private reviveStep(dt: number): void {
-    if (!this.holdingF || this.w.heroDown() || !this.downed.size) { if (this.reviveOf >= 0) this.w.reviving(null, 0); this.reviveOf = -1; this.reviveT = 0; return; }
+    if (!this.holdingRevive || this.w.heroDown() || !this.downed.size) { if (this.reviveOf >= 0) this.w.reviving(null, 0); this.reviveOf = -1; this.reviveT = 0; return; }
     const me = this.w.pose();
     let best = -1, bd = REVIVE_RANGE;
     for (const slot of this.downed) {
@@ -666,6 +804,7 @@ export class NetGame implements CombatNet {
     this.s.sendTo(slot, { t: 'board', l: this.w.boardOut(), ask: 1 });
     // (A late joiner learns which houses are down: what blocks them is what blocks everyone.)
     if (this.role === 'host') for (const k of this.w.brokenKeys()) this.s.sendTo(slot, { t: 'bstate', k, st: 'rubble' });
+    if (this.role === 'host') for (const [k, e] of this.wevs) if (e.by !== slot) this.s.sendTo(slot, { t: 'wev', k, st: e.st, at: e.at, zone: e.zone, by: e.by });
     if (this.role === 'host' && this.s.phase === 'playing') {
       if (this.versus && this.match) { this.match.join(slot, m?.team ?? 0); this.place(slot, 1); this.shareMatch(); }
       else this.rescale();
@@ -675,10 +814,18 @@ export class NetGame implements CombatNet {
   private left(slot: number): void {
     this.w.toast(`${this.name(slot)} left`, 0x8899cc);
     this.w.remoteGone(slot);
+    const last = this.poses.get(slot);
     this.poses.delete(slot);
     this.downed.delete(slot);
     this.again.delete(slot);
     if (this.role === 'host') {
+      // (What they had leaves with them: the crown back on the keeper, Croak out where they last stood.)
+      const crown = this.wevs.get('crown'), croak = this.wevs.get('croak');
+      if (crown?.by === slot && crown.st === 'hero') this.relayWev({ t: 'wev', k: 'crown', st: 'keeper' }, slot);
+      if (croak?.by === slot && croak.st === 'bagged') {
+        const p = last;
+        if (p) this.relayWev({ t: 'wev', k: 'croak', st: 'out', at: [r2(p.x), r2(p.y), r2(p.z), 0], zone: p.zone === 'island' ? null : p.zone }, slot);
+      }
       if (this.match) { this.match.leave(slot); this.shareMatch(); }
       else this.rescale();
     }
@@ -687,6 +834,8 @@ export class NetGame implements CombatNet {
   private rescale(): void {
     const n = this.s.members.length;
     this.w.setCoopScale((boss) => coopHpScale(n, boss));
+    // (Guests measure their bars against it: mob health arrives already scaled.)
+    this.s.send({ t: 'scale', n });
   }
 
   private checkAgain(): void {

@@ -96,6 +96,9 @@ body { font-family: var(--font-body); color: var(--moon); }
 #hud.hurt::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 6px rgba(255,42,42,0.55); pointer-events: none; }
 .hud-banner { position: absolute; left: 50%; top: 26%; transform: translateX(-50%); font-family: var(--font-title); font-size: 30px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--moon); opacity: 0; transition: opacity 120ms steps(3, end); width: max-content; max-width: 80vw; white-space: normal; text-align: center; }
 .hud-banner.show { opacity: 1; }
+.hud-banner.card { white-space: nowrap; max-width: 92vw; letter-spacing: 0.22em; text-shadow: 0 0 8px rgba(4,6,26,0.95), 0 0 2px rgba(4,6,26,0.9); }
+.hud-banner-main { font-size: clamp(18px, 3.4vw, 34px); line-height: 1.15; overflow: hidden; text-overflow: ellipsis; }
+.hud-banner-sub { margin-top: 6px; font-family: var(--font-ui, inherit); font-size: clamp(10px, 1.2vw, 14px); letter-spacing: 0.32em; color: var(--cloth); overflow: hidden; text-overflow: ellipsis; }
 #hud:not(.locked) .hud-skill, #hud:not(.locked) .hud-hint { opacity: 0.35; }
 #hud:not(.locked) .hud-crosshair, #hud:not(.locked) .hud-lock, #hud.panel-open .hud-lock, #hud.panel-open .hud-combo { visibility: hidden; }
 
@@ -109,7 +112,7 @@ body { font-family: var(--font-body); color: var(--moon); }
 .hud-boss { position: absolute; left: 50%; top: 96px; transform: translateX(-50%); width: min(560px, 70vw); padding: 6px 14px 8px; text-align: center; display: none; }
 .hud-boss-name { font-family: var(--font-title); font-weight: 700; font-size: 18px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--blood); }
 .hud-boss-title { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cloth); }
-.hud-boss-bar { height: 8px; margin-top: 6px; background: var(--void); border: 1px solid rgba(223,230,255,0.25); }
+.hud-boss-bar { height: 8px; margin-top: 6px; background: var(--void); border: 1px solid rgba(223,230,255,0.25); overflow: hidden; }
 .hud-boss-fill { height: 100%; background: linear-gradient(90deg, var(--blood), #ff6a6a); width: 100%; transition: width 90ms steps(3, end); }
 .hud-shards { position: absolute; left: 24px; top: 196px; padding: 4px 10px; font-family: var(--font-title); font-size: 14px; letter-spacing: 0.08em; color: var(--moon); }
 .hud-shard-glyph { color: #ffc23a; margin-right: 6px; text-shadow: 0 0 6px rgba(255, 194, 58, 0.6); }
@@ -169,9 +172,13 @@ body { font-family: var(--font-body); color: var(--moon); }
 .hud-buff span { color: var(--rune); margin-left: 6px; }
 
 /* The countdown (the frog's dream), top right. */
-.hud-timer { position: absolute; right: 24px; top: 24px; padding: 8px 16px; display: none; text-align: center; pointer-events: none; }
-.hud-timer-label { font-family: var(--font-title); font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dusk, #8b3dff); }
-.hud-timer-time { font-family: var(--font-title); font-weight: 700; font-size: 32px; letter-spacing: 0.08em; color: var(--moon); }
+/* A countdown (the dream): top centre under the spell bar, big (the playtest of 2026-11-21: "show the timer at the top
+   how much time is left"); a boss card steps down under it while it runs. */
+.hud-timer { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); padding: 6px 22px 8px; display: none; text-align: center; pointer-events: none; white-space: nowrap; }
+.hud-timer-label { font-family: var(--font-title); font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dusk, #8b3dff); }
+.hud-timer-time { font-family: var(--font-title); font-weight: 700; font-size: clamp(30px, 4.2vw, 46px); line-height: 1.05; letter-spacing: 0.08em; color: var(--moon); text-shadow: 0 0 10px rgba(139, 61, 255, 0.7); }
+.hud-timer.low .hud-timer-time { color: #ff8a8a; text-shadow: 0 0 12px rgba(255, 60, 60, 0.75); }
+.timer-on .hud-boss { top: 176px; }
 
 /* Doors and portals: black, then a stepped fade back in. */
 .hud-curtain { position: fixed; inset: 0; background: var(--void, #05060f); opacity: 0; pointer-events: none; z-index: 5; }

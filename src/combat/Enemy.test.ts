@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MODELS } from '../data/models';
 import { Color, SRGBColorSpace } from 'three';
 import { ELEMENT_COLOR } from './Elements';
-import { attackClips, dissolveEdge, pickMark, separate, SEPARATION, topplePose, turnToward, TURN_RATE } from './Enemy';
+import { attackClips, dissolveEdge, hpShare, pickMark, separate, SEPARATION, topplePose, turnToward, TURN_RATE } from './Enemy';
 
 describe('attackClips', () => {
   it('throws (a boulder, a log, a cup) with the throw clip before the plain swing', () => {
@@ -68,6 +68,13 @@ describe('pickMark: whom an enemy goes for', () => {
   });
   it('a stale index (its companion went home) falls back to the hero', () => {
     expect(pickMark(3, 0, [hero], 2, 18, false)).toBe(0);
+  });
+  it('a boss with the hero out of reach goes for the friend who is in it (co-op, 2026-11-21: the ring\'s boss stood idle)', () => {
+    // The host far away on the island; the friend who raised him 18 m off.
+    expect(pickMark(0, -998, [{ x: 0, z: 40 }, { x: 0.3, z: -980 }], 0, 24, true)).toBe(1);
+    // ...and keeps to them while the hero stays out of reach, back to the hero once the hero is in it.
+    expect(pickMark(0, -998, [{ x: 0, z: 40 }, { x: 0.3, z: -980 }], 1, 24, true)).toBe(1);
+    expect(pickMark(0, -998, [{ x: 0, z: -990 }, { x: 0.3, z: -980 }], 1, 24, true)).toBe(0);
   });
 });
 
@@ -206,5 +213,82 @@ describe('legs off (award cut, 2026-11-18)', () => {
     expect(still / 240).toBeGreaterThan(0.5);
     e.lost.add('rightLeg');
     expect(e.pace).toBeCloseTo(p0 * 0.35);
+  });
+});
+
+describe('hpShare (the playtest of 2026-11-21: boss bars ran past their panel in co-op)', () => {
+  it('measures health against the co-op-scaled maximum', () => {
+    expect(hpShare({ hp: 1800, hpScale: 1.8, def: { maxHp: 1000 } })).toBeCloseTo(1);
+    expect(hpShare({ hp: 900, hpScale: 1.8, def: { maxHp: 1000 } })).toBeCloseTo(0.5);
+  });
+  it('never leaves 0..1 (a snapshot ahead of the scale, a dead body)', () => {
+    expect(hpShare({ hp: 4000, hpScale: 1, def: { maxHp: 1000 } })).toBe(1);
+    expect(hpShare({ hp: -5, hpScale: 1, def: { maxHp: 1000 } })).toBe(0);
+  });
+});
+
+describe('pickMark with the hero down (the playtest of 2026-11-21: bosses kept hitting the dead player)', () => {
+  const marks = [{ x: 0, z: 0 }, { x: 30, z: 0 }, { x: 12, z: 0 }];
+  it('a boss leaves a downed hero for the nearest one still standing', () => {
+    expect(pickMark(1, 0, marks, 0, 10, true, 1, true)).toBe(2);
+  });
+  it('a mob does too, even past its aggro range', () => {
+    expect(pickMark(1, 0, marks, 0, 5, false, 1, true)).toBe(2);
+  });
+  it('with nobody else up, it stays on the hero (and does nothing to a downed one)', () => {
+    expect(pickMark(1, 0, [{ x: 0, z: 0 }], 0, 10, true, 1, true)).toBe(0);
+  });
+  it('a boss still keeps to a hero who stands', () => {
+    expect(pickMark(1, 0, marks, 0, 10, true, 1, false)).toBe(0);
+  });
+});
+
+describe('a solid appearing under a mob (the playtest of 2026-11-21: a skeleton stood on Orlan\'s head)', () => {
+  async function onTrunk() {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const { HeightWorld } = await import('../world/Colliders');
+    const w = new HeightWorld({ heightAt: () => 0 });
+    const e = new Enemy(ENEMY_DEFS.beast, { x: 0, z: 0 } as never, w);
+    for (let i = 0; i < 10; i++) e.update(0.02, [{ x: 0, y: 0, z: 40 }]);
+    // An Overgrowth trunk (4 m) springs up right under it.
+    const trunk = { kind: 'cyl' as const, x: 0.2, z: 0, r: 1.2, top: 4 };
+    w.moving.push(trunk);
+    return { e, trunk };
+  }
+  it('is never lifted onto it', async () => {
+    const { e } = await onTrunk();
+    let most = 0;
+    for (let i = 0; i < 90; i++) { e.update(0.02, [{ x: 0, y: 0, z: 40 }]); most = Math.max(most, e.pos.y); }
+    expect(most).toBeLessThan(1.3);
+  });
+  it('is pushed out of it, sideways', async () => {
+    const { e, trunk } = await onTrunk();
+    for (let i = 0; i < 30; i++) e.update(0.02, [{ x: 0, y: 0, z: 40 }]);
+    expect(Math.hypot(e.pos.x - trunk.x, e.pos.z - trunk.z)).toBeGreaterThan(trunk.r);
+  });
+  it('with no way out nearby, it still never walks through a wall beside it (the review of 2026-11-21)', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const { HeightWorld } = await import('../world/Colliders');
+    const w = new HeightWorld({ heightAt: () => 0 });
+    const e = new Enemy(ENEMY_DEFS.beast, { x: 0, z: 0 } as never, w);
+    for (let i = 0; i < 10; i++) e.update(0.02, [{ x: 8, y: 0, z: 0 }]);
+    // A wide stone circle grows up under it (no free ground within 4 m), a castle wall 1 m away the way it chases.
+    w.moving.push({ kind: 'cyl', x: e.pos.x, z: e.pos.z, r: 7, top: 3 });
+    w.moving.push({ kind: 'box', x: e.pos.x + 2.5, z: e.pos.z, hw: 1, hd: 8, top: 10 });
+    const x0 = e.pos.x;
+    for (let i = 0; i < 120; i++) e.update(0.02, [{ x: 8, y: 0, z: 0 }]);
+    expect(e.pos.x).toBeLessThan(x0 + 1.5);
+  });
+  it('still climbs a step (a kerb, a stair) as before', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const { HeightWorld } = await import('../world/Colliders');
+    const w = new HeightWorld({ heightAt: () => 0 });
+    w.moving.push({ kind: 'cyl', x: 0, z: 0, r: 3, top: 0.6 });
+    const e = new Enemy(ENEMY_DEFS.beast, { x: 0, z: 0 } as never, w);
+    for (let i = 0; i < 60; i++) e.update(0.02, [{ x: 0, y: 0, z: 40 }]);
+    expect(e.pos.y).toBeGreaterThan(0.5);
   });
 });

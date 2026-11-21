@@ -36,18 +36,36 @@ export class PeerTransport implements Transport {
     this.peer.on('open', (id) => {
       this.self = id;
       this.ready = true;
+      this.backoff = 0;
+      this.l.markReady();
       if (o.connectTo) this.dial(o.connectTo);
     });
     this.peer.on('connection', (c) => this.adopt(c));
     this.peer.on('error', (e: { type?: string }) => {
       const why = e.type === 'unavailable-id' ? 'taken' : e.type === 'peer-unavailable' ? 'not-found'
         : e.type === 'browser-incompatible' ? 'unavailable' : 'network';
-      // (A lost link to the signalling server after connecting does not matter: peers talk directly.)
-      if (why === 'network' && this.ready && this.links.size > 0) return;
+      // (A lost link to the signalling server once in the room does not matter: peers talk directly, and the server
+      // is tried again below. A guest's own dial has its own time-out.)
+      if (why === 'network' && this.ready) return;
       for (const f of this.l.error) f(why);
     });
-    this.peer.on('disconnected', () => { if (!this.closed) try { this.peer.reconnect(); } catch { /* fine */ } });
+    // Lost the signalling server (a Wi-Fi blip, a sleeping laptop): back on it, again and again with a backoff, so a
+    // host keeps its room id and late friends can still find it (it used to try once).
+    this.peer.on('disconnected', () => this.rejoin());
   }
+
+  private backoff = 0;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  /** One try now and the next one waiting; a failed try's own 'disconnected' only waits its turn (PeerJS reports
+   *  every failed reconnect as a new disconnect, which used to start a new chain at once each time). */
+  private rejoin(): void {
+    if (this.retry || this.closed || this.peer.destroyed || !this.peer.disconnected) return;
+    try { this.peer.reconnect(); } catch { /* fine */ }
+    const wait = Math.min(15000, 1000 * 2 ** this.backoff++);
+    this.retry = setTimeout(() => { this.retry = null; this.rejoin(); }, wait);
+  }
+
+  onReady(fn: () => void): void { this.l.whenReady(fn); }
 
   private dial(host: string): void {
     const r = this.peer.connect(host, { label: 'r', reliable: true, serialization: 'json' });
@@ -108,6 +126,7 @@ export class PeerTransport implements Transport {
   }
 
   close(): void {
+    if (this.retry) { clearTimeout(this.retry); this.retry = null; }
     if (this.closed) return;
     this.closed = true;
     for (const l of this.links.values()) try { l.r?.close(); l.u?.close(); } catch { /* fine */ }

@@ -356,8 +356,11 @@ export const SUNKEN: RealmDef = { id: 'sunken', name: 'The Sunken City', x: -100
 /** The round room inside the tree house trunk (Goldgrin's brother). */
 /** (Its own sky: the trunk is open at the top, and above the room there is only the dark of the hollow, no moon.) */
 export const TREEHOUSE_ROOM: RealmDef = { id: 'treehouse', name: 'Inside the Tree House', x: -1000, z: 700, y: 0, radius: 30, fog: { color: 0x120a26, density: 0.02 }, ownSky: true };
-/** The Frog King's dream: two minutes you cannot leave (licking a DMT frog). */
+/** The Frog King's dream: four minutes you cannot leave (licking a DMT frog). */
 export const DREAM: RealmDef = { id: 'dream', name: "The Frog King's Dream", x: 0, z: 2600, y: 0, radius: 170, bound: 148, fog: { color: 0x3a0f6b, density: 0.0035 }, cycle: true, ownSky: true };
+/** The dream's sunflower terrace, the big floating stone the stepping stones climb to (Dream.ts): where the dream opens
+ *  (the playtest of 2026-11-21: "we should spawn here on this platform, that has stones going down"). */
+export const DREAM_TERRACE = { x: DREAM.x - 66, z: DREAM.z - 8, top: DREAM.y + 9.6, r: 9 } as const;
 /**
  * The Alley of Graves behind the demon church's door (01.16.54): purple fog, amber storm clouds (the island sky's
  * 'graveyard' preset, so not its own dome), the cyclops at the far end.
@@ -419,6 +422,9 @@ export function keepInRealm(p: { x: number; z: number }, realm: RealmDef | undef
   if (!realm?.bound) return;
   const dx = p.x - realm.x, dz = p.z - realm.z, d = Math.hypot(dx, dz);
   if (d <= realm.bound) return;
+  // (Far past the realm is a teleport out, made before the world notices the zone changed: waking from the dream beside
+  // the Frog King was pulled back to the dream's wall, so nobody ever woke; the playtest of 2026-11-21.)
+  if (d > realm.radius * 2) return;
   p.x = realm.x + (dx / d) * realm.bound;
   p.z = realm.z + (dz / d) * realm.bound;
 }

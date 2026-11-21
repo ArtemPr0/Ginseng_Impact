@@ -43,4 +43,28 @@ describe('the skeleton keeping the throne', () => {
     expect(k.sit().ok).toBe(true);
     expect(k.sit().ok).toBe(true);
   });
+
+  it('sits bare while a friend wears the crown, and has it back once they leave the hall (co-op, 2026-11-21)', () => {
+    const k = new ThroneKeeper();
+    k.away();
+    expect(k.crown).toBe('friend');
+    expect(k.prompt()).toMatch(/ask/i);
+    expect(k.ask().line).toMatch(/friend/i);
+    expect(k.ask().give).toBe(false);
+    expect(k.sit().ok).toBe(false);
+    // (Leaving the hall yourself takes nothing back from your friend.)
+    k.leave();
+    expect(k.crown).toBe('friend');
+    k.back();
+    expect(k.crown).toBe('keeper');
+  });
+
+  it('never takes the crown off your own head for a friend', () => {
+    const k = new ThroneKeeper();
+    k.ask(); k.ask(); k.ask();
+    k.away();
+    expect(k.crown).toBe('hero');
+    k.back();
+    expect(k.crown).toBe('hero');
+  });
 });

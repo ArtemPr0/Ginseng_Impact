@@ -87,3 +87,17 @@ describe('the moon-shell snail can be fought (playtest 2026-11-18, round 4: "sho
     expect([sp[0].x, sp[0].z]).toEqual(LAYOUT.colossusPath[0]);
   });
 });
+
+describe('the crocodiles live in the river (the playtest of 2026-11-21: not by the Marsh Sovereign\'s mud)', () => {
+  it('every croc spawns in the channel, placed exactly, and swims at the water line', async () => {
+    const { ENEMY_SPAWNS } = await import('./enemies');
+    const { riverDistance, RIVER_LEVEL } = await import('../world/Terrain');
+    const crocs = ENEMY_SPAWNS.filter((s) => s.kind === 'croc');
+    expect(crocs.length).toBeGreaterThanOrEqual(6);
+    for (const c of crocs) {
+      expect(riverDistance(c.x, c.z), `croc at ${c.x}, ${c.z}`).toBeLessThan(3);
+      expect(c.exact).toBe(true);
+    }
+    expect(ENEMY_DEFS.croc.floatAt).toBe(RIVER_LEVEL);
+  });
+});

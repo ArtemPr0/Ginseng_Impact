@@ -560,6 +560,12 @@ export class Audio {
     this.tone('triangle', 180, 70, 0.08, 0.18);
   }
 
+  /** A friend lies down out of reach (co-op): a low heartbeat, lub-dub. */
+  heartbeat(): void {
+    this.tone('sine', 72, 44, 0.13, 0.55);
+    this.tone('sine', 66, 40, 0.15, 0.42, 0.24);
+  }
+
   /** Something soft lands (a severed limb): a dull thud. */
   thud(): void {
     if (this.sample('thud', 0.6)) return;

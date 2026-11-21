@@ -26,7 +26,7 @@ import type { Hud } from '../ui/Hud';
 import { glowSprite } from '../render/Glow';
 import { CastCharge, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
 import { ELEMENT_COLOR, REACTIONS, applyElement, type Element, type ReactionId } from './Elements';
-import { dissolveEdge, Enemy, litWood, separate, type EnemyHome, type Mark } from './Enemy';
+import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type Mark } from './Enemy';
 import { AttackTokens } from './EnemyBrain';
 import {
   BODY_REACH, BREATH_HALF, coneReach, CONTACT_REACH, GLARE_RADIUS, GRAB_HALF, HANDOFF, landing, landingWarn, MELEE_HALF, meleeReach, PUNCH_HALF, ROAR_REACH,
@@ -34,7 +34,7 @@ import {
   type WarnShape, type WarnSpec,
 } from './Warnings';
 import { chainTo, steer, type Homing, type NearestQuarry } from './Homing';
-import { LootField, rollDrops } from './Loot';
+import { LootField, rollDrops, type Drop, type SharedPickup } from './Loot';
 import { dressLoot } from './LootLooks';
 import { aimYaw, nearRay, rayTarget, starfallAt } from './Aim';
 import { BURST, COMBO, CYCLONE, SKILLS, type AttackDef, type BurstKind, type CrescentShape, type GroundEffectDef, type HitShape, type StarfallShape, type VolleyShape } from './Skills';
@@ -61,7 +61,7 @@ import { SpellBook, SPELLS } from './Spells';
 import { spellPress } from './SpellBar';
 import { SpellCast } from './SpellCast';
 import type { BlowKind } from '../world/Breakables';
-import { CONTROLLER, rolling, startLeap, startLunge } from '../player/CharacterController';
+import { CONTROLLER, fallDown, rolling, startLeap, startLunge } from '../player/CharacterController';
 
 interface Projectile {
   pos: Vector3; vel: Vector3; life: number; owner: 'player' | 'enemy';
@@ -432,6 +432,10 @@ export interface CombatNet {
   hit(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, element: Element | null, heavy: boolean, crit: boolean, at: Vector3): void;
   pvp(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, spell: string, element: Element | null): void;
   killed(e: Enemy, by: number): void;
+  /** Rolls for a kill's shared pile (one per player near it), and the pile sent to every guest (host). */
+  lootRolls(e: Enemy): number;
+  loot(list: SharedPickup[]): void;
+  readonly versus: boolean;
   spawned(e: Enemy): void;
   despawned(e: Enemy): void;
   cast(hero: string, slot: number, aim: Vector3, kick: boolean): void;
@@ -529,6 +533,8 @@ export class CombatSystem {
   private readonly bonesOf = new Map<number, Object3D[]>();
   /** Seconds of Blood Moon left: every blow tears something off. */
   bloodMoon = 0;
+  /** A friend's Blood Moon: the sky only (their severing and healing stay theirs). */
+  friendsMoon = 0;
   /** Seconds before another "Not ready" may show. */
   private refusedTip = 0;
   /** Every hero's spell cooldowns (bar slots 3-7), and the spells in the world. */
@@ -810,6 +816,9 @@ export class CombatSystem {
     const spinning = b?.kind === 'cyclone' && b.t >= CYCLONE.pour;
     return this.combo.swinging || this.casting !== null || this.heavy !== null || (b !== null && !spinning) || this.downed !== null;
   }
+
+  /** A burst's opening, when nothing lands on its caster (sent in the pose: the host judges PvP blows by it). */
+  get burstGuard(): boolean { return !!this.burstCast && this.iframes > 0; }
 
   /** The burst in progress (the rig animates the cyclone's pour and spin from it). */
   get burstState(): { kind: BurstKind; t: number } | undefined {
@@ -1318,7 +1327,7 @@ export class CombatSystem {
       const foe = e.brawling ? e.brawlTarget : null;
       if (foe) this.brawlMark[0] = foe.pos;
       this.solids?.before(e);
-      const action = e.update(dt, foe ? this.brawlMark : this.marks);
+      const action = e.update(dt, foe ? this.brawlMark : this.marks, !foe && this.downed !== null);
       this.solids?.after(e);
       this.trample(e, dt);
       // Its wind-up's warning on the ground, filling with the wind-up (gone with a blow that will not come).
@@ -1329,7 +1338,7 @@ export class CombatSystem {
       bossFight ||= boss;
       // The first sight of a boss is an event: its name, its roar, the ground shaking. Not again for two minutes.
       if (boss && this.time - (this.bossMet.get(e.id) ?? -Infinity) > 120) {
-        d.hud.announce(`${e.def.name}${e.def.title ? ` · ${e.def.title}` : ''}`, { seconds: 3, priority: 2 });
+        d.hud.bossIntro(e.def.name, e.def.title ?? '');
         d.audio.roar();
         d.onShake?.(0.7);
         d.onPulse?.(0.5);
@@ -1367,8 +1376,9 @@ export class CombatSystem {
       const e = this.enemies[i];
       if (!e.alive && e.noRespawn && !e.object.visible) this.despawn(e);
     }
-    d.sky.setBloodMoon(bloodSky(anyAggro, this.burstCast !== null, this.bloodMoon));
-    if (bossNear) d.hud.setBoss(bossNear.def.name, bossNear.def.title ?? '', bossNear.hp / bossNear.def.maxHp, true);
+    if (this.friendsMoon > 0) this.friendsMoon = Math.max(0, this.friendsMoon - dt);
+    d.sky.setBloodMoon(bloodSky(anyAggro, this.burstCast !== null, this.bloodMoon, this.friendsMoon));
+    if (bossNear) d.hud.setBoss(bossNear.def.name, bossNear.def.title ?? '', hpShare(bossNear), true);
     else d.hud.setBoss('', '', 0, false);
     // The score's boss layer: on while a boss has the hero in its sights (or brawls in the smoke), off once it falls or
     // gives up the chase.
@@ -2246,8 +2256,11 @@ export class CombatSystem {
         break;
       }
       case 'blink': {
-        const bx = c.pos.x - Math.cos(c.yaw) * 4;
-        const bz = c.pos.z - Math.sin(c.yaw) * 4;
+        // Behind whom it fights: the hero by their facing; a co-op friend by the line from it to them.
+        const mine = Math.hypot(t.x - c.pos.x, t.z - c.pos.z) < 0.01;
+        const back = mine ? c.yaw : Math.atan2(t.z - e.pos.z, t.x - e.pos.x);
+        const bx = t.x - Math.cos(back) * (mine ? 4 : -4);
+        const bz = t.z - Math.sin(back) * (mine ? 4 : -4);
         // Only onto open ground near its own level (never into a wall or over a drop).
         const w = this.d.world as Partial<HeightWorld> & WorldQuery;
         // (A flyer only needs open air: its own height is not the ground's.)
@@ -2262,7 +2275,7 @@ export class CombatSystem {
         e.pos.x = bx;
         e.pos.z = bz;
         // (A blink is a jump through the air: it arrives facing the hero, no turn needed.)
-        e.yaw = Math.atan2(c.pos.z - bz, c.pos.x - bx);
+        e.yaw = Math.atan2(t.z - bz, t.x - bx);
         this.fx.flash(_v.set(bx, e.pos.y + 3, bz), color, 6);
         this.d.audio.dodge();
         // It arrives striking: a blink behind the hero is the start of a blow.
@@ -2397,7 +2410,8 @@ export class CombatSystem {
         const eye = new Vector3(e.pos.x, e.pos.y + e.def.height * sc * 0.5, e.pos.z);
         this.fx.flash(eye, 0xff2a2a, 7);
         this.d.hud.announce('The eye is gathering a glare · look away', { priority: 1 });
-        const follow = (p: Vector3): void => { p.set(c.pos.x, this.d.world.heightAt(c.pos.x, c.pos.z, c.pos.y + 1), c.pos.z); };
+        // (Round whom it fights: a co-op friend's ring is at them, and only the hero here is caught by their gaze.)
+        const follow = (p: Vector3): void => { const m = this.aimOf(e, this.aimTmp); p.set(m.x, this.d.world.heightAt(m.x, m.z, m.y + 1), m.z); };
         const ring = new Vector3();
         follow(ring);
         this.strikeLater(1.1, 'ring', GLARE_RADIUS, WARN_COLOR.hold, ring, () => {
@@ -2447,7 +2461,7 @@ export class CombatSystem {
         this.summoned.set(e.id, list);
         for (let i = 0; i < 3 - list.length; i++) {
           const a = Math.random() * Math.PI * 2;
-          const m = this.spawnEnemy(MIRROR_DEF, c.pos.x + Math.cos(a) * 11, c.pos.z + Math.sin(a) * 11, true);
+          const m = this.spawnEnemy(MIRROR_DEF, t.x + Math.cos(a) * 11, t.z + Math.sin(a) * 11, true);
           m.summoned = true;
           m.brain.state = 'chase';
           list.push(m);
@@ -3090,13 +3104,20 @@ export class CombatSystem {
     this.burstEnergy = Math.min(BURST_MAX, this.burstEnergy + 18);
     // Under the Blood Moon every kill gives back 3 % of the hero's health.
     if (this.bloodMoon > 0) this.healActive(this.maxOf(this.active) * 0.03);
-    // Summoned mobs drop nothing (they would be an endless farm). (In co-op everyone near rolls their own loot.)
-    if (!e.summoned && (o.loot ?? true)) {
+    // Summoned mobs drop nothing (they would be an endless farm). Co-op: one shared pile, rolled by the host once for
+    // each player near the kill and sent to all; first to grab a thing keeps it (the playtest of 2026-11-21: a friend
+    // took the boss loot and it still lay on this screen). A guest throws nothing of its own for the host's mobs.
+    const net = this.net, shared = !!net && !net.versus && e.netId >= 0 && e.rival < 0;
+    if (!e.summoned && (o.loot ?? true) && !(shared && net!.role === 'guest')) {
       // A flyer killed over a drop (the Blood Eye over the chasm) leaves its loot where the hero can reach it.
       const gy = this.d.world.heightAt(e.pos.x, e.pos.z, e.pos.y + 1);
       const c = this.d.controller;
       const at = gy < e.pos.y - 25 ? new Vector3(c.pos.x, c.pos.y + 1, c.pos.z) : new Vector3(e.pos.x, gy + 1, e.pos.z);
-      this.loot.spawn(rollDrops(e.def.drops, e.def.shards), at);
+      if (shared) {
+        const drops: Drop[] = [];
+        for (let i = net!.lootRolls(e); i > 0; i--) drops.push(...rollDrops(e.def.drops, e.def.shards));
+        net!.loot(this.loot.spawn(drops, at, true));
+      } else this.loot.spawn(rollDrops(e.def.drops, e.def.shards), at);
     }
     if (e.def.boss) {
       // The boss goes down in slow motion (Juice.SLOW_MO), the world easing back after. (Not on a host: its slow
@@ -3703,6 +3724,8 @@ export class CombatSystem {
     this.carry.drop();
     for (const cb of this.combos.values()) { cb.swinging = false; cb.swingTime = 0; }
     this.iframes = DOWN_HOLD + 1;
+    // Out of flight (or off a wall): the body falls straight to the ground (the playtest of 2026-11-21).
+    fallDown(this.d.controller);
     this.d.events?.emit({ kind: 'down', hero: this.active.id as HeroId });
     // (A wipe gets one banner, the fog's, from finishDown.)
     if (this.d.party.members.some((m) => m !== this.active && (this.hp.get(m.id) ?? 0) > 0)) this.d.hud.announce(`${this.active.name} falls`);
@@ -3849,21 +3872,23 @@ export class CombatSystem {
    * The host's word on this player's blow on a rival: `dmg` landed (the number shows over them now), or a spawn
    * shield took it ("SHIELD").
    */
-  pvpLanded(victim: number, dmg: number, shield: boolean): void {
+  pvpLanded(victim: number, dmg: number, shield: boolean, dodged = false): void {
     const e = this.enemies.find((x) => x.rival === victim);
     if (!e) return;
     const at = new Vector3(e.pos.x, e.pos.y + 2, e.pos.z);
     if (shield) { this.showNumber(at, 'SHIELD', 0x7fe8ff, false, e.id); this.fx.flash(at, _col.set(0x7fe8ff), 1); return; }
+    // (They rolled through it: the host's word, so the attacker knows why nothing came off.)
+    if (dodged) { this.showNumber(at, 'DODGE', 0xd8d8ff, false, e.id); return; }
     this.showNumber(at, dmg, 0xffffff, false, e.id);
   }
 
   /**
-   * A hit by another player (PvP), already tuned: straight off this hero's health. Every blow lands (a dodge's
-   * frames excepted): a tiny window after each hit swallowed volleys and two players at once (playtest 2026-11-20).
+   * A hit by another player (PvP), already tuned: straight off this hero's health. Every blow the host passes on
+   * lands: the host already judged the roll (from this hero's pose) and told the attacker it hit (the playtest of
+   * 2026-11-21: a whole second after a dodge refused here blows the attacker saw land). Only the fallen take none.
    */
   pvpHurt(dmg: number, kb: { x: number; z: number }, strength: number, by: string): boolean {
-    // (A dodge or a burst's opening still slips a blow, as against mobs.)
-    if (this.dodge || (this.burstCast && this.iframes > 0) || this.downed || this.hp.get(this.active.id)! <= 0) return false;
+    if (this.downed || this.hp.get(this.active.id)! <= 0) return false;
     const me = this.active;
     const hp = Math.max(0, this.hp.get(me.id)! - dmg);
     this.hp.set(me.id, hp);
@@ -3949,7 +3974,8 @@ export class CombatSystem {
       shake: (n) => { const k = Math.hypot(controller.pos.x - d.controller.pos.x, controller.pos.z - d.controller.pos.z); if (k < 25) d.onShake?.(n * (1 - k / 25) * 0.6); },
       heightAt: (x, z, y) => d.world.heightAt(x, z, y),
       debris: () => [self.gore.sim, ...(d.debris?.() ?? [])],
-      bloodMoon: () => {}, armor: () => {}, announce: () => {}, tip: () => {},
+      bloodMoon: (seconds) => { self.friendsMoon = Math.max(self.friendsMoon, friendMoon(controller.pos, d.controller.pos, seconds)); },
+      armor: () => {}, announce: () => {}, tip: () => {},
       // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
     });
@@ -3965,8 +3991,8 @@ export class CombatSystem {
       const sc = e.def.scale ?? 1;
       const dist = Math.hypot(e.pos.x - cam.position.x, e.pos.z - cam.position.z);
       this.screen.set(e.pos.x, e.pos.y + e.def.height * sc + 0.4, e.pos.z).project(cam);
-      const visible = this.screen.z < 1 && Math.abs(this.screen.x) < 1.1 && Math.abs(this.screen.y) < 1.1 && dist < (e.def.boss ? 120 : 60) && (e.aggro || e.hp < e.def.maxHp) && !e.def.boss;
-      this.d.hud.enemyBar(e.id, e.def.name, (this.screen.x + 1) / 2 * window.innerWidth, (1 - this.screen.y) / 2 * window.innerHeight, e.hp / e.def.maxHp, e.aura ? ELEMENT_COLOR[e.aura.element] : null, visible, e.aura ? e.aura.element : null);
+      const visible = this.screen.z < 1 && Math.abs(this.screen.x) < 1.1 && Math.abs(this.screen.y) < 1.1 && dist < (e.def.boss ? 120 : 60) && (e.aggro || hpShare(e) < 1) && !e.def.boss;
+      this.d.hud.enemyBar(e.id, e.def.name, (this.screen.x + 1) / 2 * window.innerWidth, (1 - this.screen.y) / 2 * window.innerHeight, hpShare(e), e.aura ? ELEMENT_COLOR[e.aura.element] : null, visible, e.aura ? e.aura.element : null);
     }
     // The blade's ribbon, fed every drawn frame from where the hand put the blade this frame, while the cut is live.
     const blade = this.bladeColor();
@@ -4014,6 +4040,14 @@ function webDisc(r: number, opacity: number): Group {
 /** Rock Armor: the share of a blow the hero takes while it lasts. */
 export function armorShare(armorLeft: number): number { return armorLeft > 0 ? 0.5 : 1; }
 
-export function bloodSky(_anyAggro: boolean, bursting: boolean, bloodMoon: number): boolean {
-  return bursting || bloodMoon > 0;
+export function bloodSky(_anyAggro: boolean, bursting: boolean, bloodMoon: number, friendsMoon = 0): boolean {
+  return bursting || bloodMoon > 0 || friendsMoon > 0;
+}
+
+/** How far off a friend's Blood Moon still reddens this sky: the whole island, never another realm (they are 900+ m off). */
+export const FRIEND_MOON_SEEN = 400;
+/** A friend's Blood Moon cast at `from`: the seconds it reddens this sky for a hero at `me` (the playtest of 2026-11-21:
+ *  "when the soldier does blood moon, only he can see it"). */
+export function friendMoon(from: { x: number; z: number }, me: { x: number; z: number }, seconds: number): number {
+  return Math.hypot(from.x - me.x, from.z - me.z) < FRIEND_MOON_SEEN ? seconds : 0;
 }

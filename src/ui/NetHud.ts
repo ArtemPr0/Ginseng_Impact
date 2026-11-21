@@ -8,6 +8,7 @@ import './net.css';
 import { Vector3, type PerspectiveCamera } from 'three';
 import { ARENAS, ARENA_ORDER } from '../data/arenas';
 import { edgeArrow } from './edgeArrow';
+import { lobbyButtons } from './lobbyRows';
 import { ROSTER } from '../characters/roster';
 import { MODE_NAMES, TEAM_COLORS, TEAM_NAMES, type ArenaId, type GameMode } from '../net/Protocol';
 import type { Member } from '../net/Session';
@@ -40,6 +41,8 @@ export interface LobbyView {
   /** The leaderboard (Board.top): you and everyone you have played with. */
   board: Array<{ name: string; rank: number; tier: string; wins: number; matches: number; me: boolean }>;
   boardSize: number;
+  /** The game is on (the lobby opened from the pause screen): the way back to it, no START. */
+  playing: boolean;
 }
 
 export interface TagView {
@@ -107,6 +110,8 @@ export class NetHud {
   /** Copies the invite link (or the code): whether it reached the clipboard. */
   onCopy?: (what: 'link' | 'code') => boolean;
   onClose?: () => void;
+  /** The lobby opened mid-game was left with BACK TO GAME or Esc: the game resumes. */
+  onBack?: () => void;
   onChat?: (text: string) => void;
   onRematch?: () => void;
   onToLobby?: () => void;
@@ -125,6 +130,8 @@ export class NetHud {
     });
     this.root.append(this.stormEl, this.tagLayer, this.badgeEl, this.matchEl, this.countEl, this.callEl, this.feedEl, this.deathEl, this.hitEl, this.boardEl, this.toastsEl, this.chatEl, this.podiumEl, this.lobby);
     document.body.appendChild(this.root);
+    // Esc leaves the lobby (opened mid-game: back to the game), unless someone is typing in chat.
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.lobbyOpen && !this.chatOpen) { e.stopPropagation(); this.backToGame(); } });
     // The way in, on the title screen beside NEW GAME and QUALITY.
     const prompt = document.getElementById('hud-prompt');
     const quality = document.getElementById('hud-quality');
@@ -162,6 +169,12 @@ export class NetHud {
   closeLobby(): void {
     this.lobby.classList.remove('open');
     this.onClose?.();
+  }
+
+  /** BACK TO GAME (or Esc) from the lobby opened mid-game: closed, and the game picks up again. */
+  private backToGame(): void {
+    this.closeLobby();
+    this.onBack?.();
   }
 
   // ---- lobby ----
@@ -248,18 +261,19 @@ export class NetHud {
     }
     c.append(codeBox);
     // Mode: the host picks.
-    c.append(el('div', 'nh-label', v.isHost ? 'MODE' : `MODE · ${v.hostName.toUpperCase()} PICKS`));
+    c.append(el('div', 'nh-label', v.playing ? 'MODE · PLAYING NOW' : v.isHost ? 'MODE' : `MODE · ${v.hostName.toUpperCase()} PICKS`));
     const modes = el('div', 'nh-modes');
     const blurbs: Record<GameMode, string> = {
-      coop: 'Explore the kingdom together. Tougher mobs, everyone gets their own loot, revive fallen friends.',
+      coop: 'Explore the kingdom together. Tougher mobs, loot is shared: first to grab it keeps it, revive fallen friends.',
       ffa: 'Everyone for themselves. One life a round: last one standing takes it. First to 3 rounds.',
       duo: 'Two teams of two. Revive your teammate; last team standing takes the round. First to 3 rounds.',
     };
+    const row = lobbyButtons(v);
     for (const m of ['coop', 'ffa', 'duo'] as GameMode[]) {
-      if (!v.isHost && v.mode !== m) continue;
-      const card = el('div', `nh-card${v.mode === m ? ' on' : ''}${v.isHost ? '' : ' locked'}`);
+      if (row.modesLocked && v.mode !== m) continue;
+      const card = el('div', `nh-card${v.mode === m ? ' on' : ''}${row.modesLocked ? ' locked' : ''}`);
       card.append(el('div', 'nh-card-t', MODE_NAMES[m].toUpperCase()), el('div', 'nh-card-b', blurbs[m]));
-      if (v.isHost) card.addEventListener('click', () => this.onMode?.(m));
+      if (!row.modesLocked) card.addEventListener('click', () => this.onMode?.(m));
       modes.appendChild(card);
     }
     c.append(modes);
@@ -267,11 +281,11 @@ export class NetHud {
       c.append(el('div', 'nh-label', v.isHost ? 'ARENA' : `ARENA · ${v.hostName.toUpperCase()} PICKS`));
       const arenas = el('div', 'nh-arenas');
       for (const id of ARENA_ORDER) {
-        if (!v.isHost && v.arena !== id) continue;
+        if (row.modesLocked && v.arena !== id) continue;
         const a = ARENAS[id];
-        const card = el('div', `nh-card${v.arena === id ? ' on' : ''}${v.isHost ? '' : ' locked'}`);
+        const card = el('div', `nh-card${v.arena === id ? ' on' : ''}${row.modesLocked ? ' locked' : ''}`);
         card.append(el('div', 'nh-card-t', a.name.toUpperCase()), el('div', 'nh-card-b', a.blurb));
-        if (v.isHost) card.addEventListener('click', () => this.onArena?.(id));
+        if (!row.modesLocked) card.addEventListener('click', () => this.onArena?.(id));
         arenas.appendChild(card);
       }
       c.append(arenas);
@@ -316,16 +330,24 @@ export class NetHud {
     }
     c.append(slots);
     const rowA = el('div', 'nh-row');
-    if (v.isHost) {
-      const need = v.mode !== 'coop' && v.members.length < 2;
-      const start = el('button', 'nh-btn hot', need ? 'NEED 2 PLAYERS' : 'START');
-      start.disabled = !v.canStart || need;
-      start.addEventListener('click', () => this.onStart?.());
-      rowA.append(start);
-    } else rowA.append(el('div', 'nh-wait', `Waiting for ${v.hostName} to start…`));
-    const leave = el('button', 'nh-btn', 'LEAVE');
-    leave.addEventListener('click', () => this.onLeave?.());
-    rowA.append(leave);
+    for (const b of row.buttons) {
+      if (b === 'start') {
+        const need = v.mode !== 'coop' && v.members.length < 2;
+        const start = el('button', 'nh-btn hot', need ? 'NEED 2 PLAYERS' : 'START');
+        start.disabled = !v.canStart || need;
+        start.addEventListener('click', () => this.onStart?.());
+        rowA.append(start);
+      } else if (b === 'wait') rowA.append(el('div', 'nh-wait', `Waiting for ${v.hostName} to start…`));
+      else if (b === 'back') {
+        const back = el('button', 'nh-btn hot', 'BACK TO GAME');
+        back.addEventListener('click', () => this.backToGame());
+        rowA.append(back);
+      } else {
+        const leave = el('button', 'nh-btn', 'LEAVE');
+        leave.addEventListener('click', () => this.onLeave?.());
+        rowA.append(leave);
+      }
+    }
     c.append(rowA, el('div', 'nh-err', v.error));
   }
 
@@ -368,7 +390,9 @@ export class NetHud {
       // (PvP tags only near and on screen; a co-op friend is always findable, near or far, ahead or behind.)
       if (!t.edge && (at.edge || dist > 140)) { d.style.display = 'none'; return; }
       d.style.display = 'block';
-      d.style.left = `${at.x}px`;
+      // (Held at the edge: the whole tag stays on screen, not half of it past the border; its text sets its width.)
+      const half = at.edge ? Math.min(w / 2, d.offsetWidth / 2 + 8) : 0;
+      d.style.left = `${at.edge ? Math.max(half, Math.min(w - half, at.x)) : at.x}px`;
       d.style.top = `${at.y}px`;
       d.style.color = hex(t.color);
       d.style.opacity = at.edge ? '0.9' : String(Math.max(0.45, 1 - dist / 160));

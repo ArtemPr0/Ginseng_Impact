@@ -331,7 +331,7 @@ export const ISLAND_A: DialogueBook = {
       { id: 'frogking.topic.declined', slot: 'topic', ask: "I'd rather not lick you.", text: 'Suit yourself. Here, take some coins instead.', voice: 'frog-declined', when: { quest: ['croak', 'done'], notFlag: 'licked' }, once: true, weight: 3, choices: [
         { label: 'Take the coins', action: 'close' },
       ] },
-      { id: 'frogking.topic.licked', slot: 'topic', ask: 'May I lick you?', text: 'Hold still. This will only take about two minutes.', voice: 'frog-licked', when: { quest: ['croak', 'returned'] }, choices: [
+      { id: 'frogking.topic.licked', slot: 'topic', ask: 'May I lick you?', text: 'Hold still. This will only take about four minutes.', voice: 'frog-licked', when: { quest: ['croak', 'returned'] }, choices: [
         { label: '*lick*', action: 'lick' },
       ] },
       { id: 'frogking.topic.changed', slot: 'topic', ask: 'About that lick...', text: 'Changed your mind? The offer stands. It has stood for an age; it is used to standing.', when: { quest: ['croak', 'done'], notFlag: 'licked', metMin: 1 }, weight: 2, choices: [

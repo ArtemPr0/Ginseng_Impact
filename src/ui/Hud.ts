@@ -35,6 +35,8 @@ export interface BannerOpts {
 
 /** A breath of dark between two banners, so the second one visibly steps in (the fade is 120 ms). */
 const BANNER_GAP = 0.2;
+
+const escHtml = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** The least a banner stays once another waits behind it: long enough to read, short enough that nothing queues for long. */
 const BANNER_MIN = 0.5;
 
@@ -190,7 +192,20 @@ export class Hud {
   private readonly q = <T extends HTMLElement>(sel: string): T => this.root.querySelector(sel) as T;
   private readonly bars = new Map<number, HTMLElement>();
   private readonly banners = new BannerQueue({
-    show: (text) => { const b = this.q('#hud-banner'); b.textContent = text; b.classList.add('show'); },
+    show: (text) => {
+      const b = this.q('#hud-banner');
+      // A boss intro ("name\ntitle") is a two-line card, each line on one line (the playtest of 2026-11-21).
+      const nl = text.indexOf('\n');
+      if (nl >= 0) {
+        const sub = text.slice(nl + 1);
+        b.innerHTML = `<div class="hud-banner-main">${escHtml(text.slice(0, nl))}</div>${sub ? `<div class="hud-banner-sub">${escHtml(sub)}</div>` : ''}`;
+        b.classList.add('card');
+      } else {
+        b.textContent = text;
+        b.classList.remove('card');
+      }
+      b.classList.add('show');
+    },
     hide: () => this.q('#hud-banner').classList.remove('show'),
     after: (seconds, fn) => { const id = window.setTimeout(fn, Math.round(seconds * 1000)); return () => window.clearTimeout(id); },
   });
@@ -317,7 +332,9 @@ export class Hud {
     this.timerLabel = label;
     const el = this.q('#hud-timer');
     el.style.display = seconds === null ? 'none' : 'block';
+    this.root.classList.toggle('timer-on', seconds !== null);
     if (seconds === null) return;
+    el.classList.toggle('low', s <= 10);
     this.q('#hud-timer-label').textContent = label;
     this.q('#hud-timer-time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }
@@ -395,7 +412,7 @@ export class Hud {
     if (!visible) return;
     this.q('#hud-boss-name').textContent = name;
     this.q('#hud-boss-title').textContent = title;
-    this.q('#hud-boss-fill').style.width = `${Math.round(fraction * 100)}%`;
+    this.q('#hud-boss-fill').style.width = `${Math.round(Math.min(1, Math.max(0, fraction)) * 100)}%`;
   }
 
   setInteract(text: string | null): void {
@@ -421,7 +438,7 @@ export class Hud {
     if (!visible) return;
     el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     (el.querySelector('.hud-enemy-name') as HTMLElement).textContent = name;
-    (el.querySelector('.hud-enemy-fill') as HTMLElement).style.width = `${Math.round(fraction * 100)}%`;
+    (el.querySelector('.hud-enemy-fill') as HTMLElement).style.width = `${Math.round(Math.min(1, Math.max(0, fraction)) * 100)}%`;
     const aura = el.querySelector('.hud-enemy-aura') as HTMLElement;
     aura.style.display = auraColor === null ? 'none' : 'block';
     if (auraColor !== null && auraElement !== null && aura.dataset.el !== auraElement) {
@@ -546,6 +563,11 @@ export class Hud {
   /** A line across the screen for `seconds` (2.2 by default); later calls wait their turn, a higher `priority` cuts in (see BannerQueue). */
   announce(text: string, opts: BannerOpts = {}): void {
     this.banners.push(text, opts);
+  }
+
+  /** A boss's first sight: its name big, its title small under it, on the banner (3 s, cuts in). */
+  bossIntro(name: string, title: string): void {
+    this.banners.push(`${name}\n${title}`, { seconds: 3, priority: 2 });
   }
 
   /** The portraits (F1 F2 F3). `down` marks the fallen (0 HP): dimmed, a blood-red name, not switchable. */

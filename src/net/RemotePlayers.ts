@@ -3,7 +3,7 @@
  * poses, interpolated a little in the past), a coloured ring under their feet, their spells replayed (a SpellCast
  * of their own that strikes nothing), and a stand-in controller whose position the host's mobs aim at.
  */
-import { AdditiveBlending, DoubleSide, Mesh, MeshBasicMaterial, RingGeometry, type Object3D, type Scene } from 'three';
+import { AdditiveBlending, CylinderGeometry, DoubleSide, Mesh, MeshBasicMaterial, RingGeometry, Vector3, type Object3D, type Scene } from 'three';
 import { ROSTER } from '../characters/roster';
 import { Rig, type RigPose } from '../characters/Rig';
 import { yawToRotation } from '../models/ModelRig';
@@ -12,7 +12,10 @@ import type { SpellCast } from '../combat/SpellCast';
 import type { Element } from '../combat/Elements';
 import type { Enemy } from '../combat/Enemy';
 import { SnapBuffer, INTERP_DELAY } from './Interp';
-import { POSE, type PoseMsg } from './Protocol';
+import { GEAR, POSE, type PoseMsg } from './Protocol';
+import { FungusWalk } from '../player/MushroomRise';
+import { FungusWall } from '../render/FungusWall';
+import { CROWN, crownBase } from '../world/Crown';
 
 export interface RemoteHost {
   scene: Scene;
@@ -22,6 +25,13 @@ export interface RemoteHost {
   /** A sound from another player's hero (their cup), as loud as they are near. */
   slurp(gain: number): void;
   hearAt(x: number, z: number): number;
+  /** The terrain under (x, z) (their fungus grows from it, as on their own screen). */
+  groundAt(x: number, z: number): number;
+  /** A fresh copy of what they wear (the sack, the crown), or the fungus's source model; null until loaded. */
+  gearModel(kind: 'fungus' | 'sack' | 'crown'): Object3D | null;
+  /** Where a friend riding along near (x, z) sits on this screen's carriage (null: not on it): drawn there, not at
+   *  their pose a moment behind the carriage. */
+  rideSeat?(x: number, z: number): { x: number; y: number; z: number; yaw: number } | null;
 }
 
 export class RemotePlayer {
@@ -31,6 +41,10 @@ export class RemotePlayer {
   private shown: Rig | null = null;
   private zone: string | null | undefined = undefined;
   readonly ring: Mesh;
+  /** A tall pulsing pillar of their colour over them while they are down and a friend can help (the help sign). */
+  readonly beam: Mesh;
+  /** Set each frame by the session: they are down and this player can revive them. */
+  help = false;
   caster: SpellCast | null = null;
   /** PvP: their body as everything here can hit (CombatSystem.addRival). */
   rival: Enemy | null = null;
@@ -47,6 +61,14 @@ export class RemotePlayer {
   leftAt = -1;
   /** When it was last drawn (a hidden tab draws nothing: `at` follows the poses then). */
   private drawnAt = -1e9;
+  /** Their fungus walk, grown here from their poses (drawn only: it blocks nothing on this screen). */
+  private fungus: FungusWalk | null = null;
+  private wall: FungusWall | null = null;
+  /** Croak's sack on their back and the crown on their head, as they wear them (GEAR bits). */
+  private sack: Object3D | null = null;
+  private crown: Object3D | null = null;
+  private gearT = 0;
+  private readonly head = new Vector3();
 
   constructor(readonly slot: number, name: string, color: number, private readonly h: RemoteHost) {
     this.name = name;
@@ -54,6 +76,9 @@ export class RemotePlayer {
     this.ring = new Mesh(new RingGeometry(0.55, 0.75, 40), new MeshBasicMaterial({ color, transparent: true, opacity: 0.75, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.renderOrder = 2;
+    this.beam = new Mesh(new CylinderGeometry(0.45, 0.7, 36, 16, 1, true), new MeshBasicMaterial({ color, transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }));
+    this.beam.renderOrder = 2;
+    this.beam.visible = false;
   }
 
   get alive(): boolean { return this.last !== null && !(this.flags & (POSE.DEAD | POSE.DOWN)) && !(this.flags & POSE.SPECTATE); }
@@ -110,17 +135,26 @@ export class RemotePlayer {
       this.h.adopt(zone, rig.root);
       this.h.adopt(zone, rig.trailObject);
       this.h.adopt(zone, this.ring);
+      this.h.adopt(zone, this.beam);
     }
     const spectating = (p.fl & POSE.SPECTATE) !== 0;
     rig.root.visible = !spectating;
     rig.trailObject.visible = !spectating;
     this.ring.visible = !spectating && !(p.fl & POSE.DEAD);
     this.at.x = s.x; this.at.y = s.y; this.at.z = s.z; this.at.yaw = s.yaw;
-    rig.root.position.set(s.x, s.y, s.z);
-    rig.root.rotation.y = yawToRotation(s.yaw);
+    // Riding along on the carriage: on its seat as this screen has it (their pose trails it by the net's delay).
+    const seat = (p.gr ?? 0) & GEAR.RIDE ? this.h.rideSeat?.(s.x, s.z) ?? null : null;
+    if (seat) { this.at.x = seat.x; this.at.y = seat.y; this.at.z = seat.z; this.at.yaw = seat.yaw; }
+    rig.root.position.set(this.at.x, this.at.y, this.at.z);
+    rig.root.rotation.y = yawToRotation(this.at.yaw);
     const ground = this.h.heightAt(s.x, s.z, s.y + 0.5);
     this.ring.position.set(s.x, Math.max(ground, s.y - 0.3) + 0.06, s.z);
     (this.ring.material as MeshBasicMaterial).opacity = p.fl & POSE.SHIELD ? 0.35 + 0.35 * Math.sin(now / 60) : 0.75;
+    this.beam.visible = this.help && !spectating;
+    if (this.beam.visible) {
+      this.beam.position.set(s.x, Math.max(ground, s.y - 0.3) + 18, s.z);
+      (this.beam.material as MeshBasicMaterial).opacity = 0.28 + 0.22 * Math.sin(now / 160);
+    }
     // Ages in the pose were taken at its send time: add what has passed since, as drawn.
     const age = Math.max(0, (now - INTERP_DELAY - p.ts) / 1000);
     const speed = Math.hypot(p.vx, p.vz);
@@ -142,7 +176,8 @@ export class RemotePlayer {
     if (p.mode === 'ground') rig.slope(0, 0, s.yaw, speed, dt);
     else rig.slope(null, 0, s.yaw, 0, dt);
     rig.animate(pose, dt);
-    rig.plantFeet((x, z, y) => this.h.heightAt(x, z, y), dt);
+    if (!seat) rig.plantFeet((x, z, y) => this.h.heightAt(x, z, y), dt);
+    this.drawGear(p, s, rig, zone, spectating, dt);
     this.caster?.update(dt);
     if (this.rival) {
       this.rival.pos.x = s.x; this.rival.pos.y = s.y; this.rival.pos.z = s.z;
@@ -152,6 +187,50 @@ export class RemotePlayer {
       else if (this.alive && !this.rival.alive) this.rival.brain.state = 'idle';
       // (A dead rival is no mark: lock-on and the crosshair skip what is not shown.)
       this.rival.object.visible = this.alive;
+    }
+  }
+
+  /** What they have on (the playtest of 2026-11-21: a friend's mushroom walk, sack and crown were not seen). */
+  private drawGear(p: PoseMsg, s: { x: number; y: number; z: number }, rig: Rig, zone: string | null, spectating: boolean, dt: number): void {
+    const gr = spectating ? 0 : p.gr ?? 0;
+    this.gearT += dt;
+    // Their fungus: the same wall their walk grows on their screen, along the path they take here.
+    const walking = (gr & GEAR.FUNGUS) !== 0;
+    if (walking && !this.fungus) {
+      this.fungus = new FungusWalk();
+      this.wall = new FungusWall();
+      this.h.scene.add(this.wall.group);
+    }
+    if (this.fungus && this.wall) {
+      this.fungus.trace(dt, s, walking, (x, z) => this.h.groundAt(x, z));
+      const src = this.h.gearModel('fungus');
+      if (src) this.wall.setModel(src);
+      const f = this.fungus;
+      this.wall.update(f.slices, (sl) => f.scale(sl));
+    }
+    // Croak's sack, swaying on their back (Adventures hangs it the same way on this hero).
+    const bagged = (gr & GEAR.SACK) !== 0;
+    if (bagged && !this.sack) this.sack = this.h.gearModel('sack');
+    if (this.sack) {
+      if (this.sack.parent !== rig.root) rig.root.add(this.sack);
+      this.sack.visible = bagged;
+      if (bagged) {
+        this.sack.position.set(0, 0.45, -0.42);
+        this.sack.rotation.set(0.12 + Math.sin(this.gearT * 3.1) * 0.05, 0, Math.sin(this.gearT * 2.3) * 0.06);
+      }
+    }
+    // The crown on their head: under the top of the head where the rig has one, on Orlan's hat cone (main's crownSeat).
+    const crowned = (gr & GEAR.CROWN) !== 0;
+    if (crowned && !this.crown) { this.crown = this.h.gearModel('crown'); if (this.crown) this.h.adopt(zone, this.crown); }
+    if (this.crown) {
+      if (this.crown.userData.zone !== zone) { this.crown.userData.zone = zone; this.h.adopt(zone, this.crown); }
+      this.crown.visible = crowned;
+      if (crowned) {
+        const top = rig.model?.bone(/headtop_end$/i);
+        if (top) { top.getWorldPosition(this.head); this.head.y = crownBase(this.head.y); } else this.head.set(s.x, s.y + CROWN.hatRest * rig.root.scale.y, s.z);
+        this.crown.position.copy(this.head);
+        this.crown.rotation.set(0.03, this.gearT * 0.3, 0.04);
+      }
     }
   }
 
@@ -168,6 +247,14 @@ export class RemotePlayer {
   dispose(): void {
     for (const r of this.rigs.values()) { r.root.removeFromParent(); r.trailObject.removeFromParent(); }
     this.ring.removeFromParent();
+    this.beam.removeFromParent();
+    this.wall?.clear();
+    this.wall?.group.removeFromParent();
+    this.fungus?.clear();
+    this.sack?.removeFromParent();
+    this.crown?.removeFromParent();
+    this.beam.geometry.dispose();
+    (this.beam.material as MeshBasicMaterial).dispose();
     this.rigs.clear();
     this.shown = null;
   }

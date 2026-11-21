@@ -92,6 +92,28 @@ export class FungusWalk {
   private dirZ = 0;
   private walkId = 0;
 
+  /** A walk traced from someone else's poses: drawn only, it never asks for colliders (nothing here is blocked). */
+  private remote = false;
+  private emitAdd(c: FungusSlice['collider']): void { if (!this.remote) this.onAdd?.(c); }
+  private emitRemove(c: FungusSlice['collider']): void { if (!this.remote) this.onRemove?.(c); }
+
+  /**
+   * Another player's walk as their poses show it (the playtest of 2026-11-21: a friend saw Wren walking on air): while
+   * `walking` (their pose's fungus bit), the wall grows under where they are, at their feet, slice by slice as on her
+   * own screen (the same spacing, stacking and seeds, so the same path grows the same wall); off, its cap stays and it
+   * all fades in its own time. Never collides.
+   */
+  trace(dt: number, me: { x: number; y: number; z: number }, walking: boolean, groundAt: (x: number, z: number) => number): void {
+    this.remote = true;
+    if (walking && !this.walking) { this.walking = true; this.walkId++; this.last = null; }
+    else if (!walking && this.walking) { this.walking = false; this.last = null; }
+    if (this.walking) {
+      this.level = Math.max(me.y, groundAt(me.x, me.z));
+      this.grow(me, groundAt, this.last !== null && this.level <= this.last.top - FUNGUS.spacing);
+    }
+    this.age(dt);
+  }
+
   update(dt: number, k: FungusKeys, me: { x: number; y: number; z: number }, grounded: boolean, groundAt: (x: number, z: number) => number): void {
     if (!this.walking) {
       if (k.up) {
@@ -101,10 +123,15 @@ export class FungusWalk {
       } else { this.held = 0; this.spent = false; }
     } else if (k.letGo || this.left <= 0) this.stop(k.up);
     else this.walk(dt, k, me, groundAt);
+    this.age(dt);
+  }
+
+  /** Every slice a step older: shrinking past its life, gone after the fade. */
+  private age(dt: number): void {
     for (let i = this.slices.length - 1; i >= 0; i--) {
       const s = this.slices[i];
       s.t += dt;
-      if (s.t >= FUNGUS.life + FUNGUS.fade) { this.slices.splice(i, 1); if (this.last === s) this.last = null; this.onRemove?.(s.collider); continue; }
+      if (s.t >= FUNGUS.life + FUNGUS.fade) { this.slices.splice(i, 1); if (this.last === s) this.last = null; this.emitRemove(s.collider); continue; }
       s.collider.top = s.ground + (s.top - s.ground) * this.scale(s);
     }
   }
@@ -121,7 +148,7 @@ export class FungusWalk {
   private stop(stillHeld: boolean): void {
     // Its cap stays where she let go, solid all across.
     const end = this.last;
-    if (end?.cap && end.collider.r !== FUNGUS.capR) { this.onRemove?.(end.collider); end.collider.r = FUNGUS.capR; this.onAdd?.(end.collider); }
+    if (end?.cap && end.collider.r !== FUNGUS.capR) { this.emitRemove(end.collider); end.collider.r = FUNGUS.capR; this.emitAdd(end.collider); }
     this.walking = false;
     this.spent = stillHeld;
     this.held = 0;
@@ -147,8 +174,13 @@ export class FungusWalk {
         if (s.top <= s.ground + 0.05) s.t = Math.max(s.t, FUNGUS.life);
       }
     }
+    this.grow(me, groundAt, k.down);
+  }
+
+  /** The slices her move since the last one calls for: along the way, stacked climbing, or the stem coming down. */
+  private grow(me: { x: number; y: number; z: number }, groundAt: (x: number, z: number) => number, down: boolean): void {
     const last = this.last;
-    if (!last) { this.add(me.x, me.z, g, this.level); return; }
+    if (!last) { this.add(me.x, me.z, groundAt(me.x, me.z), this.level); return; }
     const dx = me.x - last.x, dz = me.z - last.z;
     const d = Math.hypot(dx, dz);
     if (d >= FUNGUS.spacing) {
@@ -163,7 +195,7 @@ export class FungusWalk {
     } else if (this.level >= last.top + FUNGUS.stack) {
       // Climbing in place: the next grows on top of the last.
       this.add(me.x, me.z, last.top, this.level);
-    } else if (k.down && this.level <= last.top - FUNGUS.spacing) this.descend(me, groundAt);
+    } else if (down && this.level <= last.top - FUNGUS.spacing) this.descend(me, groundAt);
   }
 
   /**
@@ -176,7 +208,7 @@ export class FungusWalk {
       const s = this.slices[i];
       if (s.walk !== this.walkId || s.t >= FUNGUS.life || s.top <= this.level || Math.hypot(me.x - s.x, me.z - s.z) > FUNGUS.r) continue;
       this.slices.splice(i, 1);
-      this.onRemove?.(s.collider);
+      this.emitRemove(s.collider);
     }
     this.last = null;
     for (let i = this.slices.length - 1; i >= 0; i--) if (this.slices[i].walk === this.walkId) { this.last = this.slices[i]; break; }
@@ -205,7 +237,7 @@ export class FungusWalk {
     const s: FungusSlice = { x, z, ground: Math.min(ground, top), top, dx: this.dirX, dz: this.dirZ, seed: this.seed, walk: this.walkId, along, ax, ay, az, lean, dip, cap: true, t: 0, collider };
     this.slices.push(s);
     this.last = s;
-    this.onAdd?.(collider);
+    this.emitAdd(collider);
     // Over budget: the oldest standing one starts to shrink away.
     let standing = 0;
     for (const o of this.slices) if (o.t < FUNGUS.life) standing++;
@@ -219,7 +251,7 @@ export class FungusWalk {
 
   /** Takes it all away at once (she switched hero, left the area). */
   clear(): void {
-    for (const s of this.slices) this.onRemove?.(s.collider);
+    for (const s of this.slices) this.emitRemove(s.collider);
     this.slices.length = 0;
     this.last = null;
     this.walking = false;

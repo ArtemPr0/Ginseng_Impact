@@ -20,6 +20,8 @@ export interface Transport {
   /** Drops one link (the host kicking a guest). */
   drop(peer: string): void;
   close(): void;
+  /** The end is registered (a host holds its room id): `fn` now, or as soon as it is. */
+  onReady(fn: () => void): void;
 }
 
 type Fn<A extends unknown[]> = (...a: A) => void;
@@ -30,6 +32,12 @@ export class Ends {
   readonly open: Array<Fn<[string]>> = [];
   readonly closed: Array<Fn<[string]>> = [];
   readonly error: Array<Fn<[string]>> = [];
+  readonly ready: Array<Fn<[]>> = [];
+  isReady = false;
+  /** Registers `fn` for ready (run now when already ready). */
+  whenReady(fn: () => void): void { if (this.isReady) fn(); else this.ready.push(fn); }
+  /** Marks the end ready and runs whoever waited. */
+  markReady(): void { if (this.isReady) return; this.isReady = true; for (const f of this.ready.splice(0)) f(); }
 }
 
 interface Pending { at: number; run: () => void }
@@ -48,6 +56,7 @@ export class LoopbackHub {
   listen(id: string): LoopbackTransport {
     const t = new LoopbackTransport(this, id, null);
     this.ends.set(id, t);
+    this.later(0, () => { if (!t.closed) t.ready(); });
     return t;
   }
 
@@ -111,6 +120,9 @@ export class LoopbackTransport implements Transport {
   onOpen(fn: (peer: string) => void): void { this.l.open.push(fn); }
   onClose(fn: (peer: string) => void): void { this.l.closed.push(fn); }
   onError(fn: (why: string) => void): void { this.l.error.push(fn); }
+  onReady(fn: () => void): void { this.l.whenReady(fn); }
+  /** (The hub: this end is registered.) */
+  ready(): void { this.l.markReady(); }
 
   drop(peer: string): void {
     if (!this.links.delete(peer)) return;
@@ -119,6 +131,11 @@ export class LoopbackTransport implements Transport {
       const o = this.hub.end(peer);
       if (o && o.links.delete(this.self)) o.fire('close', this.self);
     });
+  }
+
+  /** Gone without a word, as a killed tab is to WebRTC: nothing more in or out, and no close reported anywhere. */
+  vanish(): void {
+    this.closed = true;
   }
 
   close(): void {

@@ -419,3 +419,38 @@ describe('going down, the cap faces down and the stem keeps its mushrooms (playt
     expect(fungusShown({ ...s, sunk: false }, f)).toBe(1);
   });
 });
+
+describe('a friend\'s fungus walk, drawn from their poses (the playtest of 2026-11-21: the other player saw Wren walking on air)', () => {
+  const flat = () => 0;
+  function walkAlong(f: FungusWalk, steps: number, y: number) {
+    for (let i = 0; i <= steps; i++) f.trace(1 / 20, { x: i * 0.25, y, z: 0 }, true, flat);
+  }
+  it('grows slices under where they walk, at their feet, while the walk bit is on', () => {
+    const f = new FungusWalk();
+    walkAlong(f, 40, 3);
+    expect(f.slices.length).toBeGreaterThan(6);
+    for (const s of f.slices) expect(s.top).toBeCloseTo(3, 1);
+    expect(f.slices.at(-1)!.x).toBeGreaterThan(8);
+  });
+  it('the same path grows the same wall', () => {
+    const a = new FungusWalk(), b = new FungusWalk();
+    walkAlong(a, 30, 2.5); walkAlong(b, 30, 2.5);
+    expect(a.slices.map((s) => [s.x, s.z, s.top, s.seed])).toEqual(b.slices.map((s) => [s.x, s.z, s.top, s.seed]));
+  });
+  it('the cap stays when the bit goes off, and it all fades in its own time', () => {
+    const f = new FungusWalk();
+    walkAlong(f, 20, 2);
+    const n = f.slices.length;
+    f.trace(1 / 20, { x: 5, y: 2, z: 0 }, false, flat);
+    expect(f.slices.length).toBe(n);
+    for (let i = 0; i < 20 * 10; i++) f.trace(1 / 20, { x: 5, y: 0, z: 0 }, false, flat);
+    expect(f.slices.length).toBe(0);
+  });
+  it('never asks for a collider: what others see does not block', () => {
+    const f = new FungusWalk();
+    let added = 0;
+    f.onAdd = () => added++;
+    walkAlong(f, 20, 2);
+    expect(added).toBe(0);
+  });
+});

@@ -386,7 +386,7 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     drops: [{ itemId: 'hollow-crown', chance: 1 }, { itemId: 'king-rib', chance: 1 }, { itemId: 'star-chart', chance: 1 }],
   },
   croc: {
-    kind: 'croc', name: 'Mire Crocodile', maxHp: 900, def: 45, atk: 95, speed: 4.2, element: 'tide', hover: 0, bodyRadius: 1.2, height: 0.7, leash: 16,
+    kind: 'croc', name: 'Mire Crocodile', maxHp: 900, def: 45, atk: 95, speed: 4.2, element: 'tide', hover: 0, floatAt: 0.9 /* the river's water line (Terrain RIVER_LEVEL) */, bodyRadius: 1.2, height: 0.7, leash: 16,
     brain: { aggroRange: 10, attackRange: 3.6, windup: 0.5, recover: 1.0, attackCooldown: 0.6 }, respawn: 60, shards: [8, 14], drops: [{ itemId: 'croc-hide', chance: 0.6 }],
   },
   // Decorative flyers you can shoot: they circle their pools and never fight back.
@@ -473,13 +473,16 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   { kind: 'skeleton', x: -26.4, z: 53.4, yaw: Math.atan2(52 - 53.4, -24 + 26.4), exact: true },
   { kind: 'skeleton', x: -24, z: 49.2, yaw: Math.atan2(52 - 49.2, 0), exact: true },
   // Camps (pairs)
-  { kind: 'croc', x: 108, z: 10 }, { kind: 'croc', x: 100, z: 9 }, { kind: 'croc', x: 100, z: 15 }, // the river's head pool, east (one was left on the cliff when the head moved, one lay on the bank slope)
   { kind: 'beast', x: -57, z: 44 }, { kind: 'beast', x: -63, z: 47 },      // west meadow, by the stream (not in it, and off Old Moss's bank)
   // More to meet on the island (2026-11-10: it had ten roaming hostiles): risen dead in the dead wood and by the ruined
   // nave, fog beasts at the gorge's head, crocodiles along the river and in the Marsh Sovereign's mud (DeJj8CDhL2f).
   { kind: 'grave-skeleton', x: 8, z: -108 }, { kind: 'grave-skeleton', x: 28, z: -112 }, { kind: 'grave-skeleton', x: -14, z: -108 },
   { kind: 'beast', x: -61, z: -112 }, { kind: 'beast', x: -65, z: -115 }, // (on the gorge floor below the gorge-head hoard; the head's step and the west wall are cliffs)
-  { kind: 'croc', x: 46, z: 12 }, { kind: 'croc', x: 84, z: 8 }, { kind: 'croc', x: 110, z: -6 }, { kind: 'croc', x: 100, z: -8 },
+  // Crocodiles in the river itself, on its channel's centre line from the spring pool down the east reach, swimming at
+  // the water line (the playtest of 2026-11-21: two lay in the Marsh Sovereign's mud, the rest on the banks).
+  { kind: 'croc', x: 99.5, z: 12.3, exact: true }, { kind: 'croc', x: 94, z: 10.8, exact: true },   // the spring pool
+  { kind: 'croc', x: 87, z: 9, exact: true }, { kind: 'croc', x: 69, z: 5.5, exact: true },
+  { kind: 'croc', x: 59, z: 4.7, exact: true }, { kind: 'croc', x: 44, z: 5.5, exact: true }, { kind: 'croc', x: 34, z: 8, exact: true },
   // Round 9: the archway shades in the dead wood and on the gorge's east rim, the brazier hermits in the kingdom, the
   // vale's knights on its street's far side.
   { kind: 'archway-shade', x: 20, z: -92 }, { kind: 'archway-shade', x: -50, z: -118 },

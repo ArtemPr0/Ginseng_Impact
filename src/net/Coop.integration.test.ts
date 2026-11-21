@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import type { Enemy } from '../combat/Enemy';
 import { LoopbackHub } from './Transport';
 import { Session } from './Session';
-import { NetGame, REVIVE_HOLD, type LocalPose, type NetWorld } from './NetGame';
+import { NetGame, REVIVE_HOLD, REVIVE_KEY, type LocalPose, type NetWorld } from './NetGame';
+import { GEAR } from './Protocol';
 import type { GameMode } from './Protocol';
 
 type Pt = { x: number; y: number; z: number };
@@ -43,8 +44,11 @@ class FakeWorld implements NetWorld {
   arenaOn = false;
   overs = 0;
   readonly heroes: number[] = [];
-  readonly landed: Array<{ victim: number; dmg: number; shield: boolean }> = [];
-  pvpLanded(victim: number, dmg: number, shield: boolean): void { this.landed.push({ victim, dmg, shield }); }
+  readonly landed: Array<{ victim: number; dmg: number; shield: boolean; dodged?: boolean }> = [];
+  pvpLanded(victim: number, dmg: number, shield: boolean, dodged = false): void { this.landed.push(dodged ? { victim, dmg, shield, dodged } : { victim, dmg, shield }); }
+  /** Out of an arena-only realm to the last spot in the world (here: a fixed one). */
+  leaveArena(): void { this.me.zone = 'island'; this.me.x = 40; this.me.z = 40; this.log.push('leave arena'); }
+  goTo(at: Pt, zone: string): void { this.me.x = at.x; this.me.z = at.z; this.me.zone = zone; this.log.push(`go ${zone}`); }
   setHero(i: number): void { this.heroes.push(i); }
   revivingT = 0;
 
@@ -66,7 +70,11 @@ class FakeWorld implements NetWorld {
   }
   fling(v: Pt): void { this.flings.push(v); }
   freeze(on: boolean): void { this.frozen = on; }
-  remotePose(slot: number, p: { x: number; y: number; z: number; hp: number }): void { this.remotes.set(slot, { x: p.x, y: p.y, z: p.z, hp: p.hp }); }
+  readonly gear = new Map<number, number>();
+  readonly wevs: string[] = [];
+  worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null, from: number): void { this.wevs.push(`${from} ${k} ${st}${at ? ' ' + at.join(',') : ''}${zone ? ' ' + zone : ''}`); }
+  readonly dreams = new Map<number, number | undefined>();
+  remotePose(slot: number, p: { x: number; y: number; z: number; hp: number; gr?: number; dl?: number }): void { this.remotes.set(slot, { x: p.x, y: p.y, z: p.z, hp: p.hp }); this.gear.set(slot, p.gr ?? 0); this.dreams.set(slot, p.dl); }
   remoteGone(slot: number): void { this.remotes.delete(slot); this.log.push(`gone ${slot}`); }
   remoteCast(slot: number, m: { hero: string }): void { this.log.push(`cast ${slot} ${m.hero}`); }
   remoteShot(): void { this.log.push('shot'); }
@@ -107,6 +115,13 @@ class FakeWorld implements NetWorld {
   matchChanged(): void {}
   over(): void { this.overs++; }
   reviving(_slot: number | null, t: number): void { this.revivingT = t; }
+  /** The shared pile here (co-op loot): ids lying on this screen, and what this player got. */
+  readonly lying = new Set<number>();
+  readonly gotLoot: number[] = [];
+  readonly lootIn: Array<{ id: number; d: unknown }> = [];
+  netLoot(p: Array<{ id: number; d: unknown }>): void { for (const q of p) { this.lying.add(q.id); this.lootIn.push({ id: q.id, d: q.d }); } }
+  lootAsked(id: number): boolean { return this.lying.delete(id); }
+  lootTaken(id: number, mine: boolean): void { if (this.lying.delete(id) && mine) this.gotLoot.push(id); }
 }
 
 const nets = new WeakMap<FakeWorld, NetGame>();
@@ -135,6 +150,147 @@ function party(n: number, mode: GameMode = 'coop', opts: { teams?: Array<0 | 1> 
 }
 
 describe('co-op over the wire', () => {
+  it('one shared pile: the host\'s loot lands on every screen, the first grab keeps it and it goes from everyone else (2026-11-21)', () => {
+    const { worlds, games, run } = party(2);
+    // Both guests stand near the kill (3 m, 5 m): the pile gets a roll for each player near it.
+    expect(games[0].lootRolls({ pos: { x: 0, z: 0 } })).toBe(3);
+    worlds[2].me.x = 400; run(400);
+    expect(games[0].lootRolls({ pos: { x: 0, z: 0 } })).toBe(2);
+    worlds[0].lying.add(7).add(8);
+    games[0].loot([
+      { id: 7, drop: { kind: 'item', itemId: 'yeti-pelt', count: 1 }, at: [1, 2, 3], vel: [0, 6, 1] },
+      { id: 8, drop: { kind: 'shards', amount: 4 }, at: [1, 2, 3], vel: [1, 6, 0] },
+    ]);
+    run(400);
+    for (const w of [worlds[1], worlds[2]]) expect(w.lootIn).toEqual([{ id: 7, d: { kind: 'item', itemId: 'yeti-pelt', count: 1 } }, { id: 8, d: { kind: 'shards', amount: 4 } }]);
+    // Guest 1 grabs the pelt: it asks; the host gives it; it is gone from every screen, theirs alone.
+    expect(games[1].claimLoot(7)).toBe(false);
+    expect(games[2].claimLoot(7)).toBe(false);
+    run(600);
+    expect(worlds[1].gotLoot).toEqual([7]);
+    expect(worlds[2].gotLoot).toEqual([]);
+    expect([...worlds[0].lying]).toEqual([8]);
+    expect([...worlds[2].lying]).toEqual([8]);
+    // The host takes the coin itself: at once, and it goes from the guests' screens.
+    expect(games[0].claimLoot(8)).toBe(true);
+    run(400);
+    expect(worlds[1].lying.size + worlds[2].lying.size).toBe(0);
+    expect(worlds[1].gotLoot).toEqual([7]);
+  });
+
+  it('a grab of something the host no longer has (a new host, gone from its world) is cleared off the asker\'s screen', () => {
+    const { worlds, games, run } = party(1);
+    worlds[1].lying.add(41);
+    expect(games[1].claimLoot(41)).toBe(false);
+    run(400);
+    expect(worlds[1].lying.has(41)).toBe(false);
+    expect(worlds[1].gotLoot).toEqual([]);
+  });
+
+  it('carries each hero\'s dream clock, whole seconds, so a friend who follows them in wakes with them (2026-11-21)', () => {
+    const { worlds, run } = party(1);
+    worlds[1].me.dl = 81.7;
+    run(400);
+    expect(worlds[0].dreams.get(1)).toBe(82);
+    worlds[1].me.dl = undefined;
+    run(400);
+    expect(worlds[0].dreams.get(1)).toBeUndefined();
+  });
+
+  it('puts the crown back on the keeper and Croak down where they stood when the friend who had them leaves', () => {
+    const { worlds, games, run, sessions } = party(2);
+    worlds[1].me.x = 12; worlds[1].me.z = 9;
+    games[1].worldEvent('crown', 'hero');
+    games[1].worldEvent('croak', 'bagged');
+    run(400);
+    sessions[1].leave();
+    run(3000);
+    for (const w of [worlds[0], worlds[2]]) {
+      expect(w.wevs).toContain('1 crown keeper');
+      expect(w.wevs.find((e) => e.startsWith('1 croak out'))).toMatch(/^1 croak out 12,0,9,0$/);
+    }
+  });
+
+  it('shows everyone a friend\'s world events (Croak bagged, the crown taken), and a late joiner the latest of each (2026-11-21)', () => {
+    const { worlds, games, run, hub } = party(2);
+    games[1].worldEvent('croak', 'bagged');
+    games[2].worldEvent('crown', 'hero');
+    run(400);
+    expect(worlds[0].wevs).toEqual(['1 croak bagged', '2 crown hero']);
+    expect(worlds[2].wevs).toEqual(['1 croak bagged']);
+    expect(worlds[1].wevs).toEqual(['2 crown hero']);
+    games[1].worldEvent('croak', 'out', [4, 1, 5, 0.5], 'galaxy');
+    run(400);
+    expect(worlds[0].wevs.at(-1)).toBe('1 croak out 4,1,5,0.5 galaxy');
+    const now = () => hub.now;
+    const late = new FakeWorld(now, 0, 0);
+    const s = new Session({ transport: hub.connect('L', 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'Late', hero: 2, rank: 1 }, now });
+    const g = new NetGame(s, late);
+    s.onStart((info) => g.begin(info));
+    for (let t = 0; t < 2000; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of [...games, g]) x.update(1 / 60); }
+    expect(late.wevs.sort()).toEqual(['1 croak out 4,1,5,0.5 galaxy', '2 crown hero']);
+  });
+
+  it('a late joiner hears that Yung Lune is up, but never a fight that is over (no purse for a fight they missed)', () => {
+    const { games, run, hub } = party(1);
+    const joinLate = () => {
+      const late = new FakeWorld(() => hub.now, 0, 0);
+      const s = new Session({ transport: hub.connect(`L${hub.now}`, 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'Late', hero: 2, rank: 1 }, now: () => hub.now });
+      const g = new NetGame(s, late);
+      s.onStart((info) => g.begin(info));
+      for (let t = 0; t < 2000; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of [...games, g]) x.update(1 / 60); }
+      return late.wevs.filter((w) => w.includes('lune'));
+    };
+    games[0].worldEvent('lune', 'up');
+    run(400);
+    expect(joinLate()).toEqual(['0 lune up']);
+    games[0].worldEvent('lune', 'beaten');
+    run(400);
+    expect(joinLate()).toEqual([]);
+  });
+
+  it('carries what each hero has on (the fungus walk, the sack, the crown, a ride) in the pose (2026-11-21)', () => {
+    const { worlds, run } = party(1);
+    worlds[1].me.gr = GEAR.FUNGUS | GEAR.SACK;
+    run(400);
+    expect(worlds[0].gear.get(1)).toBe(GEAR.FUNGUS | GEAR.SACK);
+    worlds[1].me.gr = 0;
+    run(400);
+    expect(worlds[0].gear.get(1)).toBe(0);
+  });
+
+  it('starting co-op after a match in the Pit brings everyone out of it, together at the host (2026-11-21)', () => {
+    const { worlds, sessions, run } = party(1, 'ffa');
+    for (const w of worlds) w.me.zone = 'pit';
+    sessions[0].toLobby(); run();
+    sessions[0].setMode('coop'); sessions[0].start(); run(2000);
+    expect(worlds[0].me.zone).toBe('island');
+    expect(worlds[1].me.zone).toBe('island');
+    expect(Math.hypot(worlds[1].me.x - worlds[0].me.x, worlds[1].me.z - worlds[0].me.z)).toBeLessThan(4);
+  });
+
+  it('a guest who comes back in (a refresh) standing in the Pit is brought to the host; one in the world stays put', () => {
+    const { worlds, run, hub, games } = party(1);
+    worlds[0].me.x = 70; worlds[0].me.z = 20;
+    run(400);
+    const now = () => hub.now;
+    const late = new FakeWorld(now, 0, 0);
+    late.me.zone = 'pit';
+    const s = new Session({ transport: hub.connect('L', 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'Late', hero: 2, rank: 1 }, now });
+    const g = new NetGame(s, late);
+    s.onStart((info) => g.begin(info));
+    for (let t = 0; t < 2500; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of [...games, g]) x.update(1 / 60); }
+    expect(late.me.zone).toBe('island');
+    expect(Math.hypot(late.me.x - 70, late.me.z - 20)).toBeLessThan(4);
+    expect(worlds[1].log).not.toContain('go island');
+  });
+
+  it('gives guests the host\'s mob scale, so their boss bars measure against it (2026-11-21)', () => {
+    const { worlds } = party(1);
+    expect(worlds[0].scale).toBeCloseTo(1.6);
+    expect(worlds[1].scale).toBeCloseTo(1.6);
+  });
+
   it('shows everyone where everyone is (20 Hz poses)', () => {
     const { worlds, run } = party(2);
     worlds[1].me.x = 12; worlds[1].me.z = -4;
@@ -195,7 +351,7 @@ describe('co-op over the wire', () => {
     expect(worlds[2].log).not.toContain('cast 2 orlan');
   });
 
-  it('downs a player whose whole party fell, and a friend holding F for 3 s picks them up', () => {
+  it('downs a player whose whole party fell, and a friend holding Q for 3 s picks them up', () => {
     const { worlds, run, games } = party(1);
     worlds[1].down = true;
     expect(games[1].down()).toBe(true);
@@ -203,10 +359,43 @@ describe('co-op over the wire', () => {
     expect(games[0].downed.has(1)).toBe(true);
     worlds[0].me.x = worlds[1].me.x + 1;
     run(300);
-    games[0].holdingF = true;
+    games[0].holdingRevive = true;
     run(REVIVE_HOLD * 1000 + 400);
     expect(worlds[1].respawns.at(-1)?.share).toBe(0.4);
     expect(worlds[1].down).toBe(false);
+  });
+
+  it('revives on Q, not F (F is every door and talk: the playtest of 2026-11-21), and says so', () => {
+    expect(REVIVE_KEY).toBe('KeyQ');
+    const { worlds, run, games } = party(1);
+    worlds[1].down = true;
+    games[1].down();
+    run(400);
+    expect(worlds[1].toasts.join(' ')).toMatch(/hold Q/i);
+    expect(worlds[0].toasts.join(' ')).toMatch(/hold Q/i);
+    expect(worlds[0].toasts.join(' ')).not.toMatch(/hold F/i);
+  });
+
+  it('knows how long a downed friend has left (the help sign counts it down)', () => {
+    const { worlds, run, games } = party(1);
+    worlds[1].down = true;
+    games[1].down();
+    run(400);
+    run(2000);
+    const left = games[0].downLeft(1);
+    expect(left).not.toBeNull();
+    expect(left!).toBeGreaterThan(26);
+    expect(left!).toBeLessThan(29);
+    expect(games[0].downLeft(0)).toBeNull();
+  });
+
+  it('shows no get-up countdown on a 2v2 teammate (the match decides revives there, nothing happens at 0:00)', () => {
+    const { worlds, run, games } = party(3, 'duo', { teams: [0, 1, 0, 1] });
+    run(3600);
+    worlds[2].down = true;
+    games[2].down();
+    run(1000);
+    expect(games[0].downLeft(2)).toBeNull();
   });
 
   it('never swaps a fallen hero for another: down, even with the party\'s others standing (playtest 2026-11-20)', () => {
@@ -276,6 +465,56 @@ describe('PvP over the wire', () => {
     games[1].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
     run(400);
     expect(worlds[1].landed.at(-1)).toEqual({ victim: 0, dmg: 0, shield: true });
+  });
+
+  it('a blow that lands after the roll is done hurts; only the roll itself slips one, and the attacker sees DODGE (2026-11-21)', () => {
+    const { worlds, run, games } = party(1, 'ffa');
+    run(3600);
+    // The host rolled 0.3 s ago (the roll is over, the old 1 s window is not): the blow lands, as the attacker was told.
+    worlds[0].me.dg = 0.3;
+    games[1].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[0].pvps.length).toBe(1);
+    expect(worlds[1].landed.at(-1)).toEqual({ victim: 0, dmg: 80, shield: false });
+    // Mid-roll: nothing lands, and the attacker sees why.
+    worlds[0].me.dg = 0.05;
+    games[1].pvp({ rival: 0 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[0].pvps.length).toBe(1);
+    expect(worlds[1].landed.at(-1)).toEqual({ victim: 0, dmg: 0, shield: false, dodged: true });
+  });
+
+  it('a burst\'s opening guards its caster in PvP as against mobs: the host sees it in the pose (the review of 2026-11-21)', () => {
+    const { worlds, run, games } = party(1, 'ffa');
+    run(3600);
+    worlds[1].me.gr = GEAR.GUARD;
+    run(300);
+    games[0].pvp({ rival: 1 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[1].pvps.length).toBe(0);
+    expect(worlds[0].landed.at(-1)).toMatchObject({ victim: 1, dmg: 0, dodged: true });
+    worlds[1].me.gr = undefined;
+    run(300);
+    games[0].pvp({ rival: 1 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[1].pvps.length).toBe(1);
+  });
+
+  it('a guest who rolled is judged by the host from their pose: mid-roll slips, after it lands', () => {
+    const { worlds, run, games } = party(1, 'ffa');
+    run(3600);
+    // (Their pose with the roll in it reaches the host a moment later: the host ages it by that moment.)
+    worlds[1].me.dg = 0;
+    run(200);
+    games[0].pvp({ rival: 1 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[1].pvps.length).toBe(0);
+    expect(worlds[0].landed.at(-1)).toMatchObject({ victim: 1, dmg: 0, dodged: true });
+    worlds[1].me.dg = undefined;
+    run(200);
+    games[0].pvp({ rival: 1 } as unknown as Enemy, 100, { x: 1, z: 0 }, 1, 'attack', null);
+    run(400);
+    expect(worlds[1].pvps.length).toBe(1);
   });
 
   it('never lets teammates hurt each other in 2v2', () => {

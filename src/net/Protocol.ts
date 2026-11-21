@@ -27,6 +27,12 @@ export const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 /** Pose flags. */
 export const POSE = { DOWN: 1, SHIELD: 2, BOUNTY: 4, SPECTATE: 8, DEAD: 16 } as const;
 
+/** What a hero has on, in its pose (`gr`), so every screen draws it (the playtest of 2026-11-21): Wren's fungus walk
+ *  growing under her, Croak in the sack, the crown worn, sitting in a ride (beside a friend on the cart, the boat),
+ *  driving the cart (every screen's carriage goes where their seat on its bench says). */
+/** (GUARD: a burst's opening frames, when no blow lands on its caster: the host judges PvP blows by it.) */
+export const GEAR = { FUNGUS: 1, SACK: 2, CROWN: 4, RIDE: 8, CART: 16, GUARD: 32 } as const;
+
 /**
  * A hero as its owner sees it, 20 times a second: where, how it moves, what its body is doing (the Rig's pose
  * fields, ages in seconds at `ts`), its health. Optional fields are left out when idle.
@@ -50,6 +56,10 @@ export interface PoseMsg {
   rk?: number; gl?: number;
   /** The winner's victory: their emote, and Orlan's float (metres). */
   em?: 'cheer' | 'dance'; lf?: number;
+  /** GEAR bits (left out when nothing is on). */
+  gr?: number;
+  /** Seconds left of their dream (the Frog King's), whole; left out when not dreaming. */
+  dl?: number;
 }
 
 export function roundPose(p: PoseMsg): PoseMsg {
@@ -71,6 +81,8 @@ export function roundPose(p: PoseMsg): PoseMsg {
   if (p.gl) o.gl = p.gl;
   if (p.em) o.em = p.em;
   if (p.lf) o.lf = r2(p.lf);
+  if (p.gr) o.gr = p.gr;
+  if (p.dl !== undefined && p.dl > 0) o.dl = Math.ceil(p.dl);
   return o;
 }
 
@@ -127,6 +139,9 @@ export type GameMsg =
   | { t: 'dig'; at: V3; r: number; d?: number; sc?: 'burnt' | 'frozen' }
   /** Host: a house (Breakables.keyOf) came down or stands again; everyone follows. */
   | { t: 'bstate'; k: string; st: 'rubble' | 'intact' }
+  /** A world event everyone must see (Croak into a sack, out at `at` = x, y, z, yaw in `zone`; the crown worn or back
+   *  on the keeper). `by`: whose it was, when the host replays it to a late joiner. */
+  | { t: 'wev'; k: string; st: string; at?: number[]; zone?: string | null; by?: number }
   /** A player's leaderboard (Board.share): their own line and the best they know; `ask`: send yours back. */
   | { t: 'board'; l: unknown[]; ask?: 1 }
   /** A house lifted whole (telekinesis), and where it was set down. */
@@ -138,6 +153,11 @@ export type GameMsg =
   | { t: 'hit'; id: number; dmg: number; kb: number; dir: [number, number]; el: string | null; heavy: 0 | 1; crit: 0 | 1; at: V3 }
   /** Host → all: a mob died (by: slot of the killer, -1 none; near: slots near enough to share it). */
   | { t: 'kill'; id: number; by: number; near: number[]; boss: 0 | 1; kind: string; at: V3 }
+  /** Host → all: a shared pile (co-op loot, one for everyone): each pickup's id, drop, where it starts, how it is thrown. */
+  | { t: 'loot'; p: Array<{ id: number; d: unknown; at: V3; v: V3 }> }
+  /** Guest → host: I grabbed shared pickup `id`. Host → all: it is `by`'s (gone from every other screen). */
+  | { t: 'take'; id: number }
+  | { t: 'taken'; id: number; by: number }
   /** Host → all: a mob came (dynamic spawns: summons, grave risers) or went. */
   | { t: 'spawn'; id: number; kind: string; at: V3; yaw: number; summoned: 0 | 1 }
   | { t: 'despawn'; id: number }
@@ -147,8 +167,8 @@ export type GameMsg =
   | { t: 'pvp'; victim: number; dmg: number; kb: number; dir: [number, number]; spell: string; by?: number; el?: string | null; fire?: 1 }
   /** You were thrown (telekinesis, a grab) at this velocity. */
   | { t: 'fling'; victim: number; v: V3; by?: number; spell?: string }
-  /** Host → attacker: what their blow on `victim` did (dmg 0 + shield: a spawn shield took it). */
-  | { t: 'pvpack'; victim: number; dmg: number; shield?: 1 }
+  /** Host → attacker: what their blow on `victim` did (dmg 0 + shield: a spawn shield took it; + dodge: they rolled). */
+  | { t: 'pvpack'; victim: number; dmg: number; shield?: 1; dodge?: 1 }
   /** A player went down / died (by: slot, -1 the world) / was revived / respawned. */
   | { t: 'down'; slot: number; by: number; spell: string }
   | { t: 'revive'; slot: number; by: number }

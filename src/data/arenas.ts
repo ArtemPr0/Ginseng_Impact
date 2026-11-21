@@ -48,3 +48,6 @@ export const ARENAS: Record<ArenaId, Arena> = {
 };
 
 export const ARENA_ORDER: ArenaId[] = ['pit', 'plaza', 'throne', 'bridge'];
+
+/** Realms that are only an arena (nothing of the adventure in them): co-op never leaves anyone there (2026-11-21). */
+export const ARENA_ONLY_ZONES: ReadonlySet<string> = new Set([PIT.id]);

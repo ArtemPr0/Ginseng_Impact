@@ -50,6 +50,8 @@ export const TOKEN_HOLD = 1.5;
 const STRAFE = 0.3;
 /** A companion must stand this much nearer than whom an enemy fights now to draw it off (no flicking between two). */
 export const MARK_MARGIN = 1;
+/** The most a walker climbs in one move (a kerb, a stair); anything taller is a wall, never something to stand on. */
+export const STEP_UP = 1.2;
 /** How fast two aggro bodies standing in each other part (m/s, between them). */
 export const SEPARATION = 2;
 
@@ -59,11 +61,26 @@ export interface Mark { x: number; y: number; z: number }
 /**
  * Which of `marks` an enemy at (x, z) goes for: marks[0] is the hero, the rest companions. A companion draws it only
  * within `aggro` and nearer than whom it fights now (`current`) by MARK_MARGIN; the hero always counts. A boss keeps
- * to the hero (bosses face the hero).
+ * to the hero while the hero is within `aggro`, else goes for the nearest other mark within it.
  */
-export function pickMark(x: number, z: number, marks: ReadonlyArray<{ x: number; z: number }>, current: number, aggro: number, boss: boolean, margin = MARK_MARGIN): number {
-  if (boss || marks.length < 2) return 0;
+export function pickMark(x: number, z: number, marks: ReadonlyArray<{ x: number; z: number }>, current: number, aggro: number, boss: boolean, margin = MARK_MARGIN, heroDown = false): number {
+  if (marks.length < 2) return 0;
   const far = (i: number) => Math.hypot(marks[i].x - x, marks[i].z - z);
+  // A downed hero (waiting for a revive) is no mark while anyone else stands: the nearest of them, at any range
+  // (the playtest of 2026-11-21).
+  if (heroDown) {
+    let best = 1;
+    for (let i = 2; i < marks.length; i++) if (far(i) < far(best)) best = i;
+    return best;
+  }
+  // A boss faces the hero while the hero is within its reach; out of it, the nearest other within it (a co-op friend in
+  // the ring the host is far from: the playtest of 2026-11-21, a boss raised for a friend stood idle).
+  if (boss) {
+    if (far(0) <= aggro) return 0;
+    let best = 0, bd = Infinity;
+    for (let i = 1; i < marks.length; i++) { const d = far(i); if (d <= aggro && d < bd) { best = i; bd = d; } }
+    return best;
+  }
   let best = current > 0 && current < marks.length ? current : 0;
   let bd = far(best);
   if (best > 0 && bd > aggro) { best = 0; bd = far(0); }
@@ -576,8 +593,8 @@ export class Enemy {
    * through a wind-up and its blow, turns to them at its turn rate and closes in. Returns an action the combat system
    * must resolve this step, against `mark`.
    */
-  update(dt: number, marks: ReadonlyArray<Mark>): EnemyAction {
-    const player = this.chooseMark(marks);
+  update(dt: number, marks: ReadonlyArray<Mark>, heroDown = false): EnemyAction {
+    const player = this.chooseMark(marks, heroDown);
     this.heroY = player.y;
     this.markAt.x = player.x; this.markAt.y = player.y; this.markAt.z = player.z;
     if (this.eyePivot) {
@@ -781,12 +798,12 @@ export class Enemy {
   }
 
   /** Whom it goes for this step (pickMark), held fast through a wind-up and its blow (the blow goes where it was aimed). */
-  private chooseMark(marks: ReadonlyArray<Mark>): Mark {
+  private chooseMark(marks: ReadonlyArray<Mark>, heroDown = false): Mark {
     let i = this.markRef ? marks.indexOf(this.markRef) : 0;
     // (Its companion went home, or a brawl handed it only its foe: back to the first.)
     if (i < 0) i = 0;
     const s = this.brain.state;
-    if (s !== 'windup' && s !== 'attack') i = pickMark(this.pos.x, this.pos.z, marks, i, this.brain.p.aggroRange, !!this.def.boss);
+    if (s !== 'windup' && s !== 'attack') i = pickMark(this.pos.x, this.pos.z, marks, i, this.brain.p.aggroRange, !!this.def.boss, MARK_MARGIN, heroDown);
     this.markRef = i > 0 ? marks[i] : null;
     return marks[i];
   }
@@ -803,7 +820,23 @@ export class Enemy {
    */
   private walkable(x: number, z: number, feet = this.pos.y - this.def.hover, from = this.world.heightAt(this.pos.x, this.pos.z, feet)): boolean {
     const rise = this.world.heightAt(x, z, feet) - from;
-    return rise < 1.2 && rise > -(2.5 + (this.def.boss ? 2 : 0));
+    return rise < STEP_UP && rise > -(2.5 + (this.def.boss ? 2 : 0));
+  }
+
+  /** The highest surface at (x, z) within a step of its feet: what it stands on when a solid grows up through it. */
+  private floorUnder(x: number, z: number, feet: number): number {
+    return this.world.heightAt(x, z, undefined, undefined, feet + STEP_UP);
+  }
+
+  /** The nearest spot out of a solid that grew up under it (rings of 8 directions, 0.5 m apart, up to 4 m), or null. */
+  private stepOut(feet: number, floor: number): { x: number; z: number } | null {
+    for (let r = 0.5; r <= 4; r += 0.5) for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const x = this.pos.x + Math.cos(a) * r, z = this.pos.z + Math.sin(a) * r;
+      const h = this.world.heightAt(x, z, feet);
+      if (h - floor < STEP_UP && h - floor > -2.5) return { x, z };
+    }
+    return null;
   }
 
   /** Nudged aside by (dx, dz) as a pack parts (separate): never into a wall, off a drop, or out of its ground. */
@@ -827,9 +860,26 @@ export class Enemy {
       if (k !== 1 && Math.hypot(this.knock.x, this.knock.z) < 0.5) { nx = this.pos.x + mdx * k; nz = this.pos.z + mdz * k; }
     }
     const feet = this.pos.y - this.def.hover;
-    const gNow = this.world.heightAt(this.pos.x, this.pos.z, feet);
-    const ok = (x: number, z: number) => this.walkable(x, z, feet, gNow);
-    if (this.def.flying || ok(nx, nz)) {
+    let gNow = this.world.heightAt(this.pos.x, this.pos.z, feet);
+    // Something tall sprang up under it (an Overgrowth trunk, a stone wall, a fungus slice): never lifted onto it
+    // (the playtest of 2026-11-21: a skeleton stood on Orlan's head); it stands on what was there and steps out sideways.
+    const inside = gNow;
+    const buried = !this.def.flying && gNow > feet + STEP_UP;
+    let out: { x: number; z: number } | null = null;
+    if (buried) {
+      gNow = this.floorUnder(this.pos.x, this.pos.z, feet);
+      out = this.stepOut(feet, gNow);
+      if (out) { nx = out.x; nz = out.z; }
+    }
+    // Still inside it (no way out within reach): it may move through what buried it, never into anything taller
+    // (a wall beside it) nor off a drop (the review of 2026-11-21).
+    const ok = buried && !out
+      ? (x: number, z: number) => {
+        const f = this.floorUnder(x, z, feet);
+        return this.world.heightAt(x, z, feet) <= inside + 0.01 && f - gNow < STEP_UP && f - gNow > -2.5;
+      }
+      : (x: number, z: number) => this.walkable(x, z, feet, gNow);
+    if (this.def.flying || out || ok(nx, nz)) {
       this.pos.x = nx;
       this.pos.z = nz;
     } else {
@@ -849,7 +899,9 @@ export class Enemy {
     this.knock.z *= decay;
     // (A breath, not a flight: as much as a fifth of the hover, so the Frog God's belly never dips into the floor.)
     const bob = this.def.hover > 0 ? Math.sin(this.time * 2.4) * Math.min(0.25, this.def.hover * 0.2) : 0;
-    const groundY = Math.max(this.world.heightAt(this.pos.x, this.pos.z, feet), this.def.floatAt ?? -Infinity);
+    let under = this.world.heightAt(this.pos.x, this.pos.z, feet);
+    if (!this.def.flying && under > feet + STEP_UP) under = this.floorUnder(this.pos.x, this.pos.z, feet);
+    const groundY = Math.max(under, this.def.floatAt ?? -Infinity);
     // A dive: a flyer's breath and charge are delivered low, at the hero's level, and then it climbs back.
     const move = this.currentAttack?.kind;
     if (this.def.flying && (move === 'breath' || move === 'charge') && (this.state === 'windup' || this.state === 'attack')) this.dive = 1.5;
@@ -1722,6 +1774,12 @@ const TOPPLE_SINK = 0.3;
  * is backwards, as driveStatic reads it) and sunk (metres). Gravity's shape, like the heap's tip: slow to start, fast
  * at the end, a little rebound as it lands.
  */
+/** Health as a share of the co-op-scaled maximum, 0..1: what every bar shows (a co-op boss has 1.8x its def's hp). */
+export function hpShare(e: { hp: number; hpScale: number; def: { maxHp: number } }): number {
+  const max = e.def.maxHp * e.hpScale;
+  return max > 0 ? Math.min(1, Math.max(0, e.hp / max)) : 0;
+}
+
 export function topplePose(t: number): { pitch: number; sink: number } {
   const k = Math.min(1, Math.max(0, t / TOPPLE_LEN));
   const e = k * k;

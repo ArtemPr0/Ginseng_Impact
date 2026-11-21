@@ -1,10 +1,10 @@
 import { Group, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ENEMY_DEFS } from '../data/enemies';
-import { GRAVE_RING, GRAVEYARD } from '../data/world';
+import { DREAM, DREAM_TERRACE, GRAVE_RING, GRAVEYARD, LAYOUT, LUNE_CASTLE } from '../data/world';
 import { VOICES } from '../data/voices';
 import type { Npc } from '../world/NPCs';
-import { Adventures, type AdventureDeps } from './Adventures';
+import { Adventures, DREAM_SECONDS, type AdventureDeps } from './Adventures';
 import type { DialogueNode } from './Dialogue';
 import { Events } from './Events';
 import type { Story } from './Story';
@@ -41,19 +41,20 @@ function setup(npcs: Npc[], doors: Array<{ x: number; z: number; zone: string | 
   };
   const boss: FakeBoss = { alive: true, returning: false, riseFromGrave: vi.fn() };
   const fight = { spawnBoss: vi.fn(() => boss), despawn: vi.fn() };
+  const teleport = vi.fn((x: number, y: number, z: number, _yaw: number, _name?: string) => { (deps.controller.pos as unknown as Vector3).set(x, y, z); });
   const deps = {
     controller: { pos: new Vector3(0, 0, 0), yaw: 0, vel: new Vector3(), mode: 'ground', drainScale: 1 },
     world,
     hud: { announce: quiet, setQuests: quiet, setTimer: quiet },
     audio: { coins: quiet, loot: quiet, voice: () => Promise.resolve(0), slurp: quiet, cast: quiet, footstep: quiet },
     inventory,
-    teleport: quiet,
+    teleport,
     activeRig: () => ({ root: new Group() }),
     debuffs: () => [],
     fight,
     events,
   } as unknown as AdventureDeps;
-  return { a: new Adventures(deps), world, seat, inventory, bag, boss, fight };
+  return { a: new Adventures(deps), world, seat, inventory, bag, boss, fight, teleport, controller: deps.controller as unknown as { pos: Vector3 } };
 }
 
 /** Croak into the sack the way the books do it: Brother Croak's 'In you go.' runs the dialogue world's bag-croak. */
@@ -103,6 +104,43 @@ describe('Croak out of the sack', () => {
     expect(croak.hidden).toBe(false);
     expect(seat.root.visible).toBe(true);
     expect(world.moveNpcToZone).toHaveBeenCalledWith(croak, 'galaxy');
+  });
+
+  it('tells the session when Croak goes into the sack and where he climbs out (co-op, 2026-11-21)', () => {
+    const croak = npc('croak', 50, 50);
+    const { a } = setup([croak, FAR_KING]);
+    const sent: Array<{ k: string; st: string; at?: number[] }> = [];
+    a.onWorldEvent = (k, st, at) => sent.push({ k, st, at });
+    bag(a);
+    a.interact('galaxy')!.act();
+    expect(sent[0]).toEqual({ k: 'croak', st: 'bagged', at: undefined });
+    expect(sent[1].k).toBe('croak');
+    expect(sent[1].st).toBe('out');
+    expect(sent[1].at).toEqual([croak.pos.x, croak.pos.y, croak.pos.z, croak.yaw]);
+  });
+
+  it('hides Croak while a friend carries him and sits him where they put him down, without touching this quest', () => {
+    const croak = npc('croak', 50, 50);
+    const { a, world, seat } = setup([croak, FAR_KING]);
+    a.quests.step('croak', 'active', a.wallet);
+    a.worldEvent('croak', 'bagged', undefined, null);
+    expect(croak.hidden).toBe(true);
+    expect(seat.root.visible).toBe(false);
+    expect(a.quests.stage('croak')).toBe('active');
+    a.worldEvent('croak', 'out', [7, 1, 8, 2], 'galaxy');
+    expect(croak.hidden).toBe(false);
+    expect([croak.pos.x, croak.pos.y, croak.pos.z, croak.yaw]).toEqual([7, 1, 8, 2]);
+    expect(seat.root.visible).toBe(true);
+    expect(world.moveNpcToZone).toHaveBeenCalledWith(croak, 'galaxy');
+    expect(a.quests.stage('croak')).toBe('active');
+  });
+
+  it('never hides the Croak in your own sack for a friend\'s event', () => {
+    const croak = npc('croak', 50, 50);
+    const { a } = setup([croak, FAR_KING]);
+    bag(a);
+    a.worldEvent('croak', 'out', [7, 1, 8, 2], null);
+    expect(croak.hidden).toBe(true);
   });
 
   it('is home when the sack goes down by his father', () => {
@@ -290,5 +328,106 @@ describe('What the adventures announce', () => {
       into(a, 0, 0); // home on the island
       expect(fight.despawn).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('the Frog King\'s dream (the playtest of 2026-11-21: five minutes in it, no clock, never sent back)', () => {
+  it('opens on the sunflower terrace at the top of the stepping stones, facing down them', () => {
+    const { a, teleport } = setup([FAR_KING]);
+    a.dw.lick();
+    const [x, y, z, yaw] = teleport.mock.calls.at(-1)!;
+    expect(Math.hypot(x - DREAM_TERRACE.x, z - DREAM_TERRACE.z)).toBeLessThan(DREAM_TERRACE.r - 2);
+    expect(y).toBeCloseTo(DREAM_TERRACE.top, 0);
+    // (Down the stair: toward the dream's middle, where the stones come down to.)
+    const toMiddle = Math.atan2(DREAM.z - z, DREAM.x - x);
+    expect(Math.abs(Math.atan2(Math.sin(yaw - toMiddle), Math.cos(yaw - toMiddle)))).toBeLessThan(0.8);
+    expect(a.dreamLeft).toBe(DREAM_SECONDS);
+  });
+
+  it('gives anyone in the dream without a clock one (followed a friend in, came back after a reload), and wakes them when it runs out', () => {
+    const { a, controller, teleport } = setup([FAR_KING]);
+    controller.pos.set(DREAM.x, 1, DREAM.z);
+    a.update(0.1);
+    expect(a.dreamLeft).toBeGreaterThan(DREAM_SECONDS - 1);
+    for (let t = 0; t < DREAM_SECONDS + 2; t += 1) a.update(1);
+    expect(a.dreamLeft).toBe(0);
+    const [x, , z] = teleport.mock.calls.at(-1)!;
+    expect(Math.hypot(x - LAYOUT.frog.x, z - LAYOUT.frog.z)).toBeLessThan(6);
+  });
+
+  it('a friend\'s clock comes in with you: you wake together', () => {
+    const { a, controller } = setup([FAR_KING]);
+    a.dreamClock = () => 75;
+    controller.pos.set(DREAM.x, 1, DREAM.z);
+    a.update(0.1);
+    expect(a.dreamLeft).toBeCloseTo(75, 0);
+  });
+
+  it('starts no clock outside the dream', () => {
+    const { a } = setup([FAR_KING]);
+    a.update(1);
+    expect(a.dreamLeft).toBe(0);
+  });
+});
+
+describe('bosses in co-op: the host raises them for whoever stands there (the playtest of 2026-11-21)', () => {
+  const far = { x: 0, z: 40 };
+  it('a guest in the candle ring raises nothing here (the host does, and its boss comes over the wire)', () => {
+    const { a, fight, controller } = setup([]);
+    a.guest = () => true;
+    controller.pos.set(GRAVE_RING.x, 0, GRAVE_RING.z);
+    a.update(0.1);
+    expect(fight.spawnBoss).not.toHaveBeenCalled();
+  });
+
+  it('the host raises the Grave Cyclops when a friend steps into the ring, and keeps him while a friend is in the alley', () => {
+    const { a, fight, controller } = setup([]);
+    let friend: { x: number; z: number } = { x: GRAVE_RING.x + 30, z: GRAVE_RING.z };
+    a.guest = () => false;
+    a.players = () => [controller.pos, friend];
+    controller.pos.set(far.x, 0, far.z);
+    a.update(0.1);
+    expect(fight.spawnBoss).not.toHaveBeenCalled();
+    friend = { x: GRAVE_RING.x + 0.5, z: GRAVE_RING.z };
+    a.update(0.1);
+    expect(fight.spawnBoss).toHaveBeenCalledTimes(1);
+    a.update(1);
+    expect(fight.despawn).not.toHaveBeenCalled();
+    friend = { x: far.x, z: far.z };
+    a.update(0.1);
+    expect(fight.despawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a guest\'s challenge to Yung Lune goes to the host, who raises him; every screen sees him leave the throne and sit back', () => {
+    const sent: string[] = [];
+    const g = setup([npc('yunglean', 1000, -74)]);
+    g.a.guest = () => true;
+    g.a.onWorldEvent = (k, st) => { sent.push(`${k}:${st}`); };
+    g.a.dw.challengeKing();
+    expect(g.fight.spawnBoss).not.toHaveBeenCalled();
+    expect(sent).toEqual(['lune:challenge']);
+
+    const h = setup([npc('yunglean', 1000, -74)]);
+    const fromHost: string[] = [];
+    h.a.guest = () => false;
+    h.a.onWorldEvent = (k, st) => { fromHost.push(`${k}:${st}`); };
+    h.a.players = () => [h.controller.pos, { x: LUNE_CASTLE.x + 3, z: LUNE_CASTLE.z }];
+    h.a.worldEvent('lune', 'challenge', undefined, null);
+    expect(h.fight.spawnBoss).toHaveBeenCalledTimes(1);
+    expect(fromHost).toEqual(['lune:up']);
+    // (The host is far away; the friend in the throne room keeps the fight going.)
+    h.a.update(0.5);
+    expect(h.fight.despawn).not.toHaveBeenCalled();
+    h.boss.alive = false;
+    h.a.update(3);
+    expect(fromHost).toEqual(['lune:up', 'lune:beaten']);
+
+    const king = g.world.npcs.find((n) => n.def.id === 'yunglean')!;
+    g.a.worldEvent('lune', 'up', undefined, null);
+    expect(king.hidden).toBe(true);
+    g.controller.pos.set(LUNE_CASTLE.x + 3, 0, LUNE_CASTLE.z);
+    g.a.worldEvent('lune', 'beaten', undefined, null);
+    expect(king.hidden).toBe(false);
+    expect(g.a.quests.stage('crown')).toBe('done');
   });
 });

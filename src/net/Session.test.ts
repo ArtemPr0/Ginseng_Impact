@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LoopbackHub } from './Transport';
-import { Session, type SessionOpts } from './Session';
+import { LoopbackHub, type LoopbackTransport } from './Transport';
+import { SILENT_FOR, Session, type SessionOpts } from './Session';
 
 function rig(n: number, ver = 'v1') {
   const hub = new LoopbackHub({ latency: 40 });
@@ -155,5 +155,94 @@ describe('a multiplayer session', () => {
     expect(guests[0].clock.rtt).toBeGreaterThan(60);
     expect(guests[0].clock.rtt).toBeLessThan(140);
     expect(host.members[1].ping).toBeGreaterThan(60);
+  });
+});
+
+describe('one join, one slot (the playtest of 2026-11-21: Musa showed up twice in the lobby)', () => {
+  it('a second hello from the same browser (a reconnect under a new peer) replaces the old slot', () => {
+    const { hub, host, run, now } = rig(0);
+    const a = new Session({ transport: hub.connect('M1', 'H'), role: 'guest', host: 'H', ver: 'v1', me: { name: 'Musa', hero: 2, rank: 4, id: 'browser-musa' }, now });
+    run();
+    expect(host.members.map((m) => m.name)).toEqual(['Host', 'Musa']);
+    const b = new Session({ transport: hub.connect('M2', 'H'), role: 'guest', host: 'H', ver: 'v1', me: { name: 'Musa', hero: 2, rank: 4, id: 'browser-musa' }, now });
+    run();
+    expect(host.members.map((m) => m.name)).toEqual(['Host', 'Musa']);
+    expect(b.phase).toBe('lobby');
+    void a;
+  });
+  it('a browser back in its old slot is seen to leave and join again: the host clears what it held and catches it up', () => {
+    const { hub, host, run, now } = rig(0);
+    new Session({ transport: hub.connect('M1', 'H'), role: 'guest', host: 'H', ver: 'v1', me: { name: 'Musa', hero: 2, rank: 4, id: 'browser-musa' }, now });
+    run();
+    const seen: string[] = [];
+    host.onLeave((s) => seen.push(`leave ${s}`));
+    host.onJoin((s) => seen.push(`join ${s}`));
+    new Session({ transport: hub.connect('M2', 'H'), role: 'guest', host: 'H', ver: 'v1', me: { name: 'Musa', hero: 2, rank: 4, id: 'browser-musa' }, now });
+    run();
+    expect(seen).toEqual(['leave 1', 'join 1']);
+  });
+  it('two friends with the same name but different browsers both get in', () => {
+    const { hub, host, run, now } = rig(0);
+    new Session({ transport: hub.connect('M1', 'H'), role: 'guest', host: 'H', ver: 'v1', me: { name: 'Sam', hero: 0, rank: 1, id: 'one' }, now });
+    new Session({ transport: hub.connect('M2', 'H'), role: 'guest', host: 'H', ver: 'v1', me: { name: 'Sam', hero: 1, rank: 1, id: 'two' }, now });
+    run();
+    expect(host.members.length).toBe(3);
+  });
+  it('a session that ended says no more hellos when its link opens again late', () => {
+    const { hub, host, run, now } = rig(0);
+    const t = hub.connect('M1', 'H');
+    const s = new Session({ transport: t, role: 'guest', host: 'H', ver: 'v1', me: { name: 'Musa', hero: 2, rank: 4, id: 'x' }, now });
+    s.leave();
+    run();
+    expect(host.members.map((m) => m.name)).toEqual(['Host']);
+  });
+});
+
+describe('an ended session lets go of its link (no stale peer keeping a room code or reopening)', () => {
+  it('a guest whose host left closes its own transport', () => {
+    const { hub, host, run, now } = rig(0);
+    const t = hub.connect('M1', 'H');
+    const g = new Session({ transport: t, role: 'guest', host: 'H', ver: 'v1', me: { name: 'Musa', hero: 2, rank: 4 }, now });
+    run();
+    host.leave();
+    run();
+    expect(g.endReason).toBe('host-left');
+    expect((t as unknown as { closed: boolean }).closed).toBe(true);
+  });
+});
+
+describe('a peer that vanishes without a word (the playtest of 2026-11-21: a closed tab never reported its link closed)', () => {
+  it('a guest whose host has gone silent ends the session as the host having left, so the room can be carried on', () => {
+    const { hub, host, guests, run } = rig(1);
+    run();
+    host.start();
+    run();
+    const ended: string[] = [];
+    guests[0].onEnd((w) => ended.push(w));
+    (hub.end('H') as LoopbackTransport).vanish();
+    run(SILENT_FOR - 2000);
+    expect(ended).toEqual([]);
+    run(4000);
+    expect(ended).toEqual(['host-left']);
+  });
+  it('the host lets go of a guest gone silent, and its slot is free again', () => {
+    const { hub, host, guests, run } = rig(2);
+    run();
+    const left: number[] = [];
+    host.onLeave((s) => left.push(s));
+    (hub.end('G0') as LoopbackTransport).vanish();
+    run(SILENT_FOR + 2000);
+    expect(left).toEqual([1]);
+    expect(host.members.map((m) => m.slot)).toEqual([0, 2]);
+    expect(guests[1].phase).toBe('lobby');
+  });
+  it('nobody is let go while the pings flow, however long the room stays quiet', () => {
+    const { host, guests, run } = rig(1);
+    run();
+    const ended: string[] = [];
+    guests[0].onEnd((w) => ended.push(w));
+    run(SILENT_FOR * 4);
+    expect(ended).toEqual([]);
+    expect(host.members.length).toBe(2);
   });
 });

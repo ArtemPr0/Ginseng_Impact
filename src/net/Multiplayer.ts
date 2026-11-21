@@ -7,6 +7,7 @@ import { Vector3, type PerspectiveCamera, type Scene, type Object3D } from 'thre
 import type { CombatSystem } from '../combat/CombatSystem';
 import type { Element } from '../combat/Elements';
 import type { Enemy } from '../combat/Enemy';
+import { validDrop, type SharedPickup } from '../combat/Loot';
 import type { ControllerState } from '../player/CharacterController';
 import type { Game } from '../core/Game';
 import type { Hud } from '../ui/Hud';
@@ -19,8 +20,11 @@ import { voiceUrl } from '../data/voices';
 import { ArenaRank } from './ArenaRank';
 import { NetGame, REVIVE_RANGE, type LocalPose, type NetWorld } from './NetGame';
 import { coopHpScale } from './Scaling';
+import { downedSelf, helpPing, helpPrompt } from './HelpSign';
+import { claimsRoom, heirOf, MIGRATE_FOR, retryDelay } from './Migration';
+import { tabId } from './TabId';
 import { PeerTransport } from './PeerTransport';
-import { MODE_NAMES, NET_VERSION, type ArenaId, SLOT_COLORS, TEAM_COLORS, TEAM_NAMES, type GameMsgOf, type PoseMsg } from './Protocol';
+import { GEAR, MODE_NAMES, NET_VERSION, type ArenaId, SLOT_COLORS, TEAM_COLORS, TEAM_NAMES, type GameMsgOf, type PoseMsg } from './Protocol';
 import { RemotePlayer } from './RemotePlayers';
 import { PVP } from './PvpTuning';
 import { codeFromSearch, codeFromText, inviteUrl, makeCode, peerIdFor } from './RoomCode';
@@ -76,6 +80,20 @@ export interface MpDeps {
   resume(): void;
   /** A PvP match starts (true) or ends: the game puts away what would get in the way (companions, guarded doors). */
   arenaOn?(on: boolean): void;
+  /** Out of an arena-only realm (the Pit) to the last world spot (main.ts: lastOutside, else the spawn). */
+  leaveArena(): void;
+  /** What this hero has on (Protocol GEAR bits): the fungus walk, Croak in the sack, the crown, a ride. */
+  gear(): number;
+  /** Seconds left of this hero's dream (0: not dreaming). */
+  dreamLeft(): number;
+  /** Where a friend riding along near (x, z) sits on this screen's carriage, or null (RemoteHost.rideSeat). */
+  rideSeat(x: number, z: number): { x: number; y: number; z: number; yaw: number } | null;
+  /** A fresh copy of what a friend's hero wears (null until its model has loaded). The fungus is the source model. */
+  gearModel(kind: 'fungus' | 'sack' | 'crown'): Object3D | null;
+  /** The terrain under (x, z), without colliders (a friend's fungus grows from it). */
+  groundAt(x: number, z: number): number;
+  /** A friend's world event, applied here (Croak, the crown). */
+  worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null): void;
 }
 
 
@@ -103,6 +121,52 @@ export class Multiplayer {
   private victory: { v: Victory; slot: number; ms: MatchState } | null = null;
   /** Dead in a round: whose fight the camera follows (Space for the next). */
   private watching = -1;
+  /** The session's own clock while it lives (open → teardown). */
+  private ticker: ReturnType<typeof setInterval> | undefined;
+
+  /** The longest dream clock among co-op friends in the dream now (null: none): whoever follows them in wakes with them. */
+  friendDreamLeft(): number | null {
+    if (!this.net || this.net.versus) return null;
+    let best = 0;
+    for (const r of this.remotes.values()) if (r.last && r.zoneId === 'dream' && (r.last.dl ?? 0) > best) best = r.last.dl ?? 0;
+    return best > 0 ? best : null;
+  }
+
+  /** Where each co-op friend is now (none: solo or versus): a friend in a boss ring raises the boss too. */
+  friendsAt(): Array<{ x: number; z: number }> {
+    const out: Array<{ x: number; z: number }> = [];
+    if (!this.net || this.net.versus) return out;
+    for (const r of this.remotes.values()) if (r.last) out.push(r.at);
+    return out;
+  }
+
+  /** The co-op friend driving the carriage now (the lowest slot if two are), at their seat on its bench, or null. */
+  cartDriver(): { slot: number; x: number; y: number; z: number; yaw: number } | null {
+    if (!this.net || this.net.versus) return null;
+    let best: { slot: number; x: number; y: number; z: number; yaw: number } | null = null;
+    for (const [slot, r] of this.remotes) {
+      if (!r.last || !((r.last.gr ?? 0) & GEAR.CART) || (best && best.slot < slot)) continue;
+      best = { slot, x: r.at.x, y: r.at.y, z: r.at.z, yaw: r.at.yaw };
+    }
+    return best;
+  }
+
+  /** This player's slot in the room (-1: none). */
+  get slot(): number { return this.session?.slot ?? -1; }
+
+  /** A co-op guest: the host raises the bosses, and theirs come to this screen over the wire. */
+  get coopGuest(): boolean { return !!this.net && !this.net.versus && this.net.role === 'guest'; }
+
+  /** Something here every co-op friend must see (Croak into the sack or out of it, the crown taken or given back). */
+  worldEvent(k: string, st: string, at?: number[], zone?: string | null): void {
+    if (this.net && !this.net.versus) this.net.worldEvent(k, st, at, zone);
+  }
+
+  /** This tab in a room (a refresh comes back to its own slot; another tab is another player). */
+  private readonly tab = tabId(
+    typeof sessionStorage === 'undefined' ? null : (() => { try { return sessionStorage; } catch { return null; } })(),
+    typeof window === 'undefined' ? undefined : (fn) => window.addEventListener('pagehide', fn),
+  );
 
   private joinHost(): void {
     const n = this.net;
@@ -124,6 +188,8 @@ export class Multiplayer {
     this.hud = new NetHud(d.camera);
     this.name = safeStorage()?.getItem('ginseng.net.name') || `Moth ${Math.floor(Math.random() * 900 + 100)}`;
     const h = this.hud;
+    // A grab of a shared pickup (co-op): the host decides; a guest asks it (LootField.claim).
+    d.combat.loot.ask = (id) => (this.net && !this.net.versus ? this.net.claimLoot(id) : true);
     h.onHost = (name) => this.host(name);
     h.onJoin = (code, name) => this.join(code, name);
     h.onLeave = () => this.leave();
@@ -138,6 +204,7 @@ export class Multiplayer {
     h.onRematch = () => this.net?.voteAgain();
     h.onToLobby = () => { this.session?.toLobby(); this.toLobby(); };
     h.onClose = () => { if (this.stage === 'home') this.error = ''; };
+    h.onBack = () => { if (this.playing) this.d.resume(); };
     const room = codeFromSearch(location.search);
     if (room) { this.code = room; this.hud.openLobby(); }
   }
@@ -173,8 +240,13 @@ export class Multiplayer {
   }
 
   private open(t: Transport, role: 'host' | 'guest', hostId?: string): void {
-    const s = new Session({ transport: t, role, host: hostId, ver: NET_VERSION, me: { name: this.name, hero: this.d.heroIndex(), rank: this.rank.rank }, now: () => performance.now() });
+    const s = new Session({ transport: t, role, host: hostId, ver: NET_VERSION, me: { name: this.name, hero: this.d.heroIndex(), rank: this.rank.rank, id: this.tab }, now: () => performance.now() });
     this.session = s;
+    // The session's pings and silence checks run off the game's step, which stands still in the lobby (paused, not yet
+    // online): ticked here too, even in a background tab, or the host dropped every friend who waited 10 s in the
+    // lobby the moment it pressed START (the review of 2026-11-21).
+    clearInterval(this.ticker);
+    this.ticker = setInterval(() => { if (this.session === s && s.phase !== 'ended') s.tick(); }, 400);
     const n = new NetGame(s, this.world());
     this.net = n;
     s.onChange(() => { if (s.phase === 'lobby') this.stage = 'lobby'; });
@@ -189,13 +261,22 @@ export class Multiplayer {
       n.begin(info);
       this.hud.closeLobby();
       this.hud.podium(null);
+      if (this.migrating) { this.stopMigration(); this.d.hud.announce(`Back in room ${this.code}`, { seconds: 2.5 }); return; }
       this.d.hud.announce(MODE_NAMES[info.mode], { seconds: 2.5 });
-      this.hud.toast(info.mode === 'coop' ? 'Enter chat · Z ping · F (hold) revive a friend · H join the host' : 'Enter chat · Z ping · Tab scores · F (hold) revive your teammate', 0x37f5ff);
+      this.hud.toast(info.mode === 'coop' ? 'Enter chat · Z ping · Q (hold) revive a friend · H join the host' : 'Enter chat · Z ping · Tab scores · Q (hold) revive your teammate', 0x37f5ff);
     });
     s.onEnd((why) => this.ended(why, role));
   }
 
   private ended(why: EndReason, role: 'host' | 'guest'): void {
+    // A room being carried over (Migration): the id still held by the server, no new host yet, a dropped try: again.
+    if (this.migrating) {
+      if (why === 'taken' || why === 'not-found' || why === 'network' || why === 'host-left') { this.teardown(); this.retryMigration(); return; }
+      this.stopMigration();
+    }
+    // The host left a co-op room: the friend with the lowest slot keeps it under the same code, the others dial it
+    // again (the playtest of 2026-11-21: nobody could get back in).
+    if (why === 'host-left' && role === 'guest' && this.net?.mode === 'coop' && this.d.combat.net) { this.startMigration(); return; }
     // A taken room code: roll another (a couple of times).
     if (why === 'taken' && role === 'host' && this.hostTries++ < 3) { this.teardown(); this.host(this.name); return; }
     this.hostTries = 0;
@@ -207,12 +288,55 @@ export class Multiplayer {
     if (!was && why !== 'left') this.hud.openLobby();
   }
 
+  // ---- host migration ----
+  private migrating: { code: string; heir: boolean; since: number; tries: number; timer: ReturnType<typeof setTimeout> | null } | null = null;
+
+  private startMigration(): void {
+    const s = this.session!;
+    const heir = heirOf(s.members) === s.slot;
+    this.teardown();
+    this.migrating = { code: this.code, heir, since: performance.now(), tries: 0, timer: null };
+    this.d.hud.announce(heir ? 'The host left: the room is yours now' : 'The host left: getting back into the room', { seconds: 3 });
+    this.attemptMigration();
+  }
+
+  private attemptMigration(): void {
+    const m = this.migrating;
+    if (!m) return;
+    this.stage = 'connecting';
+    const id = peerIdFor(m.code);
+    if (claimsRoom(m.heir, m.tries)) {
+      const t = new PeerTransport({ listenAs: id });
+      this.open(t, 'host');
+      // (Started as soon as the room's id is ours: the others come back in as late joiners.)
+      t.onReady(() => { const s = this.session; if (this.migrating && s?.isHost && s.phase === 'lobby') { s.setMode('coop'); s.start(); } });
+    } else this.open(new PeerTransport({ connectTo: id }), 'guest', id);
+  }
+
+  private retryMigration(): void {
+    const m = this.migrating!;
+    if (performance.now() - m.since > MIGRATE_FOR) {
+      this.stopMigration();
+      this.stage = 'home';
+      this.error = 'Could not get back into the room';
+      this.d.hud.announce('Could not get back into the room', { seconds: 4 });
+      return;
+    }
+    m.timer = setTimeout(() => { m.timer = null; this.attemptMigration(); }, retryDelay(m.tries++));
+  }
+
+  private stopMigration(): void {
+    if (this.migrating?.timer) clearTimeout(this.migrating.timer);
+    this.migrating = null;
+  }
+
   /** Out of the session's hands: a hero it held down gets up here (single player has no one to revive them). */
   private release(): void {
     if (this.d.combat.net && this.d.combat.isDown) this.d.combat.netRespawn(1);
   }
 
   private teardown(): void {
+    clearInterval(this.ticker);
     this.release();
     this.victory = null;
     this.hud.cinematic(false);
@@ -235,6 +359,7 @@ export class Multiplayer {
   }
 
   leave(): void {
+    this.stopMigration();
     for (const b of this.bots) b.s.leave();
     this.bots = [];
     this.session?.leave();
@@ -273,14 +398,18 @@ export class Multiplayer {
   }
 
   // ---- per step / frame ----
-  update(dt: number, input: { locked: boolean; fHeld: boolean; tabHeld: boolean; enter: boolean; join: boolean; next?: boolean }): void {
+  /** The help sign's heartbeat clock (seconds) and when it last sounded. */
+  private helpT = 0;
+  private helpLast = -1e9;
+
+  update(dt: number, input: { locked: boolean; reviveHeld: boolean; tabHeld: boolean; enter: boolean; join: boolean; next?: boolean }): void {
     const n = this.net;
     this.stepVictory(dt);
     if (input.next) this.watchNext();
     for (const b of this.bots) b.step(dt);
     this.hub?.advance(dt * 1000);
     if (!n || !this.session) return;
-    n.holdingF = input.locked && input.fHeld;
+    n.holdingRevive = input.locked && input.reviveHeld;
     n.update(dt);
     if (this.session.phase === 'lobby' && !this.hud.lobbyOpen && this.d.combat.net) this.toLobby();
     this.board = input.tabHeld && !!n.matchState;
@@ -309,24 +438,33 @@ export class Multiplayer {
         arena: s?.arenaPick ?? 'pit', hostName: s?.member(0)?.name ?? 'the host', invite: this.code ? this.invite : '',
         board: this.ladder.top(12).map((e) => ({ name: e.name, rank: e.rank, tier: e.tier, wins: e.wins, matches: e.matches, me: e.id === this.ladder.me.id })),
         boardSize: this.ladder.size,
+        playing: this.playing,
       });
     }
     if (!s || !this.net) return;
     const now = this.net.role === 'host' ? performance.now() : s.clock.hostNow(performance.now());
     const tags = [];
+    let helpDown = false, helpNear = false;
+    const c = this.d.controller.pos;
     for (const r of this.remotes.values()) {
-      r.render(now, dt);
       const m = s.member(r.slot);
       const color = this.net.mode === 'duo' && m ? TEAM_COLORS[m.team] : r.color;
-      // (Co-op: friends off screen are pointed to at the edge, a downed one says how to help; a downed teammate in 2v2 too.)
+      // (Co-op: friends off screen are pointed to at the edge; a downed one gets the help sign: a beam over them, HELP!
+      // with their time left on the tag, a heartbeat (the playtest of 2026-11-21); a downed teammate in 2v2 too.)
       const mate = !this.net.versus || (this.net.mode === 'duo' && m?.team === s.me?.team);
+      const dist = Math.hypot(r.at.x - c.x, r.at.z - c.z);
+      r.help = r.down && mate && !this.d.combat.isDown;
+      if (r.help) { helpDown = true; if (dist < REVIVE_RANGE) helpNear = true; }
+      r.render(now, dt);
       tags.push({
         x: r.at.x, y: r.at.y, z: r.at.z, name: r.name, color, hp: r.hp, max: r.max, rank: r.last?.rk, bounty: !!(r.flags & 4), down: r.down,
-        show: !!r.last && !(r.flags & 8), edge: !this.net.versus,
-        prompt: r.down && mate ? (Math.hypot(r.at.x - this.d.controller.pos.x, r.at.z - this.d.controller.pos.z) < REVIVE_RANGE ? 'HOLD F TO REVIVE' : 'DOWN · GO HELP') : undefined,
+        show: !!r.last && !(r.flags & 8), edge: !this.net.versus || (r.down && mate),
+        prompt: r.down && mate ? helpPrompt(dist, this.net.downLeft(r.slot)) : undefined,
       });
     }
     this.hud.tags(tags);
+    this.helpT += dt;
+    if (helpPing(this.helpT, this.helpLast, helpDown, helpNear)) { this.helpLast = this.helpT; this.d.audio.heartbeat(); }
     const scale = !this.net.versus && s.members.length > 1 ? ` · MOBS ×${coopHpScale(s.members.length, false).toFixed(1)} HP` : '';
     this.hud.badge(this.playing ? `${MODE_NAMES[this.net.mode].toUpperCase()} · ROOM ${this.code} · ${s.members.length}/4${scale}${s.isHost ? '' : ` · ${s.me?.ping ?? 0} ms`}` : null);
     this.drawMatch(this.net.matchState);
@@ -343,7 +481,13 @@ export class Multiplayer {
     // (The winner's moment has the screen to itself.)
     this.hud.cinematic(!!this.victory);
     if (this.victory) { this.hud.match(null); this.hud.board(null); this.hud.storm(false); return; }
-    if (!ms) { this.hud.match(null); this.hud.countdown(null); this.hud.death(null); this.hud.board(null); this.hud.storm(false); return; }
+    if (!ms) {
+      this.hud.match(null); this.hud.countdown(null); this.hud.board(null); this.hud.storm(false);
+      // (Co-op: the downed player is told they are waiting for a friend, and for how long.)
+      const left = this.net?.downFor ?? null;
+      if (left !== null) { const v = downedSelf(left); this.hud.death(v.title, v.line); } else this.hud.death(null);
+      return;
+    }
     const me = ms.p[s.slot];
     const nm = (slot: number) => s.member(slot)?.name ?? `P${slot + 1}`;
     let line: string;
@@ -363,7 +507,7 @@ export class Multiplayer {
       const killer = me.lastKiller >= 0 ? nm(me.lastKiller) : null;
       const w = this.watching >= 0 ? nm(this.watching) : null;
       this.hud.death(killer ? `KILLED BY ${killer.toUpperCase()}` : me.spectator ? 'WATCHING' : 'YOU FELL',
-        me.down ? 'Your teammate can pick you up (F)' : `Out until the next round${w ? ` · watching ${w} (Space: next)` : ''}`);
+        me.down ? 'Your teammate can pick you up (hold Q)' : `Out until the next round${w ? ` · watching ${w} (Space: next)` : ''}`);
     } else this.hud.death(null);
     if (ms.phase === 'round-over' && ms.lastRound !== null && ms.lastRound >= 0 && ms.mode === 'ffa') this.hud.countdown(`${nm(ms.lastRound).toUpperCase()} TAKES ROUND ${ms.round}`);
     const a = this.net!.arenaDef, c = this.d.controller;
@@ -487,6 +631,9 @@ export class Multiplayer {
         replay: (ctrl, el) => this.d.combat.replayCaster(ctrl, el),
         slurp: () => {},
         hearAt: (x, z) => Math.max(0, 1 - Math.hypot(x - this.d.controller.pos.x, z - this.d.controller.pos.z) / 40),
+        groundAt: (x, z) => this.d.groundAt(x, z),
+        rideSeat: (x, z) => this.d.rideSeat(x, z),
+        gearModel: (kind) => this.d.gearModel(kind),
       });
       this.remotes.set(slot, r);
     }
@@ -517,7 +664,7 @@ export class Multiplayer {
         return {
           x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: c.yaw, vx: c.vel.x, vy: c.vel.y, vz: c.vel.z, mode: c.mode,
           hero: d.heroIndex(), zone: zoneOf(c.pos.x, c.pos.z), hp: hp.hp, max: hp.max, rk: self.rank.rank, ...d.rigPose(),
-          ...winnerBits(self.winnerPose()),
+          ...winnerBits(self.winnerPose()), gr: d.gear() || undefined, dl: d.dreamLeft() || undefined,
         };
       },
       heroDown: () => d.combat.isDown,
@@ -577,6 +724,12 @@ export class Multiplayer {
       despawn: (e: Enemy) => d.combat.despawn(e),
       sever: (e, part) => d.combat.netSever(e, part),
       setCoopScale: (f) => d.combat.setCoopScale(f),
+      leaveArena: () => d.leaveArena(),
+      worldEvent: (k, st, at, zone) => d.worldEvent(k, st, at, zone),
+      goTo(at, _zone) {
+        const y = d.heightAt(at.x, at.z, at.y + 3);
+        d.teleport(at.x, y, at.z, d.controller.yaw);
+      },
       arena(a: Arena | null, rivals) {
         for (const r of self.remotes.values()) if (r.rival) { d.combat.removeRival(r.rival); r.rival = null; }
         d.arenaOn?.(!!a);
@@ -608,10 +761,22 @@ export class Multiplayer {
       matchChanged: () => {},
       over: (ms) => self.startVictory(ms),
       setHero: (i) => d.setHero(i),
-      pvpLanded(victim, dmg, shield) {
-        d.combat.pvpLanded(victim, dmg, shield);
-        if (!shield) self.hud.hitmark(false);
+      pvpLanded(victim, dmg, shield, dodged) {
+        d.combat.pvpLanded(victim, dmg, shield, dodged);
+        if (!shield && !dodged) self.hud.hitmark(false);
       },
+      // One shared pile (co-op loot): the host's, thrown here as there; first grab keeps it (the host decides).
+      netLoot(list) {
+        const ok: SharedPickup[] = [];
+        for (const q of list) { const drop = validDrop(q.d); if (drop) ok.push({ id: q.id, drop, at: q.at, vel: q.v }); }
+        d.combat.loot.spawnShared(ok);
+      },
+      lootAsked(id) {
+        if (!d.combat.loot.byId(id)) return false;
+        d.combat.loot.taken(id, false);
+        return true;
+      },
+      lootTaken(id, mine) { d.combat.loot.taken(id, mine); },
       reviving(slot, t) {
         if (slot === null) return;
         // (setInteract writes HTML: a player's name is escaped.)
@@ -706,6 +871,9 @@ export class BotWorld implements NetWorld {
   freeze(): void {}
   setHero(): void {}
   pvpLanded(): void {}
+  netLoot(): void {}
+  lootAsked(): boolean { return false; }
+  lootTaken(): void {}
   remotePose(slot: number, p: PoseMsg): void { this.at.set(slot, { x: p.x, y: p.y, z: p.z }); }
   remoteGone(): void {}
   remoteCast(): void {}
@@ -729,6 +897,9 @@ export class BotWorld implements NetWorld {
   sever(): void {}
   setCoopScale(): void {}
   arena(): void {}
+  leaveArena(): void {}
+  worldEvent(): void {}
+  goTo(at: Pt): void { this.x = at.x; this.z = at.z; }
   feed(): void {}
   call(): void {}
   toast(): void {}

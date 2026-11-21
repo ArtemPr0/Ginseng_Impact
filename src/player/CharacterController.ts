@@ -205,6 +205,22 @@ export function haltController(s: ControllerState): void {
   s.vel.z = 0;
 }
 
+/** A hero who falls in a fight (0 HP): out of flight or off a wall, so the body drops straight to the ground (the
+ *  playtest of 2026-11-21: a downed hero hovered in the air, and still flew after the revive). */
+export function fallDown(s: ControllerState): void {
+  if (s.mode === 'fly' || s.mode === 'climb') {
+    setMode(s, 'air');
+    if (s.vel.y > 0) s.vel.y = 0;
+  }
+  s.vel.x = 0;
+  s.vel.z = 0;
+}
+
+/** What a downed hero's keys do: nothing (no walk, jump, take-off, climb or hover); gravity still pulls. */
+export function downedInput(_held: ControllerInput): ControllerInput {
+  return { move: { x: 0, z: 0 }, sprint: false, jump: false, jumpHeld: false, fly: false, ascend: false, descend: false, stopFly: false, hold: false };
+}
+
 /** Starts a dodge roll along `dir` (horizontal, normalised here), or a backstep when `dir` has no length. */
 export function startDash(s: ControllerState, dir: { x: number; z: number }): void {
   const len = Math.hypot(dir.x, dir.z);

@@ -129,10 +129,12 @@ export function buildTavernRoom(api: RealmApi, teleport: Teleport): Interactable
 }
 
 /**
- * The snow chapel's door in the Lune Quarter: snow-chapel.glb at LEAN_QUARTER.chapel faces the gate (SNOW_GATE); its
- * front stands about 5 m out along that way (2.6 m east and 5.5 m north of the chapel's middle).
+ * The snow chapel's door in the Lune Quarter: just in front of its archway (the playtest of 2026-11-21: the prompt stood
+ * 4.5 m out from it). snow-chapel.glb at LEAN_QUARTER.chapel is turned toward the gate (SNOW_GATE), but its front sits
+ * about 38° off that way: measured headless with horizontal rays, the opening runs 1.45..0.25 m to the right of the
+ * middle (looking at it), its jambs 0.2-1.5 m out, the ground walkable from 1.5 m out. The prompt: 2 m out, 0.85 right.
  */
-export const CHAPEL_DOOR = { x: 966, z: 75.85 };
+export const CHAPEL_DOOR = { x: 963.92, z: 79.24 };
 
 /**
  * The crypt bar under the snow chapel (DeldocTvFiB): crypt-bar.glb, a vault open at the front, at 6.5 m tall. Measured
@@ -199,7 +201,7 @@ export function buildCryptRoom(api: RealmApi, teleport: Teleport): Interactable[
   // Chapel sits on CHAPEL_Y (27); door prompt and exit teleport must match the snow pad, not flat GALAXY.y.
   const chapelFloor = 27;
   return [
-    { pos: new Vector3(D.x, chapelFloor, D.z), range: 3, zone: GALAXY.id, label: () => 'Go down to the crypt bar', act: () => teleport(exitAt.x, y, z + 4.2, -Math.PI / 2, R.name) },
+    { pos: new Vector3(D.x, chapelFloor, D.z), range: 2.6, zone: GALAXY.id, label: () => 'Go down to the crypt bar', act: () => teleport(exitAt.x, y, z + 4.2, -Math.PI / 2, R.name) },
     { pos: exitAt, range: 1.4, zone: R.id, label: () => 'Climb back up to the chapel', act: () => teleport(D.x + 2.2, chapelFloor, D.z - 2.4, -0.92) },
   ];
 }
