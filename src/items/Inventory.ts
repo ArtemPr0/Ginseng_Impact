@@ -10,6 +10,8 @@ export interface InvEntry {
   affix?: Affix;
   /** The character wearing it in their charm slot (charms; one per hero). */
   charmOf?: string;
+  /** The character wearing it on their head (head items; one per hero). */
+  headOf?: string;
 }
 
 /** The bag as a save sees it: every entry without its uid (restore renumbers them) and the shards. */
@@ -18,7 +20,7 @@ export interface InvSnapshot { shards: number; entries: Array<Omit<InvEntry, 'ui
 let nextUid = 1;
 
 /** Weapons and charms are one to an entry (each is wielded or worn on its own); everything else stacks. */
-const single = (d: ItemDef): boolean => d.kind === 'weapon' || d.kind === 'charm';
+const single = (d: ItemDef): boolean => d.kind === 'weapon' || d.kind === 'charm' || d.kind === 'head';
 /** The most entries one saved weapon or charm stack unfolds into (a hand-edited count of 1e9 would hang the tab). */
 const MAX_SINGLES = 99;
 
@@ -66,7 +68,7 @@ export class Inventory {
 
   /** How many of an item are neither wielded nor worn (what `remove` may take). */
   loose(itemId: string): number {
-    return this.entries.filter((e) => e.itemId === itemId && !e.equippedBy && !e.charmOf).reduce((n, e) => n + e.count, 0);
+    return this.entries.filter((e) => e.itemId === itemId && !e.equippedBy && !e.charmOf && !e.headOf).reduce((n, e) => n + e.count, 0);
   }
 
   /**
@@ -78,7 +80,7 @@ export class Inventory {
     let left = count;
     for (let i = this.entries.length - 1; i >= 0 && left > 0; i--) {
       const e = this.entries[i];
-      if (e.itemId !== itemId || e.equippedBy || e.charmOf) continue;
+      if (e.itemId !== itemId || e.equippedBy || e.charmOf || e.headOf) continue;
       const take = Math.min(left, e.count);
       e.count -= take;
       left -= take;
@@ -90,7 +92,7 @@ export class Inventory {
   /** Removes `count` from one entry by uid (dropping an affixed weapon takes that very one); refused while worn. */
   removeEntry(uid: number, count = 1): boolean {
     const e = this.entries.find((x) => x.uid === uid);
-    if (!e || e.equippedBy || e.charmOf || e.count < count) return false;
+    if (!e || e.equippedBy || e.charmOf || e.headOf || e.count < count) return false;
     e.count -= count;
     if (e.count <= 0) this.entries.splice(this.entries.indexOf(e), 1);
     return true;
@@ -133,10 +135,28 @@ export class Inventory {
     return this.entries.find((e) => e.charmOf === characterId) ?? null;
   }
 
+  /** Puts a head item on `characterId`'s head: one per hero, and one another hero wears moves over. */
+  equipHead(uid: number, characterId: string): boolean {
+    const e = this.entries.find((x) => x.uid === uid);
+    if (!e || this.def(e.itemId).kind !== 'head') return false;
+    for (const other of this.entries) if (other.headOf === characterId) other.headOf = undefined;
+    e.headOf = characterId;
+    return true;
+  }
+
+  unequipHead(characterId: string): void {
+    for (const e of this.entries) if (e.headOf === characterId) e.headOf = undefined;
+  }
+
+  /** What `characterId` wears on their head, if anything. */
+  headOf(characterId: string): InvEntry | null {
+    return this.entries.find((e) => e.headOf === characterId) ?? null;
+  }
+
   /** Sells `count` of an entry; returns shards gained (0 if refused: wielded or worn). */
   sell(uid: number, count = 1): number {
     const e = this.entries.find((x) => x.uid === uid);
-    if (!e || e.equippedBy || e.charmOf) return 0;
+    if (!e || e.equippedBy || e.charmOf || e.headOf) return 0;
     const n = Math.min(count, e.count);
     const gain = this.def(e.itemId).value * n;
     e.count -= n;
@@ -194,6 +214,7 @@ export class Inventory {
       const s: Omit<InvEntry, 'uid'> = { itemId: e.itemId, count: e.count };
       if (e.equippedBy) s.equippedBy = e.equippedBy;
       if (e.charmOf) s.charmOf = e.charmOf;
+      if (e.headOf) s.headOf = e.headOf;
       if (e.affix) s.affix = { ...e.affix };
       return s;
     });
@@ -218,6 +239,7 @@ export class Inventory {
       const first = this.push(e.itemId, single(d) ? 1 : n, e.affix);
       if (d.kind === 'weapon' && e.equippedBy && !this.equipped(e.equippedBy)) first.equippedBy = e.equippedBy;
       if (d.kind === 'charm' && e.charmOf && !this.charmOf(e.charmOf)) first.charmOf = e.charmOf;
+      if (d.kind === 'head' && e.headOf && !this.headOf(e.headOf)) first.headOf = e.headOf;
       if (single(d)) for (let i = 1; i < n; i++) this.push(e.itemId, 1, e.affix);
     }
   }

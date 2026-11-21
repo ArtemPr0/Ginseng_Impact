@@ -509,7 +509,7 @@ export class NetGame implements CombatNet {
     if (typeof m.k !== 'string' || typeof m.st !== 'string' || m.k.length > 32 || m.st.length > 32) return;
     // (A late joiner needs Yung Lune's empty throne while he fights, never the end of a fight they missed: a replayed
     // 'beaten' paid them his purse. Seated again is how every world starts: nothing to keep.)
-    if (m.k === 'lune' && m.st !== 'up') { this.wevs.delete(m.k); return; }
+    if ((m.k === 'lune' || m.k === 'keeper') && m.st !== 'up') { this.wevs.delete(m.k); return; }
     this.wevs.set(m.k, { st: m.st, at: m.at, zone: m.zone, by });
   }
   lifted(k: string): void { this.s.send({ t: 'lift', k }); }
@@ -885,9 +885,8 @@ export class NetGame implements CombatNet {
     this.downed.delete(slot);
     this.again.delete(slot);
     if (this.role === 'host') {
-      // (What they had leaves with them: the crown back on the keeper, Croak out where they last stood.)
-      const crown = this.wevs.get('crown'), croak = this.wevs.get('croak');
-      if (crown?.by === slot && crown.st === 'hero') this.relayWev({ t: 'wev', k: 'crown', st: 'keeper' }, slot);
+      // (What they had leaves with them: Croak out where they last stood.)
+      const croak = this.wevs.get('croak');
       if (croak?.by === slot && croak.st === 'bagged') {
         const p = last;
         if (p) this.relayWev({ t: 'wev', k: 'croak', st: 'out', at: [r2(p.x), r2(p.y), r2(p.z), 0], zone: p.zone === 'island' ? null : p.zone }, slot);

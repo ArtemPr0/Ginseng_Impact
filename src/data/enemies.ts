@@ -1,7 +1,7 @@
 import type { BrainParams } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
 
-export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'koi' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'necromancer' | 'grave-witch' | 'moonsnail';
+export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'throne-keeper' | 'koi' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'necromancer' | 'grave-witch' | 'moonsnail';
 
 /** What can circle a mob, and the projectile each flies as when thrown. */
 /** How a thrown thing trails, bursts and turns in the air (combat/Throws). */
@@ -208,6 +208,12 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     kind: 'skeleton', name: 'Campfire Skeleton', maxHp: 560, def: 22, atk: 72, speed: 3.2, element: 'fog', hover: 0, bodyRadius: 0.45, height: 1.75,
     brain: { aggroRange: 10, attackRange: 1.9, windup: 0.55, recover: 0.9, attackCooldown: 0.6 }, respawn: 90, leash: 16, shards: [6, 12],
     drops: [{ itemId: 'old-bone', chance: 1 }, { itemId: 'old-bone', chance: 0.5 }], seated: true, collapse: true,
+  },
+  // Sir Bonesworth risen from the castle hall's throne to defend it (Adventures.challengeKeeper): one hit breaks him.
+  'throne-keeper': {
+    kind: 'throne-keeper', name: 'Sir Bonesworth', title: 'Keeper of the Throne', maxHp: 1, def: 0, atk: 40, speed: 2.2, element: 'fog', hover: 0, bodyRadius: 0.45, height: 1.75,
+    brain: { aggroRange: 14, attackRange: 2.0, windup: 1.1, recover: 1.2, attackCooldown: 1.4 }, respawn: 1e9, leash: 12, shards: [20, 30],
+    drops: [{ itemId: 'bonesworth-crown', chance: 1 }], collapse: true,
   },
   // Out of the ground of the Alley of Graves while you walk it (CombatSystem.updateGraveRising): never respawned.
   'grave-skeleton': {

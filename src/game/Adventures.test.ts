@@ -1,9 +1,10 @@
 import { Group, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ENEMY_DEFS } from '../data/enemies';
-import { DREAM, DREAM_TERRACE, GRAVE_RING, GRAVEYARD, LAYOUT, LUNE_CASTLE } from '../data/world';
+import { CASTLE_HALL, DREAM, DREAM_TERRACE, GRAVE_RING, GRAVEYARD, LAYOUT, LUNE_CASTLE } from '../data/world';
 import { VOICES } from '../data/voices';
 import type { Npc } from '../world/NPCs';
+import { ThroneKeeper } from '../world/ThroneKeeper';
 import { Adventures, DREAM_SECONDS, type AdventureDeps } from './Adventures';
 import type { DialogueNode } from './Dialogue';
 import { Events } from './Events';
@@ -29,6 +30,7 @@ function setup(npcs: Npc[], doors: Array<{ x: number; z: number; zone: string | 
     heights: { heightAt: () => 0 },
     seatOf: (id: string) => (id === 'croak' ? seat : undefined),
     moveNpcToZone: vi.fn(),
+    crown: { keeper: new ThroneKeeper(), seat: { x: CASTLE_HALL.x, y: 1, z: CASTLE_HALL.z - 9 }, fighter: null as unknown, rose: vi.fn() },
   };
   const quiet = () => {};
   const bag: string[] = [];
@@ -40,7 +42,7 @@ function setup(npcs: Npc[], doors: Array<{ x: number; z: number; zone: string | 
     spend: (n: number) => { if (inventory.shards < n) return false; inventory.shards -= n; return true; },
   };
   const boss: FakeBoss = { alive: true, returning: false, riseFromGrave: vi.fn() };
-  const fight = { spawnBoss: vi.fn(() => boss), despawn: vi.fn() };
+  const fight = { spawnBoss: vi.fn(() => boss), despawn: vi.fn(), find: vi.fn((kind: string) => (kind === 'throne-keeper' ? boss : null)) };
   const teleport = vi.fn((x: number, y: number, z: number, _yaw: number, _name?: string) => { (deps.controller.pos as unknown as Vector3).set(x, y, z); });
   const deps = {
     controller: { pos: new Vector3(0, 0, 0), yaw: 0, vel: new Vector3(), mode: 'ground', drainScale: 1 },
@@ -457,5 +459,73 @@ describe('a river boat for two (co-op, 2026-11-21)', () => {
     a.pinToBoat();
     const bow = a.boatSeats(b)[0];
     expect(Math.hypot(controller.pos.x - bow.x, controller.pos.z - bow.z)).toBeLessThan(0.01);
+  });
+});
+
+describe('Sir Bonesworth defends his throne (round 2 of the co-op playtest, 2026-11-21)', () => {
+  const inHall = (c: { pos: Vector3 }) => c.pos.set(CASTLE_HALL.x, 0, CASTLE_HALL.z);
+
+  it('rises off the throne as a real enemy in front of it, once, and is a heap of bones when beaten, then sits again', () => {
+    const { a, world, fight, boss, controller } = setup([]);
+    inHall(controller);
+    world.crown.keeper.ask(false);
+    a.challengeKeeper();
+    a.challengeKeeper();
+    expect(fight.spawnBoss).toHaveBeenCalledTimes(1);
+    const [kind, x, z] = (fight.spawnBoss.mock.calls[0] as unknown) as [string, number, number];
+    expect(kind).toBe('throne-keeper');
+    expect(Math.hypot(x - world.crown.seat.x, z - world.crown.seat.z)).toBeLessThan(2);
+    expect(world.crown.keeper.state).toBe('up');
+    expect(world.crown.fighter).toBe(boss);
+    expect(world.crown.rose).toHaveBeenCalled();
+    boss.alive = false;
+    a.update(0.1);
+    expect(world.crown.keeper.state).toBe('beaten');
+    a.update(5);
+    expect(fight.despawn).toHaveBeenCalledTimes(1);
+    expect(world.crown.keeper.state).toBe('seated');
+    expect(world.crown.fighter).toBeNull();
+  });
+
+  it('a fight everyone walked out of ends: he sits back down', () => {
+    const { a, world, fight, controller } = setup([]);
+    inHall(controller);
+    a.challengeKeeper();
+    controller.pos.set(0, 0, 0);
+    a.update(0.1);
+    expect(fight.despawn).toHaveBeenCalledTimes(1);
+    expect(world.crown.keeper.state).toBe('seated');
+  });
+
+  it('co-op: a guest asks the host, who raises him; the host\'s word moves the keeper on every screen', () => {
+    const { a, world, fight, controller, boss } = setup([]);
+    inHall(controller);
+    const sent: string[] = [];
+    a.onWorldEvent = (k, st) => { sent.push(`${k} ${st}`); };
+    a.guest = () => true;
+    a.challengeKeeper();
+    expect(fight.spawnBoss).not.toHaveBeenCalled();
+    expect(sent).toEqual(['keeper challenge']);
+    a.worldEvent('keeper', 'up', undefined, null);
+    expect(world.crown.keeper.state).toBe('up');
+    expect(world.crown.rose).toHaveBeenCalled();
+    // (His crown rides on the host's enemy as this screen has it.)
+    a.update(0.1);
+    expect(world.crown.fighter).toBe(boss);
+    a.worldEvent('keeper', 'beaten', undefined, null);
+    expect(world.crown.keeper.state).toBe('beaten');
+    a.worldEvent('keeper', 'seated', undefined, null);
+    expect(world.crown.keeper.state).toBe('seated');
+  });
+
+  it('the host raises him for a guest\'s challenge and tells everyone', () => {
+    const { a, fight, controller } = setup([]);
+    inHall(controller);
+    const sent: string[] = [];
+    a.onWorldEvent = (k, st) => { sent.push(`${k} ${st}`); };
+    a.guest = () => false;
+    a.worldEvent('keeper', 'challenge', undefined, null);
+    expect(fight.spawnBoss).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual(['keeper up']);
   });
 });

@@ -72,6 +72,7 @@ export const ITEM_LOOKS: Record<string, ItemLook> = {
   'tide-hook': { model: 'staff', size: 1.1, tint: 0x3ab8ff },
   // Charms and keys.
   'hollow-crown': { model: 'giant-crown', size: 0.45, tint: 0xb8a8ff },
+  'bonesworth-crown': { model: 'giant-crown', size: 0.4 },
   'grave-crown': { model: 'giant-crown', size: 0.5, tint: 0x9affb0 },
   'third-eye': { icon: 'eye', tint: 0x7affc0 },
   'signed-cup': { model: 'lean-cup', size: 0.45, glow: 0xb36bff },

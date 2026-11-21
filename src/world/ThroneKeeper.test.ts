@@ -1,70 +1,65 @@
 import { describe, expect, it } from 'vitest';
-import { ThroneKeeper } from './ThroneKeeper';
+import { ThroneKeeper, TAKE_IT } from './ThroneKeeper';
 
-// The castle hall's surprise (the playtest of 2026-11-14: "inside the castle there seems to be nothing ... add something
-// cool and interactive ... hilarious and funny ... the crown ... is not on anyone's head").
-describe('the skeleton keeping the throne', () => {
-  it('wears the crown and refuses twice, with different excuses, then gives the crown up on the third ask', () => {
+// The castle hall's keeper. 2026-11-14: "add something hilarious and funny ... the crown". 2026-11-21 (round 2 of the
+// co-op playtest): asked for the throne he rises and defends it ("You're gonna have to take it from me."), one hit
+// breaks him into bones and his crown drops as a real item, worn on the head.
+describe('Sir Bonesworth, keeper of the throne', () => {
+  it('rises to defend it the first time you ask, with his line', () => {
     const k = new ThroneKeeper();
-    expect(k.crown).toBe('keeper');
-    expect(k.prompt()).toMatch(/ask/i);
-    const a = k.ask();
-    const b = k.ask();
-    expect(a.give).toBe(false);
-    expect(b.give).toBe(false);
+    expect(k.state).toBe('seated');
+    expect(k.prompt(false)).toMatch(/ask/i);
+    const r = k.ask(false);
+    expect(r.fight).toBe(true);
+    expect(r.line).toBe(TAKE_IT);
+    expect(TAKE_IT).toBe("You're gonna have to take it from me.");
+    expect(k.state).toBe('up');
+    // (Already up: asking again starts nothing.)
+    expect(k.ask(false).fight).toBe(false);
+  });
+
+  it('wears his crown on his skull only while seated and you do not have it', () => {
+    const k = new ThroneKeeper();
+    expect(k.skullCrown(false)).toBe(true);
+    expect(k.skullCrown(true)).toBe(false);
+    k.ask(false);
+    expect(k.skullCrown(false)).toBe(false);
+  });
+
+  it('broken into bones, then back on his throne; with his crown in your bag he will not fight again', () => {
+    const k = new ThroneKeeper();
+    k.ask(false);
+    k.beaten();
+    expect(k.state).toBe('beaten');
+    k.seated();
+    expect(k.state).toBe('seated');
+    const r = k.ask(true);
+    expect(r.fight).toBe(false);
+    expect(r.line.length).toBeGreaterThan(0);
+  });
+
+  it('a fight left unfinished: he sits back down with his crown and can be asked again', () => {
+    const k = new ThroneKeeper();
+    k.ask(false);
+    k.seated();
+    expect(k.skullCrown(false)).toBe(true);
+    expect(k.ask(false).fight).toBe(true);
+  });
+
+  it('only a hero wearing his crown may sit, and the throne answers every sitting', () => {
+    const k = new ThroneKeeper();
+    expect(k.sit(false).ok).toBe(false);
+    expect(k.prompt(true)).toMatch(/sit/i);
+    const a = k.sit(true), b = k.sit(true);
+    expect(a.ok && b.ok).toBe(true);
     expect(a.line).not.toBe(b.line);
-    const c = k.ask();
-    expect(c.give).toBe(true);
-    expect(k.crown).toBe('hero');
-    expect(k.prompt()).toMatch(/sit/i);
   });
 
   it('keeps every line short enough to read at a glance', () => {
     const k = new ThroneKeeper();
-    const lines = [k.ask().line, k.ask().line, k.ask().line, k.sit().line];
-    k.leave();
-    lines.push(k.ask().line);
+    const lines = [k.ask(false).line, k.sit(false).line, k.sit(true).line];
+    k.seated();
+    lines.push(k.ask(true).line);
     for (const l of lines) expect(l.length).toBeLessThanOrEqual(80);
-  });
-
-  it('takes the crown back when you leave, and gives it up on the first ask after that', () => {
-    const k = new ThroneKeeper();
-    k.ask(); k.ask(); k.ask();
-    k.leave();
-    expect(k.crown).toBe('keeper');
-    expect(k.prompt()).toMatch(/ask/i);
-    expect(k.ask().give).toBe(true);
-  });
-
-  it('only lets a crowned hero sit, and the throne answers every sitting', () => {
-    const k = new ThroneKeeper();
-    expect(k.sit().ok).toBe(false);
-    k.ask(); k.ask(); k.ask();
-    expect(k.sit().ok).toBe(true);
-    expect(k.sit().ok).toBe(true);
-  });
-
-  it('sits bare while a friend wears the crown, and has it back once they leave the hall (co-op, 2026-11-21)', () => {
-    const k = new ThroneKeeper();
-    k.away();
-    expect(k.crown).toBe('friend');
-    expect(k.prompt()).toMatch(/ask/i);
-    expect(k.ask().line).toMatch(/friend/i);
-    expect(k.ask().give).toBe(false);
-    expect(k.sit().ok).toBe(false);
-    // (Leaving the hall yourself takes nothing back from your friend.)
-    k.leave();
-    expect(k.crown).toBe('friend');
-    k.back();
-    expect(k.crown).toBe('keeper');
-  });
-
-  it('never takes the crown off your own head for a friend', () => {
-    const k = new ThroneKeeper();
-    k.ask(); k.ask(); k.ask();
-    k.away();
-    expect(k.crown).toBe('hero');
-    k.back();
-    expect(k.crown).toBe('hero');
   });
 });

@@ -16,7 +16,13 @@ describe('the Moon Throne Hall inside the island castle', async () => {
   };
   const teleport = vi.fn();
   const reward = vi.fn();
-  const doors = buildCastleHall(api as never, teleport, reward, () => 3);
+  const link: { owns?: () => boolean; worn?: () => boolean; challenge?: () => void } = {};
+  let worn = false;
+  const challenge = vi.fn();
+  link.owns = () => worn;
+  link.worn = () => worn;
+  link.challenge = challenge;
+  const doors = buildCastleHall(api as never, teleport, reward, () => 3, undefined, link as never);
 
   it('is a realm of its own, indoors', () => {
     expect(REALMS).toContain(CASTLE_HALL);
@@ -52,27 +58,27 @@ describe('the Moon Throne Hall inside the island castle', async () => {
     expect(treads.at(-1)!.top).toBeCloseTo(3 - SINK.castle + CASTLE_DOOR.rise, 6);
   });
 
-  it('has a skeleton on the throne wearing the crown: asked three times, he throws it to you, and then you may sit (the playtest of 2026-11-14)', () => {
+  it('has Sir Bonesworth on the throne: asked, he rises to fight for it; with his crown on your head you may sit (2026-11-21)', () => {
     const throne = doors.find((d) => /throne/i.test(d.label() ?? ''))!;
     expect(throne.zone).toBe(CASTLE_HALL.id);
     expect(throne.label()).toMatch(/ask/i);
     throne.act();
-    throne.act();
-    expect(reward).toHaveBeenCalledWith('keeper', expect.any(String));
-    expect(reward).not.toHaveBeenCalledWith('crown', expect.any(String));
-    throne.act();
-    expect(reward).toHaveBeenCalledWith('crown', expect.any(String));
+    expect(reward).toHaveBeenCalledWith('keeper', "You're gonna have to take it from me.");
+    expect(challenge).toHaveBeenCalledTimes(1);
+    // (Risen and fighting: the throne asks nothing of you.)
+    expect(throne.label()).toBeNull();
+  });
+
+  it('lets a hero wearing his crown sit on the throne, and the throne answers', async () => {
+    const { buildCastleHall: build } = await import('./CastleHall');
+    worn = true;
+    const again = build(api as never, teleport, reward, () => 3, undefined, link as never);
+    const throne = again.find((d) => /throne/i.test(d.label() ?? ''))!;
     expect(throne.label()).toMatch(/sit/i);
     throne.act();
     expect(reward).toHaveBeenCalledWith('throne', expect.any(String));
     expect(throne.label()).toBeNull(); // spent for a while
-  });
-
-  it('gives the crown back to the skeleton when you leave', () => {
-    const out = doors.find((d) => d.zone === CASTLE_HALL.id && /leave/i.test(d.label() ?? ''))!;
-    out.act();
-    const throne = doors.find((d) => d.zone === CASTLE_HALL.id && d !== out && d.label() !== null && /ask|sit/i.test(d.label()!));
-    expect(throne?.label()).toMatch(/ask/i);
+    worn = false;
   });
 
   it('has a floor, walls and a vault, and its pillars stand solid', () => {

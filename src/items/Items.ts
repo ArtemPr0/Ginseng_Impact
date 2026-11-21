@@ -1,6 +1,6 @@
 import type { Element } from '../combat/Elements';
 
-export type ItemKind = 'weapon' | 'consumable' | 'material' | 'charm' | 'key';
+export type ItemKind = 'weapon' | 'consumable' | 'material' | 'charm' | 'key' | 'head';
 export type WeaponClass = 'sword' | 'greatsword' | 'staff' | 'bow';
 
 /** What each hero's weapon hand (roster `WeaponKind`, the same names) accepts: a greatsword hand also takes a sword. */
@@ -81,6 +81,8 @@ export const ITEMS: Record<string, ItemDef> = {
   'horned-glaive': { id: 'horned-glaive', name: 'Sovereign Glaive', kind: 'weapon', weaponClass: 'staff', desc: 'Two horns bound into one blade. +58 attack, Astral element.', value: 860, rarity: 4, atk: 58, element: 'astral', color: 0x8b3dff },
   'wyrm-fang-blade': { id: 'wyrm-fang-blade', name: 'Wyrm Fang', kind: 'weapon', weaponClass: 'sword', desc: 'A fang the length of a sword. +60 attack, Lunar element.', value: 900, rarity: 4, atk: 60, element: 'lunar', color: 0xdfe6ff },
   // Charms and keys
+  // Sir Bonesworth's own, off his skull (the playtest of 2026-11-21): worn in the head slot, it shows on the hero's head.
+  'bonesworth-crown': { id: 'bonesworth-crown', name: "Sir Bonesworth's Crown", kind: 'head', desc: 'Four hundred years on a skull. It itches. The throne knows it.', value: 5000, rarity: 4 },
   'hollow-crown': { id: 'hollow-crown', name: 'Hollow Crown', kind: 'charm', desc: 'The King\'s crown. All damage +30% while carried.', value: 1200, rarity: 4, dmgMult: 1.3 },
   'mist-blade': { id: 'mist-blade', name: 'Bittersweet Blade', kind: 'weapon', weaponClass: 'sword', desc: 'Yung Lune\'s blade, for going into the mist. It hums when it is quiet.', value: 300, rarity: 4, atk: 150, element: 'astral' },
   'lost-sound': { id: 'lost-sound', name: 'The Lost Sound', kind: 'key', desc: 'A hum in a glass of mist. The kingdom has been quiet without it.', value: 0, rarity: 4 },

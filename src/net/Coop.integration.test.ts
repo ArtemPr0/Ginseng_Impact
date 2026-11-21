@@ -218,16 +218,14 @@ describe('co-op over the wire', () => {
     expect(worlds[0].dreams.get(1)).toBeUndefined();
   });
 
-  it('puts the crown back on the keeper and Croak down where they stood when the friend who had them leaves', () => {
+  it('puts Croak down where they stood when the friend who had him leaves', () => {
     const { worlds, games, run, sessions } = party(2);
     worlds[1].me.x = 12; worlds[1].me.z = 9;
-    games[1].worldEvent('crown', 'hero');
     games[1].worldEvent('croak', 'bagged');
     run(400);
     sessions[1].leave();
     run(3000);
     for (const w of [worlds[0], worlds[2]]) {
-      expect(w.wevs).toContain('1 crown keeper');
       expect(w.wevs.find((e) => e.startsWith('1 croak out'))).toMatch(/^1 croak out 12,0,9,0$/);
     }
   });

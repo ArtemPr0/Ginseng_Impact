@@ -352,4 +352,25 @@ describe('Inventory — snapshot and restore', () => {
     // And it snapshots back as single entries.
     expect(inv.snapshot().entries.filter((e) => e.itemId === 'lunar-charm')).toEqual([{ itemId: 'lunar-charm', count: 1, charmOf: 'knight' }, { itemId: 'lunar-charm', count: 1 }]);
   });
+
+  it('wears Sir Bonesworth\'s crown in a head slot, one per hero, kept through a save, never sold off the head (2026-11-21)', () => {
+    expect(ITEMS['bonesworth-crown']).toMatchObject({ kind: 'head', value: 5000 });
+    const inv = new Inventory();
+    const a = inv.add('bonesworth-crown', 1);
+    const b = inv.add('bonesworth-crown', 1);
+    expect(a).not.toBe(b);
+    expect(inv.equipHead(a, 'knight')).toBe(true);
+    expect(inv.headOf('knight')?.uid).toBe(a);
+    expect(inv.sell(a)).toBe(0);
+    // (Another crown on the same head takes the first one's place; a sword is no hat.)
+    expect(inv.equipHead(b, 'knight')).toBe(true);
+    expect(inv.headOf('knight')?.uid).toBe(b);
+    expect(inv.equipHead(inv.add('travelers-blade', 1), 'knight')).toBe(false);
+    const again = new Inventory();
+    again.restore(inv.snapshot());
+    expect(again.headOf('knight')?.itemId).toBe('bonesworth-crown');
+    again.unequipHead('knight');
+    expect(again.headOf('knight')).toBeNull();
+    expect(again.count('bonesworth-crown')).toBe(2);
+  });
 });
