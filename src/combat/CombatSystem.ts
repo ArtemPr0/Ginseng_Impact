@@ -1,5 +1,6 @@
+import { allyThrowable, armBlow, bossPhase, canSeize, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
 import { summonKind } from './summon';
-import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Object3D } from 'three';
+import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Material, type Object3D } from 'three';
 import { CoinStreak, Hype, isOverkill } from '../game/Hype';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Audio } from '../audio/Audio';
@@ -31,9 +32,13 @@ import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type M
 import { AttackTokens } from './EnemyBrain';
 import {
   BODY_REACH, BREATH_HALF, coneReach, CONTACT_REACH, GLARE_RADIUS, GRAB_HALF, HANDOFF, landing, landingWarn, MELEE_HALF, meleeReach, PUNCH_HALF, ROAR_REACH,
-  INK_HALF, ROOTS_RADIUS, SHOT_RADIUS, slamRadius, TENTACLE_RADIUS, WHIRL_REACH, SNOW_PATCHES, SNOW_RADIUS, SWEEP_HALF, WARN_COLOR, warnCount, WEBDROP_RADIUS, warnSpec,
+  ERUPT_RADIUS, GROVE_RADIUS, INK_HALF, LASH_HALF, ROOTS_RADIUS, SHOT_RADIUS, slamRadius, TENTACLE_RADIUS, WHIRL_REACH, SNOW_PATCHES, SNOW_RADIUS, SWEEP_HALF, WARN_COLOR, warnCount, WEBDROP_RADIUS, warnSpec,
   type WarnShape, type WarnSpec,
 } from './Warnings';
+import { GROVE_TRUNK, groveClear, groveToss } from './Grove';
+import { Chain } from './Fabrik';
+import { LASH, whipPose } from './Lash';
+import { armSource, glowing, TentacleArm } from '../render/TentacleArm';
 import { chainTo, steer, type Homing, type NearestQuarry } from './Homing';
 import { LootField, rollDrops, type Drop, type SharedPickup } from './Loot';
 import { dressLoot } from './LootLooks';
@@ -148,6 +153,9 @@ export interface CombatAlly {
   mend?(share: number): void;
   /** Takes the blow's attack itself (another player: their own game works out the damage); true if it landed. */
   blow?(atk: number, element: Element | null, by: string, from: { x: number; z: number }): boolean;
+  /** Another player's slot (co-op), and their seizing by a boss (Big Gerald): their own game holds and throws them. */
+  slot?: number;
+  seize?(e: Enemy, phase: number): void;
 }
 
 /**
@@ -239,6 +247,8 @@ export interface CombatDeps {
   rnd?: () => number;
   /** The companions following the hero: the enemies fight them too (main passes its list). */
   allies?: () => ReadonlyArray<CombatAlly>;
+  /** Host: tell a guest their boss's grip let go (a friend's rescue). */
+  unseize?: (slot: number) => void;
   /** A hired soldier still standing who can come and get a fallen hero up (2026-11-21). */
   medic?: () => boolean;
   /** A blow breaks the world there (World.breakables): returns how many things it broke. */
@@ -291,6 +301,15 @@ const STAGGER_SHARE = 0.08;
 const STAGGER_EVERY = 14;
 /** How many summoned mobs one caster keeps at a time. */
 const SUMMON_CAP = 4;
+/** Seconds the Warden's grove trees stand before they sink away. */
+const GROVE_STAND = 6;
+/** Big Gerald's floor arms: how long each stands out of the ground (m). */
+const FLOOR_ARM = 4.5;
+/** The drowned church (Sunken City) he throws at when enraged. */
+const GERALD_CHURCH = { x: -1000, z: -116 };
+/** The Warden's whip branches: how many bones each is skinned to, and how long. */
+const WHIP_BONES = 12;
+const WHIP_LENGTH = 6;
 let thrownCup: GLTF | null = null;
 void loadModel('lean-cup').then((g) => { thrownCup = g; });
 /**
@@ -491,6 +510,14 @@ export class CombatSystem {
   private poisonTick = 0;
   /** A giant's grab: who holds the hero and for how long so far. */
   private grab: { e: Enemy; t: number } | null = null;
+  /** Big Gerald's grip on the hero (lifted, swung, thrown: Gerald.ts), and each of his grips on a friend (host). */
+  private seized: { e: Enemy; t: number; start: { x: number; y: number; z: number }; phase: number } | null = null;
+  private readonly grips = new Map<Enemy, Seize>();
+  private readonly allySeized = new Map<number, { e: Enemy; t: number }>();
+  /** Host: when each friend was last thrown (Gerald.THROW_GRACE). */
+  private readonly allyThrown = new Map<number, number>();
+  /** Seconds the thrown hero still breaks through what they fly into. */
+  private hurled = 0;
   /**
    * Purple puddles of spilled lean, and how long the slow lasts: a cup's puddle slows the hero standing in it
    * (Sizzlin' Slowness); one the moonsap cyclone splashed slows the mobs that wade in instead.
@@ -1005,6 +1032,9 @@ export class CombatSystem {
     this.ink.update(dt);
     this.updateWhirls(dt);
     this.updateFrogs(dt);
+    this.updateGroveTrees(dt);
+    this.updateWhips(dt);
+    this.updateFloorArms(dt);
     this.clock += dt;
     this.streak.update(dt);
     // The lock lets go of a target that fell or is too far to matter (despawn lets go of one that left the world).
@@ -1083,13 +1113,15 @@ export class CombatSystem {
         this.grab = null;
         // Thrown about twelve metres the way the giant faces.
         this.shove(fx, fz, 16, 9.5, true);
-        c.flung = 1.5;
+        c.flung = Math.max(c.flung, 1.5);
         this.iframes = 0;
         if (e.alive) this.damagePlayer(e.def.atk * 1.2, e.def.element, e.def.kind);
         this.d.onShake?.(0.7);
         this.d.audio.roar();
       }
     }
+    // In Big Gerald's arm: lifted, swung round him, thrown (enraged: at the church); through what the hero flies into.
+    this.updateSeized(dt);
     // Puddles of lean: standing in one keeps you slowed (and the world tilts); they shrink away after a while.
     this.voiceClock = Math.max(0, this.voiceClock - dt);
     this.slowLeft = Math.max(0, this.slowLeft - dt);
@@ -2203,6 +2235,60 @@ export class CombatSystem {
         this.d.audio.swing(false);
         break;
       }
+      case 'seize': {
+        // Big Gerald reaches for whom he fights: whoever stands in the disc when the arm closes is seized (Gerald.ts).
+        const tx = t.x, tz = t.z;
+        const ty = this.d.world.heightAt(tx, tz, t.y + 1);
+        const p = new Vector3(tx, ty, tz);
+        e.octo?.slamAt(tx, ty + 1, tz, 0.25);
+        this.d.audio.swing(true);
+        this.strikeLater(0.35, 'disc', SEIZE_RADIUS + BODY_REACH, WARN_COLOR.hold, p, () => {
+          if (!e.alive) return false;
+          const grip = this.gripOf(e);
+          if (!grip.canGrab()) return false;
+          const phase = bossPhase(hpShare(e));
+          this.fx.shock(p, color, SEIZE_RADIUS * 1.6, 0.35);
+          // (Never again in mid-flight from his last throw: they land first.)
+          const me = { seized: !!this.seized, grabbed: !!this.grab, downed: !!this.downed, hurled: this.hurled, flung: c.flung, iframes: this.iframes };
+          if (canSeize(me) && !rolling(c) && Math.hypot(c.pos.x - tx, c.pos.z - tz) < SEIZE_RADIUS + BODY_REACH) {
+            this.seizeBy(e, phase);
+            this.damagePlayer(e.def.atk * 0.3, e.def.element, e.def.kind);
+            return true;
+          }
+          for (const a of this.d.allies?.() ?? []) {
+            if (a.slot === undefined || !a.seize || a.hp <= 0 || this.allySeized.has(a.slot) || !allyThrowable(this.allyThrown.get(a.slot), this.time)) continue;
+            if (Math.hypot(a.pos.x - tx, a.pos.z - tz) >= SEIZE_RADIUS + BODY_REACH) continue;
+            a.seize(e, phase);
+            a.blow?.(e.def.atk * 0.3, e.def.element, e.def.kind, e.pos);
+            grip.grab(0);
+            this.allySeized.set(a.slot, { e, t: 0 });
+            return true;
+          }
+          return false;
+        });
+        break;
+      }
+      case 'erupt': {
+        // From his second phase: arms burst up from the floor round whom he fights (a disc under each), toss and sink.
+        for (let k = 0; k < warnCount('erupt'); k++) {
+          const at = landing('erupt', t, k);
+          const p = new Vector3(at.x, this.d.world.heightAt(at.x, at.z, t.y + 1), at.z);
+          this.strikeLater(0.6 + k * 0.1, 'disc', ERUPT_RADIUS + BODY_REACH, WARN_COLOR.blow, p, () => {
+            if (!e.alive) return false;
+            this.burstArm(p);
+            this.fx.dust(p, 2.6);
+            this.fx.sparks(_v.set(p.x, p.y + 0.4, p.z), UP, 18, 0xbff4ff, 8, 1);
+            this.d.onShake?.(0.4);
+            this.d.audio.stomp();
+            const hit = this.strike(e, 0.9, (x, z) => Math.hypot(x - p.x, z - p.z) < ERUPT_RADIUS + BODY_REACH);
+            if (hit && !this.isDown && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < ERUPT_RADIUS + BODY_REACH) {
+              const [dx, dz] = groveToss(c.pos, p, e.pos);
+              this.shove(dx, dz, 4, 10, true);
+            }
+          });
+        }
+        break;
+      }
       case 'tentacle': {
         // An arm rises over its mark through the wind-up (OctopusBody), hangs there a beat, and comes down where they
         // stood: the water bursts white, the ground shakes, the fight freezes for a blink.
@@ -2345,6 +2431,45 @@ export class CombatSystem {
           this.d.audio.stomp();
           this.strike(e, 1.2, (x, z, _y, hero) => Math.hypot(x - tx, z - tz) < ROOTS_RADIUS && (!hero || c.mode === 'ground'));
         });
+        break;
+      }
+      case 'lash': {
+        // Whip branches burst out of the ground along the lane it warned, rear back and crack down it (round 2 of the
+        // co-op playtest, 2026-11-21): the blow lands on the crack, on everyone in the lane, and throws them on down it.
+        const range = coneReach(e.def, 'lash', e.currentAttack?.range ?? 15);
+        const yaw = Math.atan2(t.z - e.pos.z, t.x - e.pos.x);
+        const dir = { x: Math.cos(yaw), z: Math.sin(yaw) };
+        const r0 = e.def.bodyRadius * sc;
+        for (let k = 0; k < 3; k++) {
+          const d = r0 + (range - r0) * (0.22 + 0.27 * k);
+          const x = e.pos.x + dir.x * d, z = e.pos.z + dir.z * d;
+          this.whips.push({ e, at: new Vector3(x, this.d.world.heightAt(x, z, t.y + 1), z), from: { x: e.pos.x, z: e.pos.z }, dir, t: -k * 0.06, yaw, range, blow: k === 0, arm: this.whipArm() });
+        }
+        this.d.audio.swing(true);
+        break;
+      }
+      case 'grove': {
+        // Trees burst up out of the ground round its mark, each where its disc warned: a hit and a toss into the air,
+        // and the tree stands there a while (round 2 of the co-op playtest, 2026-11-21).
+        for (let k = 0; k < warnCount('grove'); k++) {
+          const l = landing('grove', t, k);
+          const p = new Vector3(l.x, this.d.world.heightAt(l.x, l.z, t.y + 1), l.z);
+          this.strikeLater(0.55 + k * 0.12, 'disc', GROVE_RADIUS + BODY_REACH, WARN_COLOR.blow, p, () => {
+            if (!e.alive) return false;
+            this.burstTree(p);
+            this.fx.dust(p, 2.2);
+            this.fx.sparks(_v.set(p.x, p.y + 0.4, p.z), UP, 14, color, 7, 1.0);
+            this.d.audio.stomp();
+            this.d.onShake?.(0.25);
+            const c = this.d.controller;
+            const hitHero = Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < GROVE_RADIUS + BODY_REACH && c.pos.y - p.y < 2.5;
+            this.strike(e, 1.0, (x, z, y) => Math.hypot(x - p.x, z - p.z) < GROVE_RADIUS + BODY_REACH && y - p.y < 2.5);
+            // Tossed up and off the trunk's way.
+            // (Right over the trunk: thrown away from the Warden, never straight up to land on the tree's top.)
+            if (hitHero && !this.isDown) { const [dx, dz] = groveToss(c.pos, p, e.pos); this.shove(dx, dz, 5, 11, true); }
+          });
+        }
+        this.d.audio.roar();
         break;
       }
       case 'sweep': {
@@ -2976,6 +3101,7 @@ export class CombatSystem {
    */
   private hitEnemy(e: Enemy, atk: number, mult: number, element: Element | null, knockback: number, hitStop: number, o: HitOpts = {}): void {
     const c = this.d.controller;
+    if (this.grips.has(e) && !o.dot && !o.companion) this.rescueHit(e, c.pos);
     const dot = o.dot ?? false;
     const own = !dot && !o.companion;
     const heavy = !dot && (o.heavy ?? hitStop >= 0.08);
@@ -3639,6 +3765,8 @@ export class CombatSystem {
     const warned = this.windups.get(e.id);
     if (warned) { for (const w of warned) this.fx.endTelegraph(w.id); this.windups.delete(e.id); }
     if (this.grab?.e === e) this.grab = null;
+    if (this.seized?.e === e) this.letGo();
+    this.dropGrips(e);
     if (this.lockTarget === e) this.lockTarget = null;
     for (const o of this.enemies) if (o.brawlTarget === e) o.brawlTarget = null;
   }
@@ -3738,7 +3866,119 @@ export class CombatSystem {
 
   /** True while a giant holds the hero (no moving until thrown). */
   get held(): boolean {
-    return this.grab !== null;
+    return this.grab !== null || this.seized !== null;
+  }
+
+  private updateSeized(dt: number): void {
+    const c = this.d.controller;
+    for (const g of this.grips.values()) g.update(dt);
+    // (Host: the friends he holds, for his arm to keep hold of; their own game throws them.)
+    for (const [slot, h] of this.allySeized) {
+      h.t += dt;
+      const a = this.d.allies?.().find((x) => x.slot === slot);
+      if (!a || !h.e.alive || h.t > HOLD_TIME + 0.4) {
+        if (h.t > HOLD_TIME + 0.4) this.allyThrown.set(slot, this.time);
+        this.allySeized.delete(slot); h.e.holding = null; if (h.e.alive) this.gripOf(h.e).release(); continue;
+      }
+      h.e.holding = { x: a.pos.x, y: a.pos.y + 1, z: a.pos.z };
+    }
+    const s = this.seized;
+    if (s) {
+      s.t += dt;
+      const e = s.e;
+      if (!e.alive || this.downed) { this.letGo(); return; }
+      const p = holdAt(e.pos, s.start, s.t);
+      c.pos.x = p.x; c.pos.y = p.y; c.pos.z = p.z;
+      c.vel.x = c.vel.y = c.vel.z = 0;
+      c.mode = 'air';
+      c.flungGravity = 1;
+      e.holding = { x: p.x, y: p.y + 1, z: p.z };
+      if (s.t >= HOLD_TIME) {
+        const [dx, dz] = throwDir(e.pos, p, s.phase, GERALD_CHURCH);
+        e.holding = null;
+        this.gripOf(e).release();
+        this.seized = null;
+        this.shove(dx, dz, 18, 7, true);
+        c.flung = Math.max(c.flung, 1.5);
+        this.hurled = 1.6;
+        this.iframes = 0;
+        this.damagePlayer(e.def.atk * 1.1, e.def.element, e.def.kind);
+        this.d.onShake?.(0.8);
+        this.d.audio.roar();
+      }
+      return;
+    }
+    // Thrown: whatever house or wall the hero flies into breaks (CarrySystem's punch), and the hero takes the blow.
+    if (this.hurled > 0) {
+      this.hurled -= dt;
+      const sp = Math.hypot(c.vel.x, c.vel.z);
+      if (sp < 4 || c.mode !== 'air') { this.hurled = 0; return; }
+      const r = this.d.impact?.(c.pos.x, c.pos.y + 1, c.pos.z, 1.3, c.vel.x / sp, c.vel.z / sp) ?? 'none';
+      if (r !== 'none') {
+        this.fx.dust(_v.set(c.pos.x, c.pos.y + 1, c.pos.z), 3);
+        this.d.onShake?.(0.9);
+        this.d.audio.stomp();
+        if (r === 'stop') { this.hurled = 0; c.vel.x *= -0.2; c.vel.z *= -0.2; }
+      }
+    }
+  }
+
+  /** Big Gerald's grip on `e`'s arm (one per boss). */
+  private gripOf(e: Enemy): Seize {
+    let g = this.grips.get(e);
+    if (!g) { g = new Seize(); this.grips.set(e, g); }
+    return g;
+  }
+
+  /** Seized by `e` (the host's word, on a guest; or our own): lifted, swung round him, then thrown. */
+  seizeBy(e: Enemy, phase: number): void {
+    const c = this.d.controller;
+    if (this.seized || this.downed) return;
+    this.grab = null;
+    this.carry.drop();
+    this.seized = { e, t: 0, start: { x: c.pos.x, y: c.pos.y, z: c.pos.z }, phase };
+    this.gripOf(e).grab(0);
+    this.d.hud.announce('Seized! Hit the arm to break free', { priority: 1 });
+    this.d.audio.roar();
+  }
+
+  /** Every grip of `e` (every boss's when none) let go: friends held are told, its arm holds nothing (a despawn, a wipe). */
+  private dropGrips(e?: Enemy): void {
+    for (const [slot, h] of this.allySeized) {
+      if (e && h.e !== e) continue;
+      this.allySeized.delete(slot);
+      h.e.holding = null;
+      this.d.unseize?.(slot);
+    }
+    if (e) this.grips.delete(e); else this.grips.clear();
+  }
+
+  /** Let go of the hero (a rescue, a down, a reset): they drop where they are. */
+  letGo(): void {
+    if (!this.seized) return;
+    const c = this.d.controller;
+    this.seized.e.holding = null;
+    this.gripOf(this.seized.e).release();
+    this.seized = null;
+    c.mode = 'air';
+    c.vel.x = c.vel.z = 0;
+    c.vel.y = 0;
+  }
+
+  /** A blow on Big Gerald from `from`: on the arm holding someone near there, three of them make it let go. */
+  private rescueHit(e: Enemy, from: { x: number; z: number }): void {
+    const s = this.seized;
+    const c = this.d.controller;
+    if (s && s.e === e && armBlow(c.pos, from, false)) {
+      if (this.gripOf(e).armHit()) { this.letGo(); this.d.hud.announce('Free!', { priority: 1 }); }
+      return;
+    }
+    for (const [slot, h] of this.allySeized) {
+      if (h.e !== e) continue;
+      const a = this.d.allies?.().find((x) => x.slot === slot);
+      if (!a || !armBlow(a.pos, from, false)) continue;
+      if (this.gripOf(e).armHit()) { this.allySeized.delete(slot); e.holding = null; this.d.unseize?.(slot); }
+    }
   }
 
   private damagePlayer(atk: number, _element: Element | null, by = 'hazard'): void {
@@ -3773,7 +4013,7 @@ export class CombatSystem {
     this.heavy = null;
     this.heavyCharge = 0;
     this.burstCast = null;
-    this.grab = null;
+    this.grab = null; this.letGo(); this.hurled = 0;
     this.carry.drop();
     for (const cb of this.combos.values()) { cb.swinging = false; cb.swingTime = 0; }
     this.iframes = this.downed.hold + 1;
@@ -3823,7 +4063,7 @@ export class CombatSystem {
       this.delayed.length = 0;
       for (const j of tidy) j.fn();
       this.mireLeft = 0;
-      this.grab = null;
+      this.grab = null; this.letGo(); this.hurled = 0; this.dropGrips();
       this.poisonLeft = 0;
       this.slowLeft = 0;
       this.webLeft = 0;
@@ -3858,6 +4098,8 @@ export class CombatSystem {
   /** Host: a guest's blow on one of its mobs (`by`: the guest's slot), resolved as if it landed here. */
   netHit(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, element: Element | null, heavy: boolean, crit: boolean, by: number, at: Vector3): void {
     if (!e.alive || e.rival >= 0) return;
+    const hitter = this.grips.has(e) ? this.d.allies?.().find((a) => a.slot === by) : undefined;
+    if (hitter) this.rescueHit(e, hitter.pos);
     e.aura = applyElement(e.aura, element).aura;
     const hpBefore = e.hp;
     const died = e.takeDamage(dmg, kb, strength);
@@ -3948,6 +4190,122 @@ export class CombatSystem {
     f.pinned = this.time;
   }
 
+  /** The Warden's lash: its whips in the ground, each `t` s since it burst up (the first one strikes for the lash). */
+  private readonly whips: Array<{ e: Enemy; at: Vector3; from: { x: number; z: number }; dir: { x: number; z: number }; t: number; yaw: number; range: number; blow: boolean; arm: TentacleArm | null; chain?: Chain }> = [];
+  private readonly whipPool: TentacleArm[] = [];
+  private whipMat: Material | Material[] | null = null;
+  private readonly floorArms: Array<{ arm: TentacleArm; at: Vector3; t: number; chain: Chain; spin: number }> = [];
+  private readonly floorPool: TentacleArm[] = [];
+
+  /** A whip branch skinned to a chain (one from the pool, or a new one once the model has loaded; null before). */
+  /** Big Gerald's arm bursting up from the floor at `p` (his erupt): rises, writhes a moment, sinks back. */
+  private burstArm(p: Vector3): void {
+    let arm = this.floorPool.pop() ?? null;
+    if (!arm) {
+      const model = this.d.model?.('gerald-tentacle');
+      const src = model ? armSource(model) : null;
+      if (!src) return;
+      arm = new TentacleArm(src.geometry, src.material, 8, FLOOR_ARM);
+    }
+    this.d.scene.add(arm.object);
+    this.floorArms.push({ arm, at: p.clone(), t: 0, chain: Chain.straight({ x: p.x, y: p.y - FLOOR_ARM, z: p.z }, { x: 0, y: 1, z: 0 }, 8, FLOOR_ARM), spin: Math.random() * Math.PI * 2 });
+  }
+
+  private updateFloorArms(dt: number): void {
+    for (let i = this.floorArms.length - 1; i >= 0; i--) {
+      const f = this.floorArms[i];
+      f.t += dt;
+      // Up out of the ground in 0.2 s, writhing for a second, then back down in half a second.
+      const up = Math.min(1, f.t / 0.2) * Math.min(1, Math.max(0, (1.7 - f.t) / 0.5));
+      const c = f.chain, n = c.x.length - 1, seg = FLOOR_ARM / n;
+      for (let k = 0; k <= n; k++) {
+        const h = k / n;
+        const bend = h * h * (0.9 + 0.4 * Math.sin(f.t * 7 + k * 0.6));
+        c.x[k] = f.at.x + Math.cos(f.spin) * bend * 1.6;
+        c.z[k] = f.at.z + Math.sin(f.spin) * bend * 1.6;
+        c.y[k] = f.at.y - FLOOR_ARM * (1 - up) + k * seg * (1 - bend * 0.25);
+      }
+      f.arm.pose(c);
+      if (f.t < 1.7) continue;
+      f.arm.object.removeFromParent();
+      this.floorPool.push(f.arm);
+      this.floorArms.splice(i, 1);
+    }
+  }
+
+  private whipArm(): TentacleArm | null {
+    const pooled = this.whipPool.pop();
+    if (pooled) return pooled;
+    const model = this.d.model?.('whip-branch');
+    const src = model ? armSource(model) : null;
+    if (!src) return null;
+    // (Its bark's blue cracks faintly aglow: black wood reads as nothing at night.)
+    this.whipMat ??= glowing(src.material, 0x2f5cd8, 0.45);
+    return new TentacleArm(src.geometry, this.whipMat, WHIP_BONES, WHIP_LENGTH);
+  }
+
+  private updateWhips(dt: number): void {
+    const c = this.d.controller;
+    for (let i = this.whips.length - 1; i >= 0; i--) {
+      const w = this.whips[i];
+      w.t += dt;
+      if (w.t < 0) continue;
+      if (w.arm && !w.arm.object.parent) this.d.scene.add(w.arm.object);
+      if (w.blow && w.t >= LASH.crack) {
+        w.blow = false;
+        if (w.e.alive) {
+          // (The lane it warned, from where it stood then: a step or a knock since must not move it.)
+          const lane = (x: number, z: number): boolean => inCone(w.from, w.yaw, { x, z }, w.range, LASH_HALF);
+          const inLane = lane(c.pos.x, c.pos.z);
+          this.strike(w.e, 1.1, (x, z) => lane(x, z));
+          if (inLane && !this.isDown) this.shove(w.dir.x, w.dir.z, 7, 6, true);
+          this.d.onShake?.(0.3);
+          this.d.audio.stomp();
+        }
+      }
+      for (const k of [0.35, 0.7]) if (w.t >= LASH.crack && w.t - dt < LASH.crack) this.fx.dust(_v.set(w.at.x + w.dir.x * WHIP_LENGTH * k, w.at.y, w.at.z + w.dir.z * WHIP_LENGTH * k), 1.4);
+      // (Lies there a while, then sinks back into the ground.)
+      const sink = Math.max(0, w.t - LASH.crack - LASH.lie) * 4;
+      if (w.arm) {
+        w.chain ??= new Chain(WHIP_BONES);
+        whipPose(w.chain, { x: w.at.x, y: w.at.y - sink, z: w.at.z }, w.dir, WHIP_LENGTH, w.t);
+        w.arm.pose(w.chain);
+      }
+      if (sink < 2.5 && w.e.alive) continue;
+      if (w.arm) { w.arm.object.removeFromParent(); this.whipPool.push(w.arm); }
+      this.whips.splice(i, 1);
+    }
+  }
+
+  /** The Warden's grove: trees that burst up (grown in a quarter second), stand GROVE_STAND s as solid trunks, sink away. */
+  private readonly groveTrees: Array<{ obj: Group; to: number; t: number; remove?: () => void }> = [];
+
+  private burstTree(p: Vector3): void {
+    const tree = this.d.sprout?.(['gnarled-tree', 'dead-forest-tree']);
+    if (!tree) return;
+    tree.object.position.copy(p);
+    tree.object.rotation.y = Math.random() * Math.PI * 2;
+    tree.object.scale.setScalar(0.01);
+    this.d.scene.add(tree.object);
+    this.groveTrees.push({ obj: tree.object, to: tree.scale, t: 0 });
+  }
+
+  private updateGroveTrees(dt: number): void {
+    for (let i = this.groveTrees.length - 1; i >= 0; i--) {
+      const g = this.groveTrees[i];
+      g.t += dt;
+      const up = Math.min(1, g.t / 0.25), down = Math.max(0, Math.min(1, (GROVE_STAND - g.t) / 0.8));
+      g.obj.scale.setScalar(Math.max(0.01, g.to * (1 - (1 - up) ** 3) * (0.3 + 0.7 * down)));
+      g.obj.position.y -= down < 1 ? dt * 2.5 : 0;
+      // (Solid only once nobody stands where it grew: a trunk rising under the hero would stand them on its top.)
+      if (!g.remove && g.t < GROVE_STAND - 0.8 && groveClear(g.obj.position, this.d.controller.pos, this.allies)) g.remove = this.d.solid?.(g.obj.position.x, g.obj.position.z, GROVE_TRUNK, g.obj.position.y + 4) ?? (() => undefined);
+      if (g.t < GROVE_STAND) continue;
+      g.remove?.();
+      g.obj.removeFromParent();
+      this.groveTrees.splice(i, 1);
+    }
+  }
+
   /** A thrown frog that has lain where it landed a while hops back to its spot (with a puff), mended. */
   private updateFrogs(dt: number): void {
     for (let i = 0; i < this.frogs.length; i++) {
@@ -4025,7 +4383,7 @@ export class CombatSystem {
     this.netHeld = false;
     this.hurt = null;
     this.iframes = iframes;
-    this.poisonLeft = 0; this.slowLeft = 0; this.webLeft = 0; this.grab = null; this.mireLeft = 0;
+    this.poisonLeft = 0; this.slowLeft = 0; this.webLeft = 0; this.grab = null; this.letGo(); this.hurled = 0; this.mireLeft = 0;
     if (at) {
       const c = this.d.controller;
       c.pos = { x: at.x, y: at.y, z: at.z };
@@ -4053,7 +4411,7 @@ export class CombatSystem {
     this.enemies.push(...keep);
     for (const p of this.projectiles.filter((q) => q.owner === 'enemy')) this.removeProjectile(p);
     this.lockTarget = null;
-    this.grab = null;
+    this.grab = null; this.letGo(); this.hurled = 0; this.dropGrips();
   }
 
   restoreMobs(): void {

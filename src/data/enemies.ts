@@ -19,9 +19,13 @@ export type OrbitModel = 'gem' | 'lean-cup' | 'barrel';
 /** How a circling thing flies when thrown: a gem, a double cup, or the model itself tumbling (a barrel). */
 export const ORBIT_SHOT: Record<OrbitModel, 'gem' | 'cup' | 'prop'> = { gem: 'gem', 'lean-cup': 'cup', barrel: 'prop' };
 
-export type BossAttackKind = 'slam' | 'boulder' | 'roar' | 'volley' | 'summon' | 'blink' | 'roots' | 'sweep' | 'breath' | 'charge' | 'bite' | 'logthrow' | 'punch' | 'grab' | 'cupmortar' | 'cupvolley' | 'snowstorm' | 'web' | 'webdrop' | 'hop' | 'kaleido' | 'eyebeam' | 'mirror' | 'glare' | 'thorns' | 'rainbow' | 'diamond' | 'tentacle' | 'ink' | 'whirlpool';
+export type BossAttackKind = 'slam' | 'boulder' | 'roar' | 'volley' | 'summon' | 'blink' | 'roots' | 'sweep' | 'breath' | 'charge' | 'bite' | 'logthrow' | 'punch' | 'grab' | 'cupmortar' | 'cupvolley' | 'snowstorm' | 'web' | 'webdrop' | 'hop' | 'kaleido' | 'eyebeam' | 'mirror' | 'glare' | 'thorns' | 'rainbow' | 'diamond' | 'tentacle' | 'ink' | 'whirlpool' | 'grove' | 'lash' | 'seize' | 'erupt';
 
-export interface BossAttack { kind: BossAttackKind; range: number; windup: number; recover: number; weight: number }
+export interface BossAttack {
+  kind: BossAttackKind; range: number; windup: number; recover: number; weight: number;
+  /** The fight phase (by health, thirds: combat/Gerald.bossPhase) from which it is used; 1 when unset. */
+  from?: 1 | 2 | 3;
+}
 
 export interface DropEntry { itemId: string; chance: number }
 
@@ -61,6 +65,10 @@ export interface EnemyDef {
   neutral?: boolean;
   /** Never fights back; still dies when hit (decorative flyers you can shoot). */
   passive?: boolean;
+  /** Its arms: this model, eight of it skinned to bone chains round its body (Big Gerald reborn: render/GeraldArms.ts). */
+  arms?: string;
+  /** Never leaves this disc (the Lake Lurker's pond): it goes along the edge instead. */
+  keepIn?: { x: number; z: number; r: number };
   /** A thing to play with, not a creature (the Pit's frogs): whirled and thrown, never eaten by a black hole. */
   prop?: boolean;
   /** Wings that beat (a clip-less flyer): the root bone of each wing, how far (radians) and how often (Hz). */
@@ -353,7 +361,8 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   warden: {
     kind: 'warden', stomp: true, name: 'The Antlered Warden', title: 'Who Wades the Great River', maxHp: 9000, def: 90, atk: 170, speed: 2.6, element: 'rot', hover: 0, bodyRadius: 1.8, height: 6.5, boss: true, leash: 26,
     brain: { aggroRange: 20, attackRange: 6, windup: 1.0, recover: 1.6, attackCooldown: 1.0 }, respawn: 300, shards: [220, 320],
-    attacks: [{ kind: 'roots', range: 16, windup: 1.1, recover: 1.6, weight: 3 }, { kind: 'sweep', range: 7, windup: 0.9, recover: 1.4, weight: 3 }, { kind: 'slam', range: 6, windup: 1.0, recover: 1.5, weight: 2 }],
+    // Round 2 of the co-op playtest (2026-11-21): trees burst up round you (grove) and branches whip along a line (lash).
+    attacks: [{ kind: 'roots', range: 16, windup: 1.1, recover: 1.6, weight: 2 }, { kind: 'grove', range: 18, windup: 1.0, recover: 1.5, weight: 3 }, { kind: 'sweep', range: 7, windup: 0.9, recover: 1.4, weight: 3 }, { kind: 'slam', range: 6, windup: 1.0, recover: 1.5, weight: 2 }, { kind: 'lash', range: 15, windup: 1.0, recover: 1.4, weight: 3 }],
     drops: [{ itemId: 'warden-bough', chance: 1 }, { itemId: 'warden-antler', chance: 1 }, { itemId: 'moon-dew', chance: 1 }],
   },
   wyrm: {
@@ -373,6 +382,8 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   },
   lurker: {
     kind: 'lurker', name: 'The Lake Lurker', title: 'What Watches from the Shallows', maxHp: 5200, def: 55, atk: 125, speed: 2.2, element: 'tide', hover: 0, floatAt: 0.6, bodyRadius: 1.2, height: 2.8, boss: true, leash: 8,
+    // He roams his pond (round 2 of the co-op playtest, 2026-11-21: his patrol, ENEMY_SPAWNS) and never leaves it.
+    keepIn: { x: -18, z: -18, r: 10.5 },
     // Lily pads off its own pond, spun flat like plates.
     throws: { model: 'lily-pad', size: 0.6, trail: 'water', burst: 'splash', spin: 'frisbee' },
     brain: { aggroRange: 14, attackRange: 12, windup: 0.8, recover: 1.0, attackCooldown: 0.8, preferredRange: 7 }, respawn: 220, shards: [130, 200],
@@ -404,13 +415,19 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   // drags you in, and hurls the barrels he juggles; his anglers come when he calls.
   octopus: {
     kind: 'octopus', summons: 'angler', name: 'Big Gerald', title: 'The Octopus Who Stole the Church Bell', maxHp: 8200, def: 60, atk: 145, speed: 4.2, element: 'tide', hover: 0, bodyRadius: 5, height: 3.9, boss: true,
-    flying: true, flyAbove: 3.2, leash: 30, tentacles: true, glow: 0.2,
+    flying: true, flyAbove: 3.2, leash: 30, arms: 'gerald-tentacle', glow: 0.2,
     brain: { aggroRange: 20, attackRange: 15, windup: 0.9, recover: 1.0, attackCooldown: 0.8, preferredRange: 9 }, respawn: 240, shards: [170, 240],
     attacks: [
       { kind: 'tentacle', range: 15, windup: 0.9, recover: 0.8, weight: 4 },
       { kind: 'diamond', range: 22, windup: 0.6, recover: 0.6, weight: 3 },
-      { kind: 'ink', range: 12, windup: 0.9, recover: 1.1, weight: 2 },
-      { kind: 'whirlpool', range: 14, windup: 1.1, recover: 1.4, weight: 1 },
+      // He seizes whoever is within 9 m, lifts, swings and throws them (round 2 of the co-op playtest, 2026-11-21).
+      { kind: 'seize', range: 9, windup: 1.0, recover: 1.2, weight: 2 },
+      // From two thirds down: ink, the whirlpool, arms bursting up from the floor round whom he fights.
+      { kind: 'ink', range: 12, windup: 0.9, recover: 1.1, weight: 2, from: 2 },
+      { kind: 'whirlpool', range: 14, windup: 1.1, recover: 1.4, weight: 1, from: 2 },
+      { kind: 'erupt', range: 18, windup: 1.0, recover: 1.3, weight: 3, from: 2 },
+      // The last third, enraged: he grabs far more often, and throws at the church.
+      { kind: 'seize', range: 9, windup: 0.7, recover: 0.8, weight: 6, from: 3 },
       { kind: 'summon', range: 20, windup: 1.2, recover: 1.5, weight: 1 },
     ],
     orbit: { model: 'barrel', count: 6, radius: 7, height: 4.5, size: 1.4 },
@@ -468,7 +485,7 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   // The spider chapel walks its loop in the sky over the west cliffs (it used to be scenery).
   { kind: 'spiderchapel', x: 974.3, z: 91.25, exact: true, patrol: [[974.3, 91.25], [980.9, 86.85], [979.8, 101.15], [968.9, 97.85]] },   // the kingdom's snowfield past the graves (off its old perch over the void)
   { kind: 'troll', x: -64, z: -133, exact: true }, // on the gorge floor under the stone bridge
-  { kind: 'lurker', x: -24, z: -14 },       // the lily pond's shallows (west of the whirlpool)
+  { kind: 'lurker', x: -26, z: -18, exact: true, patrol: ring(-18, -18, 8, 10) },       // round the lily pond (west of the whirlpool)
   { kind: 'marshdemon', x: 106, z: -13, exact: true },   // waist-deep in his mud pool, east of the cathedral
   { kind: 'hollowking', x: 36, z: -146 },   // seated on the north shore, east of the head
   { kind: 'emberrider', x: 16, z: -122 },   // the dead wood east of the causeway's end

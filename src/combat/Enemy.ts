@@ -1,3 +1,5 @@
+import { bossPhase } from './Gerald';
+import { GeraldArms, type ArmsDrive } from '../render/GeraldArms';
 import { KNOCKDOWN_S, canKnockDown, knockdownLean, knockdownTilt } from './Knockdown';
 import { loadModelOrWarn, ModelRig, yawToRotation } from '../models/ModelRig';
 import { MissingModelPlaceholder } from '../models/Placeholder';
@@ -212,7 +214,9 @@ export class Enemy {
   /** The boss attack chosen for the current windup. */
   currentAttack: BossAttack | null = null;
   /** The octopus's arms (EnemyDef.tentacles), moved in the shader from what it is doing. */
-  octo: OctopusBody | null = null;
+  octo: { slamAt(x: number, y: number, z: number, delay: number): void; spinFor(s: number): void; squirt(): void; drive(dt: number, s: ArmsDrive): void } | null = null;
+  /** Whom it holds (world; Big Gerald's seize), for its arms to keep hold of; null when nobody. */
+  holding: { x: number; y: number; z: number } | null = null;
   /** Where whom it fights stood at its last update. */
   private readonly markAt = { x: 0, y: 0, z: 0 };
   private octoPrev = { x: 0, z: 0 };
@@ -401,7 +405,15 @@ export class Enemy {
       this.eyePivot.add(this.model.root);
       this.object.add(this.eyePivot);
     } else this.object.add(this.model.root);
-    if (this.def.tentacles) {
+    if (this.def.arms) {
+      // Big Gerald reborn (2026-11-21): his eight long arms, skinned to bone chains and bent by FABRIK (GeraldArms).
+      void loadModelOrWarn(this.def.arms, MODELS[this.def.arms]?.label).then((g) => {
+        if (!g || this.octo) return;
+        const arms = new GeraldArms(g.scene);
+        this.object.add(arms.object);
+        this.octo = arms;
+      });
+    } else if (this.def.tentacles) {
       // (Its arms move far past the mesh's bounds: never culled for them.)
       let mesh: Mesh | null = null;
       this.model.root.traverse((o) => { if (!mesh && (o as Mesh).isMesh) mesh = o as Mesh; });
@@ -698,13 +710,17 @@ export class Enemy {
       if (this.def.neutral && !this.provoked) return null;
     }
     // Bosses choose their next attack before the brain enters windup, so the windup length matches it.
-    if (this.def.attacks && this.brain.state === 'chase' && this.brain.cooldownLeft <= 0) {
-      const usable = this.def.attacks.filter((a) => a.range >= dist);
-      if (usable.length) {
-        let total = usable.reduce((t, a) => t + a.weight, 0);
-        let r = Math.random() * total;
-        let pick = usable[0];
-        for (const a of usable) { r -= a.weight; if (r <= 0) { pick = a; break; } }
+    // (Every frame of the chase: the brain can end its cooldown and wind up within one update, after this pick.)
+    if (this.def.attacks && this.brain.state === 'chase') {
+      const phase = bossPhase(hpShare(this));
+      const pick = pickAttack(this.def.attacks, dist, phase);
+      // Nothing in reach: no move held over (its reach would wind up nothing from afar), it closes to the nearest one's.
+      if (!pick) {
+        this.currentAttack = null;
+        const near = this.def.attacks.filter((a) => (a.from ?? 1) <= phase).reduce((m, a) => Math.min(m, a.range), Infinity);
+        if (Number.isFinite(near)) this.brain.p.attackRange = near;
+      }
+      if (pick) {
         this.currentAttack = pick;
         this.brain.p.attackRange = pick.range;
         this.brain.p.windup = pick.windup;
@@ -793,7 +809,8 @@ export class Enemy {
       const ld = Math.hypot(lx, lz);
       if (ld > this.territory) { nx = this.spawn.x + (lx / ld) * this.territory; nz = this.spawn.z + (lz / ld) * this.territory; }
     }
-    this.stepTo(nx, nz, dt, this.def.flying ? this.flyHeight(player.y) : null);
+    // (Holding someone up in an arm, it keeps its own height: following them up, it would climb with them.)
+    this.stepTo(nx, nz, dt, this.def.flying ? this.flyHeight(this.holding ? -Infinity : player.y) : null);
     return action;
   }
 
@@ -851,6 +868,11 @@ export class Enemy {
 
   /** Moves to (nx, nz) unless a wall or a drop is in the way (ground walkers never climb onto roofs), then settles. */
   private stepTo(nx: number, nz: number, dt: number, flyAt: number | null): void {
+    // (Kept in its water, the Lake Lurker in his pond: it goes along the edge, never out over the bank.)
+    const pen = this.def.keepIn;
+    if (pen) {
+      [nx, nz] = penStep(pen, this.pos.x, this.pos.z, nx, nz, Math.max(0.05, this.def.speed * dt));
+    }
     // On the legs it has left (one: only in the air of each hop; none and no arms: only as it lunges), whichever way
     // it is going: chasing, patrolling or walking home. A knock still carries it.
     {
@@ -1087,7 +1109,7 @@ export class Enemy {
     if (this.octo && this.alive) {
       const moved = dt > 0 ? Math.hypot(this.pos.x - this.octoPrev.x, this.pos.z - this.octoPrev.z) / dt : 0;
       this.octoPrev.x = this.pos.x; this.octoPrev.z = this.pos.z;
-      this.octo.drive(dt, { state: this.brain.state, attack: this.currentAttack?.kind ?? null, mark: this.markAt, moving: moved > 0.5 });
+      this.octo.drive(dt, { state: this.brain.state, attack: this.currentAttack?.kind ?? null, mark: this.markAt, moving: moved > 0.5, ground: this.world.heightAt(this.pos.x, this.pos.z, this.pos.y), hold: this.holding });
     }
     // Blown away by an overkill: the arc, tumbling, until it lands (Yeet.ts).
     if (this.yeet && !this.alive) {
@@ -1775,6 +1797,29 @@ const TOPPLE_SINK = 0.3;
  * at the end, a little rebound as it lands.
  */
 /** Health as a share of the co-op-scaled maximum, 0..1: what every bar shows (a co-op boss has 1.8x its def's hp). */
+/**
+ * A penned mob's step from (x, z) toward (nx, nz): inside its pen, kept to the edge; pushed out of it (a whirl, a
+ * pull), back toward the nearest edge by at most `step`, never jumping there in one frame.
+ */
+export function penStep(pen: { x: number; z: number; r: number }, x: number, z: number, nx: number, nz: number, step: number): [number, number] {
+  const ox = x - pen.x, oz = z - pen.z, od = Math.hypot(ox, oz);
+  if (od > pen.r) {
+    const back = Math.min(step, od - pen.r);
+    return [x - (ox / od) * back, z - (oz / od) * back];
+  }
+  const kx = nx - pen.x, kz = nz - pen.z, kd = Math.hypot(kx, kz);
+  return kd > pen.r ? [pen.x + (kx / kd) * pen.r, pen.z + (kz / kd) * pen.r] : [nx, nz];
+}
+
+/** A boss's next move: one in range whose phase it has reached (BossAttack.from), by weight; null if none. */
+export function pickAttack(attacks: readonly BossAttack[], dist: number, phase: 1 | 2 | 3, rnd: () => number = Math.random): BossAttack | null {
+  const usable = attacks.filter((a) => a.range >= dist && (a.from ?? 1) <= phase);
+  if (!usable.length) return null;
+  let r = rnd() * usable.reduce((t, a) => t + a.weight, 0);
+  for (const a of usable) { r -= a.weight; if (r <= 0) return a; }
+  return usable[usable.length - 1];
+}
+
 export function hpShare(e: { hp: number; hpScale: number; def: { maxHp: number } }): number {
   const max = e.def.maxHp * e.hpScale;
   return max > 0 ? Math.min(1, Math.max(0, e.hp / max)) : 0;
@@ -1790,12 +1835,12 @@ export function topplePose(t: number): { pitch: number; sink: number } {
 /** Clip keys to try for each move, best first (Meshy preset names match by substring). */
 export function attackClips(kind: BossAttackKind | undefined): string[] {
   switch (kind) {
-    case 'slam': case 'roots': return ['charged_ground_slam', 'heavy', 'attack'];
+    case 'slam': case 'roots': case 'grove': return ['charged_ground_slam', 'heavy', 'attack'];
     case 'volley': return ['charged_spell_cast', 'mage_s', 'cast', 'attack'];
     case 'summon': case 'blink': return ['shouting', 'charged_spell_cast', 'mage_s', 'cast', 'attack'];
     case 'breath': case 'roar': return ['zombie_scream', 'shouting', 'roar', 'attack'];
     // A swing or a charge: the plain Attack clip, which boss bodies list under 'heavy' ('attack' is their slam).
-    case 'sweep': case 'bite': case 'charge': return ['heavy', 'attack'];
+    case 'sweep': case 'lash': case 'bite': case 'charge': return ['heavy', 'attack'];
     // A throw: the over-shoulder throw where the body has one (the cyclopes, the log giant), else the swing.
     case 'boulder': case 'logthrow': return ['throw', 'heavy', 'attack'];
     case 'punch': return ['punch', 'attack'];

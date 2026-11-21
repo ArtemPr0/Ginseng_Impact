@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { EnemyDef } from '../data/enemies';
 import { MODELS } from '../data/models';
 import { Color, SRGBColorSpace } from 'three';
 import { ELEMENT_COLOR } from './Elements';
@@ -290,5 +291,86 @@ describe('a solid appearing under a mob (the playtest of 2026-11-21: a skeleton 
     const e = new Enemy(ENEMY_DEFS.beast, { x: 0, z: 0 } as never, w);
     for (let i = 0; i < 60; i++) e.update(0.02, [{ x: 0, y: 0, z: 40 }]);
     expect(e.pos.y).toBeGreaterThan(0.5);
+  });
+});
+
+describe('the Lake Lurker roams his pond (round 2 of the co-op playtest, 2026-11-21)', () => {
+  const pond = { x: -18, z: -18, r: 12 };
+  const spawn = async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS, ENEMY_SPAWNS } = await import('../data/enemies');
+    const s = ENEMY_SPAWNS.find((x) => x.kind === 'lurker')!;
+    return new Enemy(ENEMY_DEFS.lurker, { x: s.x, z: s.z, patrol: s.patrol }, { heightAt: () => 0 } as never);
+  };
+  it('alone, he patrols round it: more than half way round in 30 s, never out of the water', async () => {
+    const e = await spawn();
+    const a0 = Math.atan2(e.pos.z - pond.z, e.pos.x - pond.x);
+    let turned = 0, prev = a0, worst = 0;
+    for (let t = 0; t < 30; t += 0.05) {
+      e.update(0.05, [{ x: 200, y: 0, z: 200 }]);
+      const a = Math.atan2(e.pos.z - pond.z, e.pos.x - pond.x);
+      turned += Math.abs(Math.atan2(Math.sin(a - prev), Math.cos(a - prev)));
+      prev = a;
+      worst = Math.max(worst, Math.hypot(e.pos.x - pond.x, e.pos.z - pond.z));
+    }
+    expect(turned).toBeGreaterThan(Math.PI);
+    expect(worst).toBeLessThan(pond.r);
+  });
+  it('fighting someone on the bank, he never climbs out after them', async () => {
+    const e = await spawn();
+    // (Part way round first: his home moves with his patrol, so the leash alone would not keep him in.)
+    let worst = 0, best = { d: Infinity, x: 0, z: 0 };
+    for (let t = 0; t < 30; t += 0.05) {
+      e.update(0.05, [{ x: 200, y: 0, z: 200 }]);
+      const d = Math.hypot(e.pos.x - (pond.x + pond.r), e.pos.z - pond.z);
+      if (d < best.d) best = { d, x: e.pos.x, z: e.pos.z };
+    }
+    for (let t = 0; t < 20; t += 0.05) {
+      const dx = e.pos.x - pond.x, dz = e.pos.z - pond.z, l = Math.hypot(dx, dz) || 1;
+      e.update(0.05, [{ x: pond.x + (dx / l) * (pond.r + 3), y: 0, z: pond.z + (dz / l) * (pond.r + 3) }]);
+      worst = Math.max(worst, Math.hypot(e.pos.x - pond.x, e.pos.z - pond.z));
+    }
+    expect(worst).toBeLessThan(pond.r);
+  });
+});
+
+describe('a boss\'s moves by its phase (Big Gerald reborn, 2026-11-21)', () => {
+  it('never picks a move whose phase it has not reached, nor one out of range', async () => {
+    const { pickAttack } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const atk = ENEMY_DEFS.octopus.attacks!;
+    const seen = (phase: 1 | 2 | 3) => new Set(Array.from({ length: 200 }, (_v, i) => pickAttack(atk, 5, phase, () => i / 200)?.kind));
+    for (const k of ['ink', 'whirlpool', 'erupt']) { expect(seen(1).has(k as never)).toBe(false); }
+    expect(['ink', 'whirlpool', 'erupt'].some((k) => seen(2).has(k as never))).toBe(true);
+    expect(pickAttack(atk, 999, 3, () => 0)).toBeNull();
+  });
+});
+
+describe('a boss with no move in reach (Big Gerald reborn, 2026-11-21)', () => {
+  it('closes in instead of winding up a move it has not picked (no stale reach from its last move)', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const def = { ...ENEMY_DEFS.beast, body: 'proxy' as const, attacks: [{ kind: 'slam' as const, range: 15, windup: 0.5, recover: 0.5, weight: 1 }, { kind: 'roots' as const, range: 4, windup: 0.5, recover: 0.5, weight: 1 }] };
+    const e = new Enemy(def, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
+    // (First a far move is picked; then only the near one is left, from where the far one's reach no longer fits it.)
+    let empty = 0;
+    for (let i = 0; i < 200; i++) {
+      if (i === 20) (e as { def: EnemyDef }).def = { ...e.def, attacks: e.def.attacks!.slice(1) };
+      e.update(0.05, [{ x: e.pos.x + 12, y: 0, z: e.pos.z }]);
+      if (e.brain.state === 'windup' && (!e.currentAttack || !e.def.attacks!.includes(e.currentAttack))) empty++;
+    }
+    expect(empty).toBe(0);
+  });
+});
+
+describe('a mob kept in its pen (the review of 2026-11-21)', () => {
+  it('pushed out, it walks back one step at a time, never jumps to the edge', async () => {
+    const { penStep } = await import('./Enemy');
+    const pen = { x: 0, z: 0, r: 10 };
+    const [x, z] = penStep(pen, 14, 0, 14, 0, 0.3);
+    expect(x).toBeCloseTo(13.7, 5); expect(z).toBe(0);
+    const [ix, iz] = penStep(pen, 5, 0, 12, 0, 0.3);
+    expect(ix).toBe(10); expect(iz).toBe(0);
+    expect(penStep(pen, 1, 1, 2, 2, 0.3)).toEqual([2, 2]);
   });
 });

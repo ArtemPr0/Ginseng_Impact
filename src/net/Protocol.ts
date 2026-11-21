@@ -169,6 +169,8 @@ export type GameMsg =
   | { t: 'pvp'; victim: number; dmg: number; kb: number; dir: [number, number]; spell: string; by?: number; el?: string | null; fire?: 1 }
   /** You were thrown (telekinesis, a grab) at this velocity. */
   | { t: 'fling'; victim: number; v: V3; by?: number; spell?: string }
+  /** Host → a guest: the host's boss `by` (netId; Big Gerald) has seized you, in its fight phase `ph`; by -1: let go. */
+  | { t: 'grabbed'; by: number; ph: number }
   /** A rival held in another player's hand or mind (PvP), ~10 times a second: where it holds them (via the host). */
   | { t: 'hold'; victim: number; at: V3; by?: number }
   /** The Pit's frog `i` (PitFrogs), carried or flying, where its carrier has it (every screen keeps its own frogs). */

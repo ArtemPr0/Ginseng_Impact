@@ -35,13 +35,24 @@ describe('the Sunken City\'s water boss (the playtest of 2026-11-13: "some sort 
     }
   });
 
-  it('is a massive octopus (the playtest of 2026-11-14: "make a massive octapus as the boss"), its arms alive in the shader', () => {
+  it('is a massive octopus reborn (2026-11-21): the crowned king, eight long arms on bone chains', () => {
     const d = ENEMY_DEFS[boss!.kind];
     expect(boss!.kind).toBe('octopus');
-    expect(MODELS.octopus.file).toBe('octopus.glb');
+    expect(MODELS.octopus.file).toBe('gerald-body.glb');
     expect(d.name).toBe('Big Gerald');
-    expect(d.tentacles).toBe(true);
+    expect(d.arms).toBe('gerald-tentacle');
+    expect(MODELS['gerald-tentacle']).toBeTruthy();
+    expect(d.tentacles).toBeFalsy();
     expect(d.bodyRadius * 2).toBeGreaterThan(9);
+  });
+
+  it('fights in three phases: slams and grabs; then ink, the whirlpool and the floor\'s arms; then enraged grabs', () => {
+    const d = ENEMY_DEFS[boss!.kind];
+    const at = (p: number) => d.attacks!.filter((a) => (a.from ?? 1) <= p);
+    const w = (p: number, k: string) => at(p).filter((a) => a.kind === k).reduce((t, a) => t + a.weight, 0);
+    expect(at(1).map((a) => a.kind)).toEqual(expect.arrayContaining(['tentacle', 'seize']));
+    for (const k of ['ink', 'whirlpool', 'erupt']) { expect(w(1, k)).toBe(0); expect(w(2, k)).toBeGreaterThan(0); }
+    expect(w(3, 'seize')).toBeGreaterThan(w(2, 'seize') * 2);
   });
 
   it('fights with its arms, ink, a whirlpool and the junk it juggles, not just shots', () => {

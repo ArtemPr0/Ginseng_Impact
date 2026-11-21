@@ -105,3 +105,66 @@ describe('the octopus moves (the playtest of 2026-11-14)', async () => {
   });
 });
 });
+
+describe('the Antlered Warden\'s grove (round 2 of the co-op playtest, 2026-11-21)', () => {
+  it('warns with a disc where each tree will burst up, as wide as the tree strikes: 3 to 5 round whom it fights', async () => {
+    const W = await import('./Warnings');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const atk = ENEMY_DEFS.warden.attacks!.find((a) => a.kind === 'grove')!;
+    expect(atk).toBeTruthy();
+    const spec = W.warnSpec(ENEMY_DEFS.warden, atk, 8)!;
+    expect(spec.shape).toBe('disc');
+    expect(spec.size).toBe(W.GROVE_RADIUS + W.BODY_REACH);
+    const n = W.warnCount('grove');
+    expect(n).toBeGreaterThanOrEqual(3);
+    expect(n).toBeLessThanOrEqual(4);
+    const mark = { x: 10, y: 0, z: 10, vx: 0, vz: 0 };
+    const spots = Array.from({ length: n }, (_v, k) => W.landing('grove', mark, k));
+    // (One under them, the rest round them, none on top of another.)
+    expect(Math.hypot(spots[0].x - 10, spots[0].z - 10)).toBeLessThan(0.01);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) expect(Math.hypot(spots[i].x - spots[j].x, spots[i].z - spots[j].z)).toBeGreaterThan(2 * W.GROVE_RADIUS);
+    for (const s of spots) expect(Math.hypot(s.x - 10, s.z - 10)).toBeLessThan(5);
+  });
+});
+
+describe('the Antlered Warden\'s lash (round 2 of the co-op playtest, 2026-11-21)', () => {
+  it('warns with a narrow lane from him toward whom he fights, as long and as wide as the whips strike', async () => {
+    const W = await import('./Warnings');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const atk = ENEMY_DEFS.warden.attacks!.find((a) => a.kind === 'lash')!;
+    expect(atk).toBeTruthy();
+    const spec = W.warnSpec(ENEMY_DEFS.warden, atk, 8)!;
+    expect(spec.shape).toBe('cone');
+    expect(spec.anchor).toBe('lunge');
+    expect(spec.half).toBe(W.LASH_HALF);
+    expect(spec.size).toBe(W.coneReach(ENEMY_DEFS.warden, 'lash', atk.range));
+    // (A lane: at its far end barely wider than a body.)
+    expect(2 * spec.size * Math.tan(W.LASH_HALF)).toBeLessThan(4.5);
+  });
+});
+
+describe('Big Gerald reborn (round 2 of the co-op playtest, 2026-11-21)', () => {
+  it('warns of his seize with a disc on whom he reaches for, as wide as the arm grabs', async () => {
+    const W = await import('./Warnings');
+    const { SEIZE_RADIUS } = await import('./Gerald');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const atk = ENEMY_DEFS.octopus.attacks!.find((a) => a.kind === 'seize')!;
+    const spec = W.warnSpec(ENEMY_DEFS.octopus, atk, 6)!;
+    expect(spec.shape).toBe('disc');
+    expect(spec.anchor).toBe('mark');
+    expect(spec.size).toBe(SEIZE_RADIUS + W.BODY_REACH);
+  });
+  it('warns of the floor\'s arms with a disc under each, five round whom he fights, none on another', async () => {
+    const W = await import('./Warnings');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const atk = ENEMY_DEFS.octopus.attacks!.find((a) => a.kind === 'erupt')!;
+    const spec = W.warnSpec(ENEMY_DEFS.octopus, atk, 6)!;
+    expect(spec.shape).toBe('disc');
+    expect(spec.anchor).toBe('landing');
+    expect(spec.size).toBe(W.ERUPT_RADIUS + W.BODY_REACH);
+    expect(W.warnCount('erupt')).toBe(5);
+    const mark = { x: 0, y: 0, z: 0, vx: 0, vz: 0 };
+    const s = Array.from({ length: 5 }, (_v, k) => W.landing('erupt', mark, k));
+    for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) expect(Math.hypot(s[i].x - s[j].x, s[i].z - s[j].z)).toBeGreaterThan(2 * W.ERUPT_RADIUS);
+  });
+});
