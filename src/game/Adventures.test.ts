@@ -1,10 +1,10 @@
 import { Group, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ENEMY_DEFS } from '../data/enemies';
-import { GRAVE_RING, GRAVEYARD } from '../data/world';
+import { DREAM, DREAM_TERRACE, GRAVE_RING, GRAVEYARD, LAYOUT } from '../data/world';
 import { VOICES } from '../data/voices';
 import type { Npc } from '../world/NPCs';
-import { Adventures, type AdventureDeps } from './Adventures';
+import { Adventures, DREAM_SECONDS, type AdventureDeps } from './Adventures';
 import type { DialogueNode } from './Dialogue';
 import { Events } from './Events';
 import type { Story } from './Story';
@@ -41,19 +41,20 @@ function setup(npcs: Npc[], doors: Array<{ x: number; z: number; zone: string | 
   };
   const boss: FakeBoss = { alive: true, returning: false, riseFromGrave: vi.fn() };
   const fight = { spawnBoss: vi.fn(() => boss), despawn: vi.fn() };
+  const teleport = vi.fn((x: number, y: number, z: number, _yaw: number, _name?: string) => { (deps.controller.pos as unknown as Vector3).set(x, y, z); });
   const deps = {
     controller: { pos: new Vector3(0, 0, 0), yaw: 0, vel: new Vector3(), mode: 'ground', drainScale: 1 },
     world,
     hud: { announce: quiet, setQuests: quiet, setTimer: quiet },
     audio: { coins: quiet, loot: quiet, voice: () => Promise.resolve(0), slurp: quiet, cast: quiet, footstep: quiet },
     inventory,
-    teleport: quiet,
+    teleport,
     activeRig: () => ({ root: new Group() }),
     debuffs: () => [],
     fight,
     events,
   } as unknown as AdventureDeps;
-  return { a: new Adventures(deps), world, seat, inventory, bag, boss, fight };
+  return { a: new Adventures(deps), world, seat, inventory, bag, boss, fight, teleport, controller: deps.controller as unknown as { pos: Vector3 } };
 }
 
 /** Croak into the sack the way the books do it: Brother Croak's 'In you go.' runs the dialogue world's bag-croak. */
@@ -327,5 +328,44 @@ describe('What the adventures announce', () => {
       into(a, 0, 0); // home on the island
       expect(fight.despawn).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('the Frog King\'s dream (the playtest of 2026-11-21: five minutes in it, no clock, never sent back)', () => {
+  it('opens on the sunflower terrace at the top of the stepping stones, facing down them', () => {
+    const { a, teleport } = setup([FAR_KING]);
+    a.dw.lick();
+    const [x, y, z, yaw] = teleport.mock.calls.at(-1)!;
+    expect(Math.hypot(x - DREAM_TERRACE.x, z - DREAM_TERRACE.z)).toBeLessThan(DREAM_TERRACE.r - 2);
+    expect(y).toBeCloseTo(DREAM_TERRACE.top, 0);
+    // (Down the stair: toward the dream's middle, where the stones come down to.)
+    const toMiddle = Math.atan2(DREAM.z - z, DREAM.x - x);
+    expect(Math.abs(Math.atan2(Math.sin(yaw - toMiddle), Math.cos(yaw - toMiddle)))).toBeLessThan(0.8);
+    expect(a.dreamLeft).toBe(DREAM_SECONDS);
+  });
+
+  it('gives anyone in the dream without a clock one (followed a friend in, came back after a reload), and wakes them when it runs out', () => {
+    const { a, controller, teleport } = setup([FAR_KING]);
+    controller.pos.set(DREAM.x, 1, DREAM.z);
+    a.update(0.1);
+    expect(a.dreamLeft).toBeGreaterThan(DREAM_SECONDS - 1);
+    for (let t = 0; t < DREAM_SECONDS + 2; t += 1) a.update(1);
+    expect(a.dreamLeft).toBe(0);
+    const [x, , z] = teleport.mock.calls.at(-1)!;
+    expect(Math.hypot(x - LAYOUT.frog.x, z - LAYOUT.frog.z)).toBeLessThan(6);
+  });
+
+  it('a friend\'s clock comes in with you: you wake together', () => {
+    const { a, controller } = setup([FAR_KING]);
+    a.dreamClock = () => 75;
+    controller.pos.set(DREAM.x, 1, DREAM.z);
+    a.update(0.1);
+    expect(a.dreamLeft).toBeCloseTo(75, 0);
+  });
+
+  it('starts no clock outside the dream', () => {
+    const { a } = setup([FAR_KING]);
+    a.update(1);
+    expect(a.dreamLeft).toBe(0);
   });
 });

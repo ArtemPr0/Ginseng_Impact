@@ -4,7 +4,7 @@
  * F does before the usual targets (loot, talk). The conversations come from the Story once main.ts attaches one.
  */
 import { Group, Vector3 } from 'three';
-import { DREAM, GRAVE_RING, GRAVEYARD, LAYOUT, LUNE_CASTLE } from '../data/world';
+import { DREAM, DREAM_TERRACE, GRAVE_RING, GRAVEYARD, LAYOUT, LUNE_CASTLE } from '../data/world';
 import type { EnemyKind } from '../data/enemies';
 import type { Enemy } from '../combat/Enemy';
 import { MODELS } from '../data/models';
@@ -26,7 +26,8 @@ import type { Story } from './Story';
 
 /** Seconds in the frog's dream, and of the rowers' ale. */
 /** Four minutes: long enough to walk the whole dream (the stair path, the mushroom grove, the corridor of eyes). */
-const DREAM_SECONDS = 240;
+/** How long the dream lasts (the Frog King: "about four minutes"). */
+export const DREAM_SECONDS = 240;
 const ALE_SECONDS = 180;
 /** Croak is home when the sack is put down this close to his father. */
 const HOME_RANGE = 8;
@@ -69,6 +70,8 @@ export class Adventures {
   readonly dw: DialogueWorld;
   /** Where the conversations come from once main.ts attaches it (null: only the rowers talk, from Dialogue.ts). */
   story: Story | null = null;
+  /** Co-op: the longest dream clock among friends in the dream (null: none), so whoever follows one in wakes with them. */
+  dreamClock: (() => number | null) | null = null;
   /** Co-op: something here others must see too (Croak into the sack, out of it at `at` = x, y, z, yaw). */
   onWorldEvent: ((k: string, st: string, at?: number[]) => void) | null = null;
 
@@ -199,7 +202,14 @@ export class Adventures {
     this.d.events?.emit({ kind: 'feat', what: 'lick' });
     // The lick hits: the world melts for a few seconds as the dream takes you.
     this.d.trip?.(1, 6);
-    this.d.teleport(DREAM.x, DREAM.y + 0.05, DREAM.z + 30, -Math.PI / 2, DREAM.name);
+    // On the sunflower terrace, at the head of the stepping stones, looking down them (they leave it east-north-east).
+    const down = 0.28, T = DREAM_TERRACE;
+    this.d.teleport(T.x + Math.cos(down) * 4, T.top + 0.05, T.z + Math.sin(down) * 4, down, DREAM.name);
+  }
+
+  private inDream(): boolean {
+    const p = this.d.controller.pos;
+    return Math.hypot(p.x - DREAM.x, p.z - DREAM.z) < DREAM.radius;
   }
 
   /** Ends the dream: you wake beside the Frog King (also when the party falls in it). */
@@ -358,6 +368,9 @@ export class Adventures {
   /** Per step: the dream clock, the ale, the boat seat, the sack on the hero's back, the HUD. */
   update(dt: number): void {
     this.t += dt;
+    // In the dream with no clock (a friend followed in with H, a reload in it): one starts, a friend's if they have one
+    // (the playtest of 2026-11-21: five minutes in the dream, no countdown, never sent back).
+    if (this.dreamLeft <= 0 && this.inDream()) { const f = this.dreamClock?.(); this.dreamLeft = f && f > 1 ? f : DREAM_SECONDS; }
     if (this.dreamLeft > 0) {
       this.dreamLeft -= dt;
       if (this.dreamLeft <= 0) this.wake();

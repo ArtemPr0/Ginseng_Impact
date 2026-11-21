@@ -172,9 +172,13 @@ body { font-family: var(--font-body); color: var(--moon); }
 .hud-buff span { color: var(--rune); margin-left: 6px; }
 
 /* The countdown (the frog's dream), top right. */
-.hud-timer { position: absolute; right: 24px; top: 24px; padding: 8px 16px; display: none; text-align: center; pointer-events: none; }
-.hud-timer-label { font-family: var(--font-title); font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dusk, #8b3dff); }
-.hud-timer-time { font-family: var(--font-title); font-weight: 700; font-size: 32px; letter-spacing: 0.08em; color: var(--moon); }
+/* A countdown (the dream): top centre under the spell bar, big (the playtest of 2026-11-21: "show the timer at the top
+   how much time is left"); a boss card steps down under it while it runs. */
+.hud-timer { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); padding: 6px 22px 8px; display: none; text-align: center; pointer-events: none; white-space: nowrap; }
+.hud-timer-label { font-family: var(--font-title); font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dusk, #8b3dff); }
+.hud-timer-time { font-family: var(--font-title); font-weight: 700; font-size: clamp(30px, 4.2vw, 46px); line-height: 1.05; letter-spacing: 0.08em; color: var(--moon); text-shadow: 0 0 10px rgba(139, 61, 255, 0.7); }
+.hud-timer.low .hud-timer-time { color: #ff8a8a; text-shadow: 0 0 12px rgba(255, 60, 60, 0.75); }
+.timer-on .hud-boss { top: 176px; }
 
 /* Doors and portals: black, then a stepped fade back in. */
 .hud-curtain { position: fixed; inset: 0; background: var(--void, #05060f); opacity: 0; pointer-events: none; z-index: 5; }

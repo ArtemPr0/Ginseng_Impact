@@ -56,6 +56,8 @@ export interface PoseMsg {
   em?: 'cheer' | 'dance'; lf?: number;
   /** GEAR bits (left out when nothing is on). */
   gr?: number;
+  /** Seconds left of their dream (the Frog King's), whole; left out when not dreaming. */
+  dl?: number;
 }
 
 export function roundPose(p: PoseMsg): PoseMsg {
@@ -78,6 +80,7 @@ export function roundPose(p: PoseMsg): PoseMsg {
   if (p.em) o.em = p.em;
   if (p.lf) o.lf = r2(p.lf);
   if (p.gr) o.gr = p.gr;
+  if (p.dl !== undefined && p.dl > 0) o.dl = Math.ceil(p.dl);
   return o;
 }
 

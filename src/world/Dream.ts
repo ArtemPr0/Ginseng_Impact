@@ -12,7 +12,7 @@
  * you on the floor.
  */
 import { BackSide, Color, Group, Mesh, type MeshStandardMaterial, PlaneGeometry, RingGeometry, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
-import { DREAM } from '../data/world';
+import { DREAM, DREAM_TERRACE } from '../data/world';
 import { MODELS } from '../data/models';
 import { fireflies } from '../render/Fireflies';
 import { glowSprite } from '../render/Glow';
@@ -251,7 +251,7 @@ export function buildDream(api: RealmApi): void {
   // --- west: the stair path of floating stones up to the sunflower terrace, skull islands burning around it ---
   const steps: Placement[] = [];
   const stepFeet: Footprint[] = [];
-  const terrace = { x: C.x - 66, z: C.z - 8, top: y0 + 9.6, r: 9 };
+  const terrace = DREAM_TERRACE;
   for (let i = 0; i < 18; i++) {
     const f = (i + 1) / 18;
     const a = Math.PI * 0.5 + f * Math.PI * 0.55;

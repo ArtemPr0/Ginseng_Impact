@@ -73,7 +73,8 @@ class FakeWorld implements NetWorld {
   readonly gear = new Map<number, number>();
   readonly wevs: string[] = [];
   worldEvent(k: string, st: string, at: number[] | undefined, zone: string | null, from: number): void { this.wevs.push(`${from} ${k} ${st}${at ? ' ' + at.join(',') : ''}${zone ? ' ' + zone : ''}`); }
-  remotePose(slot: number, p: { x: number; y: number; z: number; hp: number; gr?: number }): void { this.remotes.set(slot, { x: p.x, y: p.y, z: p.z, hp: p.hp }); this.gear.set(slot, p.gr ?? 0); }
+  readonly dreams = new Map<number, number | undefined>();
+  remotePose(slot: number, p: { x: number; y: number; z: number; hp: number; gr?: number; dl?: number }): void { this.remotes.set(slot, { x: p.x, y: p.y, z: p.z, hp: p.hp }); this.gear.set(slot, p.gr ?? 0); this.dreams.set(slot, p.dl); }
   remoteGone(slot: number): void { this.remotes.delete(slot); this.log.push(`gone ${slot}`); }
   remoteCast(slot: number, m: { hero: string }): void { this.log.push(`cast ${slot} ${m.hero}`); }
   remoteShot(): void { this.log.push('shot'); }
@@ -142,6 +143,16 @@ function party(n: number, mode: GameMode = 'coop', opts: { teams?: Array<0 | 1> 
 }
 
 describe('co-op over the wire', () => {
+  it('carries each hero\'s dream clock, whole seconds, so a friend who follows them in wakes with them (2026-11-21)', () => {
+    const { worlds, run } = party(1);
+    worlds[1].me.dl = 81.7;
+    run(400);
+    expect(worlds[0].dreams.get(1)).toBe(82);
+    worlds[1].me.dl = undefined;
+    run(400);
+    expect(worlds[0].dreams.get(1)).toBeUndefined();
+  });
+
   it('puts the crown back on the keeper and Croak down where they stood when the friend who had them leaves', () => {
     const { worlds, games, run, sessions } = party(2);
     worlds[1].me.x = 12; worlds[1].me.z = 9;

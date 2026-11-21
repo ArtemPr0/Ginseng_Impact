@@ -83,6 +83,8 @@ export interface MpDeps {
   leaveArena(): void;
   /** What this hero has on (Protocol GEAR bits): the fungus walk, Croak in the sack, the crown, a ride. */
   gear(): number;
+  /** Seconds left of this hero's dream (0: not dreaming). */
+  dreamLeft(): number;
   /** A fresh copy of what a friend's hero wears (null until its model has loaded). The fungus is the source model. */
   gearModel(kind: 'fungus' | 'sack' | 'crown'): Object3D | null;
   /** The terrain under (x, z), without colliders (a friend's fungus grows from it). */
@@ -116,6 +118,14 @@ export class Multiplayer {
   private victory: { v: Victory; slot: number; ms: MatchState } | null = null;
   /** Dead in a round: whose fight the camera follows (Space for the next). */
   private watching = -1;
+
+  /** The longest dream clock among co-op friends in the dream now (null: none): whoever follows them in wakes with them. */
+  friendDreamLeft(): number | null {
+    if (!this.net || this.net.versus) return null;
+    let best = 0;
+    for (const r of this.remotes.values()) if (r.last && r.zoneId === 'dream' && (r.last.dl ?? 0) > best) best = r.last.dl ?? 0;
+    return best > 0 ? best : null;
+  }
 
   /** Something here every co-op friend must see (Croak into the sack or out of it, the crown taken or given back). */
   worldEvent(k: string, st: string, at?: number[], zone?: string | null): void {
@@ -612,7 +622,7 @@ export class Multiplayer {
         return {
           x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: c.yaw, vx: c.vel.x, vy: c.vel.y, vz: c.vel.z, mode: c.mode,
           hero: d.heroIndex(), zone: zoneOf(c.pos.x, c.pos.z), hp: hp.hp, max: hp.max, rk: self.rank.rank, ...d.rigPose(),
-          ...winnerBits(self.winnerPose()), gr: d.gear() || undefined,
+          ...winnerBits(self.winnerPose()), gr: d.gear() || undefined, dl: d.dreamLeft() || undefined,
         };
       },
       heroDown: () => d.combat.isDown,

@@ -332,7 +332,9 @@ export class Hud {
     this.timerLabel = label;
     const el = this.q('#hud-timer');
     el.style.display = seconds === null ? 'none' : 'block';
+    this.root.classList.toggle('timer-on', seconds !== null);
     if (seconds === null) return;
+    el.classList.toggle('low', s <= 10);
     this.q('#hud-timer-label').textContent = label;
     this.q('#hud-timer-time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }

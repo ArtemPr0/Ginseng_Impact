@@ -1131,6 +1131,7 @@ mp = new Multiplayer({
     return fit;
   },
   groundAt: (x, z) => area.ground.heightAt(x, z),
+  dreamLeft: () => adventures.dreamLeft,
   worldEvent: (k, st, at, zone) => {
     if (k === 'crown') { if (st === 'hero') area.crown.away?.(); else area.crown.back?.(); return; }
     adventures.worldEvent(k, st, at, zone);
@@ -1139,6 +1140,7 @@ mp = new Multiplayer({
 // Co-op: what happens to Croak and the crown here, every friend sees (the playtest of 2026-11-21).
 adventures.onWorldEvent = (k, st, at) => mp?.worldEvent(k, st, at, REALMS.find((r) => Math.hypot(controller.pos.x - r.x, controller.pos.z - r.z) < r.radius)?.id ?? null);
 area.crown.onChange = (st) => mp?.worldEvent('crown', st);
+adventures.dreamClock = () => mp?.friendDreamLeft() ?? null;
 {
   const q = new URLSearchParams(location.search);
   const bots = Number(q.get('mpbots'));

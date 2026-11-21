@@ -83,4 +83,9 @@ describe('staying in a realm (playtest 2026-11-18, round 4: the dream went dark 
     keepInRealm(q, DREAM);
     expect(q.x).toBe(DREAM.x + 10);
   });
+  it('lets a teleport out go: waking beside the Frog King is never pulled back to the dream\'s wall (2026-11-21)', () => {
+    const frog = { x: -50, z: -24 };
+    keepInRealm(frog, DREAM);
+    expect(frog).toEqual({ x: -50, z: -24 });
+  });
 });
