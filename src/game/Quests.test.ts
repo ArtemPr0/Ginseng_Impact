@@ -45,7 +45,7 @@ describe('Quests', () => {
     expect(q.step('rose', 'asked', wallet)).toBe(true);
     expect(q.step('throne', 'active', wallet)).toBe(true);
     expect(q.tracker()).toEqual([
-      { title: 'The Usurped Throne', objective: objective('throne', 'active') },
+      { title: 'The Usurped Throne', objective: objective('throne', 'active'), main: true },
       { title: "Sir Corvin's Rose", objective: objective('rose', 'asked') },
     ]);
     expect(q.active('throne')).toBe(true);
@@ -146,7 +146,7 @@ describe('Quests', () => {
     expect(p).toMatchObject({ shards: 1040, bag: [], taken: ['old-ledger', 'signed-cup'] });
   });
 
-  it("settles the chains a step sets off: the fifth voice moves 'silence' on to 'five'", () => {
+  it("settles the chains a step sets off: all nine memories move 'silence' on to 'five'", () => {
     const { q, steps } = onBus();
     const { p, wallet } = purse();
     q.step('silence', 'told', wallet);
@@ -167,10 +167,13 @@ describe('Quests', () => {
     q.step('grave', 'active', wallet);
     q.onEvent(kill('cyclops-lord', true), 3, wallet);
     expect(q.stage('grave')).toBe('slain');
+    // ("Who We Were", v15: the voices alone no longer wake the head: the nine memories do.)
+    expect(q.stage('silence')).toBe('told');
+    q.onEvent({ kind: 'feat', what: 'memories' }, 3, wallet);
     expect(q.stage('silence')).toBe('five');
     expect(steps.slice(-2)).toEqual(['grave:slain', 'silence:five']);
     expect(p.given).toEqual(['antler-signet', 'third-eye', 'mist-blade', 'grave-crown']);
-    expect(q.tracker()[0]).toEqual({ title: 'The Silent Kingdom', objective: objective('silence', 'five') });
+    expect(q.tracker()[0]).toEqual({ title: 'Who We Were', objective: objective('silence', 'five'), main: true });
     // The head wakes him, and his death ends it.
     q.step('silence', 'open', wallet);
     q.onEvent(kill('hollowking', true), 4, wallet);

@@ -267,3 +267,15 @@ describe('validDrop: a drop off the wire', () => {
     expect(validDrop(null)).toBeNull();
   });
 });
+
+describe('a story item left on the ground (v15: a memory shard)', () => {
+  it('waits there for good; an ordinary item is gone after five minutes', () => {
+    const field = new LootField(new Scene(), () => 0);
+    field.spawn([{ kind: 'item', itemId: 'memory-crown', count: 1 }, { kind: 'item', itemId: 'yeti-pelt', count: 1 }], new Vector3());
+    const far = new Vector3(500, 0, 500);
+    for (let i = 0; i < 320; i++) field.update(1, far);
+    const ids = field.pickups.map((p) => (p.drop.kind === 'item' ? p.drop.itemId : ''));
+    expect(ids).toContain('memory-crown');
+    expect(ids).not.toContain('yeti-pelt');
+  });
+});

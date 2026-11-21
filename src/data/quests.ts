@@ -84,7 +84,7 @@ export type Trigger = (
   | { on: 'bosses'; atLeast: number; from: string; to: string }
   | { on: 'item'; item: string; from: string; to: string }
   | { on: 'stages'; all: Array<[QuestId, string]>; from: string; to: string }
-  | { on: 'feat'; what: string; from: string; to: string }
+  | { on: 'feat'; what: string; from: string; to: string; /** Also a feat done before the quest got here (the feat log). */ past?: true }
 ) & { unpaid?: true };
 
 export interface QuestNode {
@@ -165,17 +165,19 @@ const AT = {
 
 export const QUEST_GRAPH: Record<QuestId, QuestNode> = {
   silence: {
-    id: 'silence', title: 'The Silent Kingdom', kind: 'main',
+    // "Who We Were" (v15, the user's story of 2026-11-21): the heroes have forgotten who they are; the bosses hold their
+    // memories (data/memories.ts). The stage ids stay, so old saves carry over.
+    id: 'silence', title: 'Who We Were', kind: 'main',
     order: ['none', 'told', 'five', 'open', 'ended'],
     stages: {
       none: { objective: 'The Stone Head on the north shore has been waiting for someone to ask.', marker: AT.head },
-      told: { objective: 'Earn a voice from each of the five kings. Begin with the Antlered King.', marker: AT.king },
-      five: { objective: 'Five voices. Take them to the Stone Head on the north shore.', marker: AT.head },
+      told: { objective: 'Win back your nine memories from the bosses who hold them. The kings know where.', marker: AT.king },
+      five: { objective: 'All nine memories are back. Take them to the Stone Head on the north shore.', marker: AT.head },
       open: { objective: 'The Hollow King is awake on the shore east of the Stone Head. End him.', marker: AT.hollowKing, wakes: 'hollowking' },
       ended: { objective: 'The kingdom has its voices back. It has not stopped talking since.', terminal: true },
     },
     triggers: [
-      { on: 'stages', all: FIVE_VOICES.map((v): [QuestId, string] => [v.quest, v.stage]), from: 'told', to: 'five' },
+      { on: 'feat', what: 'memories', from: 'told', to: 'five', past: true },
       { on: 'kill', enemy: 'hollowking', from: 'open', to: 'ended' },
     ],
   },
@@ -401,11 +403,11 @@ export function rewardFor(id: string, to: string, from?: string): Reward | undef
 /** A step a trigger takes: apply it when the quest is still at `from`; `unpaid` skips the stage's reward. */
 export interface TriggeredStep { id: QuestId; from: string; to: string; unpaid?: true }
 
-function fires(t: Trigger, e: GameEvent, stages: Record<string, string>, bossesSlain: number, slain: ReadonlySet<string>): boolean {
+function fires(t: Trigger, e: GameEvent, stages: Record<string, string>, bossesSlain: number, slain: ReadonlySet<string>, feats: ReadonlySet<string>): boolean {
   switch (t.on) {
     case 'kill': return (e.kind === 'kill' && e.enemy === t.enemy) || (t.past === true && slain.has(t.enemy));
     case 'item': return e.kind === 'loot' && e.item === t.item;
-    case 'feat': return e.kind === 'feat' && e.what === t.what;
+    case 'feat': return (e.kind === 'feat' && e.what === t.what) || (t.past === true && feats.has(t.what));
     case 'bosses': return bossesSlain >= t.atLeast;
     case 'stages': return t.all.every(([q, s]) => isAtLeast(stages, q, s));
   }
@@ -417,13 +419,14 @@ function fires(t: Trigger, e: GameEvent, stages: Record<string, string>, bossesS
  * per quest, from the stage it is at; 'stages' and 'bosses' triggers hold on any event once their state does. Pure:
  * nothing is applied here.
  */
-export function triggersFor(e: GameEvent, stages: Record<string, string>, bossesSlain: number, slain: Iterable<string> = []): TriggeredStep[] {
+export function triggersFor(e: GameEvent, stages: Record<string, string>, bossesSlain: number, slain: Iterable<string> = [], feats: Iterable<string> = []): TriggeredStep[] {
   const log = new Set(slain);
+  const done = new Set(feats);
   const out: TriggeredStep[] = [];
   for (const id of QUEST_ORDER) {
     const node = QUEST_GRAPH[id];
     const at = stageOf(stages, id);
-    const t = node.triggers.find((tr) => tr.from === at && fires(tr, e, stages, bossesSlain, log) && meets(node.stages[tr.to], stages));
+    const t = node.triggers.find((tr) => tr.from === at && fires(tr, e, stages, bossesSlain, log, done) && meets(node.stages[tr.to], stages));
     if (t) out.push(t.unpaid ? { id, from: at, to: t.to, unpaid: true } : { id, from: at, to: t.to });
   }
   return out;

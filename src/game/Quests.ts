@@ -35,6 +35,8 @@ const MOVES: ReadonlySet<GameEvent['kind']> = new Set<GameEvent['kind']>(['kill'
 
 export class Quests {
   private readonly stages = new Map<QuestId, string>();
+  /** Every feat done so far (for `past` feat triggers: all nine memories back before the Stone Head was asked). */
+  private readonly feats = new Set<string>();
   /** Every enemy kind killed so far: a quest given after its kill still counts it (the graph's `past` triggers). */
   private readonly killed = new Set<string>();
   /** The bosses count `onEvent` was last given (what `bossCount` answers until someone wires the world state in). */
@@ -80,7 +82,8 @@ export class Quests {
     if (!MOVES.has(e.kind)) return;
     this.lastBosses = bossesSlain;
     if (e.kind === 'kill') this.killed.add(e.enemy);
-    for (const t of triggersFor(e, this.snapshot(), bossesSlain, this.killed)) {
+    if (e.kind === 'feat') this.feats.add(e.what);
+    for (const t of triggersFor(e, this.snapshot(), bossesSlain, this.killed, this.feats)) {
       if (this.stage(t.id) !== t.from) continue;
       this.advance(t.id, t.to, wallet, t.unpaid === true);
     }
@@ -132,8 +135,8 @@ export class Quests {
   }
 
   /** The tracker: every quest in progress with its current objective, the main story first. */
-  tracker(): Array<{ title: string; objective: string }> {
-    return this.journal().filter((j) => !j.done).map((j) => ({ title: j.title, objective: j.objective }));
+  tracker(): Array<{ title: string; objective: string; main?: true }> {
+    return this.journal().filter((j) => !j.done).map((j) => (j.kind === 'main' ? { title: j.title, objective: j.objective, main: true as const } : { title: j.title, objective: j.objective }));
   }
 
   /** The journal (data/quests.ts `journal`): every quest given, main first, in progress before done, with markers. */

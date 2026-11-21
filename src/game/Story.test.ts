@@ -361,8 +361,9 @@ describe('Story: the books move the quests', () => {
 });
 
 describe('Story: a step that chains on inside the quests goes on with the line for where it got to', () => {
-  it('takes the Stone Head straight to the Hollow King when the five voices are already held', () => {
+  it('takes the Stone Head straight to the Hollow King when the nine memories are already back', () => {
     const t = setup();
+    t.events.emit({ kind: 'feat', what: 'memories' });
     // Every voice earned before the head was asked: the throne paid, the god slain, the sound and the bell found, the
     // crown off the cyclops.
     t.quests.restore({ throne: 'done', trip: 'god', sound: 'found', bell: 'found', grave: 'slain' });
@@ -375,7 +376,7 @@ describe('Story: a step that chains on inside the quests goes on with the line f
     expect(labels(open)).toEqual(['I will wake him.', 'Not yet.']);
     expect(asNode(pick(open, 'I will wake him.')).line).toBe(text('stone-head', 'stone-head.topic.go'));
     expect(t.quests.stage('silence')).toBe('open');
-    expect(t.log.filter((l) => l === 'announce Quest · The Silent Kingdom')).toHaveLength(1);
+    expect(t.log.filter((l) => l === 'announce Quest · Who We Were')).toHaveLength(1);
   });
 
   it('has the Skeleton King count out the crown when the Grave Cyclops fell before he asked', () => {
@@ -701,6 +702,8 @@ describe('Story: the Five Voices end to end', () => {
   const EARNED = ['antler-signet', 'third-eye', 'mist-blade', 'lost-sound', 'signed-cup', 'drowned-bell', 'grave-crown'];
 
   function finish(t: ReturnType<typeof setup>): void {
+    // ("Who We Were", v15: the nine memories, not the voices, move the head on; won last here.)
+    if (t.quests.stage('silence') === 'told') t.events.emit({ kind: 'feat', what: 'memories' });
     expect(t.quests.stage('silence')).toBe('five');
     take(t, 'stone-head', 'quest:silence:open');
     expect(t.quests.stage('silence')).toBe('open');
@@ -725,9 +728,10 @@ describe('Story: the Five Voices end to end', () => {
     finish(t);
   });
 
-  it('takes the kings first and the head last: the five voices move the head on as it is asked', () => {
+  it('takes the kings first and the head last: the nine memories, won first, move the head on as it is asked', () => {
     const t = setup();
     for (const [, run] of [...kings].reverse()) { run(t); t.story.update(1); }
+    t.events.emit({ kind: 'feat', what: 'memories' });
     take(t, 'stone-head', 'quest:silence:told');
     finish(t);
   });

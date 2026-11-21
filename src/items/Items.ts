@@ -96,6 +96,17 @@ export const ITEMS: Record<string, ItemDef> = {
   'drowned-bell': { id: 'drowned-bell', name: 'The Drowned Bell', kind: 'key', desc: 'The sunken city\'s voice, out of the anglers\' lane. It rings under water; up here it hums.', value: 0, rarity: 4 },
   'grave-crown': { id: 'grave-crown', name: 'The Grave Crown', kind: 'key', desc: 'The Skeleton King\'s first crown, off the Grave Cyclops. He let you keep it: two on one skull looks desperate.', value: 0, rarity: 4 },
   'old-ledger': { id: 'old-ledger', name: 'An Old Ledger', kind: 'key', desc: 'A century of the Vale\'s debts, Rattlebones on page forty. A book for a dragon to sleep on.', value: 0, rarity: 2 },
+  // "Who We Were" (v15): the nine memory shards (data/memories.ts), one off each memory boss. Picking one up wins the
+  // memory back for the whole squad and plays its flashback; the shard stays in the bag as a keepsake.
+  'memory-crown': { id: 'memory-crown', name: 'Memory: The Crown', kind: 'key', desc: 'A shard of glowing violet glass. Hold it to the light and someone you used to be looks back.', value: 0, rarity: 4, color: 0xb07aff },
+  'memory-first-cup': { id: 'memory-first-cup', name: 'Memory: The First Cup', kind: 'key', desc: 'A shard of glowing violet glass. Hold it to the light and someone you used to be looks back.', value: 0, rarity: 4, color: 0xb07aff },
+  'memory-long-walk': { id: 'memory-long-walk', name: 'Memory: The Long Walk', kind: 'key', desc: 'A shard of glowing violet glass. Hold it to the light and someone you used to be looks back.', value: 0, rarity: 4, color: 0xb07aff },
+  'memory-two-tadpoles': { id: 'memory-two-tadpoles', name: 'Memory: Two Tadpoles', kind: 'key', desc: 'A shard of glowing violet glass. Hold it to the light and someone you used to be looks back.', value: 0, rarity: 4, color: 0xb07aff },
+  'memory-forbidden-mushroom': { id: 'memory-forbidden-mushroom', name: 'Memory: The Forbidden Mushroom', kind: 'key', desc: 'A shard of glowing violet glass. Hold it to the light and someone you used to be looks back.', value: 0, rarity: 4, color: 0xb07aff },
+  'memory-hood-in-fog': { id: 'memory-hood-in-fog', name: 'Memory: A Hood in the Fog', kind: 'key', desc: 'A shard of glowing violet glass. Hold it to the light and someone you used to be looks back.', value: 0, rarity: 4, color: 0xb07aff },
+  'memory-moon-face': { id: 'memory-moon-face', name: 'Memory: The Moon With a Face', kind: 'key', desc: 'A shard of glowing violet glass. Hold it to the light and someone you used to be looks back.', value: 0, rarity: 4, color: 0xb07aff },
+  'memory-drowned-city': { id: 'memory-drowned-city', name: 'Memory: The Drowned City', kind: 'key', desc: 'A shard of glowing violet glass. Hold it to the light and someone you used to be looks back.', value: 0, rarity: 4, color: 0xb07aff },
+  'memory-last-puff': { id: 'memory-last-puff', name: 'Memory: The Last Puff', kind: 'key', desc: 'A shard of glowing violet glass. Hold it to the light and someone you used to be looks back.', value: 0, rarity: 4, color: 0xb07aff },
 };
 
 export const RARITY_COLOR: Record<1 | 2 | 3 | 4, number> = { 1: 0xdfe6ff, 2: 0x4f7cff, 3: 0x8b3dff, 4: 0xff2a2a };

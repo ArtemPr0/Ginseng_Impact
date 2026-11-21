@@ -283,7 +283,9 @@ export class LootField {
         p.object.visible = true;
       }
       // Left lying for long, or fallen off the world: gone.
-      if (p.life > (p.drop.kind === 'shards' ? 120 : 300) || p.pos.y < -100) { this.scene.remove(p.object); disposeObject(p.object, true); this.pickups.splice(i, 1); continue; }
+      // (A story item, a key such as a memory shard, waits on the ground for good.)
+      const keep = p.drop.kind === 'item' && ITEMS[p.drop.itemId]?.kind === 'key';
+      if ((!keep && p.life > (p.drop.kind === 'shards' ? 120 : 300)) || p.pos.y < -100) { this.scene.remove(p.object); disposeObject(p.object, true); this.pickups.splice(i, 1); continue; }
       if (!p.landed) {
         p.vel.y -= 18 * dt;
         p.pos.addScaledVector(p.vel, dt);

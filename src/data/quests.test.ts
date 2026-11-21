@@ -23,7 +23,7 @@ const ZONES: Record<Zone, true> = {
 };
 const FEATS: Record<Feat, true> = {
   lick: true, ale: true, fountain: true, skyeye: true, carriage: true, bounce: true, fly: true, swim: true, dodge: true, crit: true,
-  climb: true, attack: true, chest: true, levelup: true, sip: true,
+  climb: true, attack: true, chest: true, levelup: true, sip: true, memories: true,
 };
 /** The books' plain actions a feat trigger may name besides the Feats (announced as a feat once wired). */
 const ACTION_FEATS = new Set(['follow']);
@@ -80,6 +80,7 @@ class Game {
   readonly stages: Record<string, string> = {};
   readonly bosses = new Set<string>();
   readonly killed = new Set<string>();
+  readonly feats = new Set<string>();
   /** 'quest:stage' of every step whose reward was paid. */
   readonly paid: string[] = [];
   /** 'quest:stage' of every step a trigger took. */
@@ -118,7 +119,8 @@ class Game {
 
   emit(e: GameEvent): void {
     if (e.kind === 'kill') { this.killed.add(e.enemy); if (e.boss) this.bosses.add(e.enemy); }
-    for (const t of triggersFor(e, this.stages, this.bosses.size, this.killed)) {
+    if (e.kind === 'feat') this.feats.add(e.what);
+    for (const t of triggersFor(e, this.stages, this.bosses.size, this.killed, this.feats)) {
       if ((this.stages[t.id] ?? 'none') !== t.from) continue;
       this.triggered.push(`${t.id}:${t.to}`);
       this.step(t.id, t.to, t.unpaid === true);
@@ -390,7 +392,9 @@ describe('the main story', () => {
     g.talk('bell', 'done');                 // the Fish King: 'Keep it?'
     g.talk('grave', 'active');              // the Skeleton King
     g.emit(kill('cyclops-lord'));
-    expect(g.stages.silence).toBe('five');  // the fifth voice: the Stone Head hears them
+    expect(g.stages.silence).toBe('told');  // (v15: the voices alone do not; the nine memories do)
+    g.emit(feat('memories'));
+    expect(g.stages.silence).toBe('five');
     g.talk('grave', 'done');                // the Skeleton King: 'Take the shards.'
     g.talk('silence', 'open');              // 'I will wake him.'
     g.emit(kill('hollowking'));
@@ -428,7 +432,7 @@ describe('the main story', () => {
     expect(g.stages.grave).toBe('slain');
     // The rest of the five, as a save would restore them.
     Object.assign(g.stages, { silence: 'told', throne: 'done', trip: 'god', sound: 'found', bell: 'found' });
-    g.emit(HURT);
+    g.emit(feat('memories'));
     expect(g.stages.silence).toBe('five');
     g.talk('silence', 'open');
     expect(g.stages.silence).toBe('open');  // woken now; the old kill does not count
@@ -524,12 +528,13 @@ describe('triggersFor', () => {
     expect(triggersFor(HURT, { rose: 'worthy' }, 5)).toEqual([]);
   });
 
-  it('opens the five once every voice is earned, later stages included, and not one short', () => {
+  it('opens the five once all nine memories are back (v15), now or before the head was asked; not on the voices', () => {
     const voices: Record<string, string> = { throne: 'done', trip: 'god', sound: 'found', bell: 'found', grave: 'slain' };
     const five = [{ id: 'silence', from: 'told', to: 'five' }];
-    expect(triggersFor(HURT, { ...voices, silence: 'told' }, 0)).toEqual(five);
-    expect(triggersFor(HURT, { ...voices, sound: 'done', bell: 'done', grave: 'done', silence: 'told' }, 0)).toEqual(five);
-    expect(triggersFor(HURT, { ...voices, silence: 'none' }, 0)).toEqual([]);
+    expect(triggersFor(feat('memories'), { silence: 'told' }, 0)).toEqual(five);
+    expect(triggersFor(HURT, { silence: 'told' }, 0, [], ['memories'])).toEqual(five);
+    expect(triggersFor(HURT, { ...voices, silence: 'told' }, 0)).toEqual([]);
+    expect(triggersFor(feat('memories'), { silence: 'none' }, 0)).toEqual([]);
     expect(triggersFor(HURT, { ...voices, silence: 'five' }, 0)).toEqual([]);
     for (const v of FIVE_VOICES) {
       const short = { ...voices, silence: 'told', [v.quest]: QUEST_GRAPH[v.quest].order[stageIndex(v.quest, v.stage) - 1] };
@@ -568,7 +573,7 @@ describe('stages, voices and the journal', () => {
   it('lists the quests given: the main story first, in progress before done, markers only where there is somewhere to go', () => {
     const j = journal({ crown: 'done', rose: 'asked', throne: 'done', silence: 'told', lean: 'none', books: 'bogus' });
     expect(j.map((e) => `${e.id}:${e.kind}:${e.done}`)).toEqual(['silence:main:false', 'throne:main:true', 'rose:side:false', 'crown:side:true']);
-    expect(j[0]).toEqual({ id: 'silence', title: 'The Silent Kingdom', kind: 'main', objective: QUEST_GRAPH.silence.stages.told.objective, done: false, marker: QUEST_GRAPH.silence.stages.told.marker });
+    expect(j[0]).toEqual({ id: 'silence', title: 'Who We Were', kind: 'main', objective: QUEST_GRAPH.silence.stages.told.objective, done: false, marker: QUEST_GRAPH.silence.stages.told.marker });
     expect(j[1].marker).toBeUndefined();
     expect(j[1].objective).toBe(QUEST_GRAPH.throne.stages.done.objective);
     expect(journal({})).toEqual([]);

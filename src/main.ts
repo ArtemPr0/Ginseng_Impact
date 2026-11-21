@@ -76,7 +76,11 @@ import { WINDOWS } from './render/Materials';
 import { Concert } from './world/Concert';
 import { HEAD_LIT } from './world/StoneHead';
 import { CHESTS, CHEST_RESPAWN, type ChestDef } from './data/chests';
-import { ENEMY_DEFS } from './data/enemies';
+import { ENEMY_DEFS, ENEMY_SPAWNS } from './data/enemies';
+import { FINALE, MEMORIES, memoryById, memoryOfItem, reelOf, type MemoryId } from './data/memories';
+import { Memories } from './game/Memories';
+import { Flashbacks } from './game/Flashbacks';
+import { MemoryStage, STAGE } from './world/MemoryStage';
 import { rollDrops, type Pickup } from './combat/Loot';
 import { levelSpot } from './world/LevelSpot';
 import { modelLandmark } from './world/ModelLandmark';
@@ -680,6 +684,7 @@ hud.bind({
     combat.loot.spawn([{ kind: 'item', itemId: e.itemId, count: 1 }], new Vector3(controller.pos.x, controller.pos.y + 1, controller.pos.z));
   },
   onClose: () => closePanel(),
+  onReplay: (id) => { const m = memoryById(id as MemoryId); if (m && memories.has(m.id)) flashbacks.play(reelOf(m, heroName(m.hero))); },
 }, inventory);
 
 function hireNpc(def: NpcDef, free = false): 'ok' | 'full' | 'poor' | 'none' {
@@ -699,6 +704,28 @@ function hireNpc(def: NpcDef, free = false): 'ok' | 'full' | 'poor' | 'none' {
 }
 
 const worldState = new WorldState(events);
+// "Who We Were" (v15): the memories won back, their flashbacks waiting to play, and the stage they play on.
+const memories = new Memories();
+const flashbacks = new Flashbacks();
+const memoryStage = new MemoryStage(scene);
+combat.storyDrop = (kind, lying) => memories.shardDrop(kind, lying);
+/** The hero a memory belongs to, by name (Sir Aldric, Wren, Orlan). */
+const heroName = (id: string): string => ROSTER.find((r) => r.id === id)?.name ?? id;
+/**
+ * A memory comes back: its flag for the dialogue, the flashback, and the main story moves on once all nine are back.
+ * `mine`: this player picked its shard up (then everyone else is told); `watch`: play the flashback.
+ */
+/** Whether this player was in a session last frame (a session's start sends the memories they bring). */
+let wasTogether = false;
+function winMemory(id: MemoryId, mine: boolean, watch = true): void {
+  if (!memories.unlock(id)) return;
+  const m = memoryById(id)!;
+  worldState.mark(`mem-${id}`);
+  if (mine) mp?.worldEvent(`mem-${id}`, 'won');
+  if (watch) flashbacks.play(reelOf(m, heroName(m.hero)));
+  else hud.announce(`Memory back: ${m.title}`, { seconds: 2.5 });
+  if (memories.complete) events.emit({ kind: 'feat', what: 'memories' });
+}
 const story = new Story({
   quests: adventures.quests,
   state: worldState,
@@ -764,6 +791,7 @@ function snapshot(): SaveV1 {
     bosses: { ...bosses }, chests: [...openedChests], companions: companions.map((c) => c.def.id), newGamePlus,
     titles: titles.snapshot(),
     titleProgress: titles.progress(),
+    memories: memories.toSave(),
   };
 }
 let newGamePlus = false;
@@ -808,6 +836,14 @@ function applySave(s: SaveV1): void {
   progress.xp = s.progress.xp;
   progress.level = s.progress.level;
   titles = new Titles(s.titles ?? [], s.titleProgress ?? {});
+  memories.load(s.memories ?? []);
+  for (const id of memories.toSave()) worldState.mark(`mem-${id}`);
+  // (A save from before v15: the bosses it had slain leave their shards where they stood, or at the Stone Head.)
+  for (const m of memories.owed(new Set(s.slain))) {
+    const sp = ENEMY_SPAWNS.find((e) => e.kind === m.boss) ?? { x: LAYOUT.head.x, z: LAYOUT.head.z + 14 };
+    combat.loot.spawn([memories.shardDrop(m.boss, [])!], new Vector3(sp.x, world.heightAt(sp.x, sp.z) + 1, sp.z));
+  }
+  if (memories.complete) events.emit({ kind: 'feat', what: 'memories' });
   showXp();
   openedChests.clear();
   for (const id of s.chests) openedChests.add(id);
@@ -931,6 +967,8 @@ let endingAurora = 0;
 
 const ending = new Ending({
   events,
+  // ("Who We Are", v15: the homecoming flashback plays first, then the awakening and the concert.)
+  before: (start) => flashbacks.play({ id: 'finale', ...FINALE, onEnd: start }),
   play: (id) => audio.score.play(id as 'ending'),
   awaken: (_t, look) => {
     if (!awakenStarted) { awakenStarted = true; awakenFrom.copy(camera.position); }
@@ -987,7 +1025,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyN' && !input.locked) { startNewGame(); return; }
   const digit = /^Digit([1-9])$/.exec(e.code);
   if (digit && hud.pickChoice(Number(digit[1]))) return;
-  if (e.code === 'KeyJ' && hud.panel === 'none') { openPanel(() => hud.journal(adventures.quests.journal())); return; }
+  if (e.code === 'KeyJ' && hud.panel === 'none') { openPanel(() => hud.journal(adventures.quests.journal(), MEMORIES.map((m) => ({ id: m.id, title: m.title, hero: heroName(m.hero), gist: m.gist, back: memories.has(m.id) })))); return; }
   if (e.code === 'KeyI') {
     if (hud.panel === 'inventory') closePanel();
     else if (hud.panel === 'none') openPanel(() => hud.inventoryPanel());
@@ -1048,6 +1086,8 @@ function gotItem(pickup: Pickup): void {
   // (The harvest counts up: "Wood ×3 · 17 in the bag".)
   hud.announce(n > 1 || HARVEST.has(def.id) ? `${def.name} ×${n} · ${inventory.count(def.id)} in the bag` : `${def.name}`);
   events.emit({ kind: 'loot', item: def.id, rarity: def.rarity });
+  const mem = memoryOfItem(def.id);
+  if (mem) winMemory(mem, true);
 }
 
 /** What F would do right now: loot first, then talk; last, a companion you walked up to goes home. */
@@ -1186,6 +1226,8 @@ mp = new Multiplayer({
     return best;
   },
   worldEvent: (k, st, at, zone) => {
+    // (A memory a friend won back: everyone has it, and watches it unless it is an old one they brought along.)
+    if (k.startsWith('mem-')) { const id = k.slice(4) as MemoryId; if (memoryById(id)) winMemory(id, false, st === 'won'); return; }
     adventures.worldEvent(k, st, at, zone);
   },
 });
@@ -1216,36 +1258,43 @@ adventures.guest = () => !!mp?.coopGuest;
 game
   .add({
     update(dt) {
+      // (A flashback playing: the hero stands, deaf to the keys, till it is over.)
+      const live = input.locked && !flashbacks.active;
+      // (A session begins: the memories this player brings go to everyone, quietly; the host keeps them for late joiners.
+      // Here in the fixed step, which a hidden tab still runs.)
+      const together = !!mp?.playing;
+      if (together && !wasTogether) for (const id of memories.toSave()) mp!.worldEvent(`mem-${id}`, 'had');
+      wasTogether = together;
       prevPos.set(controller.pos.x, controller.pos.y, controller.pos.z);
       const { dx, dy } = input.takeMouseDelta();
-      if (input.locked) tpc.rotate(dx, dy);
+      if (live) tpc.rotate(dx, dy);
       party.update(dt);
       // F1-F3 switch hero; 1-7 pick a slot on the bar; right click casts it at the crosshair, left click is the weapon.
       // (Playing together, everyone keeps the hero they picked in the lobby: playtest 2026-11-20.)
-      if (input.locked) for (let i = 0; i < ROSTER.length; i++) if (input.justPressed(`F${i + 1}`)) {
+      if (live) for (let i = 0; i < ROSTER.length; i++) if (input.justPressed(`F${i + 1}`)) {
         if (mp?.playing) hud.announce('Your hero is locked while playing together (pick in the lobby)', { seconds: 2 });
         else switchTo(i);
       }
-      if (input.locked) for (let k = 1; k <= 7; k++) {
+      if (live) for (let k = 1; k <= 7; k++) {
         // (Shift+1-7: the second page, the reel moves.)
         if (input.justPressed(`Digit${k}`)) spellBar.select(party.active.id, barKey(`Digit${k}`, input.isDown('ShiftLeft') || input.isDown('ShiftRight'))!);
       }
-      if (input.locked && input.justPressed('KeyF')) pressF();
-      if (input.locked && input.justPressed('KeyE')) pressF();
+      if (live && input.justPressed('KeyF')) pressF();
+      if (live && input.justPressed('KeyE')) pressF();
       // Tab: lock on to the nearest enemy in front of the camera, or let go.
-      if (input.locked && input.justPressed('Tab')) combat.toggleLock(tpc.forward(lookAhead));
+      if (live && input.justPressed('Tab')) combat.toggleLock(tpc.forward(lookAhead));
       const hero = party.active.id;
       const picked = spellBar.selected(hero);
       const slot = BAR[hero][picked];
       combat.barSlot = picked;
       // Right click: a cast (Telekinesis is held instead; so is Sir Aldric's slam while a mob hangs from his fist).
       const holding = combat.carry.hand !== null;
-      const mind = input.locked && input.mouseDown(2) && (!!slot.hold || holding);
+      const mind = live && input.mouseDown(2) && (!!slot.hold || holding);
       // Hold right click to aim (the preview shows what it will do); let go to cast, Esc to cancel.
       if (!slot.hold && !holding) {
-        const held = aimHold.update(input.locked && input.mouseDown(2), !input.locked || input.justPressed('Escape'), picked);
+        const held = aimHold.update(live && input.mouseDown(2), !live || input.justPressed('Escape'), picked);
         if (held.release) spellBuffer.push(held.slot);
-      } else aimHold.update(input.locked && input.mouseDown(2), true, picked);
+      } else aimHold.update(live && input.mouseDown(2), true, picked);
       showAim(hero, picked, dt);
       const buffered = spellBuffer.peek(dt);
       // The aim reaches as far as the spell about to be cast (a buffered one), else the picked one: Earthsplitter's
@@ -1253,7 +1302,7 @@ game
       const { cast: act, aim: aimAct } = barActs(hero, buffered, picked);
       castRange = aimAct?.kind === 'spell' ? spellRange(SPELLS[hero][aimAct.slot].id) : AIM_RANGE;
       const castsBefore = combat.spellsCast;
-      const swing = lmb.update(dt, input.locked && input.mouseDown(0));
+      const swing = lmb.update(dt, live && input.mouseDown(0));
       combat.update(dt, {
         attack: swing.attack,
         heavyHeld: swing.heavyHeld,
@@ -1262,12 +1311,12 @@ game
         spell: act?.kind === 'spell' ? act.slot : null,
         burst: act?.kind === 'burst',
         mind,
-        dodge: input.locked && input.justPressed('KeyR'),
-        grab: input.locked && input.justPressed('KeyG'),
+        dodge: live && input.justPressed('KeyR'),
+        grab: live && input.justPressed('KeyG'),
       });
       if (combat.spellsCast !== castsBefore) spellBuffer.done();
       updateHeroCrown(dt);
-      liftGlow.update(dt, input.locked && !!slot.hold && !combat.carry.mind ? combat.carry.glowTarget(dt) : null);
+      liftGlow.update(dt, live && !!slot.hold && !combat.carry.mind ? combat.carry.glowTarget(dt) : null);
       // Telekinesis held: the beam from his hand to the hold.
       const held = combat.carry.holding();
       const cs = controller;
@@ -1276,8 +1325,8 @@ game
       const chargeK = chargeMove(party.active.id, combat.charging > 0, fungus.walking);
       // (Wren on her mushroom walk keeps going while she shoots.)
       const onTheMove = shootsOnTheMove(party.active.id, fungus.walking) && !combat.isDown;
-      const move = input.locked && (!combat.busy || onTheMove) && chargeK > 0 ? tpc.moveToWorld(input.moveAxis()) : { x: 0, z: 0 };
-      const space = input.locked && input.justPressed('Space');
+      const move = live && (!combat.busy || onTheMove) && chargeK > 0 ? tpc.moveToWorld(input.moveAxis()) : { x: 0, z: 0 };
+      const space = live && input.justPressed('Space');
       adventures.update(dt);
       worldState.setShards(inventory.shards);
       worldState.setLevel(progress.level);
@@ -1289,7 +1338,7 @@ game
       if (shopClock >= 600) { shopClock = 0; shopLeft.clear(); }
       hoardGlints.update(dt);
       if (resumed) save.tick(dt, snapshot);
-      if (input.locked) { const z = placeZone(), d = placeDistrict(z); audio.score.zone(z, d); ambience.zone(d === 'frost' ? 'frost' : z, dt); }
+      if (live) { const z = placeZone(), d = placeDistrict(z); audio.score.zone(z, d); ambience.zone(d === 'frost' ? 'frost' : z, dt); }
       controller.speedScale = (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK * (fungus.walking ? FUNGUS.run : 1);
       // Co-op: a friend's driving moves this carriage; both on the reins at once, the lower slot drives.
       CARRIAGE.share(mp?.cartDriver() ?? null, mp?.slot ?? 0, dt);
@@ -1302,7 +1351,7 @@ game
       }
       else if (CARRIAGE.driving) {
         if (space) { CARRIAGE.driving = false; CARRIAGE.speed = 0; controller.vel.y = 5; controller.mode = 'air'; }
-        else CARRIAGE.drive(input.locked ? (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0) : 0, input.locked ? (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0) : 0, dt);
+        else CARRIAGE.drive(live ? (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0) : 0, live ? (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0) : 0, dt);
         if (CARRIAGE.driving) pinToCarriage();
       }
       // In a giant's fist: no moving until thrown.
@@ -1319,7 +1368,7 @@ game
         fly: space && !fungus.walking,
         ascend: input.isDown('Space') && !fungus.walking,
         descend: input.isDown('KeyC') && !fungus.walking,
-        stopFly: input.locked && input.justPressed('KeyX'),
+        stopFly: live && input.justPressed('KeyX'),
         hold: combat.busy || combat.charging > 0,
       };
       // Downed (0 HP, waiting for a revive): no keys move the body; gravity takes it to the ground (2026-11-21).
@@ -1332,7 +1381,7 @@ game
       // whole realm hidden and the frame an empty navy fog (the playtest of 2026-11-18, round 4).
       keepInRealm(controller.pos, REALMS.find((r) => r.id === area.realm));
       // Off the edge of the world: nothing stops you walking off a cliff; the fog sets you back where you last stood.
-      if (input.locked && !CARRIAGE.aboard) {
+      if (live && !CARRIAGE.aboard) {
         const p = controller.pos;
         const under = area.ground.heightAt(p.x, p.z);
         safeClock -= dt;
@@ -1393,14 +1442,14 @@ game
       // The F prompt, ten times a second (pressing F looks again at once).
       interactIn -= dt;
       // Walked onto: a landed item is taken without F (the full pass of 2026-11-15: no F per bone).
-      if (input.locked && hud.panel === 'none' && !combat.isDown && !adventures.riding && !CARRIAGE.aboard) {
+      if (live && hud.panel === 'none' && !combat.isDown && !adventures.riding && !CARRIAGE.aboard) {
         for (const p of combat.loot.touching(interactAt.set(controller.pos.x, controller.pos.y, controller.pos.z))) takeItem(p);
       }
       if (interactIn <= 0) { interactIn = 0.1; const t = interactTarget(); hud.setInteract(t ? t.label : null); }
       // Online: the session's step (poses, mobs, the match), after the hero moved. Z pings where the crosshair is.
       if (mp) {
-        if (input.locked && mp.net && input.justPressed('KeyZ')) mp.net.ping(spellAim(60).at, 'go');
-        mp.update(dt, { locked: input.locked, reviveHeld: input.isDown(REVIVE_KEY), tabHeld: input.isDown('Tab'), enter: input.justPressed('Enter'), join: input.justPressed('KeyH'), next: input.justPressed('Space') && combat.isDown });
+        if (live && mp.net && input.justPressed('KeyZ')) mp.net.ping(spellAim(60).at, 'go');
+        mp.update(dt, { locked: live, reviveHeld: input.isDown(REVIVE_KEY), tabHeld: input.isDown('Tab'), enter: input.justPressed('Enter'), join: input.justPressed('KeyH'), next: input.justPressed('Space') && combat.isDown });
       }
       input.endStep();
     },
@@ -1541,6 +1590,21 @@ game
       }
       // The winner's moment: every camera on them.
       mp?.cinematic(camera);
+      // A flashback (v15, "Who We Were"): the camera on the memory stage, letterbox and subtitles over it.
+      const fb = flashbacks.update(dt);
+      if (fb.started) { void memoryStage.stage(fb.started.actors); audio.jackpot(); renderer.pulse(0.5); renderer.trip(0.35, 2.5); }
+      if (fb.frame) {
+        const f = fb.frame;
+        camera.position.set(STAGE.x + f.pos[0], STAGE.y + f.pos[1], STAGE.z + f.pos[2]);
+        camera.lookAt(STAGE.x + f.look[0], STAGE.y + f.look[1], STAGE.z + f.look[2]);
+        hud.cinema(f.bars, f.line ? { who: f.line.who, text: f.line.text } : null, fb.title ?? null);
+        combat.shelter(0.5);
+        memoryStage.update(dt);
+      }
+      if (fb.ended) {
+        if (!flashbacks.active) { memoryStage.clear(); hud.cinema(0, null, null); tpc.snapTo(focus); }
+        fb.ended.onEnd?.();
+      }
       playerPos.set(controller.pos.x, controller.pos.y, controller.pos.z);
       // The ground's level of detail follows the camera; its splat shader's clock runs with the frame.
       terrain.update(camera.position);
@@ -1567,6 +1631,8 @@ game
       if (realm?.cycle) fogTarget.setHSL((performance.now() / 1000 * 0.035) % 1, 0.7, 0.24);
       fog.color.lerp(fogTarget, Math.min(1, dt * 3));
       fog.density += ((air ? air.density : realm ? realm.fog.density : islandFog.density) - fog.density) * Math.min(1, dt * 3);
+      // (On the memory stage: a violet haze that swallows its edge.)
+      if (flashbacks.active) { fog.color.set(0x120a2e); fog.density = 0.045; }
       kingdomNight.value += ((air?.night ?? 0) - kingdomNight.value) * Math.min(1, dt * 1.5);
       bubbles.group.visible = !!realm?.underwater;
       atmosphere.group.visible = !realm?.indoors;
@@ -1619,7 +1685,8 @@ game
       }
       if (titleMusic && input.locked) { audio.title(false); titleMusic = false; }
       if (input.locked && !resumed && !debugAt) resume();
-      game.paused = !input.locked;
+      // (Offline a flashback stops the world; in a session it runs on, and the hero is kept out of harm.)
+      game.paused = !input.locked || (flashbacks.active && !mp?.playing);
       minimap.draw(controller.pos.x, controller.pos.z, tpc.yaw, combat.enemies.map((e) => ({ x: e.pos.x, z: e.pos.z, alive: e.alive, aggro: e.aggro, boss: !!e.def.boss })), inventory.reveals(), [...area.npcs.map((n) => ({ x: n.pos.x, z: n.pos.z })), ...(mp?.dots() ?? [])], objective());
       // The fight's effects run on real time (they keep moving through a hit-stop), after the camera has moved.
       combatFx.update(dt, camera);
@@ -1650,7 +1717,7 @@ declare global {
       /** The realms (id, centre, radius): the audits measure only what stands in the zone the hero is in. */
       realms: typeof REALMS;
       /** Headless play checks: the game's own move (portals, doors and the dream use it), the carriage, the world state, the story. */
-      teleport: typeof teleport; carriage: typeof CARRIAGE; heroCrown: () => Object3D | null; worldState: WorldState; story: Story;
+      teleport: typeof teleport; carriage: typeof CARRIAGE; heroCrown: () => Object3D | null; worldState: WorldState; story: Story; memories: Memories; flashbacks: Flashbacks; memoryStage: MemoryStage; winMemory: typeof winMemory;
       /** Multiplayer: the lobby, the session, the loopback bots (?mpbots=N&mode=). */
       mp: Multiplayer;
       /** The model loader, for the headless character lineup (scripts/perf/anim/lineup.mjs). */
@@ -1658,7 +1725,7 @@ declare global {
     };
   }
 }
-window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, mp: mp! };
+window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, memories, flashbacks, memoryStage, winMemory, mp: mp! };
 
 /** Where the crosshair meets the ground, at most AIM_RANGE metres off (`far`: it was clamped to that edge). */
 function spellAim(range = AIM_RANGE): { at: Vector3; far: boolean } {

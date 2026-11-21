@@ -534,6 +534,16 @@ export class CombatSystem {
   private burstCast: { t: number; fired: boolean; kind: BurstKind; shots: number; tick: number; puddle: number } | null = null;
   burstEnergy = 0;
   private iframes = 0;
+  /**
+   * What a slain mob of `kind` leaves for the story, once per kill and never rolled per player (v15: a memory boss's
+   * shard, main.ts sets it). Its item ids lying on the ground are passed so a second kill never doubles it.
+   */
+  storyDrop: ((kind: string, lying: string[]) => Drop | null) | null = null;
+  private storyDrops(kind: string): Drop[] {
+    const lying = this.loot.pickups.map((p) => (p.drop.kind === 'item' ? p.drop.itemId : ''));
+    const d = this.storyDrop?.(kind, lying);
+    return d ? [d] : [];
+  }
   private dodgeCd = 0;
   /** What the hero's body is told: the last hit (how long ago, whether it was big), the dodge in progress, the fall. */
   private hurt: { t: number; big: boolean } | null = null;
@@ -859,6 +869,8 @@ export class CombatSystem {
   }
 
   /** A burst's opening, when nothing lands on its caster (sent in the pose: the host judges PvP blows by it). */
+  /** Keeps the hero out of harm for `seconds` (a flashback playing over a world that runs on: v15 in a session). */
+  shelter(seconds: number): void { this.iframes = Math.max(this.iframes, seconds); }
   get burstGuard(): boolean { return !!this.burstCast && this.iframes > 0; }
 
   /** The first sight of a boss is an event: its name, its roar, the ground shaking. Not again for two minutes. */
@@ -3294,8 +3306,9 @@ export class CombatSystem {
       if (shared) {
         const drops: Drop[] = [];
         for (let i = net!.lootRolls(e); i > 0; i--) drops.push(...rollDrops(e.def.drops, e.def.shards));
+        drops.push(...this.storyDrops(e.def.kind));
         net!.loot(this.loot.spawn(drops, at, true));
-      } else this.loot.spawn(rollDrops(e.def.drops, e.def.shards), at);
+      } else this.loot.spawn([...rollDrops(e.def.drops, e.def.shards), ...this.storyDrops(e.def.kind)], at);
     }
     if (e.def.boss) {
       // The boss goes down in slow motion (Juice.SLOW_MO), the world easing back after. (Not on a host: its slow

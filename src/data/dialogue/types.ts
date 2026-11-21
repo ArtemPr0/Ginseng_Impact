@@ -1,3 +1,4 @@
+import type { MemoryId } from '../memories';
 /**
  * The shapes of NPC dialogue content (src/data/dialogue/<district>.ts). Pure data: the Mind (src/game/Mind.ts)
  * selects lines from these by the world state; nothing here may import three.js or the DOM.
@@ -24,7 +25,9 @@ export interface Persona {
 /** Flags the world state sets once the player has done the thing. */
 export type Flag =
   | 'licked' | 'ale' | 'fountain' | 'skyeyes' | 'carriage' | 'bounce' | 'flew' | 'swam' | 'climbed' | 'equipped-mythic'
-  | 'wiped' | 'hired' | 'sold' | 'bought' | 'chest' | 'levelup' | 'crit' | 'sip';
+  | 'wiped' | 'hired' | 'sold' | 'bought' | 'chest' | 'levelup' | 'crit' | 'sip'
+  /** A memory won back (v15, "Who We Were"): its shard picked up, here or by a friend. */
+  | `mem-${MemoryId}`;
 
 /**
  * When a line applies. Every present field must hold. `event`/`feat`/`enemy` look at the recent events the NPC can

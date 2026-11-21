@@ -19,6 +19,8 @@ const ZONES: Record<Zone, true> = {
 const FLAGS: Record<Flag, true> = {
   licked: true, ale: true, fountain: true, skyeyes: true, carriage: true, bounce: true, flew: true, swam: true, climbed: true,
   'equipped-mythic': true, wiped: true, hired: true, sold: true, bought: true, chest: true, levelup: true, crit: true, sip: true,
+  'mem-crown': true, 'mem-first-cup': true, 'mem-long-walk': true, 'mem-two-tadpoles': true, 'mem-forbidden-mushroom': true,
+  'mem-hood-in-fog': true, 'mem-moon-face': true, 'mem-drowned-city': true, 'mem-last-puff': true,
 };
 /** The fewest lines a slot needs so an NPC does not repeat itself. */
 const SLOT_MIN: Record<Slot, number> = { greet: 3, react: 10, topic: 2, bye: 2, bark: 3 };

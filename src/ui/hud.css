@@ -250,3 +250,24 @@ body { font-family: var(--font-body); color: var(--moon); }
 .hud-spell.picked .hud-spell-name { opacity: 0.95; bottom: -16px; font-size: 10px; }
 .hud-spell-fill { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(0deg, color-mix(in srgb, var(--spell) 55%, transparent), transparent); pointer-events: none; }
 .hud-spells { gap: 8px; }
+
+/* A flashback (v15, "Who We Were"): letterbox bars, a title card, subtitles; over everything else. */
+.hud-cinema { position: absolute; inset: 0; pointer-events: none; z-index: 60; display: none; --bars: 0; }
+.hud-cinema.on { display: block; }
+.hud-cinema .cine-bar { position: absolute; left: 0; right: 0; height: calc(13vh * var(--bars)); background: #02030c; }
+.hud-cinema .cine-bar.top { top: 0; }
+.hud-cinema .cine-bar.bottom { bottom: 0; }
+.hud-cinema .cine-title { position: absolute; left: 50%; top: 20%; transform: translateX(-50%); font-family: var(--font-title); font-size: clamp(20px, 3.2vw, 38px); letter-spacing: 0.28em; text-transform: uppercase; color: #e6d2ff; text-shadow: 0 0 14px rgba(160, 110, 255, 0.85); white-space: nowrap; opacity: 0; transition: opacity 600ms ease; }
+.hud-cinema .cine-title.show { opacity: 1; }
+.hud-cinema .cine-sub { position: absolute; left: 50%; bottom: calc(13vh * var(--bars) + 18px); transform: translateX(-50%); width: min(880px, 90vw); text-align: center; }
+.hud-cinema .cine-who { font-family: var(--font-title); font-size: 14px; letter-spacing: 0.24em; text-transform: uppercase; color: #ffd27a; margin-bottom: 4px; }
+.hud-cinema .cine-line { font-family: var(--font-body, Inter, sans-serif); font-size: clamp(16px, 1.7vw, 22px); color: #f2efff; text-shadow: 0 0 6px rgba(2, 3, 12, 0.95), 0 0 2px rgba(2, 3, 12, 0.95); }
+
+/* The main story's gold label (v15), and the journal's memories. */
+.hud-quest-main { font-family: var(--font-title); font-size: 10px; letter-spacing: 0.26em; color: #ffd27a; text-shadow: 0 0 6px rgba(255, 190, 80, 0.6); margin-bottom: 2px; }
+.hud-quest.main { border-color: rgba(255, 210, 122, 0.55); }
+.jr-mem-head { margin: 14px 0 6px; font-family: var(--font-title); letter-spacing: 0.2em; color: #d8b8ff; }
+.jr-mem { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid rgba(200, 170, 255, 0.15); }
+.jr-mem.lost { opacity: 0.45; display: block; }
+.jr-mem-title { color: #e6d2ff; }
+.jr-mem-gist { font-size: 12px; opacity: 0.8; }

@@ -96,6 +96,15 @@ describe('Save', () => {
     expect(migrate({ ...sample(), v: 7 })).toBeNull();
   });
 
+  it('carries the memories won back (v15), and refuses a memory list that is not strings', () => {
+    const storage = memory();
+    new Save(storage).write({ ...sample(), memories: ['crown', 'two-tadpoles'] });
+    expect(new Save(storage).load()!.memories).toEqual(['crown', 'two-tadpoles']);
+    const bad = new Save(memory());
+    bad.write({ ...sample(), memories: [3] as unknown as string[] });
+    expect(bad.load()).toBeNull();
+  });
+
   it('carries the kill log, so a quest accepted after the reload still counts the kill', () => {
     const storage = memory();
     const q = new Quests();
