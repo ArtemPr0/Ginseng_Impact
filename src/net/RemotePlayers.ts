@@ -29,6 +29,9 @@ export interface RemoteHost {
   groundAt(x: number, z: number): number;
   /** A fresh copy of what they wear (the sack, the crown), or the fungus's source model; null until loaded. */
   gearModel(kind: 'fungus' | 'sack' | 'crown'): Object3D | null;
+  /** Where a friend riding along near (x, z) sits on this screen's carriage (null: not on it): drawn there, not at
+   *  their pose a moment behind the carriage. */
+  rideSeat?(x: number, z: number): { x: number; y: number; z: number; yaw: number } | null;
 }
 
 export class RemotePlayer {
@@ -139,8 +142,11 @@ export class RemotePlayer {
     rig.trailObject.visible = !spectating;
     this.ring.visible = !spectating && !(p.fl & POSE.DEAD);
     this.at.x = s.x; this.at.y = s.y; this.at.z = s.z; this.at.yaw = s.yaw;
-    rig.root.position.set(s.x, s.y, s.z);
-    rig.root.rotation.y = yawToRotation(s.yaw);
+    // Riding along on the carriage: on its seat as this screen has it (their pose trails it by the net's delay).
+    const seat = (p.gr ?? 0) & GEAR.RIDE ? this.h.rideSeat?.(s.x, s.z) ?? null : null;
+    if (seat) { this.at.x = seat.x; this.at.y = seat.y; this.at.z = seat.z; this.at.yaw = seat.yaw; }
+    rig.root.position.set(this.at.x, this.at.y, this.at.z);
+    rig.root.rotation.y = yawToRotation(this.at.yaw);
     const ground = this.h.heightAt(s.x, s.z, s.y + 0.5);
     this.ring.position.set(s.x, Math.max(ground, s.y - 0.3) + 0.06, s.z);
     (this.ring.material as MeshBasicMaterial).opacity = p.fl & POSE.SHIELD ? 0.35 + 0.35 * Math.sin(now / 60) : 0.75;
@@ -170,7 +176,7 @@ export class RemotePlayer {
     if (p.mode === 'ground') rig.slope(0, 0, s.yaw, speed, dt);
     else rig.slope(null, 0, s.yaw, 0, dt);
     rig.animate(pose, dt);
-    rig.plantFeet((x, z, y) => this.h.heightAt(x, z, y), dt);
+    if (!seat) rig.plantFeet((x, z, y) => this.h.heightAt(x, z, y), dt);
     this.drawGear(p, s, rig, zone, spectating, dt);
     this.caster?.update(dt);
     if (this.rival) {

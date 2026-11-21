@@ -246,10 +246,11 @@ const light = { hemi: 0.7, moon: 1.5, fill: 0.75, cameraFill: 0 };
 const lightSky = new Color(PALETTE.cobalt), lightGround = new Color(PALETTE.abyss), lightFill = new Color(0x8fa5f0);
 const lightTo = new Color();
 const fillFixed = new Vector3(), fillCam = new Vector3(), fillAim = new Vector3();
-/** On the carriage's bench, facing where it goes. */
+/** On the carriage's bench, facing where it goes (riding along: on the seat beside the driver). */
 const benchAt = new Vector3();
+const rideSeatAt = new Vector3();
 function pinToCarriage(): void {
-  CARRIAGE.bench(benchAt);
+  if (CARRIAGE.riding) CARRIAGE.seat(benchAt); else CARRIAGE.bench(benchAt);
   controller.pos.x = benchAt.x; controller.pos.y = benchAt.y; controller.pos.z = benchAt.z;
   controller.vel.x = controller.vel.y = controller.vel.z = 0;
   controller.mode = 'ground';
@@ -1124,7 +1125,7 @@ mp = new Multiplayer({
   leaveArena: () => { const w = worldSpot(hereSpot(), lastOutside, spawnSpot()); teleport(w.x, w.y, w.z, w.yaw); },
   gear: () =>
     (fungus.walking ? GEAR.FUNGUS : 0) | (adventures.quests.stage('croak') === 'bagged' ? GEAR.SACK : 0)
-    | (area.crown.state?.() === 'hero' ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.driving ? GEAR.RIDE : 0),
+    | (area.crown.state?.() === 'hero' ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.riding ? GEAR.RIDE : 0) | (CARRIAGE.driving ? GEAR.CART : 0),
   gearModel: (kind) => {
     if (kind === 'fungus') return spellModel('giant-mushroom');
     const id = kind === 'sack' ? 'croak-bag' : 'giant-crown';
@@ -1139,6 +1140,11 @@ mp = new Multiplayer({
   },
   groundAt: (x, z) => area.ground.heightAt(x, z),
   dreamLeft: () => adventures.dreamLeft,
+  rideSeat: (x, z) => {
+    if (!CARRIAGE.driving && CARRIAGE.friend === null) return null;
+    const at = CARRIAGE.seat(rideSeatAt);
+    return Math.hypot(x - at.x, z - at.z) < 6 ? { x: at.x, y: at.y, z: at.z, yaw: CARRIAGE.heading } : null;
+  },
   worldEvent: (k, st, at, zone) => {
     if (k === 'crown') { if (st === 'hero') area.crown.away?.(); else area.crown.back?.(); return; }
     adventures.worldEvent(k, st, at, zone);
@@ -1234,8 +1240,15 @@ game
       if (resumed) save.tick(dt, snapshot);
       if (input.locked) { const z = placeZone(), d = placeDistrict(z); audio.score.zone(z, d); ambience.zone(d === 'frost' ? 'frost' : z, dt); }
       controller.speedScale = (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK * (fungus.walking ? FUNGUS.run : 1);
+      // Co-op: a friend's driving moves this carriage; both on the reins at once, the lower slot drives.
+      CARRIAGE.share(mp?.cartDriver() ?? null, mp?.slot ?? 0, dt);
       if (adventures.riding) { if (space) adventures.leaveBoat(); }
       // Driving the carriage: W/S and A/D take the reins, Space climbs down.
+      // Riding along beside a friend who drives (co-op): Space climbs down.
+      else if (CARRIAGE.riding) {
+        if (space) { CARRIAGE.riding = false; controller.vel.y = 5; controller.mode = 'air'; }
+        else pinToCarriage();
+      }
       else if (CARRIAGE.driving) {
         if (space) { CARRIAGE.driving = false; CARRIAGE.speed = 0; controller.vel.y = 5; controller.mode = 'air'; }
         else CARRIAGE.drive(input.locked ? (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0) : 0, input.locked ? (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0) : 0, dt);
@@ -1263,12 +1276,12 @@ game
       standOnShrooms();
       }
       // Bodies on foot stand their ground (CombatSystem.blockHero), after the step so no frame shows the hero inside one.
-      if (!adventures.riding && !CARRIAGE.driving) combat.blockHero();
+      if (!adventures.riding && !CARRIAGE.aboard) combat.blockHero();
       // A walled realm (the dream) holds the hero inside its wall: a throw, a dash or a carry past it used to leave the
       // whole realm hidden and the frame an empty navy fog (the playtest of 2026-11-18, round 4).
       keepInRealm(controller.pos, REALMS.find((r) => r.id === area.realm));
       // Off the edge of the world: nothing stops you walking off a cliff; the fog sets you back where you last stood.
-      if (input.locked && !CARRIAGE.driving) {
+      if (input.locked && !CARRIAGE.aboard) {
         const p = controller.pos;
         const under = area.ground.heightAt(p.x, p.z);
         safeClock -= dt;
@@ -1327,7 +1340,7 @@ game
       // The F prompt, ten times a second (pressing F looks again at once).
       interactIn -= dt;
       // Walked onto: a landed item is taken without F (the full pass of 2026-11-15: no F per bone).
-      if (input.locked && hud.panel === 'none' && !combat.isDown && !adventures.riding && !CARRIAGE.driving) {
+      if (input.locked && hud.panel === 'none' && !combat.isDown && !adventures.riding && !CARRIAGE.aboard) {
         for (const p of combat.loot.touching(interactAt.set(controller.pos.x, controller.pos.y, controller.pos.z))) takeItem(p);
       }
       if (interactIn <= 0) { interactIn = 0.1; const t = interactTarget(); hud.setInteract(t ? t.label : null); }
@@ -1341,16 +1354,16 @@ game
     render(alpha, dt) {
       // In a boat the river carries you even while a conversation pauses the game.
       adventures.pinToBoat();
-      if (CARRIAGE.driving) pinToCarriage();
+      if (CARRIAGE.aboard) pinToCarriage();
       const rig = rigs[party.activeIndex];
       // Drawn between the last two fixed steps (smooth on 120/144 Hz screens); a jump of metres is a teleport.
       drawPos.set(controller.pos.x, controller.pos.y, controller.pos.z);
-      if (!adventures.riding && !CARRIAGE.driving && !game.paused && drawPos.distanceToSquared(prevPos) < 16) drawPos.lerpVectors(prevPos, drawPos, Math.min(1, alpha));
+      if (!adventures.riding && !CARRIAGE.aboard && !game.paused && drawPos.distanceToSquared(prevPos) < 16) drawPos.lerpVectors(prevPos, drawPos, Math.min(1, alpha));
       rig.root.position.copy(drawPos);
       rig.root.rotation.y = yawToRotation(controller.yaw);
       // On the ground the body tips with the slope and leans into turns (SlopeLean); flying, swimming, climbing, in a
       // boat or on the carriage's bench it eases upright.
-      if (controller.mode === 'ground' && !adventures.riding && !CARRIAGE.driving) {
+      if (controller.mode === 'ground' && !adventures.riding && !CARRIAGE.aboard) {
         const e = 0.6, y = drawPos.y + 0.5;
         const gx = (world.heightAt(drawPos.x + e, drawPos.z, y) - world.heightAt(drawPos.x - e, drawPos.z, y)) / (2 * e);
         const gz = (world.heightAt(drawPos.x, drawPos.z + e, y) - world.heightAt(drawPos.x, drawPos.z - e, y)) / (2 * e);

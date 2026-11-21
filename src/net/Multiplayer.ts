@@ -24,7 +24,7 @@ import { downedSelf, helpPing, helpPrompt } from './HelpSign';
 import { heirOf, MIGRATE_FOR, retryDelay } from './Migration';
 import { tabId } from './TabId';
 import { PeerTransport } from './PeerTransport';
-import { MODE_NAMES, NET_VERSION, type ArenaId, SLOT_COLORS, TEAM_COLORS, TEAM_NAMES, type GameMsgOf, type PoseMsg } from './Protocol';
+import { GEAR, MODE_NAMES, NET_VERSION, type ArenaId, SLOT_COLORS, TEAM_COLORS, TEAM_NAMES, type GameMsgOf, type PoseMsg } from './Protocol';
 import { RemotePlayer } from './RemotePlayers';
 import { PVP } from './PvpTuning';
 import { codeFromSearch, codeFromText, inviteUrl, makeCode, peerIdFor } from './RoomCode';
@@ -86,6 +86,8 @@ export interface MpDeps {
   gear(): number;
   /** Seconds left of this hero's dream (0: not dreaming). */
   dreamLeft(): number;
+  /** Where a friend riding along near (x, z) sits on this screen's carriage, or null (RemoteHost.rideSeat). */
+  rideSeat(x: number, z: number): { x: number; y: number; z: number; yaw: number } | null;
   /** A fresh copy of what a friend's hero wears (null until its model has loaded). The fungus is the source model. */
   gearModel(kind: 'fungus' | 'sack' | 'crown'): Object3D | null;
   /** The terrain under (x, z), without colliders (a friend's fungus grows from it). */
@@ -135,6 +137,20 @@ export class Multiplayer {
     for (const r of this.remotes.values()) if (r.last) out.push(r.at);
     return out;
   }
+
+  /** The co-op friend driving the carriage now (the lowest slot if two are), at their seat on its bench, or null. */
+  cartDriver(): { slot: number; x: number; y: number; z: number; yaw: number } | null {
+    if (!this.net || this.net.versus) return null;
+    let best: { slot: number; x: number; y: number; z: number; yaw: number } | null = null;
+    for (const [slot, r] of this.remotes) {
+      if (!r.last || !((r.last.gr ?? 0) & GEAR.CART) || (best && best.slot < slot)) continue;
+      best = { slot, x: r.at.x, y: r.at.y, z: r.at.z, yaw: r.at.yaw };
+    }
+    return best;
+  }
+
+  /** This player's slot in the room (-1: none). */
+  get slot(): number { return this.session?.slot ?? -1; }
 
   /** A co-op guest: the host raises the bosses, and theirs come to this screen over the wire. */
   get coopGuest(): boolean { return !!this.net && !this.net.versus && this.net.role === 'guest'; }
@@ -605,6 +621,7 @@ export class Multiplayer {
         slurp: () => {},
         hearAt: (x, z) => Math.max(0, 1 - Math.hypot(x - this.d.controller.pos.x, z - this.d.controller.pos.z) / 40),
         groundAt: (x, z) => this.d.groundAt(x, z),
+        rideSeat: (x, z) => this.d.rideSeat(x, z),
         gearModel: (kind) => this.d.gearModel(kind),
       });
       this.remotes.set(slot, r);

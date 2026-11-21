@@ -28,8 +28,9 @@ export const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 export const POSE = { DOWN: 1, SHIELD: 2, BOUNTY: 4, SPECTATE: 8, DEAD: 16 } as const;
 
 /** What a hero has on, in its pose (`gr`), so every screen draws it (the playtest of 2026-11-21): Wren's fungus walk
- *  growing under her, Croak in the sack, the crown worn, sitting in a ride (the cart, the boat). */
-export const GEAR = { FUNGUS: 1, SACK: 2, CROWN: 4, RIDE: 8 } as const;
+ *  growing under her, Croak in the sack, the crown worn, sitting in a ride (beside a friend on the cart, the boat),
+ *  driving the cart (every screen's carriage goes where their seat on its bench says). */
+export const GEAR = { FUNGUS: 1, SACK: 2, CROWN: 4, RIDE: 8, CART: 16 } as const;
 
 /**
  * A hero as its owner sees it, 20 times a second: where, how it moves, what its body is doing (the Rig's pose
