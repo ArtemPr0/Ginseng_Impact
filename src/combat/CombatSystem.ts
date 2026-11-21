@@ -4019,12 +4019,15 @@ export class CombatSystem {
     } finally { this.ghosting = false; }
   }
 
-  /** A spell caster for another player's casts: the same visuals, against nobody, breaking nothing. */
+  /** A spell caster for another player's casts: the same visuals, moving the host's mobs only, breaking nothing. */
   replayCaster(controller: ControllerState, element: () => Element): SpellCast {
     const d = this.d;
     const self = this;
     return new SpellCast({
-      enemies: [], controller, fx: this.fx, audio: d.audio, scene: d.scene, element,
+      // (On the host their tornado or black hole whirls this game's mobs, everyone sees it in the snapshots; their
+      // game deals the damage and the eating, so here the cast only moves them: moveOnly, hit does nothing.)
+      enemies: this.net?.role === 'host' ? this.enemies : [], moveOnly: true,
+      controller, fx: this.fx, audio: d.audio, scene: d.scene, element,
       hit: () => {}, burn: () => {}, reachable: () => false, smash: () => {}, tear: () => 0, dig: () => {},
       shake: (n) => { const k = Math.hypot(controller.pos.x - d.controller.pos.x, controller.pos.z - d.controller.pos.z); if (k < 25) d.onShake?.(n * (1 - k / 25) * 0.6); },
       heightAt: (x, z, y) => d.world.heightAt(x, z, y),

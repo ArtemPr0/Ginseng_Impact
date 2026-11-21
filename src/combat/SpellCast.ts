@@ -20,6 +20,7 @@ import { RuneCircles } from '../render/RuneCircle';
 import { Explosions } from '../render/Explosion';
 import { GroundFires } from '../render/GroundFire';
 import { BlackHoleFx, FireTornadoFx, HoleBurstFx, StormTornadoFx } from '../render/VortexFx';
+import { WHIRLS, type Whirl } from '../world/Whirls';
 import { LEAP_RANGE, flightPoint, shotArc, tornadoStep, HOLE_LIFT } from './Aim';
 import { StoneWall, STAND, wallSource } from './StoneWall';
 import { Lightning } from '../render/Lightning';
@@ -71,6 +72,8 @@ export interface SpellHost {
   sprout?(ids: string[]): { object: Group; scale: number } | null;
   /** A loaded Meshy model by id (the Stone Wall's stone), or null while it loads (asking starts the load). */
   model?(id: string): Object3D | null;
+  /** A friend's cast replayed on the host: it moves the host's mobs (whirls, lifts) but never hurts or eats them. */
+  moveOnly?: boolean;
   /** Orlan's tree heals (2026-11-21): everyone this game looks after within `r` of `at` gets `share` of their health back. */
   heal?(at: Vector3, r: number, share: number): void;
   /** A solid trunk at (x, z) while a grown tree stands; returns its remover. */
@@ -116,6 +119,18 @@ const TORNADO_RUN = 18;
 const STORM_S = 6;
 const STORM_RUN = 6;
 const PLANT_LIFE = 20;
+/** Tornadoes and the black hole drag mobs this far past their reach round and in (2026-11-21). */
+const WHIRL_PULL = 4;
+
+/** A mob just past a whirl's reach `R` round (cx, cz): dragged round it and in, harder the nearer it is. */
+function drag(e: Enemy, cx: number, cz: number, R: number, dt: number, k: number): void {
+  const dx = e.pos.x - cx, dz = e.pos.z - cz, d = Math.hypot(dx, dz);
+  if (d <= R || d > R + WHIRL_PULL || d < 1e-6) return;
+  const f = k * (1 - (d - R) / WHIRL_PULL) * 0.6 + k * 0.4;
+  const tan = 3.2 * f * dt, inw = 2.6 * f * dt;
+  e.pos.x += (-dz / d) * tan - (dx / d) * inw;
+  e.pos.z += (dx / d) * tan - (dz / d) * inw;
+}
 /** Orlan's tree heals within this many metres, this share of health a second, given every GROVE_TICK s. */
 const GROVE_R = 6;
 const GROVE_HEAL = 0.02;
@@ -193,6 +208,8 @@ export class SpellCast {
   private readonly holeBursts: HoleBurstFx[] = [];
   private readonly tornados: Tornado[] = [];
   private readonly plants: Plant[] = [];
+  /** This caster's entries in WHIRLS (its open tornadoes and black holes). */
+  private readonly whirls: Whirl[] = [];
   /** Overgrowth's healing groves: where, seconds lived, and the next half-second tick. */
   private readonly groves: Array<{ at: Vector3; t: number; tick: number }> = [];
   private readonly rooted: Rooted[] = [];
@@ -408,6 +425,15 @@ export class SpellCast {
     for (let i = this.holes.length - 1; i >= 0; i--) if (this.hole(this.holes[i], dt)) this.holes.splice(i, 1);
     for (let i = this.holeBursts.length - 1; i >= 0; i--) if (this.holeBursts[i].update(dt)) this.holeBursts.splice(i, 1);
     for (let i = this.tornados.length - 1; i >= 0; i--) if (this.tornado(this.tornados[i], dt)) this.tornados.splice(i, 1);
+    // What swims (the Sunken City's fish) swirls round this caster's open funnels: its entries, rewritten each step.
+    for (const w of this.whirls) { const k = WHIRLS.indexOf(w); if (k >= 0) WHIRLS.splice(k, 1); }
+    this.whirls.length = 0;
+    for (const o of this.holes) this.whirls.push({ x: o.at.x, y: o.cy, z: o.at.z, r: SPELLS.wizard[1].radius, s: Math.min(1, o.t / 0.8, (HOLE_S - o.t) / 0.5), t: o.t });
+    for (const o of this.tornados) {
+      const life = o.kind === 'storm' ? STORM_S : TORNADO_S;
+      this.whirls.push({ x: o.at.x, y: o.at.y, z: o.at.z, r: (o.kind === 'storm' ? SPELLS.archer[4] : SPELLS.wizard[2]).radius + 1, s: Math.max(0, Math.min(1, o.t / 0.45, (life - o.t) / 0.5)), t: o.t });
+    }
+    WHIRLS.push(...this.whirls);
     for (let i = this.rooted.length - 1; i >= 0; i--) {
       const r = this.rooted[i];
       r.left -= dt; r.tick -= dt;
@@ -977,10 +1003,11 @@ export class SpellCast {
       h.tear?.(cx, cz, R, 6);
     }
     // Mobs are lifted off their feet and spiral up under it, round and round, nearer the higher they go.
+    // (Flyers too, the koi and the jellies: only bosses hold their ground. Those just past its reach are dragged in.)
     for (const e of h.enemies) {
-      if (o.lifted.has(e) || !e.alive || e.def.boss || e.def.flying || e.held || o.t > HOLE_S - 0.5) continue;
+      if (o.lifted.has(e) || !e.alive || e.def.boss || e.held || e.def.speed === 0 || o.t > HOLE_S - 0.5) continue;
       const d = Math.hypot(e.pos.x - cx, e.pos.z - cz);
-      if (d > R) continue;
+      if (d > R) { drag(e, cx, cz, R, dt, pull); continue; }
       e.held = true;
       o.lifted.set(e, { a: Math.atan2(e.pos.z - cz, e.pos.x - cx), r: Math.max(1.5, d) });
     }
@@ -994,7 +1021,7 @@ export class SpellCast {
       e.pos.z = cz + Math.sin(m.a) * m.r;
       e.pos.y += (ty - e.pos.y) * Math.min(1, 1.4 * dt * pull);
       // Into the core: eaten (playtest 2026-11-17: "it should actually eat objects and mobs").
-      if (Math.hypot(e.pos.x - cx, e.pos.y + 0.6 - cy, e.pos.z - cz) < HOLE_EAT) this.eat(o, e);
+      if (!h.moveOnly && Math.hypot(e.pos.x - cx, e.pos.y + 0.6 - cy, e.pos.z - cz) < HOLE_EAT) this.eat(o, e);
     }
     // Bodies shrinking away into it.
     for (const e of o.eaten) {
@@ -1172,10 +1199,11 @@ export class SpellCast {
       p.vz += (dx * inv * 14 - dz * inv * 3) * dt * 6 + o.dir.z * step * 2;
       p.vy = Math.max(p.vy, p.y - o.at.y < 9 ? 7 : -1);
     });
-    // Mobs it reaches are whirled up its funnel and flung out near the top.
+    // Mobs it reaches (flyers too, never bosses) are whirled up its funnel and flung out near the top; those just
+    // past it are dragged round and in.
     for (const e of h.enemies) {
-      if (o.lifted.has(e) || !e.alive || e.def.boss || e.def.flying || e.held || e.def.speed === 0 || o.t > life - 0.4) continue;
-      if (Math.hypot(e.pos.x - o.at.x, e.pos.z - o.at.z) > R) continue;
+      if (o.lifted.has(e) || !e.alive || e.def.boss || e.held || e.def.speed === 0 || o.t > life - 0.4) continue;
+      if (Math.hypot(e.pos.x - o.at.x, e.pos.z - o.at.z) > R) { drag(e, o.at.x, o.at.z, R, dt, fade); continue; }
       e.held = true;
       o.lifted.set(e, { a: Math.atan2(e.pos.z - o.at.z, e.pos.x - o.at.x), y: 0, t: 0 });
     }

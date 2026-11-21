@@ -528,3 +528,58 @@ describe('Orlan\'s tree heals (round 2 of the co-op playtest, 2026-11-21)', () =
     expect(total).toBeLessThanOrEqual(0.4 + 1e-9);
   });
 });
+
+describe('tornadoes and the black hole whirl what is near (round 2 of the co-op playtest, 2026-11-21)', () => {
+  const cast = (enemies: unknown[], extra: Partial<SpellHost> = {}) => {
+    const { host } = fakeHost({ enemies: enemies as never, ...extra });
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 1, new Vector3(0, 0, 10));
+    return sc;
+  };
+  it('a mob a few metres past the black hole\'s reach is dragged round and in, not left standing', () => {
+    const e = mob(0, 10 + 9 + 3);
+    const sc = cast([e]);
+    const d0 = Math.hypot(e.pos.x, e.pos.z - 10);
+    for (let i = 0; i < 10; i++) sc.update(0.1);
+    const d1 = Math.hypot(e.pos.x, e.pos.z - 10);
+    expect(d1).toBeLessThan(d0 - 0.5);
+    expect(Math.abs(e.pos.x)).toBeGreaterThan(0.3);
+  });
+  it('one well past the pull stands where it was; a boss is never pulled', () => {
+    const far = mob(0, 10 + 9 + 6);
+    const boss = { ...mob(0, 10 + 9 + 2), def: { height: 3, boss: true } };
+    const sc = cast([far, boss]);
+    for (let i = 0; i < 10; i++) sc.update(0.1);
+    expect(far.pos.z).toBeCloseTo(25);
+    expect(boss.pos.z).toBeCloseTo(21);
+  });
+  it('a passive flyer (koi, jelly) is whirled up too', () => {
+    const koi = { ...mob(2, 12), def: { height: 1, flying: true, passive: true } };
+    const sc = cast([koi]);
+    for (let i = 0; i < 10; i++) sc.update(0.1);
+    expect(koi.held).toBe(true);
+  });
+  it('replaying a friend\'s hole on the host moves the host\'s mobs but never eats or hurts them (their game does)', () => {
+    const e = mob(0.5, 10.5);
+    const sc = cast([e], { moveOnly: true } as Partial<SpellHost>);
+    for (let i = 0; i < 40; i++) sc.update(0.1);
+    expect(e.held).toBe(true);
+    expect((e as unknown as { swallow?: number }).swallow ?? 1).not.toBeLessThan(1);
+    expect(e.object.visible).toBe(true);
+  });
+});
+
+describe('open whirls are shared with the fish (2026-11-21)', () => {
+  it('a black hole is listed while open and gone once it bursts', async () => {
+    const { WHIRLS } = await import('../world/Whirls');
+    WHIRLS.length = 0;
+    const { host } = fakeHost();
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 1, new Vector3(0, 0, 10));
+    sc.update(0.1);
+    expect(WHIRLS.length).toBe(1);
+    expect(WHIRLS[0].r).toBe(9);
+    for (let i = 0; i < 120; i++) sc.update(0.1);
+    expect(WHIRLS.length).toBe(0);
+  });
+});
