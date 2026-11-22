@@ -159,3 +159,12 @@ describe('the ground under a fungus walk (the playtest of 2026-11-22: a jump in 
     expect(w.groundUnder(5, 0, 1)).toBe(0);
   });
 });
+
+describe('a blow straight up through a deck (review 2026-11-22)', () => {
+  it('a deck between a mob below and a hero on it, nearly overhead, blocks the blow', () => {
+    const w = new HeightWorld(flat);
+    w.add({ kind: 'box', x: 0, z: 0, hw: 3, hd: 3, top: 3, bottom: 2.6 });
+    expect(w.clearLine(0, 1.2, 0, 0.3, 4.1, 0)).toBe(false);
+    expect(w.clearLine(0, 1.2, 0, 0.3, 2.1, 0)).toBe(true);
+  });
+});

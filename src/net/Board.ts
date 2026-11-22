@@ -76,14 +76,26 @@ export class Board {
     this.save();
   }
 
-  /** Lines another player brought: newest per id wins; this player's own line is theirs alone. */
-  merge(list: unknown[]): void {
-    for (const raw of Array.isArray(list) ? list : []) {
+  /** Ids whose line this player heard from its own player (the first line of their `board`): see merge. */
+  private readonly direct = new Set<string>();
+
+  /**
+   * Lines another player brought (their own first, share()): newest per id wins; this player's own line is theirs
+   * alone. With no server nothing can be signed, so two guards (the review of 2026-11-22: a forged line with a far
+   * future `seen` stuck for good): a line dated past now counts as now, so its owner's next update beats it; and a
+   * line heard from its own player is never replaced by someone else relaying that id.
+   */
+  merge(list: unknown[], now = Date.now()): void {
+    const all = Array.isArray(list) ? list : [];
+    all.forEach((raw, i) => {
       const e = clean(raw);
-      if (!e || e.id === this.myId) continue;
+      if (!e || e.id === this.myId) return;
+      e.seen = Math.min(e.seen, now);
+      if (i === 0) this.direct.add(e.id);
+      else if (this.direct.has(e.id)) return;
       const had = this.lines.get(e.id);
       if (!had || e.seen >= had.seen) this.lines.set(e.id, e);
-    }
+    });
     this.trim();
     this.save();
   }

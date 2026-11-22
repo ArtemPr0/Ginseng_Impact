@@ -72,3 +72,20 @@ describe('Game online (a shared world)', () => {
     expect(h.updates).toBe(90);
   });
 });
+
+describe('the background ticker (review 2026-11-22: a Blob URL leaked per session)', () => {
+  it('releases the script URL it made for the worker, every time it starts', () => {
+    const made: string[] = [], revoked: string[] = [];
+    let n = 0;
+    vi.stubGlobal('Worker', class { onmessage: unknown = null; terminate() {} });
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => { const u = `blob:${n++}`; made.push(u); return u; });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation((u: string) => { revoked.push(u); });
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    vi.stubGlobal('document', { addEventListener() {}, hidden: false });
+    const g = new Game();
+    for (let i = 0; i < 3; i++) { g.background(true); g.background(false); }
+    expect(made.length).toBe(3);
+    expect(revoked).toEqual(made);
+    vi.unstubAllGlobals();
+  });
+});
