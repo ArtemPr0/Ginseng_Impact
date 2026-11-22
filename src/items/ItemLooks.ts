@@ -82,4 +82,14 @@ export const ITEM_LOOKS: Record<string, ItemLook> = {
   'lunar-charm': { icon: 'moon', tint: 0x9fd8ff },
   'lost-sound': { icon: 'note', tint: 0xd6a8ff },
   'drowned-bell': { icon: 'bell', tint: 0x6ad8ff },
+  // "Who We Were" (v15): the nine memory shards, glass that glows: warm for Aldric's, green for Wren's, blue for Orlan's.
+  'memory-crown': { model: 'purple-crystal', size: 0.7, tint: 0xffc87a, shine: 0.8 },
+  'memory-first-cup': { model: 'purple-crystal', size: 0.7, tint: 0xd88aff, shine: 0.8 },
+  'memory-long-walk': { model: 'purple-crystal', size: 0.7, tint: 0xffa0a0, shine: 0.8 },
+  'memory-two-tadpoles': { model: 'purple-crystal', size: 0.7, tint: 0x9affc0, shine: 0.8 },
+  'memory-forbidden-mushroom': { model: 'purple-crystal', size: 0.7, tint: 0x7affe8, shine: 0.8 },
+  'memory-hood-in-fog': { model: 'purple-crystal', size: 0.7, tint: 0xb8ffa0, shine: 0.8 },
+  'memory-moon-face': { model: 'purple-crystal', size: 0.7, tint: 0xa0c8ff, shine: 0.8 },
+  'memory-drowned-city': { model: 'purple-crystal', size: 0.7, tint: 0x7ab0ff, shine: 0.8 },
+  'memory-last-puff': { model: 'purple-crystal', size: 0.7, tint: 0xc8b8ff, shine: 0.8 },
 };

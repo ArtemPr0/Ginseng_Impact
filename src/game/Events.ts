@@ -10,7 +10,9 @@ export type HeroId = 'knight' | 'archer' | 'wizard';
 /** Things the player does that are not kills or hurts but that people notice. */
 export type Feat =
   | 'lick' | 'ale' | 'fountain' | 'skyeye' | 'carriage' | 'bounce' | 'fly' | 'swim' | 'dodge' | 'crit' | 'climb'
-  | 'attack' | 'chest' | 'levelup' | 'sip';
+  | 'attack' | 'chest' | 'levelup' | 'sip'
+  /** All nine memories back (v15): the Stone Head's chain moves on. */
+  | 'memories';
 
 export type GameEvent =
   | { kind: 'kill'; enemy: string; boss: boolean; at: { x: number; y: number; z: number } }

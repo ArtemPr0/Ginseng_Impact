@@ -24,6 +24,8 @@ export interface HudActions {
   onUse(uid: number): boolean;
   onDrop(uid: number): void;
   onClose(): void;
+  /** Plays a memory's flashback again (the journal's Replay, v15). */
+  onReplay?(memoryId: string): void;
 }
 
 export type Panel = 'none' | 'talk' | 'shop' | 'inventory';
@@ -277,7 +279,8 @@ export class Hud {
       <div class="hud-hint">LMB attack (hold: heavy) · 1-7 spell (SHIFT: page 2) · hold RMB aim, release cast · G grab · R dodge · TAB lock · E/F interact · I bag · F1-F3 hero</div>
       <div class="hud-quests" id="hud-quests"></div>
       <div class="hud-timer panel" id="hud-timer"><div class="hud-timer-label" id="hud-timer-label"></div><div class="hud-timer-time" id="hud-timer-time"></div></div>
-      <div class="hud-panel panel" id="hud-dialog"></div>`;
+      <div class="hud-panel panel" id="hud-dialog"></div>
+      <div class="hud-cinema" id="hud-cinema"><div class="cine-bar top"></div><div class="cine-bar bottom"></div><div class="cine-title" id="hud-cine-title"></div><div class="cine-sub"><div class="cine-who" id="hud-cine-who"></div><div class="cine-line" id="hud-cine-line"></div></div></div>`;
     this.q('#hud-new-game')?.addEventListener?.('click', (e) => { e.stopPropagation(); this.onNewGame?.(); });
     this.q('#hud-quality')?.addEventListener?.('click', (e) => { e.stopPropagation(); this.onQuality?.(); });
   }
@@ -307,9 +310,10 @@ export class Hud {
 
   // ---------- quests, buffs, the countdown ----------
   /** The quest tracker under the shard counter, and active buffs with their time left (seconds). */
-  setQuests(quests: Array<{ title: string; objective: string }>, buffs: Array<{ name: string; left: number }> = []): void {
+  setQuests(quests: Array<{ title: string; objective: string; main?: boolean }>, buffs: Array<{ name: string; left: number }> = []): void {
     const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-    const html = quests.map((q) => `<div class="hud-quest panel"><div class="hud-quest-title">${q.title}</div><div class="hud-quest-obj">${q.objective}</div></div>`).join('')
+    // (The main story, "Who We Were", wears a gold MAIN STORY over its title: v15.)
+    const html = quests.map((q) => `<div class="hud-quest panel${q.main ? ' main' : ''}">${q.main ? '<div class="hud-quest-main">MAIN STORY</div>' : ''}<div class="hud-quest-title">${q.title}</div><div class="hud-quest-obj">${q.objective}</div></div>`).join('')
       + buffs.map((b) => `<div class="hud-buff panel">${b.name} <span>${mmss(b.left)}</span></div>`).join('');
     // (Compared with what was last written, not read back from the DOM: this runs every step.)
     if (html === this.questHtml) return;
@@ -489,6 +493,22 @@ export class Hud {
     if (visible) el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
 
+  /**
+   * A flashback (v15, "Who We Were"): the letterbox closed in by `bars` (0..1), the speaker and the line under it, and the
+   * memory's title card over it. `cinema(0, null, null)` clears it all.
+   */
+  cinema(bars: number, line: { who: string; text: string } | null, title: string | null): void {
+    const el = this.q('#hud-cinema');
+    if (!el) return;
+    el.classList.toggle('on', bars > 0 || !!line || !!title);
+    const st = el.style as CSSStyleDeclaration & Record<string, string>;
+    if (typeof st.setProperty === 'function') st.setProperty('--bars', String(bars)); else st['--bars'] = String(bars);
+    const who = this.q('#hud-cine-who'), text = this.q('#hud-cine-line'), card = this.q('#hud-cine-title');
+    if (who) who.textContent = line?.who ?? '';
+    if (text) text.textContent = line?.text ?? '';
+    if (card) { card.textContent = title ?? ''; card.classList.toggle('show', !!title); }
+  }
+
   /** A moment of black that fades away (a door or a portal: the jump to the other side happens behind it). */
   curtain(): void {
     const c = this.q('#hud-curtain');
@@ -586,12 +606,20 @@ export class Hud {
   }
 
   /** The journal (J): every quest, finished ones dimmed. */
-  journal(entries: Array<{ title: string; objective: string; done: boolean }>): void {
+  journal(entries: Array<{ title: string; objective: string; done: boolean; kind?: string }>, memories: Array<{ id: string; title: string; hero: string; gist: string; back: boolean }> = []): void {
     this.open('talk');
-    const rows = entries.map((e) => `<div class="hud-quest${e.done ? ' done' : ''}"><div class="hud-quest-title">${e.title}</div><div class="hud-quest-obj">${e.objective}</div></div>`).join('') || '<div class="empty">No quests yet.</div>';
+    const rows = entries.map((e) => `<div class="hud-quest${e.done ? ' done' : ''}${e.kind === 'main' ? ' main' : ''}">${e.kind === 'main' ? '<div class="hud-quest-main">MAIN STORY</div>' : ''}<div class="hud-quest-title">${e.title}</div><div class="hud-quest-obj">${e.objective}</div></div>`).join('') || '<div class="empty">No quests yet.</div>';
+    // "Who We Were" (v15): the memories won back, each with a Replay; the rest still lost, unnamed.
+    const back = memories.filter((m) => m.back).length;
+    const mem = memories.length ? `<div class="jr-mem-head">Memories ${back}/${memories.length}</div>` + memories.map((m) => m.back
+      ? `<div class="jr-mem"><div><div class="jr-mem-title">${m.title}</div><div class="jr-mem-gist">${m.hero}: ${m.gist}</div></div><button data-act="replay" data-replay="${m.id}">Replay</button></div>`
+      : `<div class="jr-mem lost"><div class="jr-mem-title">A lost memory</div><div class="jr-mem-gist">${m.hero}</div></div>`).join('') : '';
     const el = this.q('#hud-dialog');
-    el.innerHTML = `<div class="dlg-head"><div class="dlg-name">Journal</div><div class="dlg-title">The Silent Kingdom</div></div><div class="dlg-line">${rows}</div><div class="dlg-buttons"><button data-act="close">Close</button></div>`;
-    this.wire(el, () => this.actions!.onClose());
+    el.innerHTML = `<div class="dlg-head"><div class="dlg-name">Journal</div><div class="dlg-title">Who We Were</div></div><div class="dlg-line">${rows}${mem}</div><div class="dlg-buttons"><button data-act="close">Close</button></div>`;
+    this.wire(el, (act, b) => {
+      if (act === 'replay') { const id = b.dataset.replay; this.actions!.onClose(); if (id) this.actions!.onReplay?.(id); return; }
+      this.actions!.onClose();
+    });
   }
 
   /** A companion sent home: their Hire button comes back. */

@@ -544,3 +544,43 @@ describe('Hud boss card (the playtest of 2026-11-21)', () => {
     expect(root.querySelector('#hud-banner').innerHTML).toContain('&lt;b&gt;x&lt;/b&gt;');
   });
 });
+
+describe('Hud flashback (v15, "Who We Were")', () => {
+  it('closes the letterbox in, shows who speaks and what, the memory\'s title card, and clears it all after', () => {
+    const root = stubContainer();
+    const hud = new Hud(root as unknown as HTMLElement);
+    hud.cinema(1, { who: 'Sir Aldric', text: 'This chair.' }, 'Memory · The Crown');
+    const el = root.querySelector('#hud-cinema');
+    expect(el.classList.contains('on')).toBe(true);
+    expect(el.style['--bars']).toBe('1');
+    expect(root.querySelector('#hud-cine-who').textContent).toBe('Sir Aldric');
+    expect(root.querySelector('#hud-cine-line').textContent).toBe('This chair.');
+    expect(root.querySelector('#hud-cine-title').textContent).toBe('Memory · The Crown');
+    hud.cinema(0, null, null);
+    expect(el.classList.contains('on')).toBe(false);
+    expect(root.querySelector('#hud-cine-line').textContent).toBe('');
+  });
+});
+
+describe('Hud tracker and journal (v15)', () => {
+  it('marks the main story MAIN STORY in gold over its title', () => {
+    const root = stubContainer();
+    const hud = new Hud(root as unknown as HTMLElement);
+    hud.setQuests([{ title: 'Who We Were', objective: 'Win them back.', main: true }, { title: 'Rose', objective: 'Find it.' }]);
+    const html = root.querySelector('#hud-quests').innerHTML;
+    expect(html.split('MAIN STORY').length).toBe(2);
+    expect(html.indexOf('MAIN STORY')).toBeLessThan(html.indexOf('Who We Were'));
+  });
+
+  it('lists the nine memories in the journal, the ones back with a replay button, the rest as unknown', () => {
+    const root = stubContainer();
+    const hud = new Hud(root as unknown as HTMLElement);
+    hud.bind(actions, new Inventory());
+    hud.journal([], [{ id: 'crown', title: 'The Crown', hero: 'Sir Aldric', gist: 'I sat on it.', back: true }, { id: 'last-puff', title: 'The Last Puff', hero: 'Orlan', gist: '', back: false }]);
+    const html = root.querySelector('#hud-dialog').innerHTML;
+    expect(html).toContain('Memories 1/2');
+    expect(html).toContain('data-replay="crown"');
+    expect(html).not.toContain('data-replay="last-puff"');
+    expect(html).not.toContain('The Last Puff');
+  });
+});

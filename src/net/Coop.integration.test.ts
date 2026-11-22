@@ -256,6 +256,19 @@ describe('co-op over the wire', () => {
     expect(late.wevs.sort()).toEqual(['1 croak out 4,1,5,0.5 galaxy', '2 crown hero']);
   });
 
+  it('a late joiner gets the memories won before they came quietly, never as a flashback to sit through (v15)', () => {
+    const { worlds, games, run, hub } = party(1);
+    games[1].worldEvent('mem-crown', 'won');
+    run(400);
+    expect(worlds[0].wevs).toEqual(['1 mem-crown won']);
+    const late = new FakeWorld(() => hub.now, 0, 0);
+    const s = new Session({ transport: hub.connect('L', 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'Late', hero: 2, rank: 1 }, now: () => hub.now });
+    const g = new NetGame(s, late);
+    s.onStart((info) => g.begin(info));
+    for (let t = 0; t < 2000; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of [...games, g]) x.update(1 / 60); }
+    expect(late.wevs).toEqual(['1 mem-crown had']);
+  });
+
   it('a late joiner hears that Yung Lune is up, but never a fight that is over (no purse for a fight they missed)', () => {
     const { games, run, hub } = party(1);
     const joinLate = () => {

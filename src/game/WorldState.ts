@@ -217,6 +217,8 @@ export class WorldState {
       case 'loot':
         // Sir Bonesworth's crown is won once: sold, he does not have it to lose again (review of v14.3).
         if (e.item === 'bonesworth-crown') this.flags.add('crown-won');
+        // A memory shard (v15): its memory is back; the Frog King, Bonesworth and the rest can tell.
+        if (e.item.startsWith('memory-')) this.flags.add(`mem-${e.item.slice('memory-'.length)}`);
         break;
       case 'trade':
         if (e.what === 'buy') this.flags.add('bought');
@@ -281,6 +283,9 @@ export class WorldState {
       lastTalked: this.lastTalked,
     };
   }
+
+  /** Sets a flag from outside the events (a memory a friend won back, v15). */
+  mark(flag: Flag): void { this.flags.add(flag); }
 
   /** Replaces the state with a snapshot; missing fields (an older save) keep their defaults. */
   restore(s: Partial<WorldStateSnapshot>): void {

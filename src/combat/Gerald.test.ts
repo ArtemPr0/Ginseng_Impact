@@ -62,3 +62,11 @@ describe('who Big Gerald can seize, and whose blows free them (the review of 202
     expect(G.armBlow(held, { x: 1, z: 0 }, true)).toBe(false);
   });
 });
+
+describe('a giant\'s grab (v15: never a hero watching a flashback)', async () => {
+  const G = await import('./Gerald');
+  it('takes a free hero, never one held, down or sheltered', () => {
+    expect(G.canGrab({ grabbed: false, downed: false, sheltered: false })).toBe(true);
+    for (const k of ['grabbed', 'downed', 'sheltered'] as const) expect(G.canGrab({ grabbed: false, downed: false, sheltered: false, [k]: true })).toBe(false);
+  });
+});

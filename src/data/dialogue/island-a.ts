@@ -59,21 +59,21 @@ export const ISLAND_A: DialogueBook = {
       { id: 'stone-head.react.gravelord', slot: 'react', text: 'The Grave Cyclops is dead. The skeleton who counts will pay you. Stone never understood paying.', when: kill('cyclops-lord') },
       { id: 'stone-head.react.boss', slot: 'react', text: '{lastBoss} is dead. I heard it fall. Everything that falls on this island falls in my ear.', when: BOSS },
 
-      { id: 'stone-head.topic.silence', slot: 'topic', ask: 'What of the five voices?', text: "The Hollow King ate the kingdom's five voices and sat on my shore to digest. Still digesting.", when: { quest: ['silence', 'none'] }, weight: 3, choices: [
-        { label: 'Five voices?', to: 'stone-head.topic.five' },
+      { id: 'stone-head.topic.silence', slot: 'topic', ask: 'Why do you stare at us?', text: 'You have forgotten who you are. All three of you. I have waited a long time to say it.', when: { quest: ['silence', 'none'] }, weight: 3, choices: [
+        { label: 'Who are we, then?', to: 'stone-head.topic.five' },
         { label: 'What has that to do with me?', to: 'stone-head.topic.earn' },
         { label: 'I am only passing.', action: 'close' },
       ] },
-      { id: 'stone-head.topic.five', slot: 'topic', ask: 'Who were the five kings?', text: 'Antlers. A frog. A sad one on his porcelain. A fish under the lake. A skeleton who counts.', when: { quest: ['silence', ['none', 'told']] }, choices: [
+      { id: 'stone-head.topic.five', slot: 'topic', ask: 'Who were the five kings?', text: 'Ask the kings: antlers, a frog, a sad one, a fish, a skeleton. They know where your memories sleep.', when: { quest: ['silence', ['none', 'told']] }, choices: [
         { label: 'And the voices?', to: 'stone-head.topic.earn', when: { quest: ['silence', 'none'] } },
         { label: 'Where do I begin?', to: 'stone-head.topic.begin' },
       ] },
-      { id: 'stone-head.topic.earn', slot: 'topic', ask: 'What must I do?', text: 'Help each king; each owes a voice. Bring me five and I will tell you how to wake what ate them.', when: { quest: ['silence', 'none'] }, choices: [
+      { id: 'stone-head.topic.earn', slot: 'topic', ask: 'What must I do?', text: 'The great beasts of this world hold your memories. Win back all nine, then come back to me.', when: { quest: ['silence', 'none'] }, choices: [
         { label: 'I will gather them.', action: 'quest:silence:told', to: 'stone-head.topic.begin' },
         { label: 'Not today.', action: 'close' },
       ] },
-      { id: 'stone-head.topic.begin', slot: 'topic', ask: 'Where do I begin?', text: 'Begin with the antlered one, in the west, sulking at the castle he lost. He has silence to spare.', when: { quest: ['silence', 'told'] }, choices: [{ label: 'Leave', action: 'close' }] },
-      { id: 'stone-head.topic.told', slot: 'topic', ask: 'How are my voices?', text: 'Five voices. I hear each one arrive; you rattle a little more each time you climb my stairs.', when: { quest: ['silence', 'told'], metMin: 1 }, weight: 2, choices: [
+      { id: 'stone-head.topic.begin', slot: 'topic', ask: 'Where do I begin?', text: 'Begin with the antlered one, in the west, sulking at the castle he lost. His Warden holds one.', when: { quest: ['silence', 'told'] }, choices: [{ label: 'Leave', action: 'close' }] },
+      { id: 'stone-head.topic.told', slot: 'topic', ask: 'How are our memories?', text: 'I feel each one come home in you. You stand a little straighter every time you climb my stairs.', when: { quest: ['silence', 'told'], metMin: 1 }, weight: 2, choices: [
         { label: 'The Antlered King has his throne.', to: 'stone-head.topic.v-throne', when: { quest: ['throne', 'done'] } },
         { label: 'The Frog King has his son.', to: 'stone-head.topic.v-croak', when: { quest: ['croak', 'done'], flag: 'licked' } },
         { label: 'The Frog King has his son.', to: 'stone-head.topic.v-croak-dry', when: { quest: ['croak', 'done'], notFlag: 'licked' } },
@@ -89,7 +89,7 @@ export const ISLAND_A: DialogueBook = {
       { id: 'stone-head.topic.v-sound', slot: 'topic', ask: "Did you hear Yung Lune's sound?", text: 'The sad one gave you a blade for nothing and called it even. He is wiser than his coat.', when: { quest: ['sound', 'done'] }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
       { id: 'stone-head.topic.v-bell', slot: 'topic', ask: 'Did you hear the bell ring?', text: 'Under the lake, yes. Stone hears through water like you hear through a wall: late, but all of it.', when: { quest: ['bell', 'done'] }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
       { id: 'stone-head.topic.v-grave', slot: 'topic', ask: 'What of the Grave Crown?', text: 'The counter of coins let you keep the crown. A skeleton giving something away: that is his voice.', when: { quest: ['grave', 'done'] }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
-      { id: 'stone-head.topic.open', slot: 'topic', ask: 'I have all five voices.', text: 'I hear them in you. The shore, my left, your right: a giant with a castle in his ribs. Wake him.', when: { quest: ['silence', 'five'] }, weight: 4, choices: [
+      { id: 'stone-head.topic.open', slot: 'topic', ask: 'We remember now. All of it.', text: 'I see it in you. The shore, my left, your right: a giant with a castle in his ribs. Wake him.', when: { quest: ['silence', 'five'] }, weight: 4, choices: [
         { label: 'I will wake him.', action: 'quest:silence:open', to: 'stone-head.topic.go' },
         { label: 'Not yet.', action: 'close' },
       ] },
@@ -323,6 +323,10 @@ export const ISLAND_A: DialogueBook = {
         { label: 'Not my problem.', action: 'close' },
       ] },
       { id: 'frogking.topic.where', slot: 'topic', ask: 'Where is Croak?', text: "Try the shade of the king's castle. Use the sack; he never walks where he is told. Gets it from me.", when: { quest: ['croak', 'active'] }, choices: [{ label: 'Leave', action: 'close' }] },
+      // "Who We Were" (v15): the Frog King half-knows his lost son as each of Wren's memories comes back.
+      { id: 'frogking.topic.mem-pond', slot: 'topic', ask: 'You keep staring at me.', text: 'You smell... familiar. Like the pond under the castle, the spring it rained frogs.', when: { flag: 'mem-two-tadpoles', notFlag: 'mem-forbidden-mushroom' }, weight: 3, choices: [{ label: 'Leave', action: 'close' }] },
+      { id: 'frogking.topic.mem-mushroom', slot: 'topic', ask: 'Did you ever lose a son?', text: 'Two. Croak always comes back. The quiet one ate a glowing mushroom, and never did.', when: { flag: 'mem-forbidden-mushroom', notFlag: 'mem-hood-in-fog' }, weight: 3, choices: [{ label: 'Leave', action: 'close' }] },
+      { id: 'frogking.topic.mem-hood', slot: 'topic', ask: 'Father?', text: 'Take off the hood, child. Let an old frog see your face. ...There you are. There you are.', when: { flag: 'mem-hood-in-fog' }, weight: 4, choices: [{ label: 'Leave', action: 'close' }] },
       { id: 'frogking.topic.wait', slot: 'topic', ask: "I haven't found Croak yet.", text: 'Croak is still out there. Try the shady places. He likes the shady places.', voice: 'frog-wait', when: { quest: ['croak', ['active', 'bagged']], metMin: 1 }, weight: 2, choices: [{ label: 'Leave', action: 'close' }] },
       { id: 'frogking.topic.reward', slot: 'topic', ask: 'Croak is home', text: 'My boy, home in a sack! You have my thanks, stranger. As a sign of respect... you may lick me.', voice: 'frog-reward', when: { quest: ['croak', 'returned'] }, weight: 4, choices: [
         { label: 'No, you must be sick or something', action: 'quest:croak:done', to: 'frogking.topic.declined' },
@@ -487,7 +491,7 @@ export const ISLAND_A: DialogueBook = {
       { id: 'priest.topic.tree', slot: 'topic', ask: 'The world tree', text: "That light is the kingdom's old voice, climbing since the giant sat down. Almost at the leaves.", choices: [{ label: 'Leave', action: 'close' }] },
       { id: 'priest.topic.stones', slot: 'topic', ask: 'The name stones', text: 'A name on every stone but mine. I am waiting for a good death; the bad ones are all taken.', choices: [{ label: 'Leave', action: 'close' }] },
       { id: 'priest.topic.rider', slot: 'topic', ask: 'The night rider', text: 'A rider burns through the dead wood at night. Let him pass. Or do not; the stones could use a rider.', when: { bossAlive: 'emberrider' }, weight: 2, choices: [{ label: 'Leave', action: 'close' }] },
-      { id: 'priest.topic.voices', slot: 'topic', ask: 'The five voices', text: 'The tree has waited an age for those voices. It will not help; it is a tree. But it will know.', when: { quest: ['silence', ['told', 'five']] }, weight: 2, choices: [{ label: 'Leave', action: 'close' }] },
+      { id: 'priest.topic.voices', slot: 'topic', ask: 'The lost memories', text: 'The tree has waited an age for you three to remember. It will not help; it is a tree. But it knows.', when: { quest: ['silence', ['told', 'five']] }, weight: 2, choices: [{ label: 'Leave', action: 'close' }] },
 
       { id: 'priest.bye.downhill', slot: 'bye', text: 'Go downhill. Everything else here goes up.' },
       { id: 'priest.bye.roots', slot: 'bye', text: 'The roots know your weight now. Go lightly; they remember.' },

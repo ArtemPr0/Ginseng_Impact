@@ -39,6 +39,8 @@ export interface SaveV1 {
   titles?: string[];
   /** Progress toward the titles not earned yet (counts by id); missing in older saves. */
   titleProgress?: Record<string, number>;
+  /** The memories won back (v15, "Who We Were", game/Memories.ts); missing in older saves. */
+  memories?: string[];
 }
 
 export interface StorageLike {
@@ -99,7 +101,8 @@ function validateV1(raw: Record<string, unknown>): SaveV1 | null {
     && isObj(raw.progress) && isNum(raw.progress.xp) && isNum(raw.progress.level)
     && isRecordOf(raw.bosses, (b): b is { slainAt: number } => isObj(b) && isNum(b.slainAt))
     && isStrList(raw.chests) && isStrList(raw.companions)
-    && typeof raw.newGamePlus === 'boolean';
+    && typeof raw.newGamePlus === 'boolean'
+    && (raw.memories === undefined || isStrList(raw.memories));
   return ok ? (raw as unknown as SaveV1) : null;
 }
 

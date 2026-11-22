@@ -45,7 +45,7 @@ export const CREDITS: readonly string[] = [
   'COBALT REVERIE',
   'The Silent Kingdom',
   '',
-  'The five voices came home.',
+  'The nine memories came home.',
   'The Stone Head opened its eyes.',
   'Yung Lune sang. The plaza heard him.',
   'Goldgrin found him.',
@@ -111,6 +111,8 @@ export function awakenLook(t: number): AwakenLook {
 /** The ending's hooks into the game. */
 export interface EndingHooks {
   events: Events;
+  /** Plays first and calls `start` when it is over (v15: the homecoming flashback, "Who We Are"). */
+  before?(start: () => void): void;
   /** The score: 'ending'. */
   play(id: 'ending'): void;
   /** Every frame of the awakening (t seconds in, and its look). */
@@ -176,6 +178,11 @@ export class Ending {
   start(): void {
     if (this.played) return;
     this.played = true;
+    if (this.d.before) this.d.before(() => this.begin());
+    else this.begin();
+  }
+
+  private begin(): void {
     this.after = true;
     this.d.play('ending');
     this.phase = 'awaken';

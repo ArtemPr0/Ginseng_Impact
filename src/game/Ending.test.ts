@@ -25,6 +25,19 @@ function rig(extra: Partial<EndingHooks> = {}) {
 }
 
 describe('Ending', () => {
+  it('waits for the homecoming flashback first ("Who We Are", v15), then plays once', () => {
+    let go: (() => void) | null = null;
+    const { events, ending, log } = rig({ before: (start) => { log.push('finale'); go = start; } });
+    events.emit({ kind: 'quest', id: 'silence', stage: 'ended' });
+    expect(log).toEqual(['finale']);
+    expect(ending.phase).toBe('idle');
+    events.emit({ kind: 'quest', id: 'silence', stage: 'ended' });
+    expect(log).toEqual(['finale']);
+    go!();
+    expect(ending.phase).toBe('awaken');
+    expect(log.filter((l) => l === 'play:ending')).toHaveLength(1);
+  });
+
   it('plays when the Silent Kingdom ends, and only once', () => {
     const { events, ending, log } = rig();
     events.emit({ kind: 'quest', id: 'silence', stage: 'told' });
