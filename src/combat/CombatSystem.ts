@@ -1,4 +1,5 @@
-import { allyThrowable, armBlow, bossPhase, canGrab, canSeize, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
+import { onlineIds } from '../net/NetIds';
+import { allyThrowable, armBlow, bossPhase, canGrab, canSeize, SEIZE_INK_AT, seizeInks, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
 import { summonKind } from './summon';
 import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Material, type Object3D } from 'three';
 import { CoinStreak, Hype, isOverkill } from '../game/Hype';
@@ -483,6 +484,16 @@ export class CombatSystem {
   net: CombatNet | null = null;
   /** Network ids: spawn order (the static table is the same on every machine), then the host's dynamic spawns. */
   private nextNetId = 0;
+  /** How many net ids the world's own spawns took (the same on every machine): see goOnline. */
+  private statics = 0;
+
+  /** A session starts (or this machine takes the room over): the mobs' net ids made safe to share (NetIds.onlineIds). */
+  goOnline(role: 'host' | 'guest'): void {
+    const all = this.stash ? [...this.enemies, ...this.stash] : this.enemies;
+    const r = onlineIds(all.map((e) => e.netId), role, this.statics, this.nextNetId);
+    all.forEach((e, i) => { e.netId = r.ids[i]; });
+    this.nextNetId = r.next;
+  }
   private built = false;
   /** Who landed the blow being resolved (a player slot; 0 the host itself), for the kill credit. */
   private blowBy = 0;
@@ -707,6 +718,7 @@ export class CombatSystem {
       this.times.set(c.id, moveTimes(c.id));
     }
     this.built = true;
+    this.statics = this.nextNetId;
   }
 
   /** A hero's move timings and blade windows (built on first use for anyone not in the party at the start). */
@@ -1447,8 +1459,15 @@ export class CombatSystem {
       if (foe) { if (action) this.brawlHit(e, foe); continue; }
       anyAggro ||= e.aggro && e.status.confuse <= 0 && here;
       if (boss) bossNear = bossNear ?? e;
-      if (action?.kind === 'melee') this.meleeBlow(e);
-      else if (action?.kind === 'boss') this.bossAction(e, action.attack);
+      // (A blow that comes from the body, a swing, a cone, a ring round it, needs a clear line from the body to whom it
+      // strikes: never through a wall. One that rises under them, an arm from the floor, a tree, does not. 2026-11-22)
+      if (action?.kind === 'melee') { this.sightFrom = e; this.meleeBlow(e); this.sightFrom = null; }
+      else if (action?.kind === 'boss') {
+        const anchor = warnSpec(e.def, e.currentAttack, 10)?.anchor;
+        this.sightFrom = anchor === 'body' || anchor === 'lunge' ? e : null;
+        this.bossAction(e, action.attack);
+        this.sightFrom = null;
+      }
       // Contact damage window after a charge, a bite or a leap: the first bodies it runs into (the hero, a companion).
       const win = this.contact.get(e.id);
       if (win !== undefined) {
@@ -2030,9 +2049,19 @@ export class CombatSystem {
     // (What it strikes with, for the limbs it has left: an arm short hits softer, a kick nearly full, a bite or a butt
     // well; Stance.blowMult.)
     const maim = blowMult(e.lost);
-    if (inside(c.pos.x, c.pos.z, c.pos.y, true)) { this.damagePlayer(e.def.atk * mult * maim, e.def.element, e.def.kind); n++; }
-    for (const a of this.allies) if (a.hp > 0 && inside(a.pos.x, a.pos.z, a.pos.y, false)) { this.hurtAlly(a, e.def.atk * mult * maim, e.def.element, e.def.kind, e.pos); n++; }
+    const src = this.sightFrom;
+    if (inside(c.pos.x, c.pos.z, c.pos.y, true) && (!src || this.seen(src, c.pos))) { this.damagePlayer(e.def.atk * mult * maim, e.def.element, e.def.kind); n++; }
+    for (const a of this.allies) if (a.hp > 0 && inside(a.pos.x, a.pos.z, a.pos.y, false) && (!src || this.seen(src, a.pos))) { this.hurtAlly(a, e.def.atk * mult * maim, e.def.element, e.def.kind, e.pos); n++; }
     return n;
+  }
+
+  /** The body whose blow is being struck now, when it must reach from the body (a swing, a cone round it): see `seen`. */
+  private sightFrom: Enemy | null = null;
+
+  /** True when nothing solid stands between `e`'s body and someone at `p` (their chests): a wall stops a blow. */
+  private seen(e: Enemy, p: { x: number; y: number; z: number }): boolean {
+    const h = e.def.height * (e.def.scale ?? 1);
+    return this.d.world.clearLine?.(e.pos.x, e.pos.y + Math.min(1.2, h * 0.5), e.pos.z, p.x, p.y + 1.1, p.z) ?? true;
   }
 
   /** An enemy's blow on a companion: as much as the hero would take, a flash and the number over it. */
@@ -2265,7 +2294,7 @@ export class CombatSystem {
           this.fx.shock(p, color, SEIZE_RADIUS * 1.6, 0.35);
           // (Never again in mid-flight from his last throw: they land first.)
           const me = { seized: !!this.seized, grabbed: !!this.grab, downed: !!this.downed, hurled: this.hurled, flung: c.flung, iframes: this.iframes };
-          if (canSeize(me) && !rolling(c) && Math.hypot(c.pos.x - tx, c.pos.z - tz) < SEIZE_RADIUS + BODY_REACH) {
+          if (canSeize(me) && !rolling(c) && Math.hypot(c.pos.x - tx, c.pos.z - tz) < SEIZE_RADIUS + BODY_REACH && this.seen(e, c.pos)) {
             this.seizeBy(e, phase);
             this.damagePlayer(e.def.atk * 0.3, e.def.element, e.def.kind);
             return true;
@@ -2612,7 +2641,7 @@ export class CombatSystem {
           const facing = Math.abs(Math.atan2(Math.sin(toEye - c.yaw), Math.cos(toEye - c.yaw))) < (50 * Math.PI) / 180;
           this.fx.shock(eye, 0xff2a2a, 18);
           this.d.audio.roar();
-          if (facing && Math.hypot(e.pos.x - c.pos.x, e.pos.z - c.pos.z) < 40) { this.damagePlayer(e.def.atk * 0.6, e.def.element, e.def.kind); this.ensnare(1.8); }
+          if (facing && Math.hypot(e.pos.x - c.pos.x, e.pos.z - c.pos.z) < 40 && this.seen(e, c.pos)) { this.damagePlayer(e.def.atk * 0.6, e.def.element, e.def.kind); this.ensnare(1.8); }
         }, follow);
         break;
       }
@@ -2707,7 +2736,7 @@ export class CombatSystem {
         // The hero is lifted and thrown (the hold below); a companion in its hands only takes the squeeze.
         const range = coneReach(e.def, 'grab', e.currentAttack?.range ?? 3.4);
         const inside = (x: number, z: number): boolean => inCone(e.pos, e.yaw, { x, z }, range, GRAB_HALF);
-        if (canGrab({ grabbed: !!this.grab, downed: !!this.downed, sheltered: this.sheltered > 0 }) && inside(c.pos.x, c.pos.z)) {
+        if (canGrab({ grabbed: !!this.grab, downed: !!this.downed, sheltered: this.sheltered > 0 }) && inside(c.pos.x, c.pos.z) && this.seen(e, c.pos)) {
           this.grab = { e, t: 0 };
           this.damagePlayer(e.def.atk * 0.4, e.def.element, e.def.kind);
           this.d.hud.announce('Grabbed!', { priority: 1 });
@@ -3909,6 +3938,13 @@ export class CombatSystem {
       c.mode = 'air';
       c.flungGravity = 1;
       e.holding = { x: p.x, y: p.y + 1, z: p.z };
+      // (From his second phase: halfway through the swing he squirts his ink over whom he holds, then throws them.)
+      if (seizeInks(s.phase) && s.t - dt < SEIZE_INK_AT && s.t >= SEIZE_INK_AT) {
+        e.octo?.squirt();
+        this.ink.jet(_v.set(p.x, p.y + 1.5, p.z), e.yaw, 4, INK_HALF, p.y);
+        this.d.audio.slurp(1.8);
+        this.d.onInk?.();
+      }
       if (s.t >= HOLD_TIME) {
         const [dx, dz] = throwDir(e.pos, p, s.phase, GERALD_CHURCH);
         e.holding = null;

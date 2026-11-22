@@ -119,3 +119,43 @@ describe('a ceiling (the Endless Halls\' drop ceiling, 2026-11-21)', () => {
     expect(w.heightAt(0, 0, 5)).toBe(0);
   });
 });
+
+describe('a clear line between two bodies (the playtest of 2026-11-22: mobs hit through walls)', () => {
+  it('is blocked by a wall between them, never by open ground, a low step or a deck overhead', () => {
+    const w = new HeightWorld(flat);
+    w.add({ kind: 'box', x: 0, z: 0, hw: 0.2, hd: 4, top: 3 });
+    expect(w.clearLine(-2, 1, 0, 2, 1, 0)).toBe(false);
+    expect(w.clearLine(-2, 1, 6, 2, 1, 6)).toBe(true);
+    // (A hero pressed against the far side of a thin wall is still behind it.)
+    expect(w.clearLine(-2, 1, 0, 0.6, 1, 0)).toBe(false);
+    expect(w.clearLine(-2, 1, 0, 2, 1, 0.3)).toBe(false);
+    const v = new HeightWorld(flat);
+    v.add({ kind: 'box', x: 0, z: 0, hw: 0.5, hd: 4, top: 0.3 });
+    v.add({ kind: 'box', x: 0, z: 0, hw: 3, hd: 4, top: 6, bottom: 4 });
+    expect(v.clearLine(-2, 1, 0, 2, 1, 0)).toBe(true);
+  });
+  it('a low arch or bridge a hero walks under does not block a blow at chest height (review 2026-11-22)', () => {
+    const w = new HeightWorld(flat);
+    w.add({ kind: 'box', x: 0, z: 0, hw: 3, hd: 3, top: 3, bottom: 2.5 });
+    expect(w.clearLine(-2, 1.15, 0, 2, 1.15, 0)).toBe(true);
+  });
+  it('the striker\'s own solid body (the Frog God\'s) never blocks its own blow (review 2026-11-22)', () => {
+    const w = new HeightWorld(flat);
+    w.moving.push({ kind: 'cyl', x: 0, z: 0, r: 3.2, top: 5.4 } as never);
+    expect(w.clearLine(0, 1.2, 0, 3.6, 1.1, 0)).toBe(true);
+  });
+});
+
+describe('the ground under a fungus walk (the playtest of 2026-11-22: a jump in the Halls sank Wren to -70)', () => {
+  it('is the floor a room stands on, not the void under it, and never the walk\'s own slices', () => {
+    const w = new HeightWorld({ heightAt: () => -90 });
+    w.add({ kind: 'box', x: 0, z: 0, hw: 20, hd: 20, top: 0 });
+    expect(w.groundUnder(0, 0, 1)).toBe(0);
+    w.add({ kind: 'cyl', x: 0, z: 0, r: 1, top: 1.5, walk: true });
+    expect(w.groundUnder(0, 0, 1.5)).toBe(0);
+    expect(w.heightAt(0, 0, 1.5)).toBe(1.5);
+    // (A wall it walks into is not ground: no snapping up onto a roof.)
+    w.add({ kind: 'box', x: 5, z: 0, hw: 1, hd: 1, top: 6 });
+    expect(w.groundUnder(5, 0, 1)).toBe(0);
+  });
+});

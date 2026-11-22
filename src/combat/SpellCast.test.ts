@@ -474,6 +474,15 @@ describe('the black hole ends as in the reel (playtest 2026-11-18, third round: 
     expect(calls).toEqual(['pulse 1']);
     expect(named(scene, 'hole-dark')).toBeNull();
   });
+  it('released in its last moments (its caster left), the dark dome goes with it (review 2026-11-22)', () => {
+    const { host, scene } = fakeHost();
+    const sc = new SpellCast(host);
+    sc.cast('wizard', 1, new Vector3(0, 0, 10));
+    for (let i = 0; i < 2000 && !named(scene, 'hole-dark'); i++) sc.update(0.02);
+    expect(named(scene, 'hole-dark')).not.toBeNull();
+    sc.release();
+    expect(named(scene, 'hole-dark')).toBeNull();
+  });
 });
 
 describe('Wrecking Charge leaves a speed wake (critic round 3: the rush showed nothing on screen)', () => {

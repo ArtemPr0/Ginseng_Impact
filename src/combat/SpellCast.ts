@@ -1002,6 +1002,8 @@ export class SpellCast {
       o.fx.dispose();
       if (o.light) o.light.done = true;
     }
+    // (A hole released in its last moments: its dark dome goes too, or it hung over the view for good.)
+    for (const o of this.holes) if (o.dark) { o.dark.removeFromParent(); o.dark.geometry.dispose(); o.dark.material.dispose(); o.dark = undefined; }
     this.holes.length = 0;
     this.tornados.length = 0;
     for (const w of this.whirls) { const k = WHIRLS.indexOf(w); if (k >= 0) WHIRLS.splice(k, 1); }

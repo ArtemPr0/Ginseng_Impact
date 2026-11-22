@@ -261,6 +261,7 @@ export class Multiplayer {
       this.stage = 'lobby';
       this.d.resume();
       this.d.combat.net = n;
+      this.d.combat.goOnline(n.role);
       this.d.game.online = true;
       this.shareWorld(role);
       this.d.game.background(true);

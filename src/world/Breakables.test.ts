@@ -692,6 +692,19 @@ describe('the same broken world on every screen (playtest 2026-11-20)', () => {
     expect(run()).toBe(run());
   });
 
+  it('a house rebuilt in a session breaks the same way again, so a friend who joins later cuts it alike', () => {
+    const h = world();
+    const b = new Breakables(h);
+    b.shared(true);
+    const { target } = house();
+    h.add(...target.footprints);
+    const e = b.register(target);
+    const v = e.variant;
+    b.setState(b.keyOf(e), 'rubble');
+    b.setState(b.keyOf(e), 'intact');
+    expect(e.variant).toBe(v);
+  });
+
   it('rubble is never solid in a session: what is the same everywhere is all that can block', () => {
     const h = world();
     const b = new Breakables(h);

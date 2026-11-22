@@ -25,6 +25,18 @@ function sample(): SaveV1 {
 }
 
 describe('Save', () => {
+  it('a new game wipes the save for good: nothing the old run writes after it lands (2026-11-22)', () => {
+    const storage = memory();
+    const save = new Save(storage);
+    save.write(sample());
+    save.wipe();
+    expect(save.has()).toBe(false);
+    save.write(sample());
+    save.markDirty();
+    save.tick(120, sample);
+    expect(save.has()).toBe(false);
+  });
+
   it('round-trips through storage', () => {
     const storage = memory();
     const save = new Save(storage);

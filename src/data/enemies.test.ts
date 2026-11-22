@@ -46,21 +46,20 @@ describe('the Sunken City\'s water boss (the playtest of 2026-11-13: "some sort 
     expect(d.bodyRadius * 2).toBeGreaterThan(9);
   });
 
-  it('fights in three phases: slams and grabs; then ink, the whirlpool and the floor\'s arms; then enraged grabs', () => {
+  it('fights in three phases: slams and grabs; then ink and the floor\'s arms; then enraged grabs', () => {
     const d = ENEMY_DEFS[boss!.kind];
     const at = (p: number) => d.attacks!.filter((a) => (a.from ?? 1) <= p);
     const w = (p: number, k: string) => at(p).filter((a) => a.kind === k).reduce((t, a) => t + a.weight, 0);
     expect(at(1).map((a) => a.kind)).toEqual(expect.arrayContaining(['tentacle', 'seize']));
-    for (const k of ['ink', 'whirlpool', 'erupt']) { expect(w(1, k)).toBe(0); expect(w(2, k)).toBeGreaterThan(0); }
+    for (const k of ['ink', 'erupt']) { expect(w(1, k)).toBe(0); expect(w(2, k)).toBeGreaterThan(0); }
     expect(w(3, 'seize')).toBeGreaterThan(w(2, 'seize') * 2);
   });
 
-  it('fights with its arms, ink, a whirlpool and the junk it juggles, not just shots', () => {
+  it('fights with its arms and ink alone, never thrown junk (the playtest of 2026-11-22)', () => {
     const d = ENEMY_DEFS[boss!.kind];
-    expect(d.attacks!.map((a) => a.kind)).toEqual(expect.arrayContaining(['tentacle', 'ink', 'whirlpool', 'diamond', 'summon']));
-    expect(d.attacks!.map((a) => a.kind)).not.toContain('volley');
-    expect(d.orbit?.model).toBe('barrel');
-    expect(d.orbit!.radius).toBeGreaterThan(d.bodyRadius);
+    expect(d.attacks!.map((a) => a.kind)).toEqual(expect.arrayContaining(['tentacle', 'ink', 'seize', 'erupt']));
+    for (const k of ['volley', 'diamond', 'whirlpool', 'summon']) expect(d.attacks!.map((a) => a.kind)).not.toContain(k);
+    expect(d.orbit).toBeUndefined();
     expect(ORBIT_SHOT.barrel).toBe('prop');
   });
 

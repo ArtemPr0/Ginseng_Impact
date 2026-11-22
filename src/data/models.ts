@@ -126,6 +126,7 @@ export const MODELS: Record<string, ModelDef> = {
   croc: { file: 'crocodile.glb', height: 0.7, label: 'crocodile in the flooded ruins (DeJj8CDhL2f)' },
   // NPCs and creatures
   frogking: { file: 'frog-king.glb', height: 2.4, clips: { idle: 'idle|breath' } },
+  'sea-barrel': { file: 'barrel.glb', height: 1.4, label: 'Big Gerald\'s barrels on the seabed, to throw at him (barrel.glb)' },
   'pit-frog': { file: 'frog-king.glb', height: 0.6, label: 'the Pit\'s little frogs to throw (frog-king.glb, small)', clips: { idle: 'idle|breath' } },
   // The Frog King as the dream shows him: a god, seven metres tall, every colour at once (the dream's boss).
   'dmt-entity': { file: 'frog-king.glb', height: 7, label: 'the Frog God of the dream (frog-king.glb, trippy shader)', clips: { idle: 'idle|breath' } },

@@ -2,7 +2,7 @@ import { HALLS_HAUNTS } from './chests';
 import type { BrainParams } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
 
-export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'throne-keeper' | 'koi' | 'pit-frog' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'necromancer' | 'grave-witch' | 'moonsnail';
+export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'throne-keeper' | 'koi' | 'pit-frog' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'sea-barrel' | 'necromancer' | 'grave-witch' | 'moonsnail';
 
 /** What can circle a mob, and the projectile each flies as when thrown. */
 /** How a thrown thing trails, bursts and turns in the air (combat/Throws). */
@@ -419,19 +419,16 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     flying: true, flyAbove: 3.2, leash: 30, arms: 'gerald-tentacle', glow: 0.2,
     brain: { aggroRange: 20, attackRange: 15, windup: 0.9, recover: 1.0, attackCooldown: 0.8, preferredRange: 9 }, respawn: 240, shards: [170, 240],
     attacks: [
-      { kind: 'tentacle', range: 15, windup: 0.9, recover: 0.8, weight: 4 },
-      { kind: 'diamond', range: 22, windup: 0.6, recover: 0.6, weight: 3 },
-      // He seizes whoever is within 9 m, lifts, swings and throws them (round 2 of the co-op playtest, 2026-11-21).
-      { kind: 'seize', range: 9, windup: 1.0, recover: 1.2, weight: 2 },
-      // From two thirds down: ink, the whirlpool, arms bursting up from the floor round whom he fights.
+      // Tentacles and ink only (the playtest of 2026-11-22: no barrels, no whirlpool, no summons): the whip,
+      { kind: 'tentacle', range: 15, windup: 0.9, recover: 0.8, weight: 5 },
+      // the grab: whoever is within 9 m is lifted, swung and thrown (from his second phase inked first: seizeInks),
+      { kind: 'seize', range: 9, windup: 1.0, recover: 1.2, weight: 3 },
+      // and from two thirds down his ink cloud and arms bursting up from the floor round whom he fights.
       { kind: 'ink', range: 12, windup: 0.9, recover: 1.1, weight: 2, from: 2 },
-      { kind: 'whirlpool', range: 14, windup: 1.1, recover: 1.4, weight: 1, from: 2 },
       { kind: 'erupt', range: 18, windup: 1.0, recover: 1.3, weight: 3, from: 2 },
       // The last third, enraged: he grabs far more often, and throws at the church.
       { kind: 'seize', range: 9, windup: 0.7, recover: 0.8, weight: 6, from: 3 },
-      { kind: 'summon', range: 20, windup: 1.2, recover: 1.5, weight: 1 },
     ],
-    orbit: { model: 'barrel', count: 6, radius: 7, height: 4.5, size: 1.4 },
     drops: [{ itemId: 'church-bell', chance: 1 }, { itemId: 'tide-hook', chance: 0.5 }],
   },
 
@@ -439,6 +436,13 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   'pit-frog': {
     kind: 'pit-frog', name: 'Pit Frog', maxHp: 1e6, def: 0, atk: 0, speed: 0.8, element: 'tide', hover: 0, bodyRadius: 0.35, height: 0.6,
     passive: true, neutral: true, leash: 30, prop: true,
+    brain: { aggroRange: 0, attackRange: 0, windup: 0.5, recover: 0.5, attackCooldown: 1 }, respawn: 1e9, shards: [0, 0],
+  },
+  // The barrels on Big Gerald's seabed (the playtest of 2026-11-22): he no longer juggles them; they lie about his
+  // arena for Orlan to lift and throw at him (or Aldric to pick up). Never fight, never move, never break.
+  'sea-barrel': {
+    kind: 'sea-barrel', name: 'Barrel', maxHp: 1e6, def: 0, atk: 0, speed: 0, element: 'tide', hover: 0, bodyRadius: 0.6, height: 1.4,
+    passive: true, neutral: true, leash: 1e4, prop: true,
     brain: { aggroRange: 0, attackRange: 0, windup: 0.5, recover: 0.5, attackCooldown: 1 }, respawn: 1e9, shards: [0, 0],
   },
   koi: {
@@ -581,6 +585,8 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   ...HALLS_HAUNTS.map((h) => ({ kind: 'archway-shade' as const, x: h.x, z: h.z, exact: true })),
   // Big Gerald circles the drowned church behind the castle (Sunken.ts: the church at (-1000, -116)), 18 m out so his
   // arms (5 m) stay clear of its walls.
+  // His barrels, lying on the seabed round the arena (the playtest of 2026-11-22).
+  ...[[-1008, -108], [-992, -110], [-1006, -126], [-994, -124], [-1000, -100], [-1000, -132]].map(([x, z], i) => ({ kind: 'sea-barrel' as const, x, z, yaw: i * 1.1, exact: true })),
   { kind: 'octopus', x: -1018, z: -116, exact: true, patrol: [[-1018, -116], [-1012.7, -128.7], [-1000, -134], [-987.3, -128.7], [-982, -116], [-987.3, -103.3], [-1000, -98], [-1012.7, -103.3]] },
   // Flying koi over the lily pond and the heart's middle tier; dream koi and jellies over the Frog King's dream.
   ...[5, 7, 9, 11, 5, 7, 9].map((r, i) => ({ kind: 'koi' as const, x: -18 + Math.cos(i) * r, z: -18 + Math.sin(i) * r, exact: true, patrol: ring(-18, -18, r) })),

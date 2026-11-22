@@ -144,6 +144,7 @@ export class Save {
    * refused (full or denied): the save stays dirty, and the next tick past the interval tries again.
    */
   write(s: SaveV1): boolean {
+    if (this.wiped) return false;
     let ok = true;
     try { this.storage.setItem(this.key, JSON.stringify(s)); } catch { ok = false; }
     this.dirty = !ok;
@@ -154,6 +155,15 @@ export class Save {
   clear(): void {
     try { this.storage.removeItem(this.key); } catch { /* nothing to clear */ }
     this.dirty = false;
+  }
+
+  /** Set by `wipe`: this run's state may never be written again. */
+  private wiped = false;
+
+  /** A new game: the save goes, and nothing the old run still holds is written after (the page then reloads). */
+  wipe(): void {
+    this.clear();
+    this.wiped = true;
   }
 
   /** Something worth keeping changed: the next tick past the interval writes. */
