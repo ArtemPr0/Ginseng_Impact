@@ -284,7 +284,7 @@ export class Adventures {
   challengeKeeper(): void {
     if (this.guest?.()) { this.onWorldEvent?.('keeper', 'challenge'); return; }
     const L = this.d.world.crown;
-    if (!L.seat || !L.keeper || this.keeperFight || L.keeper.state !== 'seated') return;
+    if (!L.seat || !L.keeper || this.keeperFight || L.keeper.state !== 'seated' || L.keeper.crownLost) return;
     L.keeper.rise();
     L.rose?.();
     this.onWorldEvent?.('keeper', 'rise');
@@ -310,6 +310,7 @@ export class Adventures {
     if (st === 'rise') { if (L.keeper.state === 'seated') { L.keeper.rise(); L.rose?.(); } }
     else if (st === 'up') L.keeper.fight();
     else if (st === 'beaten') L.keeper.beaten();
+    else if (st === 'lost') L.keeper.loseCrown();
     else if (st === 'seated') { L.keeper.seated(); L.fighter = null; }
   }
 
@@ -318,6 +319,8 @@ export class Adventures {
     const L = this.d.world.crown;
     // (A guest: the host's enemy as this screen has it, for his crown to ride on.)
     if (!f && L.keeper?.state === 'up' && !L.fighter?.alive) L.fighter = this.d.fight.find?.('throne-keeper') ?? null;
+    // (The rise's clock: here, where it always runs; the hall only draws it, and only while someone is in it.)
+    L.keeper?.tick(dt);
     // (The host's rise has played out: up he comes to fight. A rise everyone walked out of: he sits back down.)
     if (!f && L.keeper?.risen && !this.guest?.()) {
       if (this.anyWithin(CASTLE_HALL.x, CASTLE_HALL.z, 20)) this.keeperUp();

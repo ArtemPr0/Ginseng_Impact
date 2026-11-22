@@ -48,7 +48,7 @@ const MOPE: ReadonlyArray<readonly [string, string]> = [
 export const RISE = {
   /** His eyes kindle while he still sits. */
   eyes: [0, 0.7] as const,
-  /** Up off the seat (the sit-to-stand clip, slowed down: menace takes its time). */
+  /** Up off the seat (CastleHall blends his seated clip into his combat stance by this beat: menace takes its time). */
   stand: [0.7, 2.4] as const,
   /** Standing tall: his head cracks to one side and back. */
   neck: [2.4, 3.0] as const,
@@ -83,7 +83,7 @@ export class ThroneKeeper {
   private sat = 0;
   /** Seconds into his rise. */
   private riseT = 0;
-  /** Broken into bones here: his crown fell off (on the floor, or someone's now), whoever's bag it is in. */
+  /** Broken into bones (here, or the host says so): his crown fell off, whoever's bag it is in now. */
   private lost = false;
 
   /** What pressing F at the throne does now (`worn`: his crown is on this hero's head). */
@@ -141,6 +141,11 @@ export class ThroneKeeper {
 
   /** One hit and he is a heap of bones. */
   beaten(): void { this.state = 'beaten'; this.lost = true; }
+
+  /** His crown is gone (a host's word to a late joiner): he sits without it and has nothing to fight for. */
+  loseCrown(): void { this.lost = true; }
+
+  get crownLost(): boolean { return this.lost; }
 
   /** Back on his throne (pulled together again, or the fight was left). */
   seated(): void { this.state = 'seated'; }

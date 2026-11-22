@@ -191,7 +191,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
         skullSeat(root);
         // A touch askew on a skull, rocking a little as he breathes.
         root.rotation.set(0.05, crownTilt * 0.1, 0.1 + Math.sin(crownTilt * 1.3) * 0.03);
-      } else if (keeper.state === 'up' && f?.alive) {
+      } else if (keeper.state === 'up' && f?.alive && !owns) {
         root.visible = true;
         // On his skull as he moves (it ducks with his swing), else where a standing skull would be.
         // (Looked for until found, boneIn: his model loads a moment after he becomes an enemy, and the first, empty search
@@ -245,7 +245,6 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     for (const f of flames) f.group.scale.setScalar(1 + 0.8 * k);
     // The keeper: on his throne, getting up off it (the rise), or gone from it while he fights for it (Adventures'
     // enemy; then a heap of bones).
-    keeper.tick(dt);
     const kr = keeperRoot as Group | null;
     const rig = keeperRig as ModelRig | null;
     const rising = keeper.state === 'rising';
@@ -257,7 +256,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
       const worn = link.worn?.() ?? false;
       if (pose) {
         // The rise (the playtest of 2026-11-22: "stands up in a really cool way, as if he's really dangerous"): his
-        // eyes kindle, he gets up slowly (the sit-to-stand clip held to the beat), cracks his neck, lunges off the step.
+        // eyes kindle, he uncoils from his seat into his combat stance (a blend held to the beat), cracks his neck, lunges off the step.
         // (A blend from his seated clip to his combat stance, weighted by the beat: the sit-to-stand clip sits him further
         // back than the throne's sitting pose, inside its back, and played from there he vanished into the stone.)
         if (!wasRising) { wasRising = true; bend.release(); sitAction = rig.action; rig.play('combat_stance', { fade: 0 }); standAction = rig.action; }

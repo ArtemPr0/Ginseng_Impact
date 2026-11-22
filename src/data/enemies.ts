@@ -463,7 +463,6 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   },
 };
 
-/** A closed circle of waypoints for a flyer that drifts around a pool. */
 /** A stretch of the great river around (x, z), `half` metres each way along its line: a croc's cruise. */
 function reach(x: number, z: number, half = 6): Array<readonly [number, number]> {
   let best: { d: number; a: readonly [number, number]; b: readonly [number, number] } = { d: Infinity, a: [x, z], b: [x, z] };
@@ -481,6 +480,7 @@ function reach(x: number, z: number, half = 6): Array<readonly [number, number]>
   return [best.a, best.b];
 }
 
+/** A closed circle of waypoints for a flyer that drifts around a pool. */
 function ring(cx: number, cz: number, r: number, n = 8): Array<readonly [number, number]> {
   const out: Array<readonly [number, number]> = [];
   for (let i = 0; i < n; i++) {

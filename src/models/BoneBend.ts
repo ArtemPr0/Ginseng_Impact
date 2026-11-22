@@ -10,6 +10,7 @@ export class BoneBend {
   private readonly held = new Map<Object3D, { clip: Quaternion; bent: Quaternion }>();
   private readonly q = new Quaternion();
   private readonly p = new Quaternion();
+  private readonly r = new Quaternion();
 
   /** Turns `bone` by `angle` (once a frame) about the world `axis` (unit), around its own pivot, on top of the clip's pose. */
   bend(bone: Object3D, axis: Vector3, angle: number): void {
@@ -20,8 +21,8 @@ export class BoneBend {
     // local' = parentWorld⁻¹ · R · parentWorld · local
     if (bone.parent) bone.parent.getWorldQuaternion(this.p); else this.p.identity();
     this.q.setFromAxisAngle(axis, angle);
-    const turn = this.p.clone().invert().multiply(this.q).multiply(this.p);
-    bone.quaternion.copy(turn.multiply(h.clip));
+    this.r.copy(this.p).invert().multiply(this.q).multiply(this.p);
+    bone.quaternion.copy(this.r.multiply(h.clip));
     h.bent.copy(bone.quaternion);
   }
 

@@ -492,6 +492,29 @@ describe('Sir Bonesworth defends his throne (round 2 of the co-op playtest, 2026
     expect(world.crown.fighter).toBeNull();
   });
 
+  it('the rise runs on its own clock, wherever the host is (review of v15.5: it ticked only inside the hall)', () => {
+    const { a, world, fight, controller } = setup([]);
+    inHall(controller);
+    a.challengeKeeper();
+    for (let t = 0; t < RISE.len + 0.3; t += 0.1) a.update(0.1);
+    expect(fight.spawnBoss).toHaveBeenCalledTimes(1);
+    expect(world.crown.keeper.state).toBe('up');
+  });
+
+  it('his crown once lost, he never rises again, and the host tells late joiners (review of v15.5)', () => {
+    const { a, world, fight, controller } = setup([]);
+    inHall(controller);
+    world.crown.keeper.loseCrown();
+    a.challengeKeeper();
+    expect(world.crown.keeper.state).toBe('seated');
+    expect(fight.spawnBoss).not.toHaveBeenCalled();
+    // A guest told by the host.
+    const g = setup([]);
+    g.a.guest = () => true;
+    g.a.worldEvent('keeper', 'lost', undefined, null);
+    expect(g.world.crown.keeper.crownLost).toBe(true);
+  });
+
   it('a fight everyone walked out of ends: he sits back down', () => {
     const { a, world, fight, controller } = setup([]);
     inHall(controller);
