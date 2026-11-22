@@ -90,7 +90,7 @@ describe('every sound has a recorded take', () => {
     ['a rustle', (a) => a.rustle(), 'rustle'],
     ['a munch', (a) => a.munch(), 'munch'],
     ['the hero hurt', (a) => a.hurt('knight'), 'hurt-male'],
-    ['Wren hurt', (a) => a.hurt('archer'), 'hurt-female'],
+    ['Wren hurt (a man: the user, 2026-11-22)', (a) => a.hurt('archer'), 'hurt-male'],
     ['a jump', (a) => a.jump(), 'jump'],
     ['a hard landing', (a) => a.land(9), 'land'],
     ['a dive into water', (a) => a.splash(), 'water-splash'],
@@ -155,7 +155,7 @@ describe('the fight\'s sounds are recorded too', () => {
     ['a blow on armour', (s) => s.hit('metal'), 'hit-metal'],
     ['a crit', (s) => s.crit(), 'crit'],
     ['Sir Aldric\'s effort', (s) => s.effort('knight'), 'effort-male'],
-    ['Wren\'s effort', (s) => s.effort('archer'), 'effort-female'],
+    ['Wren\'s effort (a man)', (s) => s.effort('archer'), 'effort-male'],
   ];
   it.each(cases)('%s', (_name, call, cat) => {
     const { a, played } = engine();
