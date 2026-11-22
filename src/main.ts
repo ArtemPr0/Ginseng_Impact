@@ -1270,6 +1270,9 @@ adventures.onWorldEvent = (k, st, at) => mp?.worldEvent(k, st, at, REALMS.find((
 area.crown.owns = () => inventory.count('bonesworth-crown') > 0 || worldState.flags.has('crown-won');
 area.crown.worn = crownWorn;
 area.crown.challenge = () => adventures.challengeKeeper();
+// F at the throne: a word with him (the playtest of 2026-11-22), in his own babble.
+area.crown.talk = (node) => { audio.talk(); openPanel(() => hud.dialogue({ name: 'Sir Bonesworth', title: 'Keeper of the Throne' }, node, sayLine('bonesworth'))); };
+area.crown.shake = (k) => tpc.shake(k);
 area.crown.rose = () => {
   const s = area.crown.seat;
   audio.clatter();

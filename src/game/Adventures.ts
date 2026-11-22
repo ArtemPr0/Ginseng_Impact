@@ -19,6 +19,7 @@ import type { Hud } from '../ui/Hud';
 import type { Teleport } from '../world/Interact';
 import type { Npc } from '../world/NPCs';
 import type { Boat, World } from '../world/World';
+import { RISE } from '../world/ThroneKeeper';
 import { dialogueFor, type DialogueNode, type DialogueWorld } from './Dialogue';
 import type { Events } from './Events';
 import { Quests, type QuestWallet } from './Quests';
@@ -276,18 +277,28 @@ export class Adventures {
   /** Sir Bonesworth off the castle hall's throne, defending it (the playtest of 2026-11-21, round 2). */
   private keeperFight: { e: Enemy; beatenFor: number; broke: boolean } | null = null;
 
-  /** He rises to fight for the throne: the host raises him for everyone; a guest asks the host. */
+  /**
+   * He rises to fight for the throne: the host raises him for everyone; a guest asks the host. First the rise plays
+   * (ThroneKeeper.RISE: the playtest of 2026-11-22, "stands up in a really cool way"), then he is an enemy (`updateKeeperFight`).
+   */
   challengeKeeper(): void {
     if (this.guest?.()) { this.onWorldEvent?.('keeper', 'challenge'); return; }
     const L = this.d.world.crown;
+    if (!L.seat || !L.keeper || this.keeperFight || L.keeper.state !== 'seated') return;
+    L.keeper.rise();
+    L.rose?.();
+    this.onWorldEvent?.('keeper', 'rise');
+  }
+
+  /** The rise played out (host): he is an enemy now, where he landed in front of the seat, facing down the hall. */
+  private keeperUp(): void {
+    const L = this.d.world.crown;
     const s = L.seat;
     if (!s || !L.keeper || this.keeperFight) return;
-    // (In front of the seat, facing down the hall at whoever asked.)
-    const e = this.d.fight.spawnBoss('throne-keeper', s.x, s.z + 1.1, Math.PI / 2);
+    const e = this.d.fight.spawnBoss('throne-keeper', s.x, s.z + RISE.reach, Math.PI / 2);
     this.keeperFight = { e, beatenFor: 0, broke: false };
-    L.keeper.rise();
+    L.keeper.fight();
     L.fighter = e;
-    L.rose?.();
     this.onWorldEvent?.('keeper', 'up');
   }
 
@@ -296,7 +307,8 @@ export class Adventures {
     const L = this.d.world.crown;
     if (!this.guest?.()) { if (st === 'challenge') this.challengeKeeper(); return; }
     if (!L.keeper) return;
-    if (st === 'up') { if (L.keeper.state !== 'up') { L.keeper.rise(); L.rose?.(); } }
+    if (st === 'rise') { if (L.keeper.state === 'seated') { L.keeper.rise(); L.rose?.(); } }
+    else if (st === 'up') L.keeper.fight();
     else if (st === 'beaten') L.keeper.beaten();
     else if (st === 'seated') { L.keeper.seated(); L.fighter = null; }
   }
@@ -306,6 +318,12 @@ export class Adventures {
     const L = this.d.world.crown;
     // (A guest: the host's enemy as this screen has it, for his crown to ride on.)
     if (!f && L.keeper?.state === 'up' && !L.fighter?.alive) L.fighter = this.d.fight.find?.('throne-keeper') ?? null;
+    // (The host's rise has played out: up he comes to fight. A rise everyone walked out of: he sits back down.)
+    if (!f && L.keeper?.risen && !this.guest?.()) {
+      if (this.anyWithin(CASTLE_HALL.x, CASTLE_HALL.z, 20)) this.keeperUp();
+      else { L.keeper.seated(); this.onWorldEvent?.('keeper', 'seated'); }
+      return;
+    }
     if (!f) return;
     const left = !this.anyWithin(CASTLE_HALL.x, CASTLE_HALL.z, 20);
     if (f.e.alive && !left) return;

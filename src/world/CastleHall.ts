@@ -11,7 +11,7 @@
  * z −11.5, −5, 4 and 10.5, each about 2.4 m through.
  */
 import { CROWN, crownBase } from './Crown';
-import { Color, Group, type Mesh, type Object3D, type MeshStandardMaterial, PointLight, Vector3 } from 'three';
+import { type AnimationAction, Color, Group, type Mesh, type Object3D, type MeshStandardMaterial, PointLight, Vector3 } from 'three';
 import { CASTLE_HALL, LAYOUT, SINK } from '../data/world';
 import { MODELS } from '../data/models';
 import { darkHollow } from '../render/Floors';
@@ -23,7 +23,9 @@ import type { Footprint } from './Colliders';
 import { fire } from './Fire';
 import type { Interactable, Teleport } from './Interact';
 import { modelLandmark } from './ModelLandmark';
-import { keeperSpot, ThroneKeeper } from './ThroneKeeper';
+import { keeperSpot, risePose, RISE, TAKE_IT, ThroneKeeper } from './ThroneKeeper';
+import { BoneBend, boneIn } from '../models/BoneBend';
+import type { DialogueNode } from '../game/Dialogue';
 import type { RealmApi } from './Realms';
 import { waterRibbon } from './Water';
 
@@ -49,9 +51,13 @@ export interface CrownLink {
   /** Where he sits (his feet on the seat). */
   seat?: { x: number; y: number; z: number };
   /** Him risen, as an enemy (his crown rides on his head while he fights). */
-  fighter?: { pos: { x: number; y: number; z: number }; alive: boolean; object?: Object3D } | null;
-  /** He has just risen (dust, a rattle of bones). */
+  fighter?: { pos: { x: number; y: number; z: number }; alive: boolean; object?: Object3D; yaw?: number } | null;
+  /** He has begun to rise (dust, a rattle of bones). */
   rose?: () => void;
+  /** The camera trembles with him while he gets up (this frame's share of the shake). */
+  shake?: (k: number) => void;
+  /** F at the throne: his conversation, for the HUD (the playtest of 2026-11-22). */
+  talk?: (node: DialogueNode) => void;
   /** His crown is this player's already (in the bag or worn). */
   owns?: () => boolean;
   /** His crown is on the active hero's head. */
@@ -60,6 +66,8 @@ export interface CrownLink {
   challenge?: () => void;
   /** His crown's model in the hall (for probes). */
   crownRoot?: Object3D;
+  /** His seated body's rig (for probes). */
+  keeperRig?: ModelRig | null;
 }
 
 const PILLAR_Z = [-11.5, -5, 4, 10.5];
@@ -140,16 +148,36 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   let keeperRoot: Group | null = null;
   let keeperBase: Vector3 | null = null;
   let keeperUp = false;
+  // His eyes: two red embers in the skull, kindled as he rises and burning while he fights (the playtest of 2026-11-22).
+  const eyes = [glowSprite(0xff2a1a, 0.07, 0.95), glowSprite(0xff2a1a, 0.07, 0.95)];
+  const eyeGlow = new Group();
+  eyeGlow.add(...eyes);
+  eyeGlow.visible = false;
+  api.vfx({ group: eyeGlow, update: () => {} });
+  const bend = new BoneBend();
+  /** The hall's "forward" for him (toward the door, +z) and the axis a bow turns about (up × forward). */
+  const BOW = new Vector3(1, 0, 0);
+  let wasRising = false;
+  let sitAction: AnimationAction | null = null;
+  let standAction: AnimationAction | null = null;
+  const UP = new Vector3(0, 1, 0);
+  let sigh = 0;
   api.place(modelLandmark('skeleton', seat.x, seat.z, seat.y, {
     yaw: face(Math.PI / 2), clip: 'sit', collider: 'none',
-    update: (_dt, root, model) => { keeperRoot = root; keeperRig = model; },
+    update: (_dt, root, model) => { keeperRoot = root; keeperRig = model; link.keeperRig = model; },
   }));
   const CROWN_H = MODELS['giant-crown'].height * (CROWN.width / CROWN_MODEL_WIDTH);
   const head = new Vector3();
   let laughFor = 0;
   let crownTilt = 0;
-  let fighterOf: unknown = null;
-  let fighterTop: Object3D | null = null;
+  /** The crown on his own skull (seated or rising): its rim a little under the top of his head. */
+  const skullSeat = (root: Object3D): void => {
+    const rig = keeperRig as ModelRig | null;
+    const top = rig?.bone(/headtop_end$/i);
+    const bone = rig?.bone(/head$/i);
+    if (top) { top.getWorldPosition(head); head.y = crownBase(head.y); } else if (bone) { bone.getWorldPosition(head); head.y += 0.2 - CROWN.sink; } else head.set(seat.x, seat.y + 1.1, seat.z);
+    root.position.copy(head);
+  };
   api.place(modelLandmark('giant-crown', seat.x, seat.z, seat.y + 1.5, {
     collider: 'none', scale: CROWN_H / MODELS['giant-crown'].height,
     update: (dt, root) => {
@@ -159,18 +187,17 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
       const owns = link.owns?.() ?? false;
       const f = link.fighter;
       if (keeper.skullCrown(owns)) {
-        const top = (keeperRig as ModelRig | null)?.bone(/headtop_end$/i);
-        const bone = (keeperRig as ModelRig | null)?.bone(/head$/i);
-        if (top) { top.getWorldPosition(head); head.y = crownBase(head.y); } else if (bone) { bone.getWorldPosition(head); head.y += 0.2 - CROWN.sink; } else head.set(seat.x, seat.y + 1.1, seat.z);
         root.visible = true;
-        root.position.copy(head);
+        skullSeat(root);
         // A touch askew on a skull, rocking a little as he breathes.
         root.rotation.set(0.05, crownTilt * 0.1, 0.1 + Math.sin(crownTilt * 1.3) * 0.03);
       } else if (keeper.state === 'up' && f?.alive) {
         root.visible = true;
         // On his skull as he moves (it ducks with his swing), else where a standing skull would be.
-        if (fighterOf !== f) { fighterOf = f; fighterTop = null; f.object?.traverse((o) => { if (!fighterTop && /headtop_end$/i.test(o.name)) fighterTop = o; }); }
-        if (fighterTop) { (fighterTop as Object3D).getWorldPosition(head); root.position.set(head.x, crownBase(head.y), head.z); }
+        // (Looked for until found, boneIn: his model loads a moment after he becomes an enemy, and the first, empty search
+        // was kept, so the crown hung 1.68 m over his feet whatever he did: the playtest of 2026-11-22.)
+        const fighterTop = f.object ? boneIn(f.object, /headtop_end$/i) : null;
+        if (fighterTop) { fighterTop.getWorldPosition(head); root.position.set(head.x, crownBase(head.y), head.z); }
         else root.position.set(f.pos.x, f.pos.y + 1.68, f.pos.z);
         root.rotation.set(0.08, crownTilt * 0.5, 0.12);
       } else root.visible = false;
@@ -216,17 +243,78 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     moonLight.intensity = 30 + 60 * k + (laughFor > 0 ? 25 : 0);
     halo.scale.setScalar(9 * (1 + k));
     for (const f of flames) f.group.scale.setScalar(1 + 0.8 * k);
-    // The keeper: on his throne, or gone from it while he fights for it (risen: Adventures' enemy; then a heap of bones).
+    // The keeper: on his throne, getting up off it (the rise), or gone from it while he fights for it (Adventures'
+    // enemy; then a heap of bones).
+    keeper.tick(dt);
     const kr = keeperRoot as Group | null;
-    if (kr) {
-      kr.visible = keeper.state === 'seated';
-      // (His crown on a hero's head: he gets up and stands beside the throne, cold, and the seat is theirs.)
+    const rig = keeperRig as ModelRig | null;
+    const rising = keeper.state === 'rising';
+    const pose = rising ? risePose(keeper.riseAt) : null;
+    if (kr && rig) {
+      kr.visible = keeper.state === 'seated' || rising;
       // (Moved by the difference from his seat: the landmark's own placement on it is kept.)
       if (!keeperBase) keeperBase = kr.position.clone();
       const worn = link.worn?.() ?? false;
-      if (worn !== keeperUp) { keeperUp = worn; (keeperRig as ModelRig | null)?.play(worn ? 'idle' : 'sit'); }
-      const at = keeperSpot(seat, floor, worn);
-      kr.position.set(keeperBase.x + at.x - seat.x, keeperBase.y + at.y - seat.y, keeperBase.z + at.z - seat.z);
+      if (pose) {
+        // The rise (the playtest of 2026-11-22: "stands up in a really cool way, as if he's really dangerous"): his
+        // eyes kindle, he gets up slowly (the sit-to-stand clip held to the beat), cracks his neck, lunges off the step.
+        // (A blend from his seated clip to his combat stance, weighted by the beat: the sit-to-stand clip sits him further
+        // back than the throne's sitting pose, inside its back, and played from there he vanished into the stone.)
+        if (!wasRising) { wasRising = true; bend.release(); sitAction = rig.action; rig.play('combat_stance', { fade: 0 }); standAction = rig.action; }
+        if (sitAction && standAction && sitAction !== standAction) {
+          sitAction.enabled = true;
+          if (!sitAction.isRunning()) sitAction.play();
+          sitAction.setEffectiveWeight(1 - pose.stand);
+          standAction.setEffectiveWeight(Math.max(0.001, pose.stand));
+          // (This frame's blend now, not next frame's: his crown and eyes are set on this pose.)
+          rig.update(0);
+        }
+        // (Seated his feet hang off the seat: they come down to the floor as he stands.)
+        const y = seat.y + (floor - seat.y) * pose.stand + pose.lift;
+        kr.position.set(keeperBase.x, keeperBase.y + y - seat.y, keeperBase.z + pose.forward);
+        const head = rig.bone(/head$/i);
+        if (head && pose.neck !== 0) bend.bend(head, UP, pose.neck);
+        if (pose.shake > 0) link.shake?.(pose.shake * dt * 3);
+        // (He moved after his crown was set on him this frame: on it goes again, or it trails his skull through the lunge.)
+        if (link.crownRoot?.visible && keeper.skullCrown(link.owns?.() ?? false)) { kr.updateMatrixWorld(true); skullSeat(link.crownRoot); }
+      } else {
+        if (wasRising) { wasRising = false; bend.release(); keeperUp = !worn; sitAction = standAction = null; }
+        // (His crown on a hero's head: he gets up and stands beside the throne, cold, and the seat is theirs.)
+        if (worn !== keeperUp) { keeperUp = worn; bend.release(); rig.play(worn ? 'idle' : 'sit'); }
+        const at = keeperSpot(seat, floor, worn);
+        kr.position.set(keeperBase.x + at.x - seat.x, keeperBase.y + at.y - seat.y, keeperBase.z + at.z - seat.z);
+        // Crownless on his throne: slumped, his skull hung, sighing (the playtest of 2026-11-22: "sad, depressed").
+        if (!worn && keeper.sad(link.owns?.() ?? false)) {
+          sigh += dt;
+          const breath = Math.sin(sigh * 0.7) * 0.05;
+          const spine = rig.bone(/spine0?2$/i) ?? rig.bone(/spine0?1$/i);
+          const neck = rig.bone(/neck$/i);
+          const skull = rig.bone(/head$/i);
+          if (spine) bend.bend(spine, BOW, 0.32 + breath);
+          if (neck) bend.bend(neck, BOW, 0.3);
+          if (skull) bend.bend(skull, BOW, 0.42 + breath);
+          for (const side of [/left_?arm$/i, /right_?arm$/i]) { const arm = rig.bone(side); if (arm) bend.bend(arm, BOW, 0.35); }
+        }
+      }
+    }
+    // His eyes: on his skull while he rises, on the risen keeper's while he fights.
+    const fe = link.fighter;
+    let eyeHead: Object3D | null = null;
+    let fwdYaw = Math.PI / 2;
+    let glowK = 0;
+    if (pose && rig) { eyeHead = rig.bone(/head$/i); glowK = pose.eyes; }
+    else if (keeper.state === 'up' && fe?.alive && fe.object) {
+      eyeHead = boneIn(fe.object, /head$/i); glowK = 1; fwdYaw = fe.yaw ?? fwdYaw;
+    }
+    eyeGlow.visible = !!eyeHead && glowK > 0.02;
+    if (eyeHead && eyeGlow.visible) {
+      eyeHead.getWorldPosition(head);
+      const fx = Math.cos(fwdYaw), fz = Math.sin(fwdYaw);
+      for (let i = 0; i < 2; i++) {
+        const side = i === 0 ? -1 : 1;
+        eyes[i].position.set(head.x + fx * 0.1 - fz * side * 0.04, head.y + 0.07, head.z + fz * 0.1 + fx * side * 0.04);
+        eyes[i].scale.setScalar(0.07 * glowK);
+      }
     }
     moon.update(dt);
     laugh.update(dt);
@@ -259,10 +347,8 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
       act: () => {
         const worn = link.worn?.() ?? false;
         if (!worn) {
-          const r = keeper.ask(link.owns?.() ?? false);
-          if (!r.line) return;
-          reward('keeper', r.line);
-          if (r.fight) { laughFor = 3; asked = 3; link.challenge?.(); }
+          // A word with him (the playtest of 2026-11-22): small talk, or his crown, for which he gets up and fights.
+          link.talk?.(keeper.talk(link.owns?.() ?? false, () => { reward('keeper', TAKE_IT); laughFor = 3; asked = RISE.len + 1; link.challenge?.(); }));
           return;
         }
         if (rest > 0) return;

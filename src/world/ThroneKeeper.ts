@@ -5,10 +5,11 @@
  * crown drops as a real item (`bonesworth-crown`, worn in the head slot). Sit in the throne wearing it and it answers
  * (CastleHall: a whoopee cushion and a launch, the moon laughing).
  */
-export type KeeperState = 'seated' | 'up' | 'beaten';
+import type { DialogueChoice, DialogueNode } from '../game/Dialogue';
+
+export type KeeperState = 'seated' | 'rising' | 'up' | 'beaten';
 
 export const TAKE_IT = "You're gonna have to take it from me.";
-const YOU_HAVE_IT = 'You have my hat. I am cold now. Thank you SO much.';
 const OCCUPIED = 'Occupied.';
 const SITS = [
   'The throne remembers its king. Loudly.',
@@ -16,35 +17,130 @@ const SITS = [
   'It does that. We do not talk about it.',
 ];
 
+/** What he opens with while the crown is still his (the playtest of 2026-11-22: F talks to him). */
+const HELLO = [
+  'A visitor! Do not look at the crown. Everyone looks at the crown. You are looking at the crown.',
+  'Welcome to the throne room. I am the throne room. Well, the bit of it that talks.',
+  'Ah. A living person. Mind the floor, it is mostly my relatives.',
+];
+/** Small talk: what you can ask him, and his answer. */
+const CHAT: ReadonlyArray<readonly [string, string]> = [
+  ['Whose throne is this?', 'The king\'s. He rode out. I am keeping it warm. It is not warm. I am bones.'],
+  ['How long have you sat here?', 'Three hundred years. My legs fell asleep in the first one. They never woke up.'],
+  ['Nice crown.', 'It is not a crown, it is a commitment. Also a crown. Mostly a crown.'],
+  ['Are you okay?', 'I am a skeleton on a throne in the dark. I am thriving.'],
+];
+/** With his crown gone: still sitting, crownless, sad (the playtest of 2026-11-22: "make it really funny"). */
+const HATLESS = [
+  'You already got my hat. What else do you want? My ribs? I have twenty-four. Pick one.',
+  'Oh look, the hat thief. Back for my dignity? It is on the floor. Next to my femur.',
+  'You took my hat. My skull is cold. My throne is cold. I have no heart and somehow it is cold.',
+  'Unless you brought my hat back, I am not home. I am a pile of sad. Leave a message.',
+];
+const MOPE: ReadonlyArray<readonly [string, string]> = [
+  ['Sorry about the crown.', 'Sorry does not warm a skull. Three centuries I polished it. With my own ulna.'],
+  ['Want it back?', '...Really? No. You would only take it again. I know your type. Hat people.'],
+  ['Cheer up.', 'I am cheering up. This is me cheering up. Look. Look at my face. It is a skull.'],
+  ['You look good without it.', 'Do not. I see my reflection in the moon. Bald. Three hundred years bald.'],
+];
+
+/** The rise, as he gets up to fight for his crown (seconds from asking): the playtest of 2026-11-22. */
+export const RISE = {
+  /** His eyes kindle while he still sits. */
+  eyes: [0, 0.7] as const,
+  /** Up off the seat (the sit-to-stand clip, slowed down: menace takes its time). */
+  stand: [0.7, 2.4] as const,
+  /** Standing tall: his head cracks to one side and back. */
+  neck: [2.4, 3.0] as const,
+  /** A lunge off the throne's step, landing where he fights. */
+  leap: [3.0, 3.5] as const,
+  len: 3.5,
+  /** How far forward of the seat he lands (m). */
+  reach: 1.1,
+  /** How high the lunge goes (m). */
+  hop: 0.45,
+} as const;
+
+/** How he looks at `t` seconds into the rise: eyes 0..1, stand 0..1 through the clip, neck twist (rad), lunge. */
+export function risePose(t: number): { eyes: number; stand: number; neck: number; forward: number; lift: number; shake: number } {
+  const k = (r: readonly [number, number]) => Math.max(0, Math.min(1, (t - r[0]) / (r[1] - r[0])));
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  const eyes = ease(k(RISE.eyes));
+  const stand = ease(k(RISE.stand));
+  const n = k(RISE.neck);
+  // (A crack to the side and back: two quick jerks.)
+  const neck = n > 0 && n < 1 ? Math.sin(n * Math.PI * 2) * 0.45 : 0;
+  const l = k(RISE.leap);
+  const forward = ease(l) * RISE.reach;
+  const lift = Math.sin(Math.PI * l) * RISE.hop;
+  // The floor answers him: a rumble while he stands, a thump as he lands.
+  const shake = t >= RISE.stand[0] && t < RISE.stand[1] ? 0.12 : l >= 1 && t < RISE.len + 0.2 ? 0.5 : 0;
+  return { eyes, stand, neck, forward, lift, shake };
+}
+
 export class ThroneKeeper {
   state: KeeperState = 'seated';
   private sat = 0;
+  /** Seconds into his rise. */
+  private riseT = 0;
+  /** Broken into bones here: his crown fell off (on the floor, or someone's now), whoever's bag it is in. */
+  private lost = false;
 
   /** What pressing F at the throne does now (`worn`: his crown is on this hero's head). */
   prompt(worn: boolean): string {
-    return worn ? 'Sit on the throne' : 'Ask the skeleton for the throne';
+    return worn ? 'Sit on the throne' : 'Talk to Sir Bonesworth';
   }
 
   /**
-   * Asking for the throne (`owns`: his crown is already this player's): his answer, and whether he will fight for it.
-   * Asking only asks: he gets up (rise) when the fight is raised, here or by the host (review of v14.3).
+   * The conversation F opens (`owns`: his crown is this player's already). With his crown on: small talk, or "I want
+   * your crown", which closes the talk and runs `fight` (the game raises him: here, or by the host). Without it: his
+   * sad, hatless lines, and nothing to fight for.
    */
-  ask(owns: boolean): { line: string; fight: boolean } {
-    if (this.state !== 'seated') return { line: '', fight: false };
-    if (owns) return { line: YOU_HAVE_IT, fight: false };
-    return { line: TAKE_IT, fight: true };
+  talk(owns: boolean, fight: () => void, pick: () => number = Math.random): DialogueNode {
+    const one = <T>(list: readonly T[]) => list[Math.min(list.length - 1, Math.floor(pick() * list.length))];
+    const leave: DialogueChoice = { label: 'Leave' };
+    if (owns || this.lost) {
+      const answers = (asked: string): DialogueChoice[] => MOPE.filter(([q]) => q !== asked).slice(0, 2).map(([q, a]) => ({ label: q, run: () => ({ line: a, choices: [leave] }) }));
+      return { line: one(HATLESS), choices: [...MOPE.slice(0, 2).map(([q, a]) => ({ label: q, run: (): DialogueNode => ({ line: a, choices: [...answers(q), leave] }) })), leave] };
+    }
+    const want: DialogueChoice = { label: 'I want your crown.', run: () => { if (this.state === 'seated') fight(); return 'close'; } };
+    const chat = (from: number): DialogueChoice[] => [0, 1].map((i) => CHAT[(from + i) % CHAT.length]).map(([q, a], i) => ({
+      label: q, run: (): DialogueNode => ({ line: a, choices: [...chat(from + i + 2), want, leave] }),
+    }));
+    const start = Math.floor(pick() * CHAT.length);
+    return { line: one(HELLO), choices: [{ label: 'Just came to talk.', run: (): DialogueNode => ({ line: 'Talk? To me? Nobody talks to me. They talk AT the crown.', choices: [...chat(start), want, leave] }) }, want, leave] };
   }
 
-  /** Up off the throne to fight for it. */
-  rise(): void { this.state = 'up'; }
+  /** Up off the throne to fight for it: first the rise (RISE), then `fight`. */
+  rise(): void {
+    if (this.state === 'up' || this.state === 'rising') return;
+    this.state = 'rising';
+    this.riseT = 0;
+  }
 
-  /** His crown on his own skull: seated, and not already yours. */
+  /** Seconds into the rise (0 when not rising). */
+  get riseAt(): number { return this.state === 'rising' ? this.riseT : 0; }
+
+  /** The rise has played out: time for him to fight. */
+  get risen(): boolean { return this.state === 'rising' && this.riseT >= RISE.len; }
+
+  tick(dt: number): void { if (this.state === 'rising') this.riseT += dt; }
+
+  /** On his feet and fighting (an enemy now). */
+  fight(): void { this.state = 'up'; }
+
+  /** His crown on his own skull: seated (or getting up), and not already yours. */
   skullCrown(owns: boolean): boolean {
-    return this.state === 'seated' && !owns;
+    return (this.state === 'seated' || this.state === 'rising') && !owns && !this.lost;
+  }
+
+  /** Slumped on his throne, sad, his crown gone (the playtest of 2026-11-22). */
+  sad(owns: boolean): boolean {
+    return this.state === 'seated' && (owns || this.lost);
   }
 
   /** One hit and he is a heap of bones. */
-  beaten(): void { this.state = 'beaten'; }
+  beaten(): void { this.state = 'beaten'; this.lost = true; }
 
   /** Back on his throne (pulled together again, or the fight was left). */
   seated(): void { this.state = 'seated'; }

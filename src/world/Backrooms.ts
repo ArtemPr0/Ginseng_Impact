@@ -77,6 +77,15 @@ const PANEL_GLOW = 0.5;
  */
 export const HALLS_DOOR = { x: -81.66, z: 0.34, yaw: Math.PI / 4 } as const;
 
+/**
+ * Where F enters the Halls: on the arch's own threshold, up its three steps 2.6 m back into the rock (the playtest of
+ * 2026-11-22: "make the clickbox for F closer to the actual door"; it was at the steps' foot, beside the hoard).
+ */
+export function hallsPrompt(): { x: number; z: number } {
+  const back = 2.6;
+  return { x: HALLS_DOOR.x - Math.sin(HALLS_DOOR.yaw) * back, z: HALLS_DOOR.z - Math.cos(HALLS_DOOR.yaw) * back };
+}
+
 export function buildHalls(api: RealmApi, teleport: Teleport, groundAt: (x: number, z: number) => number,
   ceiling: (x0: number, z0: number, x1: number, z1: number, y: number) => void): Interactable[] {
   const m = HALLS_MAZE;
@@ -205,10 +214,9 @@ export function buildHalls(api: RealmApi, teleport: Teleport, groundAt: (x: numb
   api.realm(null);
 
   // On the island: the castle's own arch in the rock is the way in (the playtest of 2026-11-22: no extra door on it).
-  const D = HALLS_DOOR;
-  const dy = groundAt(D.x, D.z);
+  const at = hallsPrompt();
   const entry = hallsCell(m.special.entry);
-  out.push({ pos: new Vector3(D.x + Math.sin(D.yaw) * 0.6, dy, D.z + Math.cos(D.yaw) * 0.6), range: 1.9, zone: null, label: () => 'Enter the Endless Halls', act: () => teleport(entry.x, y, entry.z, 0, HALLS.name) });
+  out.push({ pos: new Vector3(at.x, groundAt(at.x, at.z), at.z), range: 2.2, zone: null, label: () => 'Enter the Endless Halls', act: () => teleport(entry.x, y, entry.z, 0, HALLS.name) });
   return out;
 }
 

@@ -16,7 +16,7 @@ describe('the Moon Throne Hall inside the island castle', async () => {
   };
   const teleport = vi.fn();
   const reward = vi.fn();
-  const link: { owns?: () => boolean; worn?: () => boolean; challenge?: () => void } = {};
+  const link: { owns?: () => boolean; worn?: () => boolean; challenge?: () => void; talk?: (n: never) => void } = {};
   let worn = false;
   const challenge = vi.fn();
   link.owns = () => worn;
@@ -58,11 +58,16 @@ describe('the Moon Throne Hall inside the island castle', async () => {
     expect(treads.at(-1)!.top).toBeCloseTo(3 - SINK.castle + CASTLE_DOOR.rise, 6);
   });
 
-  it('has Sir Bonesworth on the throne: asked, he rises to fight for it; with his crown on your head you may sit (2026-11-21)', () => {
-    const throne = doors.find((d) => /throne/i.test(d.label() ?? ''))!;
+  it('has Sir Bonesworth on the throne: F talks to him; asked for his crown, he rises to fight for it (2026-11-22)', () => {
+    const throne = doors.find((d) => /bonesworth/i.test(d.label() ?? ''))!;
     expect(throne.zone).toBe(CASTLE_HALL.id);
-    expect(throne.label()).toMatch(/ask/i);
+    expect(throne.label()).toMatch(/talk/i);
+    let node: { choices: Array<{ label: string; run?: () => unknown }> } | null = null;
+    link.talk = (n: typeof node) => { node = n; };
     throne.act();
+    expect(node).not.toBeNull();
+    expect(challenge).not.toHaveBeenCalled();
+    node!.choices.find((c) => /crown/i.test(c.label))!.run!();
     expect(reward).toHaveBeenCalledWith('keeper', "You're gonna have to take it from me.");
     expect(challenge).toHaveBeenCalledTimes(1);
     // (Risen and fighting: the throne asks nothing of you.)

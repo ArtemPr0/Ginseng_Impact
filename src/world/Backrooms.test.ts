@@ -28,3 +28,15 @@ describe('the Endless Halls\' seam carries what is near the hero too (review of 
     expect(heel.pos.x).toBeCloseTo(HALLS_CORNER.x - 2.2);
   });
 });
+
+describe('the way in sits at the arch (the playtest of 2026-11-22: "make the clickbox for F closer to the actual door")', () => {
+  it('the prompt is on the arch\'s threshold up its steps, well clear of the terrace hoard', async () => {
+    const { HALLS_DOOR, hallsPrompt } = await import('./Backrooms');
+    const p = hallsPrompt();
+    // The arch's threshold, measured headless: 2.4-3.0 m back into the rock from HALLS_DOOR along its facing.
+    const back = -((p.x - HALLS_DOOR.x) * Math.sin(HALLS_DOOR.yaw) + (p.z - HALLS_DOOR.z) * Math.cos(HALLS_DOOR.yaw));
+    expect(back).toBeGreaterThan(2.2);
+    expect(back).toBeLessThan(3.2);
+    expect(Math.hypot(p.x - -80, p.z - 2)).toBeGreaterThan(3.5);
+  });
+});

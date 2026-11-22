@@ -1,4 +1,5 @@
 import type { Cinematic, Shot, V3 } from '../game/Cinematic';
+import { CROWN_HEIGHT } from '../world/Crown';
 
 /**
  * "Who We Were" (v15, the user's story of 2026-11-21): the three heroes have forgotten who they are. Nine memories,
@@ -25,6 +26,8 @@ export interface Actor {
   height?: number;
   /** Raised off the floor (a crown on a throne). */
   y?: number;
+  /** Worn on that actor's head (its index in the same list): the crown on Sir Aldric (MemoryStage follows the bone). */
+  onHead?: number;
   clip?: string;
 }
 
@@ -62,9 +65,11 @@ export const MEMORIES: readonly Memory[] = [
     hint: "I'd swear I've sat on that throne...",
     actors: [
       { model: 'stone-throne', x: 0, z: -1.5, yaw: 0 },
-      { model: 'knight', x: 0, z: -1.1, yaw: 0, clip: 'idle' },
+      // (Before his throne: 0.4 m in front of its middle he stood inside the stone, crown and all; 2026-11-22.)
+      { model: 'knight', x: 0, z: -0.2, yaw: 0, clip: 'idle' },
       { model: 'skeleton', x: 2.2, z: 0.6, yaw: -0.9, clip: 'idle' },
-      { model: 'giant-crown', x: 0, z: -1.2, yaw: 0, height: 0.6, y: 2.25 },
+      // (On his head, head-sized: it was 0.6 m tall and hung over the throne, the playtest of 2026-11-22.)
+      { model: 'giant-crown', x: 0, z: -0.2, yaw: 0, height: CROWN_HEIGHT, onHead: 1 },
     ],
     scene: {
       shots: circle([0, 1.4, -1], 0.3),
@@ -241,8 +246,8 @@ export const FINALE: { title: string; actors: readonly Actor[]; scene: Cinematic
   title: 'Who We Are',
   actors: [
     { model: 'stone-throne', x: -4, z: -1.5, yaw: 0.3 },
-    { model: 'knight', x: -4, z: -1.1, yaw: 0.3, clip: 'idle' },
-    { model: 'giant-crown', x: -4, z: -1.2, yaw: 0.3, height: 0.6, y: 2.25 },
+    { model: 'knight', x: -4, z: -0.2, yaw: 0.3, clip: 'idle' },
+    { model: 'giant-crown', x: -4, z: -0.2, yaw: 0.3, height: CROWN_HEIGHT, onHead: 1 },
     { model: 'skeleton', x: -2.4, z: 0.4, yaw: -0.6, clip: 'idle' },
     { model: 'frogking', x: 0.4, z: -1.4, yaw: 0, clip: 'idle' },
     { model: 'archer', x: 0.4, z: 0.4, yaw: Math.PI, clip: 'idle' },
