@@ -489,10 +489,11 @@ export class Audio {
 
   /** The player got hurt. */
   hurt(hero?: string): void {
-    // (Wren is the archer; the others are men.) At most one cry a beat: a flurry of blows is not a flurry of yells.
+    // (All three heroes are men: Wren, the archer, too, a touch lighter. The user, 2026-11-22.) At most one cry a beat:
+    // a flurry of blows is not a flurry of yells.
     if (this.ctx && this.ctx.currentTime - this.lastHurt < HURT_GAP) return;
     if (this.ctx) this.lastHurt = this.ctx.currentTime;
-    if (this.sample(hero === 'archer' ? 'hurt-female' : 'hurt-male', 0.55)) return;
+    if (this.sample('hurt-male', 0.55, undefined, hero === 'archer' ? 1.08 : 1)) return;
     this.tone('sine', 220, 80, 0.18, 0.5);
     this.noise(0.12, 'lowpass', 900, 200, 0.7, 0.4);
   }
@@ -819,7 +820,7 @@ export class Audio {
     make(this.ctx, panner);
   }
 
-  /** A short wet slurp through a straw (the cup gnome's sip), `gain` 0..1 for distance. */
+  /** A sip from the cup, no straw: slow, thick, a swallow (lean from a double cup: the user, 2026-11-22). `gain` 0..1. */
   slurp(gain = 1, pos?: { x: number; y: number; z: number }): void {
     if (!this.ctx || gain <= 0.01) return;
     if (this.sample('sip', 0.5 * gain, pos)) return;

@@ -39,7 +39,7 @@ export const ISLAND_A: DialogueBook = {
       { id: 'stone-head.greet.old', slot: 'greet', text: '{hero}. Sit, if you like. I have been sitting for eleven ages. It grows on you.', when: { metMin: 3 } },
       { id: 'stone-head.greet.knight', slot: 'greet', text: 'Sir Aldric. A thousand knights looked up at me. You are the first to do it mid-sip. Finish.', when: { hero: 'knight', metMin: 1 }, weight: 1.2 },
       { id: 'stone-head.greet.wizard', slot: 'greet', text: 'No footprints on my causeway. Good. The rest leave them, and I stare at them for an age.', when: { hero: 'wizard', metMin: 1 }, weight: 1.2 },
-      { id: 'stone-head.greet.archer', slot: 'greet', text: 'The girl on the bow. There is nothing up there that needs shooting. Except what does.', when: { hero: 'archer', metMin: 1 }, weight: 1.2 },
+      { id: 'stone-head.greet.archer', slot: 'greet', text: 'The lad on the bow. There is nothing up there that needs shooting. Except what does.', when: { hero: 'archer', metMin: 1 }, weight: 1.2 },
       { id: 'stone-head.greet.ended', slot: 'greet', text: 'Listen. That is the kingdom. Not much, but back. Now move slightly to the left.', when: { quest: ['silence', 'ended'] }, weight: 3 },
 
       { id: 'stone-head.react.hollowking', slot: 'react', text: 'He is dead. I felt it in my jaw. The sound will take a moment; it has a long way to climb.', when: kill('hollowking'), weight: 4 },
@@ -124,7 +124,7 @@ export const ISLAND_A: DialogueBook = {
       { id: 'king.greet.old', slot: 'greet', text: '{hero}. The candles lean when you come in now. I have told them it is unbecoming; they are candles.', when: { metMin: 3 } },
       { id: 'king.greet.knight', slot: 'greet', text: 'Sir Aldric. My court was knights with cups, once. The cups are still here. They were the loyal half.', when: { hero: 'knight', metMin: 1 }, weight: 1.2 },
       { id: 'king.greet.wizard', slot: 'greet', text: 'Orlan. Above my floor. The floor is the one thing the Warden left me; use it.', when: { hero: 'wizard', metMin: 1 }, weight: 1.2 },
-      { id: 'king.greet.archer', slot: 'greet', text: 'A girl on a bow. The last archer here shot a candle. I kept the candle. I did not keep the archer.', when: { hero: 'archer', metMin: 1 }, weight: 1.2 },
+      { id: 'king.greet.archer', slot: 'greet', text: 'A lad on a bow. The last archer here shot a candle. I kept the candle. I did not keep the archer.', when: { hero: 'archer', metMin: 1 }, weight: 1.2 },
 
       { id: 'king.react.warden', slot: 'react', text: 'The Warden is dead. You walked through its antlers and it did not even sulk. Very satisfying. Very.', when: kill('warden'), weight: 3 },
       { id: 'king.react.rivershade', slot: 'react', text: "The shade in the witch's stream flooded my cellar every spring. My cellar thanks you. A first.", when: kill('rivershade') },
@@ -311,7 +311,7 @@ export const ISLAND_A: DialogueBook = {
       { id: 'frogking.react.bounce', slot: 'react', text: 'You bounced on a mushroom. The mushrooms are mine too. They like it; they do not say so.', when: feat('bounce') },
       { id: 'frogking.react.swim', slot: 'react', text: 'You swam the pond. Croak swims it when he is avoiding me. So, often.', when: feat('swim') },
       { id: 'frogking.react.wizard', slot: 'react', text: 'You float like a thought. In there, I am made of thoughts. Do not float into the wrong one.', when: { hero: 'wizard', metMin: 1 } },
-      { id: 'frogking.react.archer', slot: 'react', text: 'The girl on the bow eats mushrooms. Not mine, I hope. Mine are for sitting on and for bouncing.', when: { hero: 'archer', metMin: 1 } },
+      { id: 'frogking.react.archer', slot: 'react', text: 'The lad on the bow eats mushrooms. Not mine, I hope. Mine are for sitting on and for bouncing.', when: { hero: 'archer', metMin: 1 } },
       { id: 'frogking.react.painter', slot: 'react', text: 'You killed the painter in my dream. The colours will run for a while; let them.', when: kill('trip-wizard') },
       { id: 'frogking.react.god', slot: 'react', text: 'You slew my god. In my own dream. I woke with a headache the size of the moon. Ribbit.', when: kill('dmt-entity'), weight: 3 },
       { id: 'frogking.react.leanking', slot: 'react', text: 'The sad king lets you fight for his crown; I let you fight a god for an eye. We are both generous.', when: kill('rift-king') },

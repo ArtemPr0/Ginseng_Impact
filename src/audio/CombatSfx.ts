@@ -164,7 +164,8 @@ export class CombatSfx {
     // A grunt now and then, not on every move (a fight of grunts wears on the ear).
     if (b.t - this.lastEffort < EFFORT_GAP) return;
     this.lastEffort = b.t;
-    if (this.rec(hero === 'archer' ? 'effort-female' : 'effort-male', 0.45, hero === 'wizard' ? 0.9 : 1)) return;
+    // (Wren is a man too, a touch lighter: the user, 2026-11-22.)
+    if (this.rec('effort-male', 0.45, hero === 'wizard' ? 0.9 : hero === 'archer' ? 1.08 : 1)) return;
     const { out, t } = b;
     const a = this.audio;
     if (hero === 'archer') {

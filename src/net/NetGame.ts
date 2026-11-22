@@ -165,6 +165,8 @@ export class NetGame implements CombatNet {
   downFor: number | null = null;
   /** Host: spawns just handed out (slot → where, when): a burst of places (a match start, a new round) spreads out. */
   private placed = new Map<number, { x: number; z: number; t: number }>();
+  /** Host: the health share a refreshing player left with (kept across the refresh: no free heal). */
+  private rejoinShare = new Map<number, number>();
   /** Who is down, as the others say (co-op and 2v2: who can be revived). */
   readonly downed = new Set<number>();
   /** When each downed friend went down (this machine's clock, ms): the help sign counts their time down. */
@@ -801,6 +803,8 @@ export class NetGame implements CombatNet {
   /** Host: a player died (PvP). */
   private died(m: GameMsgOf<'down'>): void {
     const match = this.match;
+    // (Already out this round, a refresher put back down: no second line in the feed.)
+    if (match && match.s.phase === 'live' && match.s.p[m.slot] && !match.s.p[m.slot].alive) return;
     this.w.feed(m.by, m.spell, m.slot);
     if (!match) return;
     const wasLive = match.s.phase === 'live';
@@ -938,16 +942,25 @@ export class NetGame implements CombatNet {
     if (this.role === 'host') for (const [k, e] of this.wevs) if (e.by !== slot) this.s.sendTo(slot, { t: 'wev', k, st: e.st, at: e.at, zone: e.zone, by: e.by });
     if (this.role === 'host' && this.s.phase === 'playing') {
       // (Back from a refresh: still in the match as they were, put back at a spawn if alive. Review 2026-11-22.)
-      if (this.versus && this.match && again && this.match.s.p[slot]) { if (this.match.s.p[slot].alive) this.place(slot, 1); this.shareMatch(); }
+      if (this.versus && this.match && again && this.match.s.p[slot]) {
+        const p = this.match.s.p[slot];
+        const share = this.rejoinShare.get(slot) ?? 1;
+        this.rejoinShare.delete(slot);
+        if (p.alive && !p.down) this.place(slot, share);
+        // (Dead or bleeding out this round: still so on the new tab, not a fresh hero. Review 2026-11-22.)
+        else if (this.match.s.phase === 'live') this.s.sendTo(slot, { t: 'pvp', victim: slot, dmg: 1e6, kb: 0, dir: [0, 0], spell: 'the fall', by: -1 });
+        this.shareMatch();
+      }
       else if (this.versus && this.match) { this.match.join(slot, m?.team ?? 0); this.place(slot, 1); this.shareMatch(); }
       else this.rescale();
     }
   }
 
   private left(slot: number, again = false): void {
-    this.w.toast(`${this.name(slot)} left`, 0x8899cc);
+    if (!again) this.w.toast(`${this.name(slot)} left`, 0x8899cc);
     this.w.remoteGone(slot);
     const last = this.poses.get(slot);
+    if (again && last && last.max > 0) this.rejoinShare.set(slot, Math.max(0.05, Math.min(1, last.hp / last.max)));
     this.poses.delete(slot);
     this.downed.delete(slot);
     this.again.delete(slot);

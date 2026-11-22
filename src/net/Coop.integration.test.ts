@@ -720,6 +720,57 @@ describe('PvP over the wire', () => {
     expect(new Set(spots).size).toBe(4);
   });
 
+  it('a refresh as WebRTC has it (the old link closes first) keeps a 1v1 going; one who never comes back loses it', () => {
+    const { run, games, hub, host, sessions } = party(1, 'ffa');
+    run(3600);
+    expect(host.matchState?.phase).toBe('live');
+    (sessions[1] as unknown as { t: { close(): void } }).t.close();
+    run(2000);
+    // (Their place is kept a while: the match goes on.)
+    expect(host.matchState?.phase).toBe('live');
+    const now = () => hub.now;
+    const back = new FakeWorld(now, 0, 0);
+    // (A fresh tab says hello with the default hero: the one picked in the lobby stays. 2-page playtest 2026-11-22.)
+    const s = new Session({ transport: hub.connect('G0c', 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'G0', hero: 0, rank: 1, id: 'tab0' }, now });
+    const g = new NetGame(s, back);
+    s.onStart((info) => g.begin(info));
+    const all = [games[0], g];
+    for (let t = 0; t < 1500; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of all) x.update(1 / 60); }
+    expect(s.slot).toBe(1);
+    expect(s.me?.hero).toBe(1);
+    expect(host.matchState?.phase).toBe('live');
+    expect(host.matchState?.p[1]?.alive).toBe(true);
+    // Gone for good this time: the match ends once the wait is over.
+    (s as unknown as { t: { close(): void } }).t.close();
+    for (let t = 0; t < 30000; t += 1000 / 60) { hub.advance(1000 / 60); games[0].update(1 / 60); }
+    expect(host.matchState?.phase).toBe('over');
+  });
+
+  it('a refresh is no free heal and no way back from the dead (review 2026-11-22)', () => {
+    const { worlds, run, games, hub, host, sessions } = party(2, 'ffa');
+    run(3600);
+    worlds[1].hp = 300; // 30%: the host hears it in their poses
+    worlds[2].down = true; games[2].down(); // dead this round
+    run(600);
+    expect(host.matchState?.p[2]?.alive).toBe(false);
+    const now = () => hub.now;
+    const back = (i: number) => {
+      (sessions[i] as unknown as { t: { close(): void } }).t.close();
+      run(1000);
+      const w = new FakeWorld(now, 0, 0);
+      const s = new Session({ transport: hub.connect(`G${i}r`, 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: `G${i}`, hero: 1, rank: 1, id: `tab${i - 1}` }, now });
+      const g = new NetGame(s, w);
+      s.onStart((info) => g.begin(info));
+      games[i] = g;
+      return w;
+    };
+    const w1 = back(1), w2 = back(2);
+    for (let t = 0; t < 1500; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of games) x.update(1 / 60); }
+    expect(w1.respawns.at(-1)?.share).toBeCloseTo(0.3, 1);
+    expect(w2.hp).toBeLessThanOrEqual(0);
+    expect(host.matchState?.p[2]?.deaths).toBe(1);
+  });
+
   it('a guest who refreshes mid-match is still in it: the match goes on, they are put back at a spawn (review 2026-11-22)', () => {
     const { worlds, run, games, hub, host } = party(1, 'ffa');
     run(3600);

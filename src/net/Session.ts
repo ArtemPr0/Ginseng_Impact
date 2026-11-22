@@ -44,6 +44,8 @@ type Wire =
   | { t: 'prefs'; hero?: number; ready?: boolean; vote?: ArenaId; name?: string }
   | { t: 'start'; info: StartInfo }
   | { t: 'lobby' }
+  /** A guest leaving on purpose: gone at once, its slot not kept for a refresh. */
+  | { t: 'bye' }
   | { t: 'ping'; s: number }
   | { t: 'pong'; s: number; h: number }
   | { t: 'png'; slot: number; ms: number }
@@ -57,6 +59,9 @@ const PING_EVERY = 1000;
  */
 export const SILENT_FOR = 10_000;
 const ARENAS: ArenaId[] = ['pit', 'plaza', 'throne', 'bridge'];
+
+/** How long a slot whose link closed mid-game waits for the same tab (ms). */
+export const AWAY_FOR = 20000;
 
 export class Session {
   readonly role: 'host' | 'guest';
@@ -90,7 +95,7 @@ export class Session {
       this.slot = 0;
       this.members = [{ slot: 0, name: o.me.name, hero: o.me.hero, ready: true, team: 0, color: SLOT_COLORS[0], vote: null, ping: 0, rank: o.me.rank }];
       this.phase = 'lobby';
-      this.t.onClose((peer) => this.dropPeer(peer));
+      this.t.onClose((peer) => this.closed(peer));
     } else {
       // (A link that opens again after the session ended, a signalling reconnect, says nothing: no second slot.)
       this.t.onOpen((peer) => { if (this.phase !== 'ended') this.t.send(peer, 'r', { t: 'hello', ver: o.ver, name: o.me.name, hero: o.me.hero, rank: o.me.rank, ...(o.me.id ? { id: o.me.id } : {}) } satisfies Wire); });
@@ -174,6 +179,7 @@ export class Session {
 
   leave(): void {
     if (this.phase === 'ended') return;
+    if (this.role === 'guest' && this.o.host) this.t.send(this.o.host, 'r', { t: 'bye' } satisfies Wire);
     this.t.close();
     this.end('left');
   }
@@ -199,6 +205,7 @@ export class Session {
     const now = this.o.now();
     if (this.role === 'guest' && (this.phase === 'lobby' || this.phase === 'playing') && now - this.heardAt > SILENT_FOR) { this.end('host-left'); return; }
     if (this.role === 'host' && this.phase !== 'ended') {
+      for (const [slot, until] of this.away) if (now >= until) this.gone(slot);
       for (const [slot, at] of this.heard) {
         if (now - at <= SILENT_FOR) continue;
         this.heard.delete(slot);
@@ -246,6 +253,31 @@ export class Session {
     for (const f of this.fns.end) f(why);
   }
 
+  /** Slots whose link closed mid-game, kept until (ms) for the same tab to come back (a refresh). */
+  private readonly away = new Map<number, number>();
+
+  /**
+   * A link closed. Mid-game its slot waits AWAY_FOR for the same tab (a refresh closes the old link before the new one
+   * says hello: the review of 2026-11-22, a 1v1 ended on every F5); in the lobby it goes at once.
+   */
+  private closed(peer: string): void {
+    const slot = this.slotOf.get(peer);
+    if (slot === undefined || !this.isHost || this.phase !== 'playing' || !this.idOf.has(slot)) { this.dropPeer(peer); return; }
+    this.slotOf.delete(peer);
+    this.peerOf.delete(slot);
+    this.heard.delete(slot);
+    this.away.set(slot, this.o.now() + AWAY_FOR);
+  }
+
+  /** Never came back: gone for good. */
+  private gone(slot: number): void {
+    this.away.delete(slot);
+    this.idOf.delete(slot);
+    for (const f of this.fns.leave) f(slot, false);
+    this.members = this.members.filter((m) => m.slot !== slot);
+    this.shareRoster();
+  }
+
   private dropPeer(peer: string): void {
     const slot = this.slotOf.get(peer);
     if (slot === undefined) return;
@@ -281,6 +313,7 @@ export class Session {
       // The same browser again under a new link (a reconnect, a refresh): its old slot, not a second one (2026-11-21).
       const again = id ? [...this.idOf].find(([, v]) => v === id)?.[0] : undefined;
       if (again !== undefined && this.member(again)) {
+        this.away.delete(again);
         const old = this.peerOf.get(again);
         if (old !== undefined) { this.slotOf.delete(old); this.t.drop(old); }
         this.slotOf.set(from, again);
@@ -288,7 +321,8 @@ export class Session {
         this.heard.set(again, this.o.now());
         const m = this.member(again)!;
         m.name = String(w.name).slice(0, 16) || m.name;
-        m.hero = Math.max(0, Math.min(2, w.hero | 0));
+        // (Mid-game the hero picked in the lobby stays: a refreshed tab says hello with its default one.)
+        if (this.phase !== 'playing') m.hero = Math.max(0, Math.min(2, w.hero | 0));
         m.rank = w.rank | 0;
         this.t.send(from, 'r', { t: 'welcome', slot: again } satisfies Wire);
         this.shareRoster();
@@ -316,6 +350,7 @@ export class Session {
     }
     if (slot === undefined) return;
     switch (w.t) {
+      case 'bye': this.dropPeer(from); this.t.drop(from); break;
       case 'prefs': this.applyPrefs(slot, w); this.shareRoster(); break;
       case 'ping': this.t.send(from, 'r', { t: 'pong', s: w.s, h: this.o.now() } satisfies Wire); break;
       case 'png': { const m = this.member(slot); if (m) m.ping = Math.round(w.ms); break; }
