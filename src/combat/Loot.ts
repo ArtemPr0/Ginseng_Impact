@@ -64,6 +64,8 @@ export interface Pickup {
   drop: Drop; object: Group; pos: Vector3; vel: Vector3; life: number; spin: number; landed: boolean;
   /** Co-op: the host's id for it, the same on every screen (-1: this screen's own pickup). */
   id: number;
+  /** Where it was dropped: a story item that falls out of the world comes back here. */
+  home?: Vector3;
   /** Seconds left waiting for the host's answer to a grab (0: not asked); hidden and untouchable meanwhile. */
   pending: number;
 }
@@ -188,7 +190,7 @@ export class LootField {
     const a = Math.random() * Math.PI * 2;
     const p: Pickup = {
       drop, object, pos: at.clone(), vel: thrown ?? new Vector3(Math.cos(a) * 3, 6 + Math.random() * 3, Math.sin(a) * 3),
-      life: 0, spin, landed: false, id, pending: 0,
+      life: 0, spin, landed: false, id, pending: 0, home: at.clone(),
     };
     this.pickups.push(p);
     return p;
@@ -285,6 +287,7 @@ export class LootField {
       // Left lying for long, or fallen off the world: gone.
       // (A story item, a key such as a memory shard, waits on the ground for good.)
       const keep = p.drop.kind === 'item' && ITEMS[p.drop.itemId]?.kind === 'key';
+      if (keep && p.pos.y < -100 && p.home) { p.pos.copy(p.home); p.vel.set(0, 0, 0); p.landed = false; }
       if ((!keep && p.life > (p.drop.kind === 'shards' ? 120 : 300)) || p.pos.y < -100) { this.scene.remove(p.object); disposeObject(p.object, true); this.pickups.splice(i, 1); continue; }
       if (!p.landed) {
         p.vel.y -= 18 * dt;

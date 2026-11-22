@@ -284,10 +284,10 @@ export class WorldState {
     };
   }
 
-  /** Replaces the state with a snapshot; missing fields (an older save) keep their defaults. */
   /** Sets a flag from outside the events (a memory a friend won back, v15). */
   mark(flag: Flag): void { this.flags.add(flag); }
 
+  /** Replaces the state with a snapshot; missing fields (an older save) keep their defaults. */
   restore(s: Partial<WorldStateSnapshot>): void {
     const fresh = new WorldState();
     this.time = s.time ?? fresh.time;

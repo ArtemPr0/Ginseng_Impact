@@ -30,3 +30,15 @@ describe('the flashback queue (v15)', () => {
     expect(f.update(0.1).title).toBeNull();
   });
 });
+
+describe('the flashback queue, emptied', () => {
+  it('drop() forgets what waits (the finale hands straight to the ending)', () => {
+    const f = new Flashbacks();
+    f.play({ id: 'a', title: 'A', actors: [], scene: scene(1) });
+    f.play({ id: 'b', title: 'B', actors: [], scene: scene(1) });
+    f.update(0.1);
+    f.drop();
+    for (let i = 0; i < 30; i++) f.update(0.1);
+    expect(f.active).toBe(false);
+  });
+});

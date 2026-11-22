@@ -88,6 +88,11 @@ export class Seize {
 export const THROW_GRACE = 2.2;
 
 /** Whether the hero can be seized now: never down, held, still flying from a throw, or in a roll's i-frames. */
+/** Whether a giant's grab can take the hero: never one already held, down, or sheltered (watching a flashback, v15). */
+export function canGrab(h: { grabbed: boolean; downed: boolean; sheltered: boolean }): boolean {
+  return !h.grabbed && !h.downed && !h.sheltered;
+}
+
 export function canSeize(h: { seized: boolean; grabbed: boolean; downed: boolean; hurled: number; flung: number; iframes: number }): boolean {
   return !h.seized && !h.grabbed && !h.downed && h.hurled <= 0 && h.flung <= 0 && h.iframes <= 0;
 }

@@ -709,14 +709,14 @@ const memories = new Memories();
 const flashbacks = new Flashbacks();
 const memoryStage = new MemoryStage(scene);
 combat.storyDrop = (kind, lying) => memories.shardDrop(kind, lying);
+/** Whether this player was in a session last frame (a session's start sends the memories they bring). */
+let wasTogether = false;
 /** The hero a memory belongs to, by name (Sir Aldric, Wren, Orlan). */
 const heroName = (id: string): string => ROSTER.find((r) => r.id === id)?.name ?? id;
 /**
  * A memory comes back: its flag for the dialogue, the flashback, and the main story moves on once all nine are back.
  * `mine`: this player picked its shard up (then everyone else is told); `watch`: play the flashback.
  */
-/** Whether this player was in a session last frame (a session's start sends the memories they bring). */
-let wasTogether = false;
 function winMemory(id: MemoryId, mine: boolean, watch = true): void {
   if (!memories.unlock(id)) return;
   const m = memoryById(id)!;
@@ -839,9 +839,14 @@ function applySave(s: SaveV1): void {
   memories.load(s.memories ?? []);
   for (const id of memories.toSave()) worldState.mark(`mem-${id}`);
   // (A save from before v15: the bosses it had slain leave their shards where they stood, or at the Stone Head.)
+  // (Never twice: a shard already lying there is left alone. A raised boss, the Sap-Chucker on his pavilion, leaves
+  // his up there.)
+  const lying = combat.loot.pickups.map((p) => (p.drop.kind === 'item' ? p.drop.itemId : ''));
   for (const m of memories.owed(new Set(s.slain))) {
-    const sp = ENEMY_SPAWNS.find((e) => e.kind === m.boss) ?? { x: LAYOUT.head.x, z: LAYOUT.head.z + 14 };
-    combat.loot.spawn([memories.shardDrop(m.boss, [])!], new Vector3(sp.x, world.heightAt(sp.x, sp.z) + 1, sp.z));
+    const drop = memories.shardDrop(m.boss, lying);
+    if (!drop) continue;
+    const sp: { x: number; z: number; sitY?: number } = ENEMY_SPAWNS.find((e) => e.kind === m.boss) ?? { x: LAYOUT.head.x, z: LAYOUT.head.z + 14 };
+    combat.loot.spawn([drop], new Vector3(sp.x, (sp.sitY !== undefined ? world.heightAt(sp.x, sp.z, sp.sitY + 2) : world.heightAt(sp.x, sp.z)) + 1, sp.z));
   }
   if (memories.complete) events.emit({ kind: 'feat', what: 'memories' });
   showXp();
@@ -1381,7 +1386,7 @@ game
       // whole realm hidden and the frame an empty navy fog (the playtest of 2026-11-18, round 4).
       keepInRealm(controller.pos, REALMS.find((r) => r.id === area.realm));
       // Off the edge of the world: nothing stops you walking off a cliff; the fog sets you back where you last stood.
-      if (live && !CARRIAGE.aboard) {
+      if (input.locked && !CARRIAGE.aboard) { // (Not `live`: a hero flung off the world during a flashback is still brought back.)
         const p = controller.pos;
         const under = area.ground.heightAt(p.x, p.z);
         safeClock -= dt;
@@ -1602,9 +1607,13 @@ game
         memoryStage.update(dt);
       }
       if (fb.ended) {
-        if (!flashbacks.active) { memoryStage.clear(); hud.cinema(0, null, null); tpc.snapTo(focus); }
+        // (The finale hands straight to the ending: nothing queued behind it plays, and the camera is home first.)
+        if (fb.ended.onEnd) flashbacks.drop();
+        if (!flashbacks.active) { memoryStage.clear(); hud.cinema(0, null, null); tpc.snapTo(focus); tpc.update(focus, 0); }
         fb.ended.onEnd?.();
       }
+      // (Offline the world stands still while one plays: the mouse and the keys pressed meanwhile are let go, not saved up.)
+      if (flashbacks.active && !mp?.playing) { input.takeMouseDelta(); input.endStep(); }
       playerPos.set(controller.pos.x, controller.pos.y, controller.pos.z);
       // The ground's level of detail follows the camera; its splat shader's clock runs with the frame.
       terrain.update(camera.position);
@@ -1665,6 +1674,8 @@ game
       hemi.groundColor.copy(lightGround.lerp(lightTo.set(zl.ground), lk));
       fill.color.copy(lightFill.lerp(lightTo.set(zl.fillColor), lk));
       hemi.intensity = light.hemi + sky.flash * 2.2;
+      // (On the memory stage the sky light turns violet and strong: the stage has no lights of its own. v15)
+      if (flashbacks.active) { hemi.color.set(0xb8a0ff); hemi.groundColor.set(0x2a1a60); hemi.intensity = 2.2; }
       moon.intensity = light.moon + sky.flash * 1.5;
       moon.position.copy(playerPos).addScaledVector(sky.moonDir, 240);
       moon.target.position.copy(playerPos);

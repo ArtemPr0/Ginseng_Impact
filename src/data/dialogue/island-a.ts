@@ -89,7 +89,7 @@ export const ISLAND_A: DialogueBook = {
       { id: 'stone-head.topic.v-sound', slot: 'topic', ask: "Did you hear Yung Lune's sound?", text: 'The sad one gave you a blade for nothing and called it even. He is wiser than his coat.', when: { quest: ['sound', 'done'] }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
       { id: 'stone-head.topic.v-bell', slot: 'topic', ask: 'Did you hear the bell ring?', text: 'Under the lake, yes. Stone hears through water like you hear through a wall: late, but all of it.', when: { quest: ['bell', 'done'] }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
       { id: 'stone-head.topic.v-grave', slot: 'topic', ask: 'What of the Grave Crown?', text: 'The counter of coins let you keep the crown. A skeleton giving something away: that is his voice.', when: { quest: ['grave', 'done'] }, choices: [{ label: 'Back', to: 'stone-head.topic.told' }] },
-      { id: 'stone-head.topic.open', slot: 'topic', ask: 'I have all five voices.', text: 'I hear them in you. The shore, my left, your right: a giant with a castle in his ribs. Wake him.', when: { quest: ['silence', 'five'] }, weight: 4, choices: [
+      { id: 'stone-head.topic.open', slot: 'topic', ask: 'We remember now. All of it.', text: 'I see it in you. The shore, my left, your right: a giant with a castle in his ribs. Wake him.', when: { quest: ['silence', 'five'] }, weight: 4, choices: [
         { label: 'I will wake him.', action: 'quest:silence:open', to: 'stone-head.topic.go' },
         { label: 'Not yet.', action: 'close' },
       ] },
@@ -491,7 +491,7 @@ export const ISLAND_A: DialogueBook = {
       { id: 'priest.topic.tree', slot: 'topic', ask: 'The world tree', text: "That light is the kingdom's old voice, climbing since the giant sat down. Almost at the leaves.", choices: [{ label: 'Leave', action: 'close' }] },
       { id: 'priest.topic.stones', slot: 'topic', ask: 'The name stones', text: 'A name on every stone but mine. I am waiting for a good death; the bad ones are all taken.', choices: [{ label: 'Leave', action: 'close' }] },
       { id: 'priest.topic.rider', slot: 'topic', ask: 'The night rider', text: 'A rider burns through the dead wood at night. Let him pass. Or do not; the stones could use a rider.', when: { bossAlive: 'emberrider' }, weight: 2, choices: [{ label: 'Leave', action: 'close' }] },
-      { id: 'priest.topic.voices', slot: 'topic', ask: 'The five voices', text: 'The tree has waited an age for those voices. It will not help; it is a tree. But it will know.', when: { quest: ['silence', ['told', 'five']] }, weight: 2, choices: [{ label: 'Leave', action: 'close' }] },
+      { id: 'priest.topic.voices', slot: 'topic', ask: 'The lost memories', text: 'The tree has waited an age for you three to remember. It will not help; it is a tree. But it knows.', when: { quest: ['silence', ['told', 'five']] }, weight: 2, choices: [{ label: 'Leave', action: 'close' }] },
 
       { id: 'priest.bye.downhill', slot: 'bye', text: 'Go downhill. Everything else here goes up.' },
       { id: 'priest.bye.roots', slot: 'bye', text: 'The roots know your weight now. Go lightly; they remember.' },

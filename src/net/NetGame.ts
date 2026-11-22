@@ -528,7 +528,8 @@ export class NetGame implements CombatNet {
     // (A late joiner needs Yung Lune's empty throne while he fights, never the end of a fight they missed: a replayed
     // 'beaten' paid them his purse. Seated again is how every world starts: nothing to keep.)
     if ((m.k === 'lune' || m.k === 'keeper') && m.st !== 'up') { this.wevs.delete(m.k); return; }
-    this.wevs.set(m.k, { st: m.st, at: m.at, zone: m.zone, by });
+    // (A memory won before someone joined reaches them quietly: a late joiner never sits through old flashbacks. v15)
+    this.wevs.set(m.k, { st: m.k.startsWith('mem-') ? 'had' : m.st, at: m.at, zone: m.zone, by });
   }
   lifted(k: string): void { this.s.send({ t: 'lift', k }); }
   landed(k: string, at: Pt): void { this.s.send({ t: 'land', k, at: v3(at) }); }

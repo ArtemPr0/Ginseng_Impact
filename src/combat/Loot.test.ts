@@ -279,3 +279,16 @@ describe('a story item left on the ground (v15: a memory shard)', () => {
     expect(ids).not.toContain('yeti-pelt');
   });
 });
+
+describe('a story item that falls out of the world (v15)', () => {
+  it('comes back to where it was dropped, not gone for good', () => {
+    const field = new LootField(new Scene(), () => 0);
+    field.spawn([{ kind: 'item', itemId: 'memory-crown', count: 1 }], new Vector3(3, 5, 4));
+    const p = field.pickups[0];
+    p.pos.y = -250; p.landed = false;
+    field.update(0.05, new Vector3(500, 0, 500));
+    expect(field.pickups).toHaveLength(1);
+    expect(p.pos.y).toBeGreaterThan(-100);
+    expect(Math.hypot(p.pos.x - 3, p.pos.z - 4)).toBeLessThan(3);
+  });
+});

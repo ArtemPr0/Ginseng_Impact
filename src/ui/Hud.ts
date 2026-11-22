@@ -493,7 +493,6 @@ export class Hud {
     if (visible) el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
 
-  /** A moment of black that fades away (a door or a portal: the jump to the other side happens behind it). */
   /**
    * A flashback (v15, "Who We Were"): the letterbox closed in by `bars` (0..1), the speaker and the line under it, and the
    * memory's title card over it. `cinema(0, null, null)` clears it all.
@@ -510,6 +509,7 @@ export class Hud {
     if (card) { card.textContent = title ?? ''; card.classList.toggle('show', !!title); }
   }
 
+  /** A moment of black that fades away (a door or a portal: the jump to the other side happens behind it). */
   curtain(): void {
     const c = this.q('#hud-curtain');
     c.classList.remove('lift');
@@ -615,7 +615,7 @@ export class Hud {
       ? `<div class="jr-mem"><div><div class="jr-mem-title">${m.title}</div><div class="jr-mem-gist">${m.hero}: ${m.gist}</div></div><button data-act="replay" data-replay="${m.id}">Replay</button></div>`
       : `<div class="jr-mem lost"><div class="jr-mem-title">A lost memory</div><div class="jr-mem-gist">${m.hero}</div></div>`).join('') : '';
     const el = this.q('#hud-dialog');
-    el.innerHTML = `<div class="dlg-head"><div class="dlg-name">Journal</div><div class="dlg-title">The Silent Kingdom</div></div><div class="dlg-line">${rows}${mem}</div><div class="dlg-buttons"><button data-act="close">Close</button></div>`;
+    el.innerHTML = `<div class="dlg-head"><div class="dlg-name">Journal</div><div class="dlg-title">Who We Were</div></div><div class="dlg-line">${rows}${mem}</div><div class="dlg-buttons"><button data-act="close">Close</button></div>`;
     this.wire(el, (act, b) => {
       if (act === 'replay') { const id = b.dataset.replay; this.actions!.onClose(); if (id) this.actions!.onReplay?.(id); return; }
       this.actions!.onClose();

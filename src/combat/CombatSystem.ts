@@ -1,4 +1,4 @@
-import { allyThrowable, armBlow, bossPhase, canSeize, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
+import { allyThrowable, armBlow, bossPhase, canGrab, canSeize, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
 import { summonKind } from './summon';
 import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Material, type Object3D } from 'three';
 import { CoinStreak, Hype, isOverkill } from '../game/Hype';
@@ -869,9 +869,11 @@ export class CombatSystem {
   }
 
   /** A burst's opening, when nothing lands on its caster (sent in the pose: the host judges PvP blows by it). */
-  /** Keeps the hero out of harm for `seconds` (a flashback playing over a world that runs on: v15 in a session). */
-  shelter(seconds: number): void { this.iframes = Math.max(this.iframes, seconds); }
   get burstGuard(): boolean { return !!this.burstCast && this.iframes > 0; }
+  /** Keeps the hero out of harm for `seconds` (a flashback playing over a world that runs on: v15 in a session). */
+  shelter(seconds: number): void { this.iframes = Math.max(this.iframes, seconds); this.sheltered = Math.max(this.sheltered, seconds); }
+  /** Seconds the hero is still sheltered (no hit lands, no giant grabs). */
+  private sheltered = 0;
 
   /** The first sight of a boss is an event: its name, its roar, the ground shaking. Not again for two minutes. */
   private meetBoss(e: Enemy, boss: boolean): void {
@@ -1060,6 +1062,7 @@ export class CombatSystem {
       input = { ...input, attack: false, heavyHeld: false, heavyRelease: false, skill: false, burst: false };
     }
     this.iframes = Math.max(0, this.iframes - dt);
+    this.sheltered = Math.max(0, this.sheltered - dt);
     this.armorLeft = Math.max(0, this.armorLeft - dt);
     this.dodgeCd = Math.max(0, this.dodgeCd - dt);
     this.frenzyLeft = Math.max(0, this.frenzyLeft - dt);
@@ -2704,7 +2707,7 @@ export class CombatSystem {
         // The hero is lifted and thrown (the hold below); a companion in its hands only takes the squeeze.
         const range = coneReach(e.def, 'grab', e.currentAttack?.range ?? 3.4);
         const inside = (x: number, z: number): boolean => inCone(e.pos, e.yaw, { x, z }, range, GRAB_HALF);
-        if (!this.grab && !this.downed && inside(c.pos.x, c.pos.z)) {
+        if (canGrab({ grabbed: !!this.grab, downed: !!this.downed, sheltered: this.sheltered > 0 }) && inside(c.pos.x, c.pos.z)) {
           this.grab = { e, t: 0 };
           this.damagePlayer(e.def.atk * 0.4, e.def.element, e.def.kind);
           this.d.hud.announce('Grabbed!', { priority: 1 });

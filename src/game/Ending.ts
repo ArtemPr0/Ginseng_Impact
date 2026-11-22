@@ -45,7 +45,7 @@ export const CREDITS: readonly string[] = [
   'COBALT REVERIE',
   'The Silent Kingdom',
   '',
-  'The five voices came home.',
+  'The nine memories came home.',
   'The Stone Head opened its eyes.',
   'Yung Lune sang. The plaza heard him.',
   'Goldgrin found him.',

@@ -1,4 +1,5 @@
-import { Group, HemisphereLight, PointLight, type Scene } from 'three';
+import { Group, type Scene } from 'three';
+import { disposeObject } from '../render/dispose';
 import type { Actor } from '../data/memories';
 import { MODELS } from '../data/models';
 import { loadModel, ModelRig } from '../models/ModelRig';
@@ -7,7 +8,8 @@ import { memoryFloor } from '../render/MemoryFloor';
 /**
  * Where the flashbacks are played (v15, "Who We Were"): an empty patch of the night far from everything, its floor a
  * disc of violet light (render/MemoryFloor.ts), where a memory's actors (models from data/models.ts, animated) are
- * set out for the scene and cleared after. Its own lights show only while a flashback plays.
+ * set out for the scene and cleared after. It has no lights of its own (a light shown and hidden recompiles every
+ * material): main.ts tints the scene's sky light violet while a flashback plays.
  */
 export const STAGE = { x: -1000, y: 0, z: 3400 } as const;
 
@@ -21,10 +23,7 @@ export class MemoryStage {
   constructor(scene: Scene) {
     const floor = memoryFloor(16);
     floor.position.set(STAGE.x, STAGE.y + 0.02, STAGE.z);
-    const sky = new HemisphereLight(0xb8a0ff, 0x1a1040, 1.6);
-    const key = new PointLight(0xe0c8ff, 40, 30, 1.4);
-    key.position.set(STAGE.x + 3, STAGE.y + 7, STAGE.z + 6);
-    this.group.add(floor, sky, key, this.cast);
+    this.group.add(floor, this.cast);
     this.group.visible = false;
     scene.add(this.group);
   }
@@ -58,6 +57,8 @@ export class MemoryStage {
   /** Clears the actors and hides the stage. */
   clear(): void {
     this.token++;
+    // (The actors' clones go with their materials; the cached models keep their geometry.)
+    for (const holder of [...this.cast.children]) disposeObject(holder, true);
     this.cast.clear();
     this.rigs = [];
     this.group.visible = false;

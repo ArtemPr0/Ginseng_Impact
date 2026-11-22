@@ -35,6 +35,11 @@ export class Flashbacks {
     this.queue.push(reel);
   }
 
+  /** Forgets the reels still waiting (the one playing plays on). */
+  drop(): void {
+    this.queue.length = 0;
+  }
+
   get active(): boolean {
     return this.current !== null || this.queue.length > 0;
   }

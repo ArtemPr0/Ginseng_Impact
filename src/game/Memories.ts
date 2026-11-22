@@ -42,7 +42,6 @@ export class Memories {
     return list.filter((id) => this.unlock(id as MemoryId)) as MemoryId[];
   }
 
-  /** Memories whose boss is already dead (an old save) but which are not back: their shards wait at the boss's lair. */
   /**
    * What a slain `kind` leaves for the memory it held: its shard, unless the memory is back already or its shard still
    * lies on the ground (`lying`: the item ids there), so a boss killed again never doubles it.
@@ -53,6 +52,7 @@ export class Memories {
     return { kind: 'item', itemId: shardItem(m.id), count: 1 };
   }
 
+  /** Memories whose boss is already dead (an old save) but which are not back: their shards wait at the boss's lair. */
   owed(slain: ReadonlySet<string>): Memory[] {
     return MEMORIES.filter((m) => slain.has(m.boss) && !this.have.has(m.id));
   }
