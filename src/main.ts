@@ -1,3 +1,4 @@
+import { NEW_GAME_ARM, NewGameGuard } from './game/NewGame';
 import { carryAcross, hallsWrap, inHalls, keepOnHalls } from './world/Backrooms';
 import { CROWN, crownBase } from './world/Crown';
 import { CROWN_FIT } from './world/CastleHall';
@@ -204,7 +205,7 @@ function growShrooms(dt: number): void {
     up: can && input.isDown('Space'),
     down: can && input.isDown('KeyC'),
     letGo: (input.locked && input.justPressed('KeyX')) || (fungus.walking && !wren),
-  }, p, controller.mode === 'ground', (x, z) => area.ground.heightAt(x, z));
+  }, p, controller.mode === 'ground', (x, z) => world.groundUnder(x, z, p.y), (x, z) => world.roofAt(x, z));
   const src = spellModel('giant-mushroom');
   if (src) fungusWall.setModel(src);
   fungusWall.update(fungus.slices, (s) => fungus.scale(s));
@@ -446,7 +447,6 @@ let shopClock = 0;
 /** Play time, for chest respawn. */
 let playTime = 0;
 const openedAt = new Map<string, number>();
-let freshStart = false;
 const cameraBob = new CameraBob();
 /** Multiplayer (net/): the lobby and, in a session, the game with friends. Made once the loop's parts exist. */
 let mp: Multiplayer | null = null;
@@ -874,7 +874,8 @@ let resumed = false;
 function resume(): void {
   if (resumed) return;
   resumed = true;
-  if (!freshStart) { const stored = save.load(); if (stored) applySave(stored); }
+  const stored = save.load();
+  if (stored) applySave(stored);
 }
 
 function chestReady(id: string): boolean {
@@ -993,11 +994,23 @@ const ending = new Ending({
   disperse: () => concert.disperse(),
   onPlus: () => { newGamePlus = true; combat.beginPlus(); hud.announce('New Game+'); if (resumed) save.write(snapshot()); },
 });
+const newGameGuard = new NewGameGuard();
+let newGameDisarm: ReturnType<typeof setTimeout> | undefined;
 function startNewGame(): void {
-  save.clear();
-  freshStart = true;
-  hud.setPress('CLICK TO ENTER THE FOG');
-  hud.setSavePresent(false);
+  // Asked twice, never in a session (NewGameGuard): the first press arms it, the second within 3 s goes.
+  const r = newGameGuard.press(performance.now() / 1000, game.online);
+  if (r === 'no') { hud.announce('Leave the session first', { seconds: 1.6 }); return; }
+  clearTimeout(newGameDisarm);
+  if (r === 'arm') {
+    hud.newGameArmed(true);
+    newGameDisarm = setTimeout(() => hud.newGameArmed(false), NEW_GAME_ARM * 1000);
+    return;
+  }
+  // (The playtest of 2026-11-22: "start new game just continues the current one". Clearing the save left this run's
+  // world in memory, and its next autosave wrote it straight back. Now the save goes for good and the page starts
+  // again from nothing.)
+  save.wipe();
+  location.reload();
 }
 hud.setOnNewGame(startNewGame);
 hud.setSavePresent(save.has());
@@ -1027,7 +1040,7 @@ window.addEventListener('keydown', (e) => {
   // (Held keys repeat: a held digit would pick choice after choice, a held I would flicker the bag.)
   // (Typing a room code or a chat line is not pressing N for a new game.)
   if (e.repeat || isTyping(e)) return;
-  if (e.code === 'KeyN' && !input.locked) { startNewGame(); return; }
+  if (e.code === 'KeyN' && !input.locked && hud.panel === 'none') { startNewGame(); return; }
   const digit = /^Digit([1-9])$/.exec(e.code);
   if (digit && hud.pickChoice(Number(digit[1]))) return;
   if (e.code === 'KeyJ' && hud.panel === 'none') { openPanel(() => hud.journal(adventures.quests.journal(), MEMORIES.map((m) => ({ id: m.id, title: m.title, hero: heroName(m.hero), gist: m.gist, back: memories.has(m.id) })))); return; }
@@ -1213,7 +1226,8 @@ mp = new Multiplayer({
     fit.add(rig.root);
     return fit;
   },
-  groundAt: (x, z) => area.ground.heightAt(x, z),
+  // (A friend's fungus walk drawn here grows from what they stand on: a realm's floor over the void too, 2026-11-22.)
+  groundAt: (x, z) => { const r = REALMS.find((q) => Math.hypot(x - q.x, z - q.z) < q.radius); return world.groundUnder(x, z, (r ? r.y : area.ground.heightAt(x, z)) + 0.5); },
   dreamLeft: () => adventures.dreamLeft,
   boats: () => area.boats.map((b) => b.drift?.s() ?? 0),
   followBoats: (s) => area.boats.forEach((b, i) => { if (s[i] !== undefined) b.drift?.follow(s[i]); }),
@@ -1690,7 +1704,7 @@ game
       hud.setLocked(input.locked);
       if (input.hold && !audio.suspended) {
         input.hold = false;
-        const hasSave = save.has() && !freshStart;
+        const hasSave = save.has();
         hud.setPress(hasSave ? 'CLICK TO CONTINUE · N NEW GAME' : 'CLICK TO ENTER THE FOG');
         hud.setSavePresent(hasSave);
       }

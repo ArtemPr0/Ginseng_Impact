@@ -38,6 +38,17 @@ export function holdAt(g: P, start: P, t: number): P {
 /** The whole hold, seconds. */
 export const HOLD_TIME = HOLD.lift + HOLD.swing;
 
+/** Seconds into a hold when, from his second phase, he squirts his ink over whom he holds (then the throw). */
+export const SEIZE_INK_AT = HOLD.lift + HOLD.swing * 0.5;
+
+/**
+ * Whether a seize in fight phase `phase` inks the one held before the throw (the playtest of 2026-11-22: "he grabs you,
+ * shoots ink on you and then throws you"). From the phase; a guest has it from the host's `grabbed {ph}`.
+ */
+export function seizeInks(phase: number): boolean {
+  return phase >= 2;
+}
+
 /** Which way the hero flies when let go at `at`: on along the swing; enraged (phase 3), at the church. */
 export function throwDir(g: { x: number; z: number }, at: { x: number; z: number }, phase: number, church: { x: number; z: number }): [number, number] {
   let dx: number, dz: number;

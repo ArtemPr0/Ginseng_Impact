@@ -12,7 +12,7 @@ export const CLEARANCE = 1.9;
  */
 export type Footprint =
   | { kind: 'box'; x: number; z: number; hw: number; hd: number; top: number; rotY?: number; bottom?: number; /** A resting piece of rubble's collider (Breakables). */ rubble?: boolean }
-  | { kind: 'cyl'; x: number; z: number; r: number; top: number; bottom?: number }
+  | { kind: 'cyl'; x: number; z: number; r: number; top: number; bottom?: number; walk?: boolean }
   | GridFootprint;
 
 export interface GridFootprint {
@@ -321,6 +321,57 @@ export class HeightWorld implements WorldQuery {
   /** True when (x, z) is inside any structure's outline (not just under its overhang). */
   onDeck(x: number, z: number, y: number): boolean {
     return this.heightAt(x, z, y) > this.terrain.heightAt(x, z) + 0.05;
+  }
+
+  /**
+   * True when nothing solid stands between (ax, ay, az) and (bx, by, bz): a wall, a house or a hill in the way blocks it,
+   * open ground, a step under the line and an arch or deck it passes under do not: only a shape that spans the line's
+   * own height counts (asked with feet a head's room below the line). Moving bodies (the Frog God's own) never block.
+   * Sampled every quarter metre, the ends' own quarter metre left out (where the bodies themselves stand).
+   * For blows: a mob never hits through a wall (the playtest of 2026-11-22).
+   */
+  clearLine(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+    const len = Math.hypot(bx - ax, bz - az);
+    const n = Math.ceil(len / 0.25);
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      if (t * len < 0.25 || (1 - t) * len < 0.25) continue;
+      const x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = az + (bz - az) * t;
+      if (this.solidAt(x, z, y - CLEARANCE + 0.05) > y) return false;
+    }
+    return true;
+  }
+
+  /**
+   * The ground a fungus walk grows from at (x, z), feet at `y`: the terrain and every shape (a room's floor over the
+   * void), never the walk's own slices (cylinders marked `walk`). The playtest of 2026-11-22: measured on the bare
+   * terrain, the Halls' floor was the void at -90, and the walk's cap above it pulled Wren down to -70. Only what is
+   * underfoot counts (a step up at most).
+   */
+  groundUnder(x: number, z: number, y: number): number {
+    let h = this.terrain.heightAt(x, z);
+    const list = this.grid.get(HeightWorld.key(Math.floor(x / HeightWorld.CELL), Math.floor(z / HeightWorld.CELL)));
+    if (list) for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      if (f.top <= h || (f.kind === 'cyl' && f.walk)) continue;
+      const s = surfaceOf(f, x, z, y);
+      // (Only what is underfoot, a step up at most: a wall it walks into is not ground to snap up onto.)
+      if (s > h && s <= y + 0.6) h = s;
+    }
+    return h;
+  }
+
+  /** heightAt without the moving bodies: the terrain and every fixed shape, with `y` as the feet. */
+  private solidAt(x: number, z: number, y: number): number {
+    let h = this.terrain.heightAt(x, z);
+    const list = this.grid.get(HeightWorld.key(Math.floor(x / HeightWorld.CELL), Math.floor(z / HeightWorld.CELL)));
+    if (list) for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      if (f.top <= h) continue;
+      const s = surfaceOf(f, x, z, y);
+      if (s > h) h = s;
+    }
+    return h;
   }
 
   blocked(x: number, z: number): boolean {

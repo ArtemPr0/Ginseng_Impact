@@ -9,6 +9,7 @@
  * A guest's blow on a mob is felt at once and resolved by the host; a blow on another player goes through the host to
  * that player, whose game applies it. Deaths of mobs come from the host to everyone.
  */
+import { turnOrder } from './MobTurns';
 import { FROGS } from '../combat/PitFrogs';
 import type { CombatNet } from '../combat/CombatSystem';
 import type { Enemy } from '../combat/Enemy';
@@ -311,12 +312,17 @@ export class NetGame implements CombatNet {
     this.s.send(roundPose({ ...p, t: 'pose', ts: this.hostNow(), fl }), 'u');
   }
 
+  /** Where the next `mobs` message starts in the mob list (MobTurns.turnOrder). */
+  private mobCursor = 0;
+
   private sendMobs(now: number): void {
     const players: Pt[] = [this.w.pose()];
     for (const m of this.s.members) if (m.slot !== 0) { const a = this.w.remoteAt(m.slot); if (a) players.push(a); }
     if (players.length < 2) return;
     const out = [];
-    for (const e of this.w.mobs()) {
+    const mobs = this.w.mobs();
+    for (const i of turnOrder(mobs.length, this.mobCursor)) {
+      const e = mobs[i];
       if (e.netId < 0 || e.rival >= 0) continue;
       if (!players.some((p) => Math.hypot(p.x - e.pos.x, p.z - e.pos.z) < MOB_RANGE)) continue;
       const t = packMob({
@@ -328,7 +334,8 @@ export class NetGame implements CombatNet {
       if (last && last.key === key && now - last.at < MOB_REFRESH) continue;
       this.sent.set(e.netId, { key, at: now });
       out.push(t);
-      if (out.length >= MOBS_PER_MSG) break;
+      // (Full: the next message starts past this one, so the mobs after it get their turn.)
+      if (out.length >= MOBS_PER_MSG) { this.mobCursor = i + 1; break; }
     }
     if (out.length) this.s.send({ t: 'mobs', ts: now, m: out }, 'u');
   }

@@ -346,7 +346,7 @@ export const ZONE_LIGHT: Record<string, ZoneLight> = {
   'tavern-room': { sky: 0x6a3a1c, ground: 0x180a04, hemi: 0.7, moon: 0, fill: 0.85, fillColor: 0xffb878, cameraFill: 1 },
   'crypt-room': { sky: 0x3a3048, ground: 0x0a0806, hemi: 0.6, moon: 0, fill: 0.7, fillColor: 0xffc890, cameraFill: 1 },
   // The Endless Halls: flat, even, sourceless office light from the cyan panels overhead.
-  halls: { sky: 0x9ab8ff, ground: 0x1a2250, hemi: 1.1, moon: 0, fill: 0.6, fillColor: 0xb8d8ff, cameraFill: 1 },
+  halls: { sky: 0x9ab8ff, ground: 0x1a2250, hemi: 1.0, moon: 0, fill: 0.35, fillColor: 0xb8d8ff, cameraFill: 1 },
   // The castle hall: cobalt under its captive moon (its own light), blue flames between the pillars.
   'castle-hall': { sky: 0x2a3a9a, ground: 0x0a0c1e, hemi: 0.75, moon: 0, fill: 0.8, fillColor: 0xb8c8ff, cameraFill: 1 },
   pit: { sky: 0x3a44c0, ground: 0x0a0c22, hemi: 0.8, moon: 1.3, fill: 0.9, fillColor: 0xc8d0ff, cameraFill: 1 },

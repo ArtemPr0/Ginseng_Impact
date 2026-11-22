@@ -757,8 +757,9 @@ export class Breakables {
     if (b.target.show) b.target.show(); else { b.target.object.visible = this.shownNow(b.target.object); delete b.target.object.userData.hidden; }
     b.hp = b.maxHp;
     b.state = 'intact';
-    // Next time it breaks another way.
-    b.variant = (b.variant + 1) % this.variants;
+    // Next time it breaks another way; in a session always the seeded way (a friend who joins later has only the seed,
+    // so a house the host broke and rebuilt before would otherwise cut differently on its screen: review 2026-11-22).
+    b.variant = this.isShared ? seedVariant(b.target.id, b.home) : (b.variant + 1) % this.variants;
     this.cut.delete(b);
     this.onRebuild?.(b);
     this.onState?.(b);

@@ -303,6 +303,12 @@ export class Hud {
     this.onNewGame = fn;
   }
 
+  /** The NEW GAME button's words: armed (NewGameGuard), it asks for the second click. */
+  newGameArmed(on: boolean): void {
+    const b = this.q('#hud-new-game');
+    if (b) b.textContent = on ? 'CLICK AGAIN TO ERASE YOUR SAVE' : 'NEW GAME';
+  }
+
   /** Shows the NEW GAME button when a save exists on the title screen. */
   setSavePresent(has: boolean): void {
     this.q('#hud-new-game').style.display = has ? 'block' : 'none';

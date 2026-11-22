@@ -1,3 +1,4 @@
+import { HEAD } from './CharacterController';
 /**
  * Wren's fungus walk (playtest 2026-11-18, second round, after the reel's ice ramp: "I should be able to control if
  * I'm going up quickly as I'm playing so that I can manoeuvre around quickly with them ... tiny little mushrooms that
@@ -69,7 +70,7 @@ export interface FungusSlice {
   /** The walk's end: the big cap she stands on (only the newest slice of a walk). */
   cap: boolean;
   t: number;
-  collider: { kind: 'cyl'; x: number; z: number; r: number; top: number };
+  collider: { kind: 'cyl'; x: number; z: number; r: number; top: number; walk?: boolean };
 }
 
 export class FungusWalk {
@@ -114,7 +115,11 @@ export class FungusWalk {
     this.age(dt);
   }
 
-  update(dt: number, k: FungusKeys, me: { x: number; y: number; z: number }, grounded: boolean, groundAt: (x: number, z: number) => number): void {
+  /**
+   * `roofAt`: the roof over (x, z) (HeightWorld.roofAt), so the walk climbs to a head under it and never through it (the
+   * Endless Halls' ceiling, the playtest of 2026-11-22).
+   */
+  update(dt: number, k: FungusKeys, me: { x: number; y: number; z: number }, grounded: boolean, groundAt: (x: number, z: number) => number, roofAt?: (x: number, z: number) => number): void {
     if (!this.walking) {
       if (k.up) {
         if (this.held === 0) this.fromGround = grounded;
@@ -122,7 +127,7 @@ export class FungusWalk {
         if (this.held >= FUNGUS.hold && this.fromGround && !this.spent) this.start(me, groundAt);
       } else { this.held = 0; this.spent = false; }
     } else if (k.letGo || this.left <= 0) this.stop(k.up);
-    else this.walk(dt, k, me, groundAt);
+    else this.walk(dt, k, me, groundAt, roofAt);
     this.age(dt);
   }
 
@@ -156,12 +161,14 @@ export class FungusWalk {
     this.last = null;
   }
 
-  private walk(dt: number, k: FungusKeys, me: { x: number; y: number; z: number }, groundAt: (x: number, z: number) => number): void {
+  private walk(dt: number, k: FungusKeys, me: { x: number; y: number; z: number }, groundAt: (x: number, z: number) => number, roofAt?: (x: number, z: number) => number): void {
     this.left -= dt;
     this.climbV = k.up ? Math.min(FUNGUS.climb, this.climbV + (FUNGUS.climb / FUNGUS.ramp) * dt) : 0;
     this.level += this.climbV * dt - (k.down ? FUNGUS.sink * dt : 0);
     const g = groundAt(me.x, me.z);
     this.level = Math.min(Math.max(this.level, g), g + FUNGUS.height);
+    // (Under a roof: a head's room below it, the controller's own HEAD.)
+    if (roofAt) this.level = Math.max(g, Math.min(this.level, roofAt(me.x, me.z) - HEAD));
     // Down on the ground again: she steps off.
     if (k.down && this.level <= g + 0.15) { this.stop(false); return; }
     // Coming down in place through another walk's fungus: its slices under her sink with her (what stood above her
@@ -219,7 +226,7 @@ export class FungusWalk {
   private add(x: number, z: number, ground: number, top: number): void {
     this.seed = (this.seed * 1103515245 + 12345) & 0x7fffffff;
     // (Its underside: what walks below a branch high over the ground passes under it.)
-    const collider: { kind: 'cyl'; x: number; z: number; r: number; top: number; bottom?: number } = { kind: 'cyl', x, z, r: FUNGUS.r, top };
+    const collider: { kind: 'cyl'; x: number; z: number; r: number; top: number; bottom?: number; walk?: boolean } = { kind: 'cyl', x, z, r: FUNGUS.r, top, walk: true };
     if (top - ground > FUNGUS.depth) collider.bottom = top - FUNGUS.depth;
     const prev = this.last && this.last.walk === this.walkId ? this.last : null;
     const flat = prev ? Math.hypot(x - prev.x, z - prev.z) : 0;

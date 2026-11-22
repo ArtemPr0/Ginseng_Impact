@@ -74,6 +74,8 @@ export interface WorldQuery {
   groundAt?(x: number, z: number): number;
   /** Underside of the lowest overhang above feet at `y` (a bridge deck), or Infinity. */
   ceilingAt?(x: number, z: number, y: number): number;
+  /** Nothing solid between two points (HeightWorld.clearLine): a mob's blow never lands through a wall. */
+  clearLine?(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean;
   /** A room's roof over (x, z) (the Endless Halls' drop ceiling), or Infinity: walls running up into it are not climbed. */
   roofAt?(x: number, z: number): number;
   /** Height of the water surface at (x, z), or null where there is no water. */
@@ -101,7 +103,7 @@ function swimmable(world: WorldQuery, x: number, z: number, y: number): number |
 
 /** Height of a hero's head above the feet (for ceilings): more than Colliders.CLEARANCE (1.9), or a head held against a
  * deck's underside would count as standing on it and the hero would pop up onto the deck. */
-const HEAD = 1.95;
+export const HEAD = 1.95;
 
 /** Stops a rise into an overhang: the head meets the deck's underside instead of passing through it. */
 function bumpCeiling(world: WorldQuery, s: ControllerState, startY: number): void {

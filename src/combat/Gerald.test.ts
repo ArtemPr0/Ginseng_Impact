@@ -70,3 +70,20 @@ describe('a giant\'s grab (v15: never a hero watching a flashback)', async () =>
     for (const k of ['grabbed', 'downed', 'sheltered'] as const) expect(G.canGrab({ grabbed: false, downed: false, sheltered: false, [k]: true })).toBe(false);
   });
 });
+
+describe('Big Gerald\'s grab and ink (the playtest of 2026-11-22: tentacles and ink only)', async () => {
+  const G = await import('./Gerald');
+  it('from his second phase he inks whom he holds partway through the hold, then throws them', () => {
+    expect(G.seizeInks(1)).toBe(false);
+    expect(G.seizeInks(2)).toBe(true);
+    expect(G.seizeInks(3)).toBe(true);
+    expect(G.SEIZE_INK_AT).toBeGreaterThan(0);
+    expect(G.SEIZE_INK_AT).toBeLessThan(G.HOLD_TIME);
+  });
+  it('fights with tentacles and ink only: no barrels, no whirlpool, no summons', async () => {
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const kinds = new Set(ENEMY_DEFS.octopus.attacks!.map((a) => a.kind));
+    expect([...kinds].sort()).toEqual(['erupt', 'ink', 'seize', 'tentacle']);
+    expect(ENEMY_DEFS.octopus.orbit).toBeUndefined();
+  });
+});

@@ -67,10 +67,13 @@ export function keepOnHalls(bodies: Iterable<Body>): void {
   }
 }
 
+/** How bright a ceiling panel glows (the playtest of 2026-11-22: at 1.4 they were blinding). */
+const PANEL_GLOW = 0.5;
+
 /**
- * The way down, on the island: an arched door set in the castle's rock, beside the terrace hoard (the rock face rises
- * 4.5 m along the line from the hoard to the castle, measured headless: the door stands at the foot of its ledge and
- * faces back out along it).
+ * The way down, on the island: the castle's own arch in its rock, beside the terrace hoard, where F enters the Halls
+ * (no door model since the playtest of 2026-11-22: the arch already reads as the entrance). It stands at the foot of
+ * the ledge and faces back out along it.
  */
 export const HALLS_DOOR = { x: -81.66, z: 0.34, yaw: Math.PI / 4 } as const;
 
@@ -129,7 +132,7 @@ export function buildHalls(api: RealmApi, teleport: Teleport, groundAt: (x: numb
   api.place({ object: new Group(), footprints: solid });
   // The panels glow cold cyan. The old tubes (a set of their own) stutter now and then: a double dip every few
   // seconds, never a strobe (two short dips, well under three a second).
-  const glowOn = (mat: MeshStandardMaterial) => { mat.emissive.set(0xb8f0ff); mat.emissiveIntensity = 1.4; mat.toneMapped = true; };
+  const glowOn = (mat: MeshStandardMaterial) => { mat.emissive.set(0x9ad8ff); mat.emissiveIntensity = PANEL_GLOW; mat.toneMapped = true; };
   api.flora('halls-light', lights, { shadows: false, patch: glowOn });
   const old: MeshStandardMaterial[] = [];
   api.flora('halls-light', flickers, { shadows: false, patch: (mat) => { glowOn(mat); old.push(mat); } });
@@ -139,7 +142,7 @@ export function buildHalls(api: RealmApi, teleport: Teleport, groundAt: (x: numb
     if (t > next + 0.6) next = t + 4 + Math.random() * 6;
     const k = t - next;
     const dip = (k >= 0 && k < 0.1) || (k >= 0.4 && k < 0.5);
-    for (const mat of old) mat.emissiveIntensity = dip ? 0.35 : 1.4;
+    for (const mat of old) mat.emissiveIntensity = dip ? PANEL_GLOW * 0.25 : PANEL_GLOW;
   } });
 
   // The seven rooms, in their cell and in each copy of it past an edge.
@@ -201,14 +204,9 @@ export function buildHalls(api: RealmApi, teleport: Teleport, groundAt: (x: numb
   }
   api.realm(null);
 
-  // On the island: the door in the castle's rock.
+  // On the island: the castle's own arch in the rock is the way in (the playtest of 2026-11-22: no extra door on it).
   const D = HALLS_DOOR;
   const dy = groundAt(D.x, D.z);
-  api.place(modelLandmark('treehouse-door', D.x, D.z, dy, { yaw: D.yaw, collider: 'none', scale: 3 / MODELS['treehouse-door'].height }));
-  // The halls' cold panel light leaks out under it.
-  const leak = new PointLight(0x9ae8ff, 3, 5, 1.8);
-  leak.position.set(D.x + Math.sin(D.yaw) * 0.7, dy + 0.4, D.z + Math.cos(D.yaw) * 0.7);
-  api.group.add(leak);
   const entry = hallsCell(m.special.entry);
   out.push({ pos: new Vector3(D.x + Math.sin(D.yaw) * 0.6, dy, D.z + Math.cos(D.yaw) * 0.6), range: 1.9, zone: null, label: () => 'Enter the Endless Halls', act: () => teleport(entry.x, y, entry.z, 0, HALLS.name) });
   return out;

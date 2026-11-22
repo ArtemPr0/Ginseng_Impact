@@ -454,3 +454,18 @@ describe('a friend\'s fungus walk, drawn from their poses (the playtest of 2026-
     expect(added).toBe(0);
   });
 });
+
+describe('the fungus walk under a roof (the playtest of 2026-11-22: up through the Endless Halls\' ceiling)', () => {
+  it('climbs only to a head below the roof, never through it', () => {
+    const f = new FungusWalk();
+    const me = { x: 0, y: 0, z: 0 };
+    const roof = () => 3.3;
+    for (let i = 0; i < 400; i++) {
+      f.update(1 / 60, { up: true, down: false, letGo: false }, me, i === 0 || !f.walking, () => 0, roof);
+      if (f.walking) me.y = f.level;
+    }
+    expect(f.walking).toBe(true);
+    expect(f.level).toBeLessThanOrEqual(3.3 - 1.95 + 1e-6);
+    expect(f.level).toBeGreaterThan(1);
+  });
+});
