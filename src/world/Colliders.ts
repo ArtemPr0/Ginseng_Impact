@@ -331,7 +331,8 @@ export class HeightWorld implements WorldQuery {
    * For blows: a mob never hits through a wall (the playtest of 2026-11-22).
    */
   clearLine(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
-    const len = Math.hypot(bx - ax, bz - az);
+    // (Measured along the line itself, height too: a hero on a deck nearly overhead is still behind the deck.)
+    const len = Math.hypot(bx - ax, by - ay, bz - az);
     const n = Math.ceil(len / 0.25);
     for (let i = 1; i < n; i++) {
       const t = i / n;

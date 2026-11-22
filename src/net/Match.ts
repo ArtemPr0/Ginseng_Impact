@@ -50,6 +50,8 @@ export interface PlayerState {
   hitsTaken: number;
   revives: number;
   closeCall: number;
+  /** Bonus points (a shutdown: ending a bounty, Streaks.bonus): ranked right after rounds won. */
+  bonus: number;
   /** Who hurt them lately (slot → match clock). */
   hurtBy: Record<number, number>;
   lastKiller: number;
@@ -83,12 +85,12 @@ export interface MatchState {
 
 export interface Award { id: string; slot: number; title: string; line: string }
 
-type Stat = 'houses' | 'longestThrow' | 'closeCall' | 'revives';
+type Stat = 'houses' | 'longestThrow' | 'closeCall' | 'revives' | 'bonus';
 
 const fresh = (team: 0 | 1): PlayerState => ({
   team, alive: true, down: false, spectator: false, present: true, respawnIn: 0, bleed: 0, shield: 0,
   score: 0, kills: 0, deaths: 0, assists: 0, damage: 0, fireDamage: 0, houses: 0, longestThrow: 0, hitsTaken: 0,
-  revives: 0, closeCall: 0, hurtBy: {}, lastKiller: -1,
+  revives: 0, closeCall: 0, bonus: 0, hurtBy: {}, lastKiller: -1,
 });
 
 export class Match {
@@ -257,7 +259,7 @@ export class Match {
     const ps = this.players;
     const win = new Set(this.s.winner ?? []);
     const order = ps.slice().sort(([a, pa], [b, pb]) =>
-      (Number(win.has(b)) - Number(win.has(a))) || (pb.score - pa.score) || (pb.kills - pa.kills) || (pa.deaths - pb.deaths) || (pb.damage - pa.damage)).map(([k]) => k);
+      (Number(win.has(b)) - Number(win.has(a))) || (pb.score - pa.score) || ((pb.bonus ?? 0) - (pa.bonus ?? 0)) || (pb.kills - pa.kills) || (pa.deaths - pb.deaths) || (pb.damage - pa.damage)).map(([k]) => k);
     const awards: Award[] = [];
     const most = (id: string, title: string, line: string, v: (p: PlayerState) => number, min = 1) => {
       let best = -1, bestV = min - 1e-9;

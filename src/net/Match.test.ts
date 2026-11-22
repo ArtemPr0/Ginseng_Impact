@@ -191,3 +191,13 @@ describe('the match ledger and awards', () => {
     expect(copy.s).toEqual(m.s);
   });
 });
+
+describe('a shutdown is worth a bonus point (review 2026-11-22: the bounty paid nothing)', () => {
+  it('the bonus point ranks right after round wins, before kills', () => {
+    const m = new Match({ mode: 'ffa', slots: [0, 1], teams: {} });
+    m.stat(0, 'bonus', 1);
+    m.s.p[1].kills = 3;
+    expect(m.s.p[0].bonus).toBe(1);
+    expect(m.podium().order[0]).toBe(0);
+  });
+});

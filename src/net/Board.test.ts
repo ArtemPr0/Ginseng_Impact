@@ -50,3 +50,21 @@ describe('the leaderboard: you and everyone you have played with (playtest 2026-
     expect(z.wins).toBe(0);
   });
 });
+
+describe('forged lines (review 2026-11-22: one player could overwrite another\'s line for good)', () => {
+  const store = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); } }; };
+  const line = (id: string, rank: number, seen: number) => ({ id, name: id, rank, tier: '', wins: 0, rounds: 0, kills: 0, matches: 0, seen });
+  it('a line dated in the future counts as now: the owner\'s next update still wins', () => {
+    const b = new Board(store());
+    b.merge([line('mallory', 1, 1), line('alice', 99, 1e15)], 1000);
+    expect(b.get('alice')!.seen).toBeLessThanOrEqual(1000);
+    b.merge([line('alice', 5, 2000)], 2000);
+    expect(b.get('alice')!.rank).toBe(5);
+  });
+  it('a player\'s own line, heard from them, is never overwritten by someone relaying it', () => {
+    const b = new Board(store());
+    b.merge([line('alice', 5, 1000)], 1000);
+    b.merge([line('mallory', 1, 1000), line('alice', 99, 1500)], 1500);
+    expect(b.get('alice')!.rank).toBe(5);
+  });
+});

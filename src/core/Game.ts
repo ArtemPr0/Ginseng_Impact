@@ -68,7 +68,10 @@ export class Game {
     if (!on) { this.ticker?.terminate(); this.ticker = null; return; }
     if (this.ticker || typeof Worker === 'undefined') return;
     const src = 'setInterval(() => postMessage(0), 33);';
-    this.ticker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    this.ticker = new Worker(url);
+    // (The worker has its script once made: the URL goes at once, or each session start kept one alive. 2026-11-22)
+    URL.revokeObjectURL(url);
     let last = performance.now();
     this.ticker.onmessage = () => {
       const now = performance.now();

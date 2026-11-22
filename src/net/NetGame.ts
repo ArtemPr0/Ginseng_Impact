@@ -802,9 +802,12 @@ export class NetGame implements CombatNet {
     if (this.mode === 'ffa') {
       const calls = this.streaks.kill(m.by, m.slot, match.s.clock);
       for (const c of calls) this.broadcastCall(calloutMsg(c, this.name(c.slot)));
+      // (Ending a bounty: the bonus point it promised, review 2026-11-22.)
+      if (m.by >= 0) match.stat(m.by, 'bonus', this.streaks.bonus(calls));
     } else {
       const calls = this.streaks.kill(m.by, m.slot, match.s.clock).filter((c) => c.id !== 'spree' && c.id !== 'rampage');
       for (const c of calls) this.broadcastCall(calloutMsg(c, this.name(c.slot)));
+      if (m.by >= 0) match.stat(m.by, 'bonus', this.streaks.bonus(calls));
       const v = match.s.p[m.slot];
       if (v?.down) { this.markDown(m.slot); this.s.send({ t: 'downed', slot: m.slot, on: 1 }); }
     }
