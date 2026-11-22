@@ -311,3 +311,8 @@ export class LootField {
     return collected;
   }
 }
+
+/** How many copies of `itemId` this player has asked the host for and not yet heard back on (one-each items). */
+export function askingFor(pickups: ReadonlyArray<Pick<Pickup, 'pending' | 'drop'>>, itemId: string): number {
+  return pickups.filter((p) => p.pending > 0 && p.drop.kind === 'item' && p.drop.itemId === itemId).length;
+}

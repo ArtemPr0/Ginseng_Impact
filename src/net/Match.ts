@@ -225,7 +225,8 @@ export class Match {
     s.t += dt;
     if (s.phase === 'over') return;
     if (s.phase === 'countdown') {
-      if (s.t >= COUNTDOWN) { s.phase = 'live'; s.t = 0; }
+      // (Live: a side someone left during the countdown loses at once, not after the round's full time. 2026-11-22)
+      if (s.t >= COUNTDOWN) { s.phase = 'live'; s.t = 0; this.checkRound(); }
       return;
     }
     if (s.phase === 'round-over') {

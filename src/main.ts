@@ -1,3 +1,4 @@
+import { portalsOpen } from './game/Portals';
 import { NEW_GAME_ARM, NewGameGuard } from './game/NewGame';
 import { carryAcross, hallsWrap, inHalls, keepOnHalls } from './world/Backrooms';
 import { CROWN, crownBase } from './world/Crown';
@@ -37,7 +38,7 @@ import { CLOUD_LEVEL, DISTRICT_AIR, GALAXY, LAYOUT, leanDistrict, keepInRealm, R
 import { kingdomNight, kingdomSkyColors } from './world/Kingdom';
 import { Inventory } from './items/Inventory';
 import { riverAt, WORLD } from './world/Terrain';
-import { ITEMS } from './items/Items';
+import { ITEMS, leftForFriends } from './items/Items';
 import { CONTROLLER, createControllerState, downedInput, haltController, startDash, stepController, type ControllerInput } from './player/CharacterController';
 import { FUNGUS, FungusWalk } from './player/MushroomRise';
 import { FungusWall } from './render/FungusWall';
@@ -82,7 +83,7 @@ import { FINALE, MEMORIES, memoryById, memoryOfItem, reelOf, type MemoryId } fro
 import { Memories } from './game/Memories';
 import { Flashbacks } from './game/Flashbacks';
 import { MemoryStage, STAGE } from './world/MemoryStage';
-import { rollDrops, type Pickup } from './combat/Loot';
+import { askingFor, rollDrops, type Pickup } from './combat/Loot';
 import { levelSpot } from './world/LevelSpot';
 import { modelLandmark } from './world/ModelLandmark';
 import { type NpcDef } from './world/NPCs';
@@ -1087,9 +1088,19 @@ window.addEventListener('resize', () => {
 
 const HARVEST = new Set(['wood', 'plank', 'stone']);
 
+/** A one-each item this player has, or has asked the host for already: left on the ground for a friend. */
+function spare(pickup: Pickup): boolean {
+  if (pickup.drop.kind !== 'item') return false;
+  const id = pickup.drop.itemId;
+  return leftForFriends(ITEMS[id], inventory.count(id) + askingFor(combat.loot.pickups, id), !!mp?.net);
+}
+
 /** Walked onto or picked with F: a shared pickup (co-op) is asked of the host first, and comes back through onGranted. */
 function takeItem(pickup: Pickup): void {
-  if (pickup.drop.kind !== 'item' || !combat.loot.claim(pickup)) return;
+  if (pickup.drop.kind !== 'item') return;
+  // (One crown each: the host walked over two of the four. The 4-player playtest of 2026-11-22.)
+  if (spare(pickup)) return;
+  if (!combat.loot.claim(pickup)) return;
   gotItem(pickup);
 }
 
@@ -1112,7 +1123,8 @@ function gotItem(pickup: Pickup): void {
 function interactTarget(): { kind: 'loot'; take: () => void; label: string } | { kind: 'use'; act: () => void; label: string } | { kind: 'talk'; npc: Npc; label: string } | { kind: 'dismiss'; companion: Companion; label: string } | null {
   const p = interactAt.set(controller.pos.x, controller.pos.y, controller.pos.z);
   const pickup = combat.loot.nearest(p, 2.8);
-  if (pickup && pickup.drop.kind === 'item') {
+  // (A spare crown for a friend is no F target: it hid the throne and every talk near it. Review 2026-11-22.)
+  if (pickup && pickup.drop.kind === 'item' && !spare(pickup)) {
     const def = ITEMS[pickup.drop.itemId];
     return { kind: 'loot', label: `Take ${def.name}`, take: () => takeItem(pickup) };
   }
@@ -1427,11 +1439,11 @@ game
       if (CARRIAGE.driving !== wasDriving) { if (CARRIAGE.driving) events.emit({ kind: 'feat', what: 'carriage' }); wasDriving = CARRIAGE.driving; }
       // Portals: step into one to cross between the island and the realms.
       portalCooldown -= dt;
-      if (portalCooldown <= 0 && !mp?.versus) {
+      const inPortal = area.portals.some((l) => Math.hypot(controller.pos.x - l.at.x, controller.pos.z - l.at.z) <= l.radius && Math.abs(controller.pos.y - l.at.y) <= l.height);
+      if (inPortal && combat.inBossFight && portalCooldown <= 0) { portalCooldown = 3; hud.announce('The portal will not open while a boss fights you', { seconds: 2.5 }); }
+      if (portalCooldown <= 0 && portalsOpen({ bossFight: combat.inBossFight, versus: !!mp?.versus, dream: adventures.dreamLeft > 0 })) {
         for (const l of area.portals) {
           if (Math.hypot(controller.pos.x - l.at.x, controller.pos.z - l.at.z) > l.radius || Math.abs(controller.pos.y - l.at.y) > l.height) continue;
-          // No portal works inside the frog's dream (there are none there) — nor out of it.
-          if (adventures.dreamLeft > 0) break;
           teleport(l.to.x, world.heightAt(l.to.x, l.to.z), l.to.z, l.to.yaw, l.name);
           tpc.yaw = l.to.cameraYaw;
           break;

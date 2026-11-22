@@ -589,6 +589,12 @@ export class Enemy {
     return this.brain.windupFill;
   }
 
+  /** True while someone at `p` is a mark it would fight (pickMark's reach from where it stands) within its ground. */
+  holdsFor(p: { x: number; z: number }): boolean {
+    const giveUp = Math.max(this.territory + this.def.brain.aggroRange * 0.75, this.def.brain.aggroRange * 1.25);
+    return Math.hypot(p.x - this.spawn.x, p.z - this.spawn.z) <= giveUp && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) <= this.def.brain.aggroRange;
+  }
+
   /** Gives up the chase: back to its spot, healing on the way (portals, leaving its territory, the player dying). */
   disengage(): void {
     if (!this.alive || this.returning) return;

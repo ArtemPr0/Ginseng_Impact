@@ -1,3 +1,4 @@
+import { fightingBoss, shutsPortals } from '../game/Portals';
 import { onlineIds } from '../net/NetIds';
 import { allyThrowable, armBlow, bossPhase, canGrab, canSeize, SEIZE_INK_AT, seizeInks, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
 import { summonKind } from './summon';
@@ -612,6 +613,12 @@ export class CombatSystem {
   private readonly lock = new LockOn<Enemy>();
   /** Whether the boss layer of the score is on (a boss has the hero in its sights). */
   private bossMusic = false;
+
+  /** An angry boss fights this screen's hero or a friend beside them: portals are shut (game/Portals). */
+  get inBossFight(): boolean { return fightingBoss(this.bossShut, this.sinceBossBlow); }
+  private bossShut = false;
+  /** Seconds since this screen's hero last struck a boss (portals stay shut a while after: game/Portals). */
+  private sinceBossBlow = Infinity;
   /** The fight layer: on while any mob has the hero in its sights (the boss layer takes over in a boss fight). */
   private fightMusic = false;
   /** Seconds of fighting (the ground patches' shared ticks count on it). */
@@ -753,7 +760,10 @@ export class CombatSystem {
 
   /** Every enemy gives up the chase and walks home (the player crossed a portal or respawned). */
   resetAggro(): void {
-    for (const e of this.enemies) e.disengage();
+    // (In co-op a mob a friend still fights within its ground keeps fighting: the host's portal or respawn healed the
+    // boss the others had nearly killed. The 4-player playtest of 2026-11-22.)
+    const friends = fightFriends(this.allies);
+    for (const e of this.enemies) if (!friends.some((a) => e.holdsFor(a.pos))) e.disengage();
     // Nobody winds up any more: the pack's turns and the wind-ups' warnings go with it.
     this.tokens.clear();
     for (const list of this.windups.values()) for (const w of list) this.fx.endTelegraph(w.id);
@@ -1412,6 +1422,7 @@ export class CombatSystem {
     // A boss in the fight, for the score: one after the hero, or one the smoke turned on its own for a while (the boss
     // layer plays on through its brawl instead of fading out and back in).
     let bossFight = false;
+    let shut = false;
     const guest = this.net?.role === 'guest';
     for (const e of this.enemies) {
       // Another player (PvP): their own game moves them. Thrown here (telekinesis, a grab, a tornado, the black hole's
@@ -1434,6 +1445,7 @@ export class CombatSystem {
         const here = fightHere(e.pos, this.d.controller.pos);
         const boss = !!e.def.boss && e.aggro && e.alive && here;
         bossFight ||= boss;
+        shut ||= boss;
         this.meetBoss(e, boss);
         if (boss) bossNear = bossNear ?? e;
         anyAggro ||= e.aggro && here;
@@ -1455,6 +1467,7 @@ export class CombatSystem {
       const here = fightHere(e.pos, this.d.controller.pos);
       const boss = !!e.def.boss && (e.aggro || wounded) && e.alive && here;
       bossFight ||= boss;
+      shut ||= shutsPortals({ boss: !!e.def.boss, aggro: e.aggro, alive: e.alive, here });
       this.meetBoss(e, boss);
       if (foe) { if (action) this.brawlHit(e, foe); continue; }
       anyAggro ||= e.aggro && e.status.confuse <= 0 && here;
@@ -1500,6 +1513,8 @@ export class CombatSystem {
     else d.hud.setBoss('', '', 0, false);
     // The score's boss layer: on while a boss has the hero in its sights (or brawls in the smoke), off once it falls or
     // gives up the chase.
+    this.bossShut = shut;
+    this.sinceBossBlow += dt;
     if (bossFight !== this.bossMusic) {
       this.bossMusic = bossFight;
       d.audio.score.layer('boss', bossFight);
@@ -3148,6 +3163,8 @@ export class CombatSystem {
     if (this.grips.has(e) && !o.dot && !o.companion) this.rescueHit(e, c.pos);
     const dot = o.dot ?? false;
     const own = !dot && !o.companion;
+    // (hitEnemy is this screen's own blows only: a friend's come through netHit.)
+    if (own && e.def.boss) this.sinceBossBlow = 0;
     const heavy = !dot && (o.heavy ?? hitStop >= 0.08);
     const { aura, reaction } = applyElement(e.aura, element);
     e.aura = aura;
@@ -4577,4 +4594,9 @@ export const FRIEND_MOON_SEEN = 400;
  *  "when the soldier does blood moon, only he can see it"). */
 export function friendMoon(from: { x: number; z: number }, me: { x: number; z: number }, seconds: number): number {
   return Math.hypot(from.x - me.x, from.z - me.z) < FRIEND_MOON_SEEN ? seconds : 0;
+}
+
+/** The other players still standing (co-op): what keeps a mob in its fight when this screen's hero goes (resetAggro). */
+export function fightFriends<T extends { hp: number; slot?: number }>(allies: readonly T[]): T[] {
+  return allies.filter((a) => a.hp > 0 && a.slot !== undefined);
 }

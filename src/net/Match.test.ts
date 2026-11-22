@@ -201,3 +201,14 @@ describe('a shutdown is worth a bonus point (review 2026-11-22: the bounty paid 
     expect(m.podium().order[0]).toBe(0);
   });
 });
+
+describe('a side emptied during the countdown (review 2026-11-22: the round ran its full 90 s)', () => {
+  it('ends the round as soon as it goes live, for the side still standing', () => {
+    const m = new Match({ mode: 'duo', slots: [0, 1, 2], teams: { 0: 0, 1: 1, 2: 0 } });
+    expect(m.s.phase).toBe('countdown');
+    m.leave(1);
+    run(m, COUNTDOWN + 0.2);
+    expect(m.s.phase).not.toBe('live');
+    expect(m.s.lastRound).toBe(0);
+  });
+});

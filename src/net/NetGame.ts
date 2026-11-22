@@ -163,6 +163,8 @@ export class NetGame implements CombatNet {
   private lastHit: { by: number; spell: string; at: number } | null = null;
   /** Co-op: downed (seconds left before getting up next to the host), or null. */
   downFor: number | null = null;
+  /** Host: spawns just handed out (slot → where, when): a burst of places (a match start, a new round) spreads out. */
+  private placed = new Map<number, { x: number; z: number; t: number }>();
   /** Who is down, as the others say (co-op and 2v2: who can be revived). */
   readonly downed = new Set<number>();
   /** When each downed friend went down (this machine's clock, ms): the help sign counts their time down. */
@@ -183,8 +185,8 @@ export class NetGame implements CombatNet {
   constructor(readonly s: Session, readonly w: NetWorld) {
     this.role = s.role;
     s.onGame((from, m) => this.receive(from, m));
-    s.onLeave((slot) => this.left(slot));
-    s.onJoin((slot) => this.joined(slot));
+    s.onLeave((slot, again) => this.left(slot, again));
+    s.onJoin((slot, again) => this.joined(slot, again));
   }
 
   get slot(): number { return this.s.slot; }
@@ -395,6 +397,8 @@ export class NetGame implements CombatNet {
   }
 
   killed(e: Enemy, by: number): void {
+    // (A mob only this machine has, netId -1: nobody else can know it. Sent, each guest killed its own first -1 mob.)
+    if (e.netId < 0) return;
     const near: number[] = [];
     for (const m of this.s.members) {
       const at = m.slot === this.slot ? this.w.pose() : this.w.remoteAt(m.slot);
@@ -534,6 +538,8 @@ export class NetGame implements CombatNet {
     if (typeof m.k !== 'string' || typeof m.st !== 'string' || m.k.length > 32 || m.st.length > 32) return;
     // (A late joiner needs Yung Lune's empty throne while he fights, never the end of a fight they missed: a replayed
     // 'beaten' paid them his purse. Seated again is how every world starts: nothing to keep.)
+    // (A guest asking for the fight changes nothing kept: the host answers with 'up'.)
+    if (m.st === 'challenge') return;
     if ((m.k === 'lune' || m.k === 'keeper') && m.st !== 'up') { this.wevs.delete(m.k); return; }
     // (A memory won before someone joined reaches them quietly: a late joiner never sits through old flashbacks. v15)
     this.wevs.set(m.k, { st: m.k.startsWith('mem-') ? 'had' : m.st, at: m.at, zone: m.zone, by });
@@ -718,7 +724,8 @@ export class NetGame implements CombatNet {
       case 'revive': this.revived(from, m); break;
       case 'place':
         if (from !== 0) return;
-        this.getUp(m.share, false, { x: m.at[0], y: m.at[1], z: m.at[2] }, m.yaw);
+        // (Its height found here, on its own ground: the host sends none. Review 2026-11-22: guests respawned at y 0.)
+        this.getUp(m.share, false, { x: m.at[0], y: NaN, z: m.at[2] }, m.yaw);
         break;
       case 'match':
         if (from !== 0 || this.role === 'host') return;
@@ -828,11 +835,16 @@ export class NetGame implements CombatNet {
     if (!this.match) return;
     const a = this.arenaDef;
     const at = new Map<number, { x: number; z: number }>();
+    const now = this.w.now();
     for (const m of this.s.members) {
-      const p = m.slot === this.slot ? this.w.pose() : this.w.remoteAt(m.slot);
+      // (Where they were just sent counts, not where their last pose says: the 4-player playtest of 2026-11-22 had
+      // three guests started on one spot, each placed away from the others' old places in the world.)
+      const sent = this.placed.get(m.slot);
+      const p = sent && now - sent.t < 3000 ? sent : m.slot === this.slot ? this.w.pose() : this.w.remoteAt(m.slot);
       if (p && m.slot !== slot) at.set(m.slot, p);
     }
     const sp = this.match.spawnFor(slot, a.spawns, at);
+    this.placed.set(slot, { x: sp.x, z: sp.z, t: now });
     const yaw = Math.atan2(a.x - sp.x, a.z - sp.z);
     // (Everyone hears they are up, whoever they are.)
     this.downed.delete(slot);
@@ -897,8 +909,9 @@ export class NetGame implements CombatNet {
       } else if (from !== 0) return;
     }
     this.downed.delete(m.slot);
-    if (m.slot === this.slot) { this.getUp(0.4, false); this.w.call({ text: `${this.name(m.by)} picked you up`, big: false }); }
-    else this.w.toast(m.by === m.slot ? `${this.name(m.slot)} is back up` : `${this.name(m.by)} revived ${this.name(m.slot)}`, 0x7dff6a);
+    // (Only if still down: a second, late revive must not knock an up player to 40%. Review 2026-11-22.)
+    if (m.slot === this.slot && this.w.heroDown()) { this.getUp(0.4, false); this.w.call({ text: `${this.name(m.by)} picked you up`, big: false }); }
+    else if (m.slot !== this.slot) this.w.toast(m.by === m.slot ? `${this.name(m.slot)} is back up` : `${this.name(m.by)} revived ${this.name(m.slot)}`, 0x7dff6a);
   }
 
   // ---- the storm wall ----
@@ -915,7 +928,7 @@ export class NetGame implements CombatNet {
   }
 
   // ---- roster ----
-  private joined(slot: number): void {
+  private joined(slot: number, again = false): void {
     const m = this.s.member(slot);
     this.w.toast(`${m?.name ?? 'A friend'} joined`, m?.color);
     // (Boards swap on meeting: the leaderboard spreads player to player.)
@@ -924,12 +937,14 @@ export class NetGame implements CombatNet {
     if (this.role === 'host') for (const k of this.w.brokenKeys()) this.s.sendTo(slot, { t: 'bstate', k, st: 'rubble' });
     if (this.role === 'host') for (const [k, e] of this.wevs) if (e.by !== slot) this.s.sendTo(slot, { t: 'wev', k, st: e.st, at: e.at, zone: e.zone, by: e.by });
     if (this.role === 'host' && this.s.phase === 'playing') {
-      if (this.versus && this.match) { this.match.join(slot, m?.team ?? 0); this.place(slot, 1); this.shareMatch(); }
+      // (Back from a refresh: still in the match as they were, put back at a spawn if alive. Review 2026-11-22.)
+      if (this.versus && this.match && again && this.match.s.p[slot]) { if (this.match.s.p[slot].alive) this.place(slot, 1); this.shareMatch(); }
+      else if (this.versus && this.match) { this.match.join(slot, m?.team ?? 0); this.place(slot, 1); this.shareMatch(); }
       else this.rescale();
     }
   }
 
-  private left(slot: number): void {
+  private left(slot: number, again = false): void {
     this.w.toast(`${this.name(slot)} left`, 0x8899cc);
     this.w.remoteGone(slot);
     const last = this.poses.get(slot);
@@ -943,7 +958,8 @@ export class NetGame implements CombatNet {
         const p = last;
         if (p) this.relayWev({ t: 'wev', k: 'croak', st: 'out', at: [r2(p.x), r2(p.y), r2(p.z), 0], zone: p.zone === 'island' ? null : p.zone }, slot);
       }
-      if (this.match) { this.match.leave(slot); this.shareMatch(); }
+      // (A refresh is no leaving: the match keeps them, joined() puts them back.)
+      if (this.match) { if (!again) { this.match.leave(slot); this.shareMatch(); } }
       else this.rescale();
     }
   }
