@@ -374,3 +374,24 @@ describe('a mob kept in its pen (the review of 2026-11-21)', () => {
     expect(penStep(pen, 1, 1, 2, 2, 0.3)).toEqual([2, 2]);
   });
 });
+
+describe('a fight another player is still in (4-player playtest 2026-11-22: the host\'s portal healed the boss)', () => {
+  it('holds for someone within its territory, not for someone far off', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    // (A stand-in with the fields it reads: a real Enemy needs a DOM for its labels.)
+    const e = { territory: 8, def: ENEMY_DEFS.beast, spawn: { x: 0, z: 0 }, pos: { x: 0, y: 0, z: 0 } };
+    const holds = (p: { x: number; z: number }) => Enemy.prototype.holdsFor.call(e as never, p);
+    const reach = ENEMY_DEFS.beast.brain.aggroRange;
+    expect(holds({ x: 3, z: 0 })).toBe(true);
+    expect(holds({ x: 500, z: 0 })).toBe(false);
+    // (Only as far as it would pick that friend to fight, pickMark's reach: further out it turns away next step.)
+    expect(holds({ x: reach * 1.1, z: 0 })).toBe(false);
+  });
+
+  it('counts only other players as friends, never hired soldiers (review 2026-11-22: solo resets stuck)', async () => {
+    const { fightFriends } = await import('./CombatSystem');
+    const list = [{ hp: 10, slot: 1 }, { hp: 0, slot: 2 }, { hp: 10 }];
+    expect(fightFriends(list as never)).toEqual([{ hp: 10, slot: 1 }]);
+  });
+});

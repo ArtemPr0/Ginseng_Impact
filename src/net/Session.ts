@@ -74,7 +74,7 @@ export class Session {
   private readonly slotOf = new Map<string, number>();
   /** Host: each slot's browser id (never shared in the roster). */
   private readonly idOf = new Map<number, string>();
-  private readonly fns = { game: [] as Array<(from: number, m: GameMsg, chan: Chan) => void>, change: [] as Array<() => void>, start: [] as Array<(s: StartInfo) => void>, end: [] as Array<(r: EndReason) => void>, leave: [] as Array<(slot: number) => void>, join: [] as Array<(slot: number) => void> };
+  private readonly fns = { game: [] as Array<(from: number, m: GameMsg, chan: Chan) => void>, change: [] as Array<() => void>, start: [] as Array<(s: StartInfo) => void>, end: [] as Array<(r: EndReason) => void>, leave: [] as Array<(slot: number, again: boolean) => void>, join: [] as Array<(slot: number, again: boolean) => void> };
   private pingAt = 0;
   /** Guest: when the host was last heard. Host: when each slot was last heard. */
   private heardAt = 0;
@@ -108,8 +108,9 @@ export class Session {
   onChange(fn: () => void): void { this.fns.change.push(fn); }
   onStart(fn: (s: StartInfo) => void): void { this.fns.start.push(fn); }
   onEnd(fn: (r: EndReason) => void): void { this.fns.end.push(fn); }
-  onLeave(fn: (slot: number) => void): void { this.fns.leave.push(fn); }
-  onJoin(fn: (slot: number) => void): void { this.fns.join.push(fn); }
+  /** A member went (`again`: the same tab back under a new link, a refresh: it is still in the room). */
+  onLeave(fn: (slot: number, again: boolean) => void): void { this.fns.leave.push(fn); }
+  onJoin(fn: (slot: number, again: boolean) => void): void { this.fns.join.push(fn); }
 
   // ---- lobby ----
   setHero(hero: number): void { this.prefs({ hero }); }
@@ -253,7 +254,7 @@ export class Session {
     this.idOf.delete(slot);
     this.heard.delete(slot);
     // (Told before the member goes, so the toast can still say who.)
-    for (const f of this.fns.leave) f(slot);
+    for (const f of this.fns.leave) f(slot, false);
     this.members = this.members.filter((m) => m.slot !== slot);
     this.shareRoster();
   }
@@ -294,8 +295,8 @@ export class Session {
         if (this.phase === 'playing' && this.started) this.t.send(from, 'r', { t: 'start', info: { ...this.started, late: true } } satisfies Wire);
         // Seen to leave and come back: the host lets go of what the old tab held (a crown) and catches the new one up
         // (broken houses, world events, the board), as for any late joiner (the review of 2026-11-21).
-        for (const f of this.fns.leave) f(again);
-        for (const f of this.fns.join) f(again);
+        for (const f of this.fns.leave) f(again, true);
+        for (const f of this.fns.join) f(again, true);
         return;
       }
       const s = this.freeSlot();
@@ -310,7 +311,7 @@ export class Session {
       this.t.send(from, 'r', { t: 'welcome', slot: s } satisfies Wire);
       this.shareRoster();
       if (this.phase === 'playing' && this.started) this.t.send(from, 'r', { t: 'start', info: { ...this.started, late: true } } satisfies Wire);
-      for (const f of this.fns.join) f(s);
+      for (const f of this.fns.join) f(s, false);
       return;
     }
     if (slot === undefined) return;
@@ -340,11 +341,11 @@ export class Session {
         const was = new Set(this.members.map((m) => m.slot));
         const now = new Set(w.members.map((m) => m.slot));
         const first = this.members.length === 0;
-        for (const slot of was) if (!now.has(slot) && slot !== this.slot) for (const f of this.fns.leave) f(slot);
+        for (const slot of was) if (!now.has(slot) && slot !== this.slot) for (const f of this.fns.leave) f(slot, false);
         this.members = w.members;
         this.mode = w.mode;
         if (w.arena && ARENAS.includes(w.arena)) this.arenaPick = w.arena;
-        if (!first) for (const slot of now) if (!was.has(slot) && slot !== this.slot) for (const f of this.fns.join) f(slot);
+        if (!first) for (const slot of now) if (!was.has(slot) && slot !== this.slot) for (const f of this.fns.join) f(slot, false);
         for (const f of this.fns.change) f();
         break;
       }

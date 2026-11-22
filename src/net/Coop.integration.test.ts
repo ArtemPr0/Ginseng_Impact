@@ -152,7 +152,7 @@ function party(n: number, mode: GameMode = 'coop', opts: { teams?: Array<0 | 1> 
   const worlds: FakeWorld[] = [new FakeWorld(now, 0, 0)];
   const sessions = [hostS];
   for (let i = 0; i < n; i++) {
-    sessions.push(new Session({ transport: hub.connect(`G${i}`, 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: `G${i}`, hero: 1, rank: 1 }, now }));
+    sessions.push(new Session({ transport: hub.connect(`G${i}`, 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: `G${i}`, hero: 1, rank: 1, id: `tab${i}` }, now }));
     worlds.push(new FakeWorld(now, 3 + i * 2, 0));
   }
   const games = sessions.map((s, i) => { const g = new NetGame(s, worlds[i]); nets.set(worlds[i], g); s.onStart((info) => g.begin(info)); return g; });
@@ -410,6 +410,24 @@ describe('co-op over the wire', () => {
     expect(worlds[2].kills).toEqual([{ id: 3, near: false, by: 1 }]);
   });
 
+  it('a guest\'s challenge to a boss who is already up does not forget he is up (review 2026-11-22)', () => {
+    const { run, games } = party(1);
+    const h = games[0] as unknown as { keepWev(m: unknown, by: number): void; wevs: Map<string, { st: string }> };
+    h.keepWev({ t: 'wev', k: 'lune', st: 'up' }, 0);
+    h.keepWev({ t: 'wev', k: 'lune', st: 'challenge' }, 1);
+    run(100);
+    expect(h.wevs.get('lune')?.st).toBe('up');
+  });
+
+  it('a mob of the host\'s own with no net id dies on the host alone: no guest loses one of its own (review 2026-11-22)', () => {
+    const { worlds, run, games } = party(1);
+    worlds[1].enemies.push(fakeMob(-1, 4, 4, 60));
+    run(300);
+    games[0].killed(fakeMob(-1, 0, 0, 60), 0);
+    run(600);
+    expect(worlds[1].kills).toEqual([]);
+  });
+
   it('lands a host mob\'s blow on a guest through the guest\'s own game', () => {
     const { worlds, run, host } = party(1);
     run(300);
@@ -457,6 +475,13 @@ describe('co-op over the wire', () => {
     run(REVIVE_HOLD * 1000 + 400);
     expect(worlds[1].respawns.at(-1)?.share).toBe(0.4);
     expect(worlds[1].down).toBe(false);
+    // (A second revive arriving late, they are already up: nothing happens, no knock down to 40%. Review 2026-11-22.)
+    worlds[1].hp = 999;
+    const ups = worlds[1].respawns.length;
+    games[0].update(0);
+    (games[1] as unknown as { revived(f: number, m: unknown): void }).revived(0, { t: 'revive', slot: 1, by: 0 });
+    expect(worlds[1].respawns.length).toBe(ups);
+    expect(worlds[1].hp).toBe(999);
   });
 
   it('revives on Q, not F (F is every door and talk: the playtest of 2026-11-21), and says so', () => {
@@ -685,6 +710,31 @@ describe('PvP over the wire', () => {
     run(4400);
     expect(worlds[1].respawns.length).toBe(before + 1);
     expect(worlds[1].respawns.at(-1)?.share).toBe(1);
+    // (On the ground at its spawn, found by the guest's own probe: never a height of 0. Review 2026-11-22.)
+    expect(Number.isNaN(worlds[1].respawns.at(-1)?.at?.y)).toBe(true);
+  });
+
+  it('a match of four starts everyone on a different spawn (4-player playtest 2026-11-22: three guests on one spot)', () => {
+    const { worlds } = party(3, 'ffa');
+    const spots = worlds.map((w) => `${Math.round(w.me.x)},${Math.round(w.me.z)}`);
+    expect(new Set(spots).size).toBe(4);
+  });
+
+  it('a guest who refreshes mid-match is still in it: the match goes on, they are put back at a spawn (review 2026-11-22)', () => {
+    const { worlds, run, games, hub, host } = party(1, 'ffa');
+    run(3600);
+    expect(host.matchState?.phase).toBe('live');
+    const now = () => hub.now;
+    const back = new FakeWorld(now, 0, 0);
+    const s = new Session({ transport: hub.connect('G0b', 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'G0', hero: 1, rank: 1, id: 'tab0' }, now });
+    const g = new NetGame(s, back);
+    s.onStart((info) => g.begin(info));
+    for (let t = 0; t < 1500; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of [...games, g]) x.update(1 / 60); }
+    expect(host.matchState?.phase).toBe('live');
+    expect(host.matchState?.p[1]?.alive).toBe(true);
+    expect(host.matchState?.p[1]?.spectator).toBe(false);
+    expect(back.respawns.length).toBeGreaterThan(0);
+    void worlds;
   });
 
   it('puts every player on the hero they picked in the lobby', () => {
