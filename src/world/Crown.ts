@@ -12,6 +12,9 @@ export const CROWN = {
   hatRest: 1.4,
 } as const;
 
+/** The 'giant-crown' model's height when it is CROWN.width across (measured headless: 0.649 m wide at 0.4 m tall). */
+export const CROWN_HEIGHT = (0.4 * CROWN.width) / 0.649;
+
 /** The crown's base for a head whose top is at `top` (world y). */
 export function crownBase(top: number): number {
   return top - CROWN.sink;

@@ -112,6 +112,30 @@ describe('the crocodiles live in the river (the playtest of 2026-11-21: not by t
   });
 });
 
+describe('the crocodiles lie on the riverbed (the playtest of 2026-11-22: "at the bottom of the river, not at the top")', () => {
+  it('a calm croc rests on the bed; a roused one rises until only its eyes are out; on land it walks the ground', async () => {
+    const { lurkLevel } = await import('../combat/Enemy');
+    const { RIVER_LEVEL, RIVER_FLOOR } = await import('../world/Terrain');
+    const d = ENEMY_DEFS.croc;
+    expect(d.lurk).toBeDefined();
+    expect(lurkLevel(d, false, RIVER_FLOOR)).toBe(RIVER_FLOOR);
+    const up = lurkLevel(d, true, RIVER_FLOOR);
+    // Its back under the water line, its head (the top 0.2 m of its 0.7 m) above it.
+    expect(up + d.height).toBeGreaterThan(RIVER_LEVEL);
+    expect(up + d.height - 0.3).toBeLessThan(RIVER_LEVEL);
+    expect(lurkLevel(d, true, 3)).toBe(3);
+    expect(lurkLevel(d, false, 3)).toBe(3);
+  });
+  it('each croc cruises a stretch of the river while nobody is near', async () => {
+    const { ENEMY_SPAWNS } = await import('./enemies');
+    const { riverDistance } = await import('../world/Terrain');
+    for (const c of ENEMY_SPAWNS.filter((s) => s.kind === 'croc')) {
+      expect(c.patrol?.length, `croc at ${c.x}, ${c.z}`).toBeGreaterThanOrEqual(2);
+      for (const [x, z] of c.patrol!) expect(riverDistance(x, z)).toBeLessThan(3);
+    }
+  });
+});
+
 describe('Sir Bonesworth off his throne (round 2 of the co-op playtest, 2026-11-21)', () => {
   const d = ENEMY_DEFS['throne-keeper'];
   it('one hit breaks him into bones; he drops his crown, one roll per player', () => {

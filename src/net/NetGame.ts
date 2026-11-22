@@ -542,6 +542,8 @@ export class NetGame implements CombatNet {
     // 'beaten' paid them his purse. Seated again is how every world starts: nothing to keep.)
     // (A guest asking for the fight changes nothing kept: the host answers with 'up'.)
     if (m.st === 'challenge') return;
+    // (Sir Bonesworth broken once has lost his crown for good: a late joiner hears that, never the fight. Review of v15.5.)
+    if (m.k === 'keeper' && (m.st === 'beaten' || m.st === 'lost' || this.wevs.get('keeper')?.st === 'lost')) { this.wevs.set('keeper', { st: 'lost', at: undefined, zone: m.zone, by }); return; }
     if ((m.k === 'lune' || m.k === 'keeper') && m.st !== 'up') { this.wevs.delete(m.k); return; }
     // (A memory won before someone joined reaches them quietly: a late joiner never sits through old flashbacks. v15)
     this.wevs.set(m.k, { st: m.k.startsWith('mem-') ? 'had' : m.st, at: m.at, zone: m.zone, by });

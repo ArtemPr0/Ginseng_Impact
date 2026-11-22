@@ -4,7 +4,7 @@ import { ENEMY_DEFS } from '../data/enemies';
 import { CASTLE_HALL, DREAM, DREAM_TERRACE, GRAVE_RING, GRAVEYARD, LAYOUT, LUNE_CASTLE } from '../data/world';
 import { VOICES } from '../data/voices';
 import type { Npc } from '../world/NPCs';
-import { ThroneKeeper } from '../world/ThroneKeeper';
+import { RISE, ThroneKeeper } from '../world/ThroneKeeper';
 import { Adventures, DREAM_SECONDS, type AdventureDeps } from './Adventures';
 import type { DialogueNode } from './Dialogue';
 import { Events } from './Events';
@@ -465,19 +465,24 @@ describe('a river boat for two (co-op, 2026-11-21)', () => {
 describe('Sir Bonesworth defends his throne (round 2 of the co-op playtest, 2026-11-21)', () => {
   const inHall = (c: { pos: Vector3 }) => c.pos.set(CASTLE_HALL.x, 0, CASTLE_HALL.z);
 
-  it('rises off the throne as a real enemy in front of it, once, and is a heap of bones when beaten, then sits again', () => {
+  it('rises off the throne (the rise plays first), then fights as a real enemy in front of it, once; a heap of bones when beaten, then sits again', () => {
     const { a, world, fight, boss, controller } = setup([]);
     inHall(controller);
-    world.crown.keeper.ask(false);
     a.challengeKeeper();
     a.challengeKeeper();
+    // (The playtest of 2026-11-22: he gets up "in a really cool way" before he is an enemy.)
+    expect(world.crown.keeper.state).toBe('rising');
+    expect(world.crown.rose).toHaveBeenCalled();
+    expect(fight.spawnBoss).not.toHaveBeenCalled();
+    world.crown.keeper.tick(RISE.len);
+    a.update(0.1);
+    a.update(0.1);
     expect(fight.spawnBoss).toHaveBeenCalledTimes(1);
     const [kind, x, z] = (fight.spawnBoss.mock.calls[0] as unknown) as [string, number, number];
     expect(kind).toBe('throne-keeper');
     expect(Math.hypot(x - world.crown.seat.x, z - world.crown.seat.z)).toBeLessThan(2);
     expect(world.crown.keeper.state).toBe('up');
     expect(world.crown.fighter).toBe(boss);
-    expect(world.crown.rose).toHaveBeenCalled();
     boss.alive = false;
     a.update(0.1);
     expect(world.crown.keeper.state).toBe('beaten');
@@ -487,10 +492,35 @@ describe('Sir Bonesworth defends his throne (round 2 of the co-op playtest, 2026
     expect(world.crown.fighter).toBeNull();
   });
 
+  it('the rise runs on its own clock, wherever the host is (review of v15.5: it ticked only inside the hall)', () => {
+    const { a, world, fight, controller } = setup([]);
+    inHall(controller);
+    a.challengeKeeper();
+    for (let t = 0; t < RISE.len + 0.3; t += 0.1) a.update(0.1);
+    expect(fight.spawnBoss).toHaveBeenCalledTimes(1);
+    expect(world.crown.keeper.state).toBe('up');
+  });
+
+  it('his crown once lost, he never rises again, and the host tells late joiners (review of v15.5)', () => {
+    const { a, world, fight, controller } = setup([]);
+    inHall(controller);
+    world.crown.keeper.loseCrown();
+    a.challengeKeeper();
+    expect(world.crown.keeper.state).toBe('seated');
+    expect(fight.spawnBoss).not.toHaveBeenCalled();
+    // A guest told by the host.
+    const g = setup([]);
+    g.a.guest = () => true;
+    g.a.worldEvent('keeper', 'lost', undefined, null);
+    expect(g.world.crown.keeper.crownLost).toBe(true);
+  });
+
   it('a fight everyone walked out of ends: he sits back down', () => {
     const { a, world, fight, controller } = setup([]);
     inHall(controller);
     a.challengeKeeper();
+    world.crown.keeper.tick(RISE.len);
+    a.update(0.1);
     controller.pos.set(0, 0, 0);
     a.update(0.1);
     expect(fight.despawn).toHaveBeenCalledTimes(1);
@@ -504,14 +534,16 @@ describe('Sir Bonesworth defends his throne (round 2 of the co-op playtest, 2026
     a.onWorldEvent = (k, st) => { sent.push(`${k} ${st}`); };
     a.guest = () => true;
     // (Asking moves nothing here until the host says he is up: a lost ask leaves the throne askable.)
-    world.crown.keeper.ask(false);
-    expect(world.crown.keeper.state).toBe('seated');
     a.challengeKeeper();
+    expect(world.crown.keeper.state).toBe('seated');
     expect(fight.spawnBoss).not.toHaveBeenCalled();
     expect(sent).toEqual(['keeper challenge']);
+    // The host's rise plays here too, then his word that the fight is on.
+    a.worldEvent('keeper', 'rise', undefined, null);
+    expect(world.crown.keeper.state).toBe('rising');
+    expect(world.crown.rose).toHaveBeenCalled();
     a.worldEvent('keeper', 'up', undefined, null);
     expect(world.crown.keeper.state).toBe('up');
-    expect(world.crown.rose).toHaveBeenCalled();
     // (His crown rides on the host's enemy as this screen has it.)
     a.update(0.1);
     expect(world.crown.fighter).toBe(boss);
@@ -522,13 +554,16 @@ describe('Sir Bonesworth defends his throne (round 2 of the co-op playtest, 2026
   });
 
   it('the host raises him for a guest\'s challenge and tells everyone', () => {
-    const { a, fight, controller } = setup([]);
+    const { a, world, fight, controller } = setup([]);
     inHall(controller);
     const sent: string[] = [];
     a.onWorldEvent = (k, st) => { sent.push(`${k} ${st}`); };
     a.guest = () => false;
     a.worldEvent('keeper', 'challenge', undefined, null);
+    expect(sent).toEqual(['keeper rise']);
+    world.crown.keeper.tick(RISE.len);
+    a.update(0.1);
     expect(fight.spawnBoss).toHaveBeenCalledTimes(1);
-    expect(sent).toEqual(['keeper up']);
+    expect(sent).toEqual(['keeper rise', 'keeper up']);
   });
 });

@@ -929,13 +929,16 @@ export class Enemy {
     const bob = this.def.hover > 0 ? Math.sin(this.time * 2.4) * Math.min(0.25, this.def.hover * 0.2) : 0;
     let under = this.world.heightAt(this.pos.x, this.pos.z, feet);
     if (!this.def.flying && under > feet + STEP_UP) under = this.floorUnder(this.pos.x, this.pos.z, feet);
-    const groundY = Math.max(under, this.def.floatAt ?? -Infinity);
+    const lurk = this.def.lurk ? lurkLevel(this.def, this.brain.state !== 'idle' || this.returning, under) : null;
+    const groundY = lurk ?? Math.max(under, this.def.floatAt ?? -Infinity);
     // A dive: a flyer's breath and charge are delivered low, at the hero's level, and then it climbs back.
     const move = this.currentAttack?.kind;
     if (this.def.flying && (move === 'breath' || move === 'charge') && (this.state === 'windup' || this.state === 'attack')) this.dive = 1.5;
     else this.dive = Math.max(0, this.dive - dt);
     const targetY = this.dive > 0 ? Math.max(groundY, this.heroY) + 3 : (flyAt ?? groundY) + this.def.hover + bob;
-    this.pos.y += (targetY - this.pos.y) * Math.min(1, dt * (this.dive > 0 ? 5 : this.def.flying ? 2 : 12));
+    // (A lurker glides up from the bed and sinks back slowly, as a crocodile does; on land it walks the ground.)
+    const rate = this.dive > 0 ? 5 : this.def.flying ? 2 : lurk !== null && under < (this.def.floatAt ?? -Infinity) ? 1.6 : 12;
+    this.pos.y += (targetY - this.pos.y) * Math.min(1, dt * rate);
   }
 
   /** Walks back to the spawn point, ignoring the player, healing as it goes. */
@@ -1896,4 +1899,14 @@ export function hitFlash(c: { r: number; g: number; b: number }): number {
   const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
   const t = Math.min(1, Math.max(0, (lum - 0.15) / 0.55));
   return 1.4 - t * t * (3 - 2 * t) * 1.05;
+}
+
+/**
+ * Where a lurker's feet go (`ENEMY_DEFS[*].lurk`): on the bottom (`under`) while calm; roused, up under the water line
+ * (`floatAt`) until only its top `eyes` metres are out; on dry land (the bottom above the water line) the ground.
+ */
+export function lurkLevel(def: EnemyDef, roused: boolean, under: number): number {
+  const water = def.floatAt ?? -Infinity;
+  if (!def.lurk || under >= water || !roused) return under;
+  return Math.max(under, water - (def.height - def.lurk.eyes));
 }

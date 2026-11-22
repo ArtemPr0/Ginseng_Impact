@@ -256,6 +256,22 @@ describe('co-op over the wire', () => {
     expect(late.wevs.sort()).toEqual(['1 croak out 4,1,5,0.5 galaxy', '2 crown hero']);
   });
 
+  it('a late joiner learns Sir Bonesworth has lost his crown, even after he sat back down (review of v15.5)', () => {
+    const { games, run, hub } = party(1);
+    games[0].worldEvent('keeper', 'rise');
+    games[0].worldEvent('keeper', 'up');
+    games[0].worldEvent('keeper', 'beaten');
+    games[0].worldEvent('keeper', 'seated');
+    run(400);
+    const now = () => hub.now;
+    const late = new FakeWorld(now, 0, 0);
+    const s = new Session({ transport: hub.connect('L', 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'Late', hero: 2, rank: 1 }, now });
+    const g = new NetGame(s, late);
+    s.onStart((info) => g.begin(info));
+    for (let t = 0; t < 2000; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of [...games, g]) x.update(1 / 60); }
+    expect(late.wevs).toContain('0 keeper lost');
+  });
+
   it('a late joiner gets the memories won before they came quietly, never as a flashback to sit through (v15)', () => {
     const { worlds, games, run, hub } = party(1);
     games[1].worldEvent('mem-crown', 'won');

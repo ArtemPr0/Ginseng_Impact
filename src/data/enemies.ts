@@ -1,6 +1,7 @@
 import { HALLS_HAUNTS } from './chests';
 import type { BrainParams } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
+import { RIVER } from '../world/Terrain';
 
 export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'throne-keeper' | 'koi' | 'pit-frog' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'sea-barrel' | 'necromancer' | 'grave-witch' | 'moonsnail';
 
@@ -58,6 +59,11 @@ export interface EnemyDef {
   stomp?: boolean;
   /** Wading: the feet never sink below this world height (stands in water with its body above it). */
   floatAt?: number;
+  /**
+   * Lies on the bottom of its water while calm and rises when it fights until only the top `eyes` metres of it are out
+   * (the crocodiles, the playtest of 2026-11-22: "at the bottom of the river, not at the top"). `floatAt` is the water line.
+   */
+  lurk?: { eyes: number };
   /** Sits at its spot (its spawn's yaw) until the player comes near, then gets up to fight; sits back down at home. */
   seated?: boolean;
   /** Falls apart into a heap of bones when it dies (instead of a death clip). */
@@ -406,7 +412,7 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     drops: [{ itemId: 'hollow-crown', chance: 1 }, { itemId: 'king-rib', chance: 1 }, { itemId: 'star-chart', chance: 1 }],
   },
   croc: {
-    kind: 'croc', name: 'Mire Crocodile', maxHp: 900, def: 45, atk: 95, speed: 4.2, element: 'tide', hover: 0, floatAt: 0.9 /* the river's water line (Terrain RIVER_LEVEL) */, bodyRadius: 1.2, height: 0.7, leash: 16,
+    kind: 'croc', name: 'Mire Crocodile', maxHp: 900, def: 45, atk: 95, speed: 4.2, element: 'tide', hover: 0, floatAt: 0.9 /* the river's water line (Terrain RIVER_LEVEL) */, lurk: { eyes: 0.2 }, bodyRadius: 1.2, height: 0.7, leash: 16,
     brain: { aggroRange: 10, attackRange: 3.6, windup: 0.5, recover: 1.0, attackCooldown: 0.6 }, respawn: 60, shards: [8, 14], drops: [{ itemId: 'croc-hide', chance: 0.6 }],
   },
   // Decorative flyers you can shoot: they circle their pools and never fight back.
@@ -456,6 +462,23 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     brain: { aggroRange: 0, attackRange: 0, windup: 0.5, recover: 0.5, attackCooldown: 1 }, respawn: 50, shards: [2, 4],
   },
 };
+
+/** A stretch of the great river around (x, z), `half` metres each way along its line: a croc's cruise. */
+function reach(x: number, z: number, half = 6): Array<readonly [number, number]> {
+  let best: { d: number; a: readonly [number, number]; b: readonly [number, number] } = { d: Infinity, a: [x, z], b: [x, z] };
+  for (let i = 0; i < RIVER.length - 1; i++) {
+    const [ax, az] = RIVER[i];
+    const [bx, bz] = RIVER[i + 1];
+    const l = Math.hypot(bx - ax, bz - az);
+    const ux = (bx - ax) / l, uz = (bz - az) / l;
+    const t = Math.max(0, Math.min(l, (x - ax) * ux + (z - az) * uz));
+    const d = Math.hypot(x - (ax + ux * t), z - (az + uz * t));
+    // (Kept on its own reach of the line, so a bend never sends it up the bank.)
+    const t0 = Math.max(0, t - half), t1 = Math.min(l, t + half);
+    if (d < best.d) best = { d, a: [ax + ux * t0, az + uz * t0], b: [ax + ux * t1, az + uz * t1] };
+  }
+  return [best.a, best.b];
+}
 
 /** A closed circle of waypoints for a flyer that drifts around a pool. */
 function ring(cx: number, cz: number, r: number, n = 8): Array<readonly [number, number]> {
@@ -516,9 +539,9 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   { kind: 'beast', x: -61, z: -112 }, { kind: 'beast', x: -65, z: -115 }, // (on the gorge floor below the gorge-head hoard; the head's step and the west wall are cliffs)
   // Crocodiles in the river itself, on its channel's centre line from the spring pool down the east reach, swimming at
   // the water line (the playtest of 2026-11-21: two lay in the Marsh Sovereign's mud, the rest on the banks).
-  { kind: 'croc', x: 99.5, z: 12.3, exact: true }, { kind: 'croc', x: 94, z: 10.8, exact: true },   // the spring pool
-  { kind: 'croc', x: 87, z: 9, exact: true }, { kind: 'croc', x: 69, z: 5.5, exact: true },
-  { kind: 'croc', x: 59, z: 4.7, exact: true }, { kind: 'croc', x: 44, z: 5.5, exact: true }, { kind: 'croc', x: 34, z: 8, exact: true },
+  { kind: 'croc', x: 99.5, z: 12.3, exact: true, patrol: reach(99.5, 12.3) }, { kind: 'croc', x: 94, z: 10.8, exact: true, patrol: reach(94, 10.8) },   // the spring pool
+  { kind: 'croc', x: 87, z: 9, exact: true, patrol: reach(87, 9) }, { kind: 'croc', x: 69, z: 5.5, exact: true, patrol: reach(69, 5.5) },
+  { kind: 'croc', x: 59, z: 4.7, exact: true, patrol: reach(59, 4.7) }, { kind: 'croc', x: 44, z: 5.5, exact: true, patrol: reach(44, 5.5) }, { kind: 'croc', x: 34, z: 8, exact: true, patrol: reach(34, 8) },
   // Round 9: the archway shades in the dead wood and on the gorge's east rim, the brazier hermits in the kingdom, the
   // vale's knights on its street's far side.
   { kind: 'archway-shade', x: 20, z: -92 }, { kind: 'archway-shade', x: -50, z: -118 },

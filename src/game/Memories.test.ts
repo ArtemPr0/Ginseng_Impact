@@ -94,3 +94,23 @@ describe('a memory boss\'s shard drop', () => {
     expect(mem.shardDrop(boss, [])).toBeNull();
   });
 });
+
+// The playtest of 2026-11-22: in "The Crown" the crown was "too big and doesn't sit on top of his head" (0.6 m tall,
+// hung 2.25 m up over the throne). It is head-sized now and rides Sir Aldric's head.
+describe('the crown in the flashbacks sits on Sir Aldric\'s head', async () => {
+  const { MEMORIES, FINALE } = await import('../data/memories');
+  const { CROWN_HEIGHT } = await import('../world/Crown');
+  const scenes = [MEMORIES.find((m) => m.id === 'crown')!.actors, FINALE.actors];
+  it.each(scenes.map((a, i) => [i, a] as const))('scene %i: head-sized, on the knight', (_i, actors) => {
+    const crown = actors.find((a) => a.model === 'giant-crown')!;
+    expect(crown.height).toBeCloseTo(CROWN_HEIGHT, 3);
+    expect(CROWN_HEIGHT).toBeLessThan(0.25);
+    expect(crown.onHead).toBeDefined();
+    expect(actors[crown.onHead!].model).toBe('knight');
+  });
+  it.each(scenes.map((a, i) => [i, a] as const))('scene %i: Aldric stands before the throne, not inside it', (_i, actors) => {
+    const throne = actors.find((a) => a.model === 'stone-throne')!;
+    const knight = actors.find((a) => a.model === 'knight')!;
+    expect(Math.hypot(knight.x - throne.x, knight.z - throne.z)).toBeGreaterThan(1.1);
+  });
+});

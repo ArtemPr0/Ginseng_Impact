@@ -5,48 +5,45 @@ import { ThroneKeeper, TAKE_IT } from './ThroneKeeper';
 // co-op playtest): asked for the throne he rises and defends it ("You're gonna have to take it from me."), one hit
 // breaks him into bones and his crown drops as a real item, worn on the head.
 describe('Sir Bonesworth, keeper of the throne', () => {
+  const ask = (k: ThroneKeeper, owns: boolean) => { let fought = false; const n = k.talk(owns, () => { fought = true; }); n.choices.find((c) => /crown/i.test(c.label))?.run?.(); return fought; };
   it('rises to defend it the first time you ask, with his line', () => {
     const k = new ThroneKeeper();
     expect(k.state).toBe('seated');
-    expect(k.prompt(false)).toMatch(/ask/i);
-    const r = k.ask(false);
-    expect(r.fight).toBe(true);
-    expect(r.line).toBe(TAKE_IT);
     expect(TAKE_IT).toBe("You're gonna have to take it from me.");
+    expect(ask(k, false)).toBe(true);
     // (Asking is only asking: he rises when the fight is raised, by this game or the host's; review of v14.3.)
     expect(k.state).toBe('seated');
     k.rise();
-    expect(k.state).toBe('up');
+    expect(k.state).toBe('rising');
     // (Already up: asking again starts nothing.)
-    expect(k.ask(false).fight).toBe(false);
+    expect(ask(k, false)).toBe(false);
   });
 
-  it('wears his crown on his skull only while seated and you do not have it', () => {
+  it('wears his crown on his skull only while seated (or rising) and you do not have it', () => {
     const k = new ThroneKeeper();
     expect(k.skullCrown(false)).toBe(true);
     expect(k.skullCrown(true)).toBe(false);
     k.rise();
+    k.fight();
     expect(k.skullCrown(false)).toBe(false);
   });
 
   it('broken into bones, then back on his throne; with his crown in your bag he will not fight again', () => {
     const k = new ThroneKeeper();
-    k.ask(false);
+    k.rise(); k.fight();
     k.beaten();
     expect(k.state).toBe('beaten');
     k.seated();
     expect(k.state).toBe('seated');
-    const r = k.ask(true);
-    expect(r.fight).toBe(false);
-    expect(r.line.length).toBeGreaterThan(0);
+    expect(ask(k, true)).toBe(false);
   });
 
   it('a fight left unfinished: he sits back down with his crown and can be asked again', () => {
     const k = new ThroneKeeper();
-    k.ask(false);
+    k.rise(); k.fight();
     k.seated();
     expect(k.skullCrown(false)).toBe(true);
-    expect(k.ask(false).fight).toBe(true);
+    expect(ask(k, false)).toBe(true);
   });
 
   it('only a hero wearing his crown may sit, and the throne answers every sitting', () => {
@@ -58,11 +55,9 @@ describe('Sir Bonesworth, keeper of the throne', () => {
     expect(a.line).not.toBe(b.line);
   });
 
-  it('keeps every line short enough to read at a glance', () => {
+  it('keeps every throne line short enough to read at a glance', () => {
     const k = new ThroneKeeper();
-    const lines = [k.ask(false).line, k.sit(false).line, k.sit(true).line];
-    k.seated();
-    lines.push(k.ask(true).line);
+    const lines = [TAKE_IT, k.sit(false).line, k.sit(true).line];
     for (const l of lines) expect(l.length).toBeLessThanOrEqual(80);
   });
 });
@@ -75,5 +70,87 @@ describe('his seat is free for the crowned (review of v14.3, 2026-11-21: the her
     const s = keeperSpot(seat, floor, true);
     expect(Math.hypot(s.x - seat.x, s.z - seat.z)).toBeGreaterThan(2);
     expect(s.y).toBe(floor);
+  });
+});
+
+// The playtest of 2026-11-22: F opens a conversation (talk, or ask for his crown); asked for it he says "You'll have to
+// take it from me" and stands up "in a really cool way, as if he's really dangerous"; with his crown gone he sits
+// without it, sad and slumped, and says something like "you already got my hat, what else do you want".
+describe('a word with Sir Bonesworth (the playtest of 2026-11-22)', () => {
+  const labels = (n: { choices: { label: string }[] }) => n.choices.map((c) => c.label);
+  it('F talks to him: chat, or ask for his crown, which he answers by rising to fight', async () => {
+    const { ThroneKeeper: K } = await import('./ThroneKeeper');
+    const k = new K();
+    expect(k.prompt(false)).toMatch(/talk/i);
+    let fought = 0;
+    const n = k.talk(false, () => { fought++; });
+    expect(labels(n).some((l) => /crown/i.test(l))).toBe(true);
+    // Small talk goes on to a line of his and never starts a fight.
+    const chat = n.choices.find((c) => !/crown/i.test(c.label) && c.run)!;
+    const next = chat.run!();
+    expect(typeof next).toBe('object');
+    expect(fought).toBe(0);
+    // Asking for the crown: the talk closes and he gets up.
+    const ask = n.choices.find((c) => /crown/i.test(c.label))!;
+    expect(ask.run!()).toBe('close');
+    expect(fought).toBe(1);
+  });
+  it('with his crown gone he has none to lose: a sad, funny line about his hat and no fight', async () => {
+    const { ThroneKeeper: K } = await import('./ThroneKeeper');
+    const k = new K();
+    let fought = 0;
+    const n = k.talk(true, () => { fought++; });
+    expect(n.line).toMatch(/hat/i);
+    for (const c of n.choices) { const s = c.run?.(); if (s && typeof s === 'object') for (const d of s.choices) d.run?.(); }
+    expect(fought).toBe(0);
+    expect(k.sad(true)).toBe(true);
+    expect(k.sad(false)).toBe(false);
+  });
+  it('every line of his fits the dialogue box (100 characters)', async () => {
+    const { ThroneKeeper: K } = await import('./ThroneKeeper');
+    const seen: string[] = [];
+    const walk = (n: { line: string; choices: { label: string; run?: () => unknown }[] }, depth = 0) => {
+      seen.push(n.line);
+      if (depth > 3) return;
+      for (const c of n.choices) { seen.push(c.label); const s = c.run?.(); if (s && typeof s === 'object') walk(s as never, depth + 1); }
+    };
+    for (let i = 0; i < 6; i++) { const r = i / 6; walk(new K().talk(false, () => {}, () => r)); walk(new K().talk(true, () => {}, () => r)); }
+    for (const l of seen) expect(l.length, l).toBeLessThanOrEqual(100);
+  });
+  it('rising takes a moment: crown still on his skull, then up to fight', async () => {
+    const { ThroneKeeper: K, RISE } = await import('./ThroneKeeper');
+    const k = new K();
+    k.rise();
+    expect(k.state).toBe('rising');
+    expect(k.skullCrown(false)).toBe(true);
+    k.tick(RISE.len * 0.5);
+    expect(k.risen).toBe(false);
+    k.tick(RISE.len);
+    expect(k.risen).toBe(true);
+    k.fight();
+    expect(k.state).toBe('up');
+    expect(k.skullCrown(false)).toBe(false);
+  });
+  it('the rise: his eyes light first, he stands on the beat, cracks his neck, then lunges off the throne', async () => {
+    const { risePose, RISE } = await import('./ThroneKeeper');
+    const a = risePose(0.2), b = risePose(RISE.stand[0] + 0.5), c = risePose(RISE.stand[1] + 0.05), d = risePose(RISE.len);
+    expect(a.eyes).toBeGreaterThan(0);
+    expect(a.stand).toBe(0);
+    expect(b.stand).toBeGreaterThan(0);
+    expect(b.stand).toBeLessThan(1);
+    expect(c.stand).toBe(1);
+    expect(Math.abs(c.neck)).toBeGreaterThan(0);
+    expect(d.forward).toBeGreaterThan(0.5);
+    expect(d.eyes).toBe(1);
+    for (let t = 0; t <= RISE.len; t += 0.05) { const p = risePose(t); expect(p.stand).toBeGreaterThanOrEqual(0); expect(p.lift).toBeGreaterThanOrEqual(0); }
+  });
+});
+
+describe('beaten, his crown is on the floor, not on his skull (the playtest of 2026-11-22)', () => {
+  it('pulled back together before anyone picks it up, he sits crownless and sad', () => {
+    const k = new ThroneKeeper();
+    k.rise(); k.fight(); k.beaten(); k.seated();
+    expect(k.skullCrown(false)).toBe(false);
+    expect(k.sad(false)).toBe(true);
   });
 });
