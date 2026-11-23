@@ -180,3 +180,43 @@ describe('Audio memory (decoded audio is big: a minute of mono is ~11 MB)', () =
     expect(n()).toBe(2);
   });
 });
+
+describe('Audio.setListener on Firefox (2026-11-23: its listener has no positionX, and the game stopped on the title)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); FakeContext.reset(); });
+  it('places the ears with setPosition / setOrientation when the listener has no AudioParams', () => {
+    const calls: number[][] = [];
+    class FirefoxContext extends FakeContext {
+      listener = { setPosition: (...v: number[]) => calls.push(['p', ...v] as never), setOrientation: (...v: number[]) => calls.push(['o', ...v] as never) };
+    }
+    vi.stubGlobal('window', { AudioContext: FirefoxContext, setTimeout: globalThis.setTimeout.bind(globalThis) });
+    const a = new Audio();
+    a.unlock();
+    expect(() => a.setListener(1, 2, 3, 0)).not.toThrow();
+    expect(calls[0]).toEqual(['p', 1, 2, 3]);
+    expect(calls[1].slice(1).map((v) => Math.round(v * 1000) / 1000)).toEqual([-0, 0, -1, 0, 1, 0]);
+  });
+
+  it('sets the AudioParams where the listener has them (Chrome, Safari), never setPosition', () => {
+    const p = () => ({ value: 0 });
+    const listener = { positionX: p(), positionY: p(), positionZ: p(), forwardX: p(), forwardY: p(), forwardZ: p(), upX: p(), upY: p(), upZ: p(), setPosition: vi.fn(), setOrientation: vi.fn() };
+    class ChromeContext extends FakeContext { listener = listener; }
+    vi.stubGlobal('window', { AudioContext: ChromeContext, setTimeout: globalThis.setTimeout.bind(globalThis) });
+    const a = new Audio();
+    a.unlock();
+    a.setListener(4, 5, 6, Math.PI / 2);
+    expect([listener.positionX.value, listener.positionY.value, listener.positionZ.value]).toEqual([4, 5, 6]);
+    expect(Math.round(listener.forwardX.value)).toBe(-1);
+    expect(listener.upY.value).toBe(1);
+    expect(listener.setPosition).not.toHaveBeenCalled();
+  });
+
+  it('skips a frame whose camera is not a number (a glitch must not throw every frame)', () => {
+    const listener = { setPosition: vi.fn((...v: number[]) => { if (!v.every(Number.isFinite)) throw new TypeError('non-finite'); }), setOrientation: vi.fn() };
+    class FirefoxContext extends FakeContext { listener = listener; }
+    vi.stubGlobal('window', { AudioContext: FirefoxContext, setTimeout: globalThis.setTimeout.bind(globalThis) });
+    const a = new Audio();
+    a.unlock();
+    expect(() => a.setListener(Number.NaN, 0, 0, 0)).not.toThrow();
+    expect(() => a.setListener(0, 0, 0, Infinity)).not.toThrow();
+  });
+});

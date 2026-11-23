@@ -790,7 +790,15 @@ export class Audio {
 
   /** Updates the HRTF listener (call each frame from the camera or hero). */
   setListener(x: number, y: number, z: number, yaw = 0): void {
-    if (!this.listener) return;
+    // (A camera glitch, NaN or Infinity, skips a frame: the listener's setters throw on them.)
+    if (!this.listener || !Number.isFinite(x + y + z + yaw)) return;
+    // (Firefox's listener has no AudioParams, only the older setPosition / setOrientation: setting positionX there
+    // threw every frame and stopped the game on its title screen, 2026-11-23.)
+    if (!this.listener.positionX) {
+      this.listener.setPosition(x, y, z);
+      this.listener.setOrientation(-Math.sin(yaw), 0, -Math.cos(yaw), 0, 1, 0);
+      return;
+    }
     this.listener.positionX.value = x;
     this.listener.positionY.value = y;
     this.listener.positionZ.value = z;
