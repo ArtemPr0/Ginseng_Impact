@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Game } from './Game';
+import { FIXED_DT, Game } from './Game';
 
 /** A game whose frames are driven by hand: `step(ms)` runs one frame that many milliseconds after the last. */
 function harness() {
@@ -87,5 +87,80 @@ describe('the background ticker (review 2026-11-22: a Blob URL leaked per sessio
     expect(made.length).toBe(3);
     expect(revoked).toEqual(made);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('a frame that throws (2026-11-23: a friend\'s laptop sat on a black title screen, the lobby an empty box)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+  const loop = () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { frames.push(f); return frames.length; });
+    vi.stubGlobal('document', { addEventListener: () => undefined, hidden: false });
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    const g = new Game();
+    const errors: unknown[] = [];
+    g.onError = (e) => errors.push(e);
+    return { g, frames, errors };
+  };
+
+  it('keeps the loop going, runs the other systems (update and render), and reports the error once', () => {
+    const { g, frames, errors } = loop();
+    let rendered = 0, updated = 0;
+    g.add({ update: () => { throw new Error('boom up'); }, render: () => { throw new Error('boom'); } });
+    g.add({ update: () => { updated++; }, render: () => { rendered++; } });
+    g.start();
+    for (let i = 1; i <= 3; i++) frames.at(-1)!(i * 20);
+    expect(frames.length).toBe(4);
+    expect(rendered).toBe(3);
+    expect(updated).toBeGreaterThanOrEqual(2); // (the first frame only sets the clock)
+    expect(errors).toHaveLength(2);
+    expect(g.faulted).toBe(true);
+  });
+
+  it('a drawing error leaves the world sound (autosave goes on); an update error does not', () => {
+    const { g, frames } = loop();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    g.add({ render: () => { throw new Error('draw'); } });
+    g.start();
+    frames.at(-1)!(20);
+    expect(g.faulted).toBe(false);
+  });
+
+  it('a hidden host tab ticks on past a throw, and drains its time', () => {
+    const { g } = loop();
+    let after = 0;
+    g.add({ update: () => { throw new Error('boom'); } });
+    g.add({ update: () => { after++; } });
+    g.tick(0.5);
+    expect(after).toBe(30);
+    g.advance(0.5);
+    expect(after).toBe(60);
+  });
+
+  it('logs a repeating error again now and then, and stops telling new kinds after many', () => {
+    const { g, errors } = loop();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let n = 0;
+    g.add({ update: () => { throw new Error('same'); } });
+    g.tick(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    vi.mocked(performance.now).mockReturnValue(11_000);
+    g.tick(0.1);
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(errors).toHaveLength(1);
+    const h = new Game(); const told: unknown[] = []; h.onError = (e) => told.push(e);
+    h.add({ update: () => { throw new RangeError('index ' + n++); } });
+    h.tick(1); h.tick(1); h.tick(1);
+    expect(told.length).toBeLessThanOrEqual(20);
+    log.mockRestore();
+  });
+
+  it('names thrown objects by their contents, not [object Object]', () => {
+    const { g, errors } = loop();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    g.add({ update: () => { throw { code: 'x' }; } });
+    g.add({ update: () => { throw { type: 'y' }; } });
+    g.tick(FIXED_DT);
+    expect(errors).toHaveLength(2);
   });
 });

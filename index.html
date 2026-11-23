@@ -12,6 +12,45 @@
   </head>
   <body>
     <canvas id="game"></canvas>
+    <!-- (Anything that breaks says so on screen, for a screenshot: a friend's laptop showed a black title screen and an
+         empty lobby, and nobody could see why. 2026-11-23) -->
+    <script>
+      (function () {
+        var shown = {}, count = 0, box = null, list = null;
+        function name(err, msg) {
+          if (err && err.name) return err.name + ': ' + err.message;
+          var v = err !== undefined && err !== null ? err : msg;
+          if (v && typeof v === 'object') { try { return JSON.stringify(v); } catch (e) { /* circular */ } }
+          return String(v);
+        }
+        function show(err, msg) {
+          var text = name(err, msg);
+          // (Not breakage: a browser refusing sound before a click, a cancelled load, a resize notice.)
+          if (/NotAllowedError|AbortError|ResizeObserver loop/.test(text)) return;
+          if (shown[text] || count >= 8) return;
+          shown[text] = 1; count++;
+          var at = err && err.stack ? String(err.stack).split('\n').filter(function (l) { return /:\d+:\d+/.test(l); })[0] || '' : '';
+          if (!box) {
+            box = document.createElement('div');
+            box.id = 'crash';
+            // (Clicks go through it to the game, but for its close button.)
+            box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;padding:10px 34px 10px 14px;font:12px/1.45 Inter,system-ui,sans-serif;color:#ffd6d6;background:rgba(40,6,18,.94);border:1px solid #ff6a8a;border-radius:3px;white-space:pre-wrap;word-break:break-word;pointer-events:none;max-height:40vh;overflow:hidden';
+            var close = document.createElement('button');
+            close.textContent = '\u00d7';
+            close.title = 'Close';
+            close.style.cssText = 'position:absolute;top:4px;right:6px;pointer-events:auto;cursor:pointer;background:none;border:0;color:#ffd6d6;font:18px/1 sans-serif';
+            close.onclick = function () { box.style.display = 'none'; };
+            list = document.createElement('div');
+            list.textContent = 'Something went wrong. A screenshot of this box helps fix it.\n' + navigator.userAgent;
+            box.appendChild(close); box.appendChild(list);
+            document.body.appendChild(box);
+          }
+          list.textContent += '\n\n' + text + (at ? '\n' + at.trim() : '');
+        }
+        window.addEventListener('error', function (e) { show(e.error, e.message); });
+        window.addEventListener('unhandledrejection', function (e) { show(e.reason, e.reason); });
+      })();
+    </script>
     <div id="hud"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
