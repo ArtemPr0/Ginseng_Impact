@@ -9,6 +9,17 @@ export interface System {
 
 export const FIXED_DT = 1 / 60;
 const MAX_FRAME = 0.1;
+/** A repeating error is logged again after this long (ms). */
+const LOG_AGAIN = 10_000;
+/** Kinds of error told on screen at most (then only the count of repeats grows). */
+const MAX_KINDS = 12;
+
+/** What an error is called: its name and message; a thrown object by its contents. */
+export function errorKey(e: unknown): string {
+  if (e instanceof Error) return `${e.name}: ${e.message}`;
+  if (e && typeof e === 'object') { try { return JSON.stringify(e); } catch { /* circular */ } }
+  return String(e);
+}
 
 /** Fixed-timestep loop with variable-rate rendering. Pauses when the tab is hidden. */
 export class Game {
@@ -33,7 +44,10 @@ export class Game {
    * loop for good, a black title screen and an empty lobby on a friend's laptop (2026-11-23).
    */
   onError: ((e: unknown) => void) | null = null;
-  private readonly told = new Set<string>();
+  /** True once a system's update has thrown: the world may be half-updated, so main.ts stops autosaving it. */
+  faulted = false;
+  /** Each kind of error: when it was last logged (it is logged again every LOG_AGAIN ms while it repeats). */
+  private readonly told = new Map<string, number>();
   private ticker: Worker | null = null;
 
   add(system: System): this {
@@ -54,14 +68,14 @@ export class Game {
   /** Synchronously runs fixed updates for `seconds` of simulated time (tests and scripted checks). */
   advance(seconds: number): void {
     const steps = Math.round(seconds / FIXED_DT);
-    for (let i = 0; i < steps; i++) for (const s of this.systems) s.update?.(FIXED_DT);
+    for (let i = 0; i < steps; i++) for (const s of this.systems) try { s.update?.(FIXED_DT); } catch (e) { this.faulted = true; this.report(e); }
   }
 
   /** Runs `seconds` of the world without drawing it (a hidden host tab): at most a second at once. */
   tick(seconds: number): void {
     this.accumulator += Math.min(1, Math.max(0, seconds));
     while (this.accumulator >= FIXED_DT - 1e-9) {
-      for (const s of this.systems) s.update?.(FIXED_DT);
+      for (const s of this.systems) try { s.update?.(FIXED_DT); } catch (e) { this.faulted = true; this.report(e); }
       this.accumulator -= FIXED_DT;
     }
   }
@@ -88,9 +102,17 @@ export class Game {
   }
 
   private report(e: unknown): void {
-    const key = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-    if (this.told.has(key)) return;
-    this.told.add(key);
+    const key = errorKey(e);
+    const now = performance.now();
+    const last = this.told.get(key);
+    if (last !== undefined) {
+      // (Still happening: said again now and then, so a check started later still sees it.)
+      if (now - last >= LOG_AGAIN) { this.told.set(key, now); console.error(e); }
+      return;
+    }
+    // (An error whose text changes each time, an index, an id: told up to a point, then only logged.)
+    if (this.told.size >= MAX_KINDS) return;
+    this.told.set(key, now);
     console.error(e);
     this.onError?.(e);
   }
@@ -111,7 +133,7 @@ export class Game {
       if (this.hitStop > 0) this.hitStop -= frameDt;
       this.accumulator += dt;
       while (this.accumulator >= FIXED_DT) {
-        for (const s of this.systems) try { s.update?.(FIXED_DT); } catch (e) { this.report(e); }
+        for (const s of this.systems) try { s.update?.(FIXED_DT); } catch (e) { this.faulted = true; this.report(e); }
         this.accumulator -= FIXED_DT;
       }
     }

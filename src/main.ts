@@ -96,7 +96,10 @@ import { ARENA_ONLY_ZONES } from './data/arenas';
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const game = new Game();
 // (An error in one frame no longer stops the game; the on-screen box in index.html shows what it was. 2026-11-23)
-game.onError = (e) => window.dispatchEvent(new ErrorEvent('error', { error: e, message: String(e) }));
+game.onError = (e) => {
+  window.dispatchEvent(new ErrorEvent('error', { error: e, message: String(e) }));
+  if (game.faulted) window.dispatchEvent(new ErrorEvent('error', { message: 'Autosave is paused until you reload the page, so this moment is not saved broken.' }));
+};
 /** The game's event bus: what happens is announced here (for the NPC minds, the world state and the save). */
 const events = new Events();
 const renderer = new Renderer(canvas);
@@ -1293,7 +1296,11 @@ adventures.guest = () => !!mp?.coopGuest;
 }
 game
   .add({
-    update(dt) {
+    // (The keys pressed this step are cleared even when something in it throws: the loop now carries on past an error,
+    // and an uncleared press would fire every step after. Review of 2026-11-23.)
+    update(dt) { try { step(dt); } finally { input.endStep(); } },
+  });
+function step(dt: number): void {
       // (A flashback playing: the hero stands, deaf to the keys, till it is over.)
       const live = input.locked && !flashbacks.active;
       // (A session begins: the memories this player brings go to everyone, quietly; the host keeps them for late joiners.
@@ -1373,7 +1380,8 @@ game
       shopClock += dt;
       if (shopClock >= 600) { shopClock = 0; shopLeft.clear(); }
       hoardGlints.update(dt);
-      if (resumed) save.tick(dt, snapshot);
+      // (Not after an error: the world may be half-updated, and a save would keep it broken.)
+      if (resumed && !game.faulted) save.tick(dt, snapshot);
       if (live) { const z = placeZone(), d = placeDistrict(z); audio.score.zone(z, d); ambience.zone(d === 'frost' ? 'frost' : z, dt); }
       controller.speedScale = (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK * (fungus.walking ? FUNGUS.run : 1);
       // Co-op: a friend's driving moves this carriage; both on the reins at once, the lower slot drives.
@@ -1487,8 +1495,9 @@ game
         if (live && mp.net && input.justPressed('KeyZ')) mp.net.ping(spellAim(60).at, 'go');
         mp.update(dt, { locked: live, reviveHeld: input.isDown(REVIVE_KEY), tabHeld: input.isDown('Tab'), enter: input.justPressed('Enter'), join: input.justPressed('KeyH'), next: input.justPressed('Space') && combat.isDown });
       }
-      input.endStep();
-    },
+}
+game
+  .add({
     render(alpha, dt) {
       // In a boat the river carries you even while a conversation pauses the game.
       adventures.pinToBoat();
