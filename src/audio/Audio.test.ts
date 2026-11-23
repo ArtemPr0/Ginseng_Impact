@@ -180,3 +180,19 @@ describe('Audio memory (decoded audio is big: a minute of mono is ~11 MB)', () =
     expect(n()).toBe(2);
   });
 });
+
+describe('Audio.setListener on Firefox (2026-11-23: its listener has no positionX, and the game stopped on the title)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); FakeContext.reset(); });
+  it('places the ears with setPosition / setOrientation when the listener has no AudioParams', () => {
+    const calls: number[][] = [];
+    class FirefoxContext extends FakeContext {
+      listener = { setPosition: (...v: number[]) => calls.push(['p', ...v] as never), setOrientation: (...v: number[]) => calls.push(['o', ...v] as never) };
+    }
+    vi.stubGlobal('window', { AudioContext: FirefoxContext, setTimeout: globalThis.setTimeout.bind(globalThis) });
+    const a = new Audio();
+    a.unlock();
+    expect(() => a.setListener(1, 2, 3, 0)).not.toThrow();
+    expect(calls[0]).toEqual(['p', 1, 2, 3]);
+    expect(calls[1].slice(1).map((v) => Math.round(v * 1000) / 1000)).toEqual([-0, 0, -1, 0, 1, 0]);
+  });
+});
