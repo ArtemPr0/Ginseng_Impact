@@ -95,6 +95,8 @@ import { ARENA_ONLY_ZONES } from './data/arenas';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const game = new Game();
+// (An error in one frame no longer stops the game; the on-screen box in index.html shows what it was. 2026-11-23)
+game.onError = (e) => window.dispatchEvent(new ErrorEvent('error', { error: e, message: String(e) }));
 /** The game's event bus: what happens is announced here (for the NPC minds, the world state and the save). */
 const events = new Events();
 const renderer = new Renderer(canvas);

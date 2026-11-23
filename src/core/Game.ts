@@ -28,6 +28,12 @@ export class Game {
    * slow motion are only how this screen draws it), and a hidden tab keeps it going on a background timer.
    */
   online = false;
+  /**
+   * Told of an error a system threw (once per kind of error): the loop carries on past it. One throw used to end the
+   * loop for good, a black title screen and an empty lobby on a friend's laptop (2026-11-23).
+   */
+  onError: ((e: unknown) => void) | null = null;
+  private readonly told = new Set<string>();
   private ticker: Worker | null = null;
 
   add(system: System): this {
@@ -81,6 +87,14 @@ export class Game {
     };
   }
 
+  private report(e: unknown): void {
+    const key = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    if (this.told.has(key)) return;
+    this.told.add(key);
+    console.error(e);
+    this.onError?.(e);
+  }
+
   private frame = (now: number): void => {
     if (!this.running) return;
     if (this.last === 0) this.last = now;
@@ -97,12 +111,12 @@ export class Game {
       if (this.hitStop > 0) this.hitStop -= frameDt;
       this.accumulator += dt;
       while (this.accumulator >= FIXED_DT) {
-        for (const s of this.systems) s.update?.(FIXED_DT);
+        for (const s of this.systems) try { s.update?.(FIXED_DT); } catch (e) { this.report(e); }
         this.accumulator -= FIXED_DT;
       }
     }
     const alpha = this.accumulator / FIXED_DT;
-    for (const s of this.systems) s.render?.(alpha, dt);
+    for (const s of this.systems) try { s.render?.(alpha, dt); } catch (e) { this.report(e); }
     requestAnimationFrame(this.frame);
   };
 }

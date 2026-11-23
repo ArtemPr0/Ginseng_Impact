@@ -89,3 +89,23 @@ describe('the background ticker (review 2026-11-22: a Blob URL leaked per sessio
     vi.unstubAllGlobals();
   });
 });
+
+describe('a frame that throws (2026-11-23: a friend\'s laptop sat on a black title screen, the lobby an empty box)', () => {
+  it('keeps the loop going, runs the other systems, and reports the error once', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { frames.push(f); return frames.length; });
+    vi.stubGlobal('document', { addEventListener: () => undefined, hidden: false });
+    const g = new Game();
+    const errors: unknown[] = [];
+    g.onError = (e) => errors.push(e);
+    let after = 0;
+    g.add({ render: () => { throw new Error('boom'); } });
+    g.add({ render: () => { after++; } });
+    g.start();
+    for (let i = 1; i <= 3; i++) frames.at(-1)!(i * 16);
+    expect(frames.length).toBe(4);
+    expect(after).toBe(3);
+    expect(errors).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+});

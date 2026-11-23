@@ -12,6 +12,30 @@
   </head>
   <body>
     <canvas id="game"></canvas>
+    <!-- (Anything that breaks says so on screen, for a screenshot: a friend's laptop showed a black title screen and an
+         empty lobby, and nobody could see why. 2026-11-23) -->
+    <script>
+      (function () {
+        var shown = {}, box = null;
+        function show(err, msg) {
+          var text = err && err.name ? err.name + ': ' + err.message : String(msg || err);
+          // (Not breakage: a browser refusing sound before a click, a cancelled load, a resize notice.)
+          if (/NotAllowedError|AbortError|ResizeObserver loop/.test(text)) return;
+          if (shown[text]) return; shown[text] = 1;
+          var at = err && err.stack ? String(err.stack).split('\n').filter(function (l) { return /:\d+:\d+/.test(l); })[0] || '' : '';
+          if (!box) {
+            box = document.createElement('div');
+            box.id = 'crash';
+            box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;padding:10px 14px;font:12px/1.45 Inter,system-ui,sans-serif;color:#ffd6d6;background:rgba(40,6,18,.94);border:1px solid #ff6a8a;border-radius:3px;white-space:pre-wrap;word-break:break-word;pointer-events:auto;max-height:40vh;overflow:auto';
+            box.textContent = 'Something went wrong. A screenshot of this box helps fix it.\n' + navigator.userAgent;
+            document.body.appendChild(box);
+          }
+          box.textContent += '\n\n' + text + (at ? '\n' + at.trim() : '');
+        }
+        window.addEventListener('error', function (e) { show(e.error, e.message); });
+        window.addEventListener('unhandledrejection', function (e) { show(e.reason, e.reason); });
+      })();
+    </script>
     <div id="hud"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
