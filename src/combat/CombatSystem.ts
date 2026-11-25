@@ -30,6 +30,7 @@ import type { Hud } from '../ui/Hud';
 import { glowSprite } from '../render/Glow';
 import { bossFirstSight, DOWN_HOLD, downHold, groveMend, CastCharge, fightHere, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
 import { ELEMENT_COLOR, REACTIONS, applyElement, type Element, type ReactionId } from './Elements';
+import { BossRoster } from './BossRoster';
 import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type Mark } from './Enemy';
 import { AttackTokens } from './EnemyBrain';
 import {
@@ -617,6 +618,10 @@ export class CombatSystem {
   /** An angry boss fights this screen's hero or a friend beside them: portals are shut (game/Portals). */
   get inBossFight(): boolean { return fightingBoss(this.bossShut, this.sinceBossBlow); }
   private bossShut = false;
+  /** The bosses this screen's fight shows bars for (BossRoster), and this step's list of bosses in the fight. */
+  private readonly roster = new BossRoster<Enemy>();
+  private bossBars: Enemy[] = [];
+  private readonly fighting: Enemy[] = [];
   /** Seconds since this screen's hero last struck a boss (portals stay shut a while after: game/Portals). */
   private sinceBossBlow = Infinity;
   /** The fight layer: on while any mob has the hero in its sights (the boss layer takes over in a boss fight). */
@@ -1418,7 +1423,8 @@ export class CombatSystem {
 
     // --- enemies ---
     let anyAggro = false;
-    let bossNear: Enemy | null = null;
+    const fighting = this.fighting;
+    fighting.length = 0;
     // A boss in the fight, for the score: one after the hero, or one the smoke turned on its own for a while (the boss
     // layer plays on through its brawl instead of fading out and back in).
     let bossFight = false;
@@ -1447,7 +1453,7 @@ export class CombatSystem {
         bossFight ||= boss;
         shut ||= boss;
         this.meetBoss(e, boss);
-        if (boss) bossNear = bossNear ?? e;
+        if (boss) fighting.push(e);
         anyAggro ||= e.aggro && here;
         continue;
       }
@@ -1471,7 +1477,7 @@ export class CombatSystem {
       this.meetBoss(e, boss);
       if (foe) { if (action) this.brawlHit(e, foe); continue; }
       anyAggro ||= e.aggro && e.status.confuse <= 0 && here;
-      if (boss) bossNear = bossNear ?? e;
+      if (boss) fighting.push(e);
       // (A blow that comes from the body, a swing, a cone, a ring round it, needs a clear line from the body to whom it
       // strikes: never through a wall. One that rises under them, an arm from the floor, a tree, does not. 2026-11-22)
       if (action?.kind === 'melee') { this.sightFrom = e; this.meleeBlow(e); this.sightFrom = null; }
@@ -1509,8 +1515,9 @@ export class CombatSystem {
     }
     if (this.friendsMoon > 0) this.friendsMoon = Math.max(0, this.friendsMoon - dt);
     d.sky.setBloodMoon(bloodSky(anyAggro, this.burstCast !== null, this.bloodMoon, this.friendsMoon));
-    if (bossNear) d.hud.setBoss(bossNear.def.name, bossNear.def.title ?? '', hpShare(bossNear), true);
-    else d.hud.setBoss('', '', 0, false);
+    // Every boss in this screen's fight gets its own bar, in the order met, held through a moment out of it.
+    this.bossBars = this.roster.update(fighting, dt, (e) => e.alive && this.enemies.includes(e));
+    d.hud.setBosses(this.bossBars.map((e) => ({ name: e.def.name, title: e.def.title ?? '', fraction: hpShare(e) })));
     // The score's boss layer: on while a boss has the hero in its sights (or brawls in the smoke), off once it falls or
     // gives up the chase.
     this.bossShut = shut;
@@ -3195,7 +3202,7 @@ export class CombatSystem {
     // A guest's blow on the host's mob: felt here at once, resolved by the host (its health comes back in snapshots).
     const remote = this.net?.role === 'guest' && e.netId >= 0;
     if (remote) this.net!.hit(e, dmg, kb, strength, element, heavy, crit, o.at ?? new Vector3(e.pos.x, e.pos.y + 1, e.pos.z));
-    const died = remote ? (e.takeDamage(Math.max(0, Math.min(dmg, e.hp - 1)), kb, 0), false) : e.takeDamage(dmg, kb, strength);
+    const died = remote ? (e.predictHit(dmg, kb), false) : e.takeDamage(dmg, kb, strength);
     // Enough punishment in a short time breaks a boss's stance: it reels, and that is the opening.
     if (!died && e.def.boss && e.def.kind !== 'hollowking') {
       const p = this.poise.get(e.id) ?? { hits: 0, at: 0, broke: -Infinity };
@@ -4535,8 +4542,10 @@ export class CombatSystem {
       const sc = e.def.scale ?? 1;
       const dist = Math.hypot(e.pos.x - cam.position.x, e.pos.z - cam.position.z);
       this.screen.set(e.pos.x, e.pos.y + e.def.height * sc + 0.4, e.pos.z).project(cam);
-      const visible = this.screen.z < 1 && Math.abs(this.screen.x) < 1.1 && Math.abs(this.screen.y) < 1.1 && dist < (e.def.boss ? 120 : 60) && (e.aggro || hpShare(e) < 1) && !e.def.boss;
-      this.d.hud.enemyBar(e.id, e.def.name, (this.screen.x + 1) / 2 * window.innerWidth, (1 - this.screen.y) / 2 * window.innerHeight, hpShare(e), e.aura ? ELEMENT_COLOR[e.aura.element] : null, visible, e.aura ? e.aura.element : null);
+      // (A boss shows its tag over it only while it has a bar on the card: in this screen's fight.)
+      const shown = e.def.boss ? this.bossBars.includes(e) : (e.aggro || hpShare(e) < 1);
+      const visible = this.screen.z < 1 && Math.abs(this.screen.x) < 1.1 && Math.abs(this.screen.y) < 1.1 && dist < (e.def.boss ? 120 : 60) && shown;
+      this.d.hud.enemyBar(e.id, e.def.name, (this.screen.x + 1) / 2 * window.innerWidth, (1 - this.screen.y) / 2 * window.innerHeight, hpShare(e), e.aura ? ELEMENT_COLOR[e.aura.element] : null, visible, e.aura ? e.aura.element : null, !!e.def.boss);
     }
     // The blade's ribbon, fed every drawn frame from where the hand put the blade this frame, while the cut is live.
     const blade = this.bladeColor();

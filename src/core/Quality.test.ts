@@ -52,3 +52,13 @@ describe('Quality', () => {
     expect(a.level).toBe('high');
   });
 });
+
+describe('Low gives a slow laptop more room (the playtest of 2026-11-25: "low fps")', () => {
+  it('lets the resolution go lower and redraws the shadows less often than High', () => {
+    const hi = settingsFor('high');
+    const lo = settingsFor('low');
+    expect(lo.minRatio).toBeLessThan(hi.minRatio);
+    expect(lo.minRatio).toBeGreaterThanOrEqual(0.6);
+    expect(lo.shadowEvery).toBeGreaterThan(hi.shadowEvery);
+  });
+});

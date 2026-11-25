@@ -256,7 +256,7 @@ export class Hud {
     container.innerHTML = `
       <div class="hud-prompt" id="hud-prompt"><div class="hud-subtitle">A SILENT KINGDOM BEYOND THE FOG</div><div class="hud-wordmark">COBALT REVERIE</div><div class="hud-press" id="hud-press">CLICK TO ENTER THE FOG</div><button type="button" class="hud-new-game" id="hud-new-game" style="display:none">NEW GAME</button><button type="button" class="hud-new-game hud-quality" id="hud-quality">QUALITY: AUTO</button>
         <div class="hud-controls">WASD move · SHIFT sprint · SPACE jump, again to fly (hold to rise) · Wren: hold SPACE to grow mushrooms under him · C dive · X land · LMB attack (hold to charge a heavy) · 1-7 pick a spell (SHIFT+1-7: the second page, the reel moves) · hold RMB to aim it (release casts, ESC cancels) · Orlan's Telekinesis (7): hold RMB on something glowing to lift it (a house too, whole), LMB throws it at the crosshair, release sets it down · G (Sir Aldric) grab a mob in his sword hand, LMB swing it, G throw it · R dodge · TAB lock on · E / F talk / loot · I inventory · F1 F2 F3 switch hero · ESC pause</div></div>
-      <div class="hud-boss panel" id="hud-boss"><div class="hud-boss-name" id="hud-boss-name"></div><div class="hud-boss-title" id="hud-boss-title"></div><div class="hud-boss-bar"><div class="hud-boss-fill" id="hud-boss-fill"></div></div></div>
+      <div class="hud-boss panel" id="hud-boss"><div class="hud-boss-name" id="hud-boss-name"></div><div class="hud-boss-title" id="hud-boss-title"></div><div class="hud-boss-bar"><div class="hud-boss-fill" id="hud-boss-fill"></div></div><div class="hud-boss-more" id="hud-boss-more"></div></div>
       <div class="hud-shards panel" id="hud-shards"><span class="hud-shard-glyph hud-coin">●</span><span id="hud-shards-n">0</span><span class="hud-shards-pop" id="hud-shards-pop"></span></div>
       <div class="hud-active panel"><div class="hud-name" id="hud-name"></div><div class="hud-title" id="hud-title"></div>
         <div class="hud-hp-wrap"><div class="hud-hp" id="hud-hp"></div><div class="hud-hp-text" id="hud-hp-text"></div></div>
@@ -419,12 +419,24 @@ export class Hud {
   }
 
   setBoss(name: string, title: string, fraction: number, visible: boolean): void {
+    this.setBosses(visible ? [{ name, title, fraction }] : []);
+  }
+
+  /**
+   * The boss card: the first boss of the fight big (name, title, bar), each other one in a smaller row under it (the
+   * playtest of 2026-11-25: near two bosses, one bar flicked between them). Empty hides it.
+   */
+  setBosses(list: ReadonlyArray<{ name: string; title: string; fraction: number }>): void {
+    const pct = (f: number): number => Math.round(Math.min(1, Math.max(0, f)) * 100);
     const el = this.q('#hud-boss');
-    el.style.display = visible ? 'block' : 'none';
-    if (!visible) return;
-    this.q('#hud-boss-name').textContent = name;
-    this.q('#hud-boss-title').textContent = title;
-    this.q('#hud-boss-fill').style.width = `${Math.round(Math.min(1, Math.max(0, fraction)) * 100)}%`;
+    el.style.display = list.length ? 'block' : 'none';
+    if (!list.length) return;
+    const [first, ...rest] = list;
+    this.q('#hud-boss-name').textContent = first.name;
+    this.q('#hud-boss-title').textContent = first.title;
+    this.q('#hud-boss-fill').style.width = `${pct(first.fraction)}%`;
+    const more = rest.map((b) => `<div class="hud-boss-row"><div class="hud-boss-row-name">${b.name}</div><div class="hud-boss-bar"><div class="hud-boss-fill" style="width:${pct(b.fraction)}%"></div></div></div>`).join('');
+    if (this.changed('boss-more', more)) this.q('#hud-boss-more').innerHTML = more;
   }
 
   setInteract(text: string | null): void {
@@ -437,12 +449,13 @@ export class Hud {
     if (text) el.innerHTML = `<span class="key">F</span> ${text}`;
   }
 
-  enemyBar(id: number, name: string, x: number, y: number, fraction: number, auraColor: number | null, visible: boolean, auraElement: Element | null = null): void {
+  /** A mob's bar over its head; a `boss` in the fight gets a BOSS tag (the playtest of 2026-11-25: who is the boss?). */
+  enemyBar(id: number, name: string, x: number, y: number, fraction: number, auraColor: number | null, visible: boolean, auraElement: Element | null = null, boss = false): void {
     let el = this.bars.get(id);
     if (!el) {
       el = document.createElement('div');
-      el.className = 'hud-enemy';
-      el.innerHTML = `<div class="hud-enemy-name"></div><div class="hud-enemy-bar"><div class="hud-enemy-fill"></div></div><div class="hud-enemy-aura"></div>`;
+      el.className = boss ? 'hud-enemy boss' : 'hud-enemy';
+      el.innerHTML = `${boss ? '<div class="hud-enemy-tag">BOSS</div>' : ''}<div class="hud-enemy-name"></div><div class="hud-enemy-bar"><div class="hud-enemy-fill"></div></div><div class="hud-enemy-aura"></div>`;
       this.root.appendChild(el);
       this.bars.set(id, el);
     }

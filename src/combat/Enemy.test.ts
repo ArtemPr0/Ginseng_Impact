@@ -395,3 +395,40 @@ describe('a fight another player is still in (4-player playtest 2026-11-22: the 
     expect(fightFriends(list as never)).toEqual([{ hp: 10, slot: 1 }]);
   });
 });
+
+describe('a guest\'s hit on the host\'s boss (the playtest of 2026-11-25: "boss HP flicked back and forth")', () => {
+  it('stays down while the host\'s older snapshots still show the health from before it', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const e = new Enemy(ENEMY_DEFS.troll, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
+    const full = e.hp;
+    e.predictHit(500);
+    expect(e.hp).toBe(full - 500);
+    // Snapshots from before the host took the hit: the bar does not jump back up.
+    for (let i = 0; i < 10; i++) { e.netDrive(0, 0, 0, 0, 'chase', full, null, false, 1 / 60); expect(e.hp).toBe(full - 500); }
+    // The host's word arrives (a little more landed there, a crit): its health from then on.
+    e.netDrive(0, 0, 0, 0, 'chase', full - 620, null, false, 1 / 60);
+    expect(e.hp).toBe(full - 620);
+    e.netDrive(0, 0, 0, 0, 'chase', full - 700, null, false, 1 / 60);
+    expect(e.hp).toBe(full - 700);
+  });
+
+  it('gives up on a hit the host never took, after a second', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const e = new Enemy(ENEMY_DEFS.troll, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
+    const full = e.hp;
+    e.predictHit(500);
+    for (let i = 0; i < 70; i++) e.netDrive(0, 0, 0, 0, 'chase', full, null, false, 1 / 60);
+    expect(e.hp).toBe(full);
+  });
+
+  it('never kills on the guest (the host says when it dies)', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const e = new Enemy(ENEMY_DEFS.troll, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
+    e.predictHit(e.hp * 10);
+    expect(e.alive).toBe(true);
+    expect(e.hp).toBeGreaterThan(0);
+  });
+});

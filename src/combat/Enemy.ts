@@ -183,6 +183,9 @@ function turnedAbout(bone: Object3D, axis: Vector3, angle: number, out = new Qua
   return out.copy(_pq.invert()).multiply(_wq);
 }
 
+/** How long a guest's own hit holds the bar down while the host's snapshots catch up (seconds). */
+export const HIT_HOLD = 1;
+
 /** Scene-side enemy: a Meshy model (or a placeholder marker), movement, hit reactions, aura and defence debuff bookkeeping. */
 export class Enemy {
   /** Seconds left of a dive down to the hero. */
@@ -1025,6 +1028,20 @@ export class Enemy {
    * is doing, its health and aura. Death comes by the host's kill message (CombatSystem.netKilled), so a body never
    * dies of a snapshot; a living snapshot of a dead body is its respawn.
    */
+  /**
+   * A guest's own blow on the host's mob: felt here at once (never a kill: the host says when it dies), and held for up
+   * to HIT_HOLD while the host's snapshots still show the health from before it, so the bar does not jump back up and
+   * down again with every hit (the playtest of 2026-11-25).
+   */
+  predictHit(amount: number, kb: { x: number; z: number } = { x: 0, z: 0 }): void {
+    this.takeDamage(Math.max(0, Math.min(amount, this.hp - 1)), kb, 0);
+    this.heldHp = this.hp;
+    this.heldFor = HIT_HOLD;
+  }
+
+  private heldHp = Infinity;
+  private heldFor = 0;
+
   netDrive(x: number, y: number, z: number, yaw: number, state: EnemyState, hp: number, aura: Aura | null, carried: boolean, dt: number): void {
     this.time += dt;
     this.flashLeft = Math.max(0, this.flashLeft - dt);
@@ -1038,7 +1055,10 @@ export class Enemy {
     this.held = carried;
     if (state !== 'dead' && state !== this.brain.state) { this.brain.state = state; this.brain.stateTime = 0; }
     else this.brain.stateTime += dt;
-    this.hp = Math.min(hp, this.def.maxHp * this.hpScale * 4);
+    // (The host's word on a hit of ours: a snapshot at or below what we felt, or none within HIT_HOLD.)
+    this.heldFor -= dt;
+    if (hp <= this.heldHp || this.heldFor <= 0) { this.heldHp = Infinity; this.heldFor = 0; }
+    this.hp = Math.min(hp, this.heldHp, this.def.maxHp * this.hpScale * 4);
     this.aura = aura;
   }
 

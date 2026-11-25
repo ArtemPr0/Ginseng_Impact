@@ -34,12 +34,16 @@ export interface QualitySettings {
   blocks: number;
   /** Ground fires burning at once (GroundFires cap). */
   fires: number;
+  /** Lowest pixel ratio the renderer's governor may take a slow machine to. */
+  minRatio: number;
+  /** The moon's shadow map is redrawn every this many frames. */
+  shadowEvery: number;
 }
 
 export function settingsFor(level: QualityLevel): QualitySettings {
   return level === 'high'
-    ? { maxRatio: 1.25, lights: 6, debris: 900, variants: 3, blocks: 1, fires: 120 }
-    : { maxRatio: 0.9, lights: 3, debris: 350, variants: 1, blocks: 0.4, fires: 40 };
+    ? { maxRatio: 1.25, lights: 6, debris: 900, variants: 3, blocks: 1, fires: 120, minRatio: 0.8, shadowEvery: 2 }
+    : { maxRatio: 0.9, lights: 3, debris: 350, variants: 1, blocks: 0.4, fires: 40, minRatio: 0.6, shadowEvery: 3 };
 }
 
 /** Auto: High until 3 s of slow frames (over 25 ms) at the lowest resolution, then Low for the rest of the session. */

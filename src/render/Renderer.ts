@@ -178,8 +178,17 @@ export class Renderer {
   /** Highest pixel ratio the governor may use (Quality: 1.25 on High, 0.9 on Low). */
   private maxRatio = MAX_RATIO;
 
+  /** Lowest pixel ratio the governor may take a slow machine to (Quality: 0.8 on High, 0.6 on Low). */
+  private minRatio = MIN_RATIO;
+  /** The shadow map is redrawn every this many frames (Quality: 2 on High, 3 on Low). */
+  shadowEvery = 2;
+
+  setMinRatio(r: number): void {
+    this.minRatio = r;
+  }
+
   setMaxRatio(r: number): void {
-    this.maxRatio = Math.max(MIN_RATIO, r);
+    this.maxRatio = Math.max(this.minRatio, r);
     if (this.ratio > this.maxRatio) {
       this.ratio = this.maxRatio;
       this.gl.setPixelRatio(this.ratio);
@@ -190,7 +199,7 @@ export class Renderer {
 
   /** Smoothed frame time (ms) and whether the governor has nothing left to give (Quality Auto). */
   get frameTime(): number { return this.frameMs; }
-  get atMinRatio(): boolean { return this.ratio <= MIN_RATIO + 1e-3; }
+  get atMinRatio(): boolean { return this.ratio <= this.minRatio + 1e-3; }
 
   /** Watches frame times and steps the resolution down when frames are slow, back up when there is headroom. */
   private govern(): void {
@@ -203,7 +212,7 @@ export class Renderer {
     this.nextCheck = now + 1500;
     const cap = Math.min(window.devicePixelRatio, this.maxRatio);
     let r = this.ratio;
-    if (this.frameMs > SLOW_MS && r > MIN_RATIO) r = Math.max(MIN_RATIO, r - 0.1);
+    if (this.frameMs > SLOW_MS && r > this.minRatio) r = Math.max(this.minRatio, r - 0.1);
     else if (this.frameMs < FAST_MS && r < cap) r = Math.min(cap, r + 0.05);
     if (Math.abs(r - this.ratio) < 0.001) return;
     this.ratio = r;
@@ -289,7 +298,7 @@ export class Renderer {
     WIND.value = performance.now() / 1000;
     this.blendLook(Math.min(0.1, Math.max(0, WIND.value - prevWind)));
     this.govern();
-    if (this.frameIndex++ % 2 === 0) this.gl.shadowMap.needsUpdate = true;
+    if (this.frameIndex++ % this.shadowEvery === 0) this.gl.shadowMap.needsUpdate = true;
     this.composer.render();
   }
 }

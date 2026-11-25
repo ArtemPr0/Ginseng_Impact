@@ -9,6 +9,11 @@ export interface CameraWorld {
 
 /** How fast the yaw eases toward a locked-on target (per second). */
 const LOCK_EASE = 5;
+/** A locked-on target nearer than LOCK_NEAR pulls the yaw less and less, none at all by LOCK_NONE (metres). */
+const LOCK_NEAR = 6;
+const LOCK_NONE = 1.5;
+/** How far the arm's end may rise over ground climbing behind the hero before the arm pulls in instead (metres). */
+const LIFT = 2.5;
 
 /**
  * Orbit spring-arm camera. Yaw is also the movement reference frame.
@@ -83,11 +88,14 @@ export class ThirdPersonCamera {
     if (lock) {
       const dx = lock.x - this.focus.x;
       const dz = lock.z - this.focus.z;
-      // (Too close to tell a direction: hold the yaw rather than spin.)
-      if (dx * dx + dz * dz > 2.25) {
+      // (Too close to tell a direction: hold the yaw rather than spin. Close by, a boss running past or round the hero
+      // swings the bearing fast: the pull fades out near, so the camera does not whip round. The playtest of 2026-11-25)
+      const d = Math.hypot(dx, dz);
+      const near = Math.min(1, Math.max(0, (d - LOCK_NONE) / (LOCK_NEAR - LOCK_NONE)));
+      if (near > 0) {
         const want = Math.atan2(-dx, -dz);
         const diff = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
-        this.yaw += diff * (1 - Math.exp(-dt * LOCK_EASE));
+        this.yaw += diff * (1 - Math.exp(-dt * LOCK_EASE * near * near));
       }
     }
     const cp = Math.cos(this.pitch);
@@ -99,6 +107,12 @@ export class ThirdPersonCamera {
     // Indoors under a ceiling (the Endless Halls), the arm stays below it: looking down never lifts the view out.
     const roof = this.world.roofAt?.(this.focus.x, this.focus.z) ?? Infinity;
     if (this.desired.y > roof - 0.3) this.desired.y = Math.max(this.focus.y, roof - 0.3);
+    // Ground climbing behind the hero lifts the arm's end over it (up to LIFT), rather than letting the march below pull
+    // the camera into the hero's head on every slope and bump (the playtest of 2026-11-25).
+    else {
+      const ground = this.world.heightAt(this.desired.x, this.desired.z, this.desired.y + LIFT) + 0.5;
+      if (ground > this.desired.y && ground - this.desired.y <= LIFT) this.desired.y = Math.min(ground, roof - 0.3);
+    }
     // Spring arm: march from the focus toward the desired position and stop before the height field blocks the view.
     const steps = 12;
     let t = 1;

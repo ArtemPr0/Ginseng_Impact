@@ -523,6 +523,41 @@ describe('Hud boss card (the playtest of 2026-11-21)', () => {
     expect(root.querySelector('#hud-boss-fill').style.width).toBe('0%');
   });
 
+  it('gives each boss in the fight its own bar (the playtest of 2026-11-25: two bosses at once)', () => {
+    const root = stubContainer();
+    const hud = new Hud(root as unknown as HTMLElement);
+    hud.setBosses([
+      { name: 'The Pass Beast', title: 'Terror of the Mountain Pass', fraction: 0.5 },
+      { name: 'The Gorge Troll', title: 'Red-Eyed Keeper of the Chasm', fraction: 0.25 },
+    ]);
+    expect(root.querySelector('#hud-boss').style.display).toBe('block');
+    expect(root.querySelector('#hud-boss-name').textContent).toBe('The Pass Beast');
+    expect(root.querySelector('#hud-boss-fill').style.width).toBe('50%');
+    const more = root.querySelector('#hud-boss-more').innerHTML;
+    expect(more).toContain('The Gorge Troll');
+    expect(more).toContain('width:25%');
+    hud.setBosses([{ name: 'The Pass Beast', title: '', fraction: 0.4 }]);
+    expect(root.querySelector('#hud-boss-more').innerHTML).toBe('');
+    hud.setBosses([]);
+    expect(root.querySelector('#hud-boss').style.display).toBe('none');
+  });
+
+  it('marks a boss in the world with a BOSS tag over it, a common mob with its plain bar', () => {
+    const made: { className: string; innerHTML: string; style: Record<string, string>; querySelector: (s: string) => unknown; classList: { toggle: (c: string, on: boolean) => void } }[] = [];
+    const g = globalThis as { document?: unknown };
+    const had = g.document;
+    g.document = { createElement: () => { const el = { className: '', innerHTML: '', style: {} as Record<string, string>, dataset: {}, querySelector: () => ({ style: {}, dataset: {}, textContent: '' }), classList: { toggle(c: string, on: boolean) { el.className = on ? `${el.className} ${c}`.trim() : el.className.split(' ').filter((x) => x !== c).join(' '); } } }; made.push(el); return el; } };
+    try {
+      const root = { ...stubContainer(), appendChild() {} };
+      const hud = new Hud(root as unknown as HTMLElement);
+      hud.enemyBar(1, 'The Gorge Troll', 10, 10, 0.5, null, true, null, true);
+      hud.enemyBar(2, 'Gloom Wolf', 10, 10, 0.5, null, true, null);
+      expect(made[0].className).toContain('boss');
+      expect(made[0].innerHTML).toContain('BOSS');
+      expect(made[1].className).not.toContain('boss');
+    } finally { g.document = had; }
+  });
+
   it('shows a boss intro as a two-line card (name, then title), not one long wrapping line', () => {
     const root = stubContainer();
     const hud = new Hud(root as unknown as HTMLElement);
