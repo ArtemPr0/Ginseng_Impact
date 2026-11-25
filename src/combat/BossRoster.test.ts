@@ -26,8 +26,9 @@ describe('BossRoster (the playtest of 2026-11-25: two bosses at once, bars flick
     expect(r.update([], 0.1, (b) => b !== 'beast')).toEqual([]);
   });
 
-  it('shows at most MAX_BOSS_BARS', () => {
+  it('keeps every boss in the fight (the card shows the first MAX_BOSS_BARS, every one keeps its tag: review of 2026-11-25)', () => {
     const r = new BossRoster<number>();
-    expect(r.update([1, 2, 3, 4, 5], 0.1, () => true)).toEqual([1, 2, 3].slice(0, MAX_BOSS_BARS));
+    expect(r.update([1, 2, 3, 4, 5], 0.1, () => true)).toEqual([1, 2, 3, 4, 5]);
+    expect(MAX_BOSS_BARS).toBe(3);
   });
 });

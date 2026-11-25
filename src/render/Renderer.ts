@@ -99,7 +99,7 @@ const FAST_MS = 14;
 /**
  * Cinematic pipeline: half-float render (no MSAA) → quarter-resolution bloom on emissives → grade, trip warp and
  * vignette folded into the output pass → ACES + sRGB → FXAA. Shadows: PCF shadow map from the moon, redrawn every
- * second frame. The look blends per world (setLook) and the trip effect fades in and out (trip).
+ * shadowEvery frames (Quality). The look blends per world (setLook) and the trip effect fades in and out (trip).
  */
 export class Renderer {
   readonly gl: WebGLRenderer;
@@ -154,7 +154,7 @@ export class Renderer {
     this.composer.addPass(output);
     this.fxaa = new ShaderPass(FXAAShader);
     this.composer.addPass(this.fxaa);
-    // The moon's shadow map is redrawn every second frame (see render): half the shadow cost, no visible lag.
+    // The moon's shadow map is redrawn every shadowEvery frames (see render): a share of the shadow cost, no visible lag.
     this.gl.shadowMap.autoUpdate = false;
     this.resize(window.innerWidth, window.innerHeight);
   }
@@ -185,6 +185,13 @@ export class Renderer {
 
   setMinRatio(r: number): void {
     this.minRatio = r;
+    // (Back up from Low to High: never left under High's floor, where the governor would not raise it on a slow machine.)
+    if (this.ratio < r) {
+      this.ratio = r;
+      this.gl.setPixelRatio(r);
+      this.composer.setPixelRatio(r);
+      this.resize(this.width, this.height);
+    }
   }
 
   setMaxRatio(r: number): void {

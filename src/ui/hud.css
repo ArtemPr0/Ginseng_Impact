@@ -20,8 +20,6 @@ body { font-family: var(--font-body); color: var(--moon); }
   border: 1px solid var(--panel-border);
   border-radius: 2px;
   box-shadow: inset 0 0 12px rgba(26, 44, 255, 0.25);
-  /* (Over the mobs' bars and boss tags, which are added after them: a boss low on the screen never covers your card.) */
-  z-index: 1;
 }
 .hud-prompt {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;

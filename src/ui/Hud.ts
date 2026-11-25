@@ -435,7 +435,7 @@ export class Hud {
     this.q('#hud-boss-name').textContent = first.name;
     this.q('#hud-boss-title').textContent = first.title;
     this.q('#hud-boss-fill').style.width = `${pct(first.fraction)}%`;
-    const more = rest.map((b) => `<div class="hud-boss-row"><div class="hud-boss-row-name">${b.name}</div><div class="hud-boss-bar"><div class="hud-boss-fill" style="width:${pct(b.fraction)}%"></div></div></div>`).join('');
+    const more = rest.map((b) => `<div class="hud-boss-row"><div class="hud-boss-row-name">${b.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div><div class="hud-boss-bar"><div class="hud-boss-fill" style="width:${pct(b.fraction)}%"></div></div></div>`).join('');
     if (this.changed('boss-more', more)) this.q('#hud-boss-more').innerHTML = more;
   }
 
@@ -456,7 +456,8 @@ export class Hud {
       el = document.createElement('div');
       el.className = boss ? 'hud-enemy boss' : 'hud-enemy';
       el.innerHTML = `${boss ? '<div class="hud-enemy-tag">BOSS</div>' : ''}<div class="hud-enemy-name"></div><div class="hud-enemy-bar"><div class="hud-enemy-fill"></div></div><div class="hud-enemy-aura"></div>`;
-      this.root.appendChild(el);
+      // (First in the HUD, so every panel, number and reticle after it draws over it.)
+      this.root.insertBefore(el, this.root.firstChild);
       this.bars.set(id, el);
     }
     el.style.display = visible ? 'block' : 'none';

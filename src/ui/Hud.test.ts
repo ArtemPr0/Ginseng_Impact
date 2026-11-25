@@ -536,6 +536,8 @@ describe('Hud boss card (the playtest of 2026-11-21)', () => {
     const more = root.querySelector('#hud-boss-more').innerHTML;
     expect(more).toContain('The Gorge Troll');
     expect(more).toContain('width:25%');
+    hud.setBosses([{ name: 'a', title: '', fraction: 1 }, { name: 'Gerald & <Kin>', title: '', fraction: 1 }]);
+    expect(root.querySelector('#hud-boss-more').innerHTML).toContain('Gerald &amp; &lt;Kin&gt;');
     hud.setBosses([{ name: 'The Pass Beast', title: '', fraction: 0.4 }]);
     expect(root.querySelector('#hud-boss-more').innerHTML).toBe('');
     hud.setBosses([]);
@@ -548,13 +550,17 @@ describe('Hud boss card (the playtest of 2026-11-21)', () => {
     const had = g.document;
     g.document = { createElement: () => { const el = { className: '', innerHTML: '', style: {} as Record<string, string>, dataset: {}, querySelector: () => ({ style: {}, dataset: {}, textContent: '' }), classList: { toggle(c: string, on: boolean) { el.className = on ? `${el.className} ${c}`.trim() : el.className.split(' ').filter((x) => x !== c).join(' '); } } }; made.push(el); return el; } };
     try {
-      const root = { ...stubContainer(), appendChild() {} };
+      const order: unknown[] = [];
+      const root = { ...stubContainer(), firstChild: 'card', appendChild(el: unknown) { order.push(el); }, insertBefore(el: unknown, before: unknown) { order.unshift(el); expect(before).toBe('card'); } };
       const hud = new Hud(root as unknown as HTMLElement);
       hud.enemyBar(1, 'The Gorge Troll', 10, 10, 0.5, null, true, null, true);
       hud.enemyBar(2, 'Gloom Wolf', 10, 10, 0.5, null, true, null);
       expect(made[0].className).toContain('boss');
       expect(made[0].innerHTML).toContain('BOSS');
       expect(made[1].className).not.toContain('boss');
+      // Under every panel (the card, the hero's HP, the damage numbers come after them): first in the HUD.
+      expect(order[0]).toBe(made[1]);
+      expect(order[1]).toBe(made[0]);
     } finally { g.document = had; }
   });
 

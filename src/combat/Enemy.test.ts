@@ -423,6 +423,49 @@ describe('a guest\'s hit on the host\'s boss (the playtest of 2026-11-25: "boss 
     expect(e.hp).toBe(full);
   });
 
+  it('comes back from death at full health, not held at the killing blow\'s 1 HP (review of 2026-11-25)', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const e = new Enemy(ENEMY_DEFS.troll, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
+    const full = e.hp;
+    e.predictHit(full * 10);
+    e.takeDamage(full, { x: 0, z: 0 }, 0); // the host's kill message
+    for (let i = 0; i < 120; i++) e.netDrive(0, 0, 0, 0, 'idle', full, null, false, 1 / 60);
+    expect(e.alive).toBe(true);
+    expect(e.hp).toBe(full);
+  });
+
+  it('holds at most HIT_HOLD from the first hit, however many follow (a healing boss: review of 2026-11-25)', async () => {
+    const { Enemy, HIT_HOLD } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const e = new Enemy(ENEMY_DEFS.troll, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
+    const full = e.hp;
+    e.netDrive(0, 0, 0, 0, 'chase', full - 1000, null, false, 1 / 60);
+    // Hits every half second while the host heals it: the host's health never gets back down to where the hold began.
+    let t = 0;
+    for (let k = 0; k < 6; k++) {
+      e.predictHit(300);
+      for (let i = 0; i < 30; i++) { t += 1 / 60; e.netDrive(0, 0, 0, 0, 'chase', full - 1000 + 50, null, false, 1 / 60); }
+    }
+    expect(t).toBeGreaterThan(HIT_HOLD * 2);
+    // Never more than the hits of the last HIT_HOLD under the host's health (not every hit since the first)...
+    expect(e.hp).toBeGreaterThanOrEqual(full - 950 - 2 * 300);
+    // ...and the host's own health once the hits stop.
+    for (let i = 0; i < 70; i++) e.netDrive(0, 0, 0, 0, 'chase', full - 950, null, false, 1 / 60);
+    expect(e.hp).toBe(full - 950);
+  });
+
+  it('a step with no snapshot keeps the hold (the host\'s last word, not our own guess)', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const e = new Enemy(ENEMY_DEFS.troll, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
+    const full = e.hp;
+    e.predictHit(500);
+    e.netDrive(0, 0, 0, 0, 'chase', e.hostHp, null, false, 1 / 60);
+    e.netDrive(0, 0, 0, 0, 'chase', full, null, false, 1 / 60);
+    expect(e.hp).toBe(full - 500);
+  });
+
   it('never kills on the guest (the host says when it dies)', async () => {
     const { Enemy } = await import('./Enemy');
     const { ENEMY_DEFS } = await import('../data/enemies');

@@ -5,6 +5,8 @@ export interface CameraWorld {
   heightAt(x: number, z: number, y?: number): number;
   /** A room's roof over (x, z) (Infinity in the open; bridges and arches are not roofs): the camera stays under it. */
   roofAt?(x: number, z: number): number;
+  /** The underside of the lowest overhang over `y` at (x, z) (a bridge deck, an arch), or Infinity. */
+  ceilingAt?(x: number, z: number, y: number): number;
 }
 
 /** How fast the yaw eases toward a locked-on target (per second). */
@@ -111,7 +113,9 @@ export class ThirdPersonCamera {
     // the camera into the hero's head on every slope and bump (the playtest of 2026-11-25).
     else {
       const ground = this.world.heightAt(this.desired.x, this.desired.z, this.desired.y + LIFT) + 0.5;
-      if (ground > this.desired.y && ground - this.desired.y <= LIFT) this.desired.y = Math.min(ground, roof - 0.3);
+      // (Not onto a surface with open air under it over the arm's end: a bridge or an arch is not ground to climb.)
+      const over = this.world.ceilingAt?.(this.desired.x, this.desired.z, this.desired.y - 0.5) ?? Infinity;
+      if (ground > this.desired.y && ground - this.desired.y <= LIFT && over >= ground - 0.5) this.desired.y = Math.min(ground, roof - 0.3);
     }
     // Spring arm: march from the focus toward the desired position and stop before the height field blocks the view.
     const steps = 12;

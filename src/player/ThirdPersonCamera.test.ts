@@ -138,3 +138,15 @@ describe('the camera on a slope and round a close target (the playtest of 2026-1
     expect(Math.abs(wrap(tpc.yaw))).toBeLessThan(0.3);
   });
 });
+
+describe('the camera under a deck it is not on (review of 2026-11-25)', () => {
+  it('stays under a bridge over the arm\'s end instead of lifting onto it', () => {
+    // Open ground at 0, a deck 2 m over the camera's height whose top only counts from above it.
+    const deck = { heightAt: (_x: number, _z: number, y?: number) => (y !== undefined && y >= 4.5 ? 4.5 : 0), ceilingAt: (_x: number, _z: number, y: number) => (y < 4.2 ? 4.2 : Infinity) };
+    const head = new Vector3(0, 1.6, 0);
+    const tpc = new ThirdPersonCamera(new PerspectiveCamera(60, 16 / 9, 0.1, 500), deck);
+    tpc.snapTo(head);
+    run(tpc, head, undefined, 1);
+    expect(tpc.camera.position.y).toBeLessThan(4);
+  });
+});

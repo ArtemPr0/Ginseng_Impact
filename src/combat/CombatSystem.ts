@@ -30,7 +30,7 @@ import type { Hud } from '../ui/Hud';
 import { glowSprite } from '../render/Glow';
 import { bossFirstSight, DOWN_HOLD, downHold, groveMend, CastCharge, fightHere, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
 import { ELEMENT_COLOR, REACTIONS, applyElement, type Element, type ReactionId } from './Elements';
-import { BossRoster } from './BossRoster';
+import { BossRoster, MAX_BOSS_BARS } from './BossRoster';
 import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type Mark } from './Enemy';
 import { AttackTokens } from './EnemyBrain';
 import {
@@ -1517,7 +1517,7 @@ export class CombatSystem {
     d.sky.setBloodMoon(bloodSky(anyAggro, this.burstCast !== null, this.bloodMoon, this.friendsMoon));
     // Every boss in this screen's fight gets its own bar, in the order met, held through a moment out of it.
     this.bossBars = this.roster.update(fighting, dt, (e) => e.alive && this.enemies.includes(e));
-    d.hud.setBosses(this.bossBars.map((e) => ({ name: e.def.name, title: e.def.title ?? '', fraction: hpShare(e) })));
+    d.hud.setBosses(this.bossBars.slice(0, MAX_BOSS_BARS).map((e) => ({ name: e.def.name, title: e.def.title ?? '', fraction: hpShare(e) })));
     // The score's boss layer: on while a boss has the hero in its sights (or brawls in the smoke), off once it falls or
     // gives up the chase.
     this.bossShut = shut;

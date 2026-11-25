@@ -1,6 +1,6 @@
 /** How long a boss's bar stays after it leaves the fight (turns home, steps past its leash) (seconds). */
 export const BOSS_HOLD = 2;
-/** Boss bars on the screen at once. */
+/** Boss bars on the card at once (each boss in the fight keeps its tag over its head). */
 export const MAX_BOSS_BARS = 3;
 
 /**
@@ -19,6 +19,6 @@ export class BossRoster<T> {
       if (s.left <= 0 || !keep(s.boss)) this.slots.splice(i, 1);
     }
     for (const boss of fighting) if (keep(boss) && !this.slots.some((s) => s.boss === boss)) this.slots.push({ boss, left: BOSS_HOLD });
-    return this.slots.slice(0, MAX_BOSS_BARS).map((s) => s.boss);
+    return this.slots.map((s) => s.boss);
   }
 }
