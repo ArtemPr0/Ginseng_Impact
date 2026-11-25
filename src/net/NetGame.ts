@@ -355,7 +355,8 @@ export class NetGame implements CombatNet {
   puppet(e: Enemy, dt: number): void {
     const b = this.mobBufs.get(e.netId);
     const s = b?.buf.sample(this.hostNow());
-    if (!b || !s) { e.netDrive(e.pos.x, e.pos.y, e.pos.z, e.yaw, e.brain.state, e.hp, e.aura, false, dt); return; }
+    // (No sample: hold still, with the host's last word on its health, not our own guess: that would end a hold.)
+    if (!b || !s) { e.netDrive(e.pos.x, e.pos.y, e.pos.z, e.yaw, e.brain.state, Number.isFinite(e.hostHp) ? e.hostHp : e.hp, e.aura, false, dt); return; }
     const d = s.data;
     const aura: Aura | null = d.aura ? ({ ...(e.aura ?? {}), element: d.aura, gauge: d.gauge } as Aura) : null;
     e.netDrive(s.x, s.y, s.z, s.yaw, d.state as EnemyState, d.hp, aura, d.carried, dt);

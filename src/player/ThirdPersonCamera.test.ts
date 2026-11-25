@@ -110,3 +110,43 @@ describe('the camera under a bridge or an arch (not a roof)', () => {
     expect(tpc.camera.position.y).toBeGreaterThan(3);
   });
 });
+
+describe('the camera on a slope and round a close target (the playtest of 2026-11-25: "the camera moved strangely")', () => {
+  it('rises over ground climbing behind the hero instead of diving into his head', () => {
+    // The ground climbs behind the hero (yaw 0: the camera sits toward +z), 0.8 m up for each metre back.
+    const slope = { heightAt: (_x: number, z: number) => Math.max(0, (z - 0.5) * 0.8) };
+    const head = new Vector3(0, 1.6, 0);
+    const tpc = new ThirdPersonCamera(new PerspectiveCamera(60, 16 / 9, 0.1, 500), slope);
+    tpc.snapTo(head);
+    run(tpc, head, undefined, 1);
+    expect(tpc.camera.position.distanceTo(head)).toBeGreaterThan(3.8);
+    expect(tpc.camera.position.y).toBeGreaterThan(slope.heightAt(0, tpc.camera.position.z) + 0.45);
+  });
+
+  it('a boss running past close by does not whip the camera round', () => {
+    const head = new Vector3(0, 1.6, 0);
+    const tpc = rig(head, 0);
+    let most = 0;
+    // A target 2.5 m off, crossing from one side to the other in half a second.
+    for (let i = 0; i <= 30; i++) {
+      const before = tpc.yaw;
+      const a = -Math.PI / 2 + (Math.PI * i) / 30;
+      tpc.update(head, 1 / 60, new Vector3(Math.sin(a) * 2.5, 1, -Math.cos(a) * 2.5));
+      most = Math.max(most, Math.abs(wrap(tpc.yaw - before)));
+    }
+    expect(most).toBeLessThan(0.02);
+    expect(Math.abs(wrap(tpc.yaw))).toBeLessThan(0.3);
+  });
+});
+
+describe('the camera under a deck it is not on (review of 2026-11-25)', () => {
+  it('stays under a bridge over the arm\'s end instead of lifting onto it', () => {
+    // Open ground at 0, a deck 2 m over the camera's height whose top only counts from above it.
+    const deck = { heightAt: (_x: number, _z: number, y?: number) => (y !== undefined && y >= 4.5 ? 4.5 : 0), ceilingAt: (_x: number, _z: number, y: number) => (y < 4.2 ? 4.2 : Infinity) };
+    const head = new Vector3(0, 1.6, 0);
+    const tpc = new ThirdPersonCamera(new PerspectiveCamera(60, 16 / 9, 0.1, 500), deck);
+    tpc.snapTo(head);
+    run(tpc, head, undefined, 1);
+    expect(tpc.camera.position.y).toBeLessThan(4);
+  });
+});

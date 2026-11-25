@@ -429,7 +429,9 @@ function applyQuality(): void {
   if (level === qualityLevel) return;
   qualityLevel = level;
   const q = settingsFor(level);
+  renderer.setMinRatio(q.minRatio);
   renderer.setMaxRatio(q.maxRatio);
+  renderer.shadowEvery = q.shadowEvery;
   lightBudget.setLimit(q.lights);
   area.breakables.sim.maxActive = q.debris;
   area.breakables.variants = q.variants;

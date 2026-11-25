@@ -183,6 +183,9 @@ function turnedAbout(bone: Object3D, axis: Vector3, angle: number, out = new Qua
   return out.copy(_pq.invert()).multiply(_wq);
 }
 
+/** How long a guest's own hit holds the bar down while the host's snapshots catch up (seconds). */
+export const HIT_HOLD = 1;
+
 /** Scene-side enemy: a Meshy model (or a placeholder marker), movement, hit reactions, aura and defence debuff bookkeeping. */
 export class Enemy {
   /** Seconds left of a dive down to the hero. */
@@ -1021,6 +1024,32 @@ export class Enemy {
   }
 
   /**
+   * A guest's own blow on the host's mob: felt here at once (never a kill: the host says when it dies). The bar holds
+   * what was felt while the host's snapshots still show the health it had when the first of these hits landed, for at
+   * most HIT_HOLD from that first hit, so it does not jump back up and down with every hit (the playtest of 2026-11-25).
+   */
+  predictHit(amount: number, kb: { x: number; z: number } = { x: 0, z: 0 }): void {
+    const took = Math.max(0, Math.min(amount, this.hp - 1));
+    // (No snapshot yet: the health it has here is the host's last word.)
+    if (!Number.isFinite(this.hostHp)) this.hostHp = this.hp;
+    if (this.heldFor <= 0) { this.heldFrom = this.hostHp; this.heldDmg = 0; this.heldFor = HIT_HOLD; }
+    this.takeDamage(took, kb, 0);
+    this.heldDmg += took;
+  }
+
+  /** The health the host's snapshots last gave this mob (a guest's own guesses aside). */
+  hostHp = Infinity;
+  /** The hold on a guest's own hits: the host's health when the first landed, the damage felt since, time left. */
+  private heldFrom = Infinity;
+  private heldDmg = 0;
+  private heldFor = 0;
+
+  private letGo(): void {
+    this.heldFor = 0;
+    this.heldDmg = 0;
+  }
+
+  /**
    * Multiplayer, on a guest: the host's mob as its snapshot says (already interpolated): where, facing, what its brain
    * is doing, its health and aura. Death comes by the host's kill message (CombatSystem.netKilled), so a body never
    * dies of a snapshot; a living snapshot of a dead body is its respawn.
@@ -1029,8 +1058,9 @@ export class Enemy {
     this.time += dt;
     this.flashLeft = Math.max(0, this.flashLeft - dt);
     if (!this.alive) {
+      this.letGo();
       this.deadFor += dt;
-      if (state !== 'dead' && this.deadFor > 1.5) { this.respawn(); this.hp = hp; }
+      if (state !== 'dead' && this.deadFor > 1.5) { this.respawn(); this.hp = hp; this.hostHp = hp; }
       return;
     }
     this.pos.x = x; this.pos.y = y; this.pos.z = z;
@@ -1038,12 +1068,20 @@ export class Enemy {
     this.held = carried;
     if (state !== 'dead' && state !== this.brain.state) { this.brain.state = state; this.brain.stateTime = 0; }
     else this.brain.stateTime += dt;
-    this.hp = Math.min(hp, this.def.maxHp * this.hpScale * 4);
+    this.hostHp = hp;
+    // (The host's word on our hits: its health has moved from where the hold began, or HIT_HOLD has passed.)
+    if (this.heldFor > 0) {
+      this.heldFor -= dt;
+      if (hp !== this.heldFrom || this.heldFor <= 0) this.letGo();
+    }
+    const felt = this.heldFor > 0 ? Math.max(1, this.heldFrom - this.heldDmg) : Infinity;
+    this.hp = Math.min(hp, felt, this.def.maxHp * this.hpScale * 4);
     this.aura = aura;
   }
 
   private respawn(): void {
     if (this.noRespawn) return;
+    this.letGo();
     this.onRespawn?.(this);
     this.returning = false;
     this.provoked = false;
