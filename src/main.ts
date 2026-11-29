@@ -3,6 +3,7 @@ import { NEW_GAME_ARM, NewGameGuard } from './game/NewGame';
 import { carryAcross, hallsWrap, inHalls, keepOnHalls } from './world/Backrooms';
 import { CROWN, crownBase } from './world/Crown';
 import { fitCrown } from './render/CrownFit';
+import { Occluders, type Occluder } from './render/Occluders';
 import { CROWN_FIT } from './world/CastleHall';
 import { GEAR } from './net/Protocol';
 import { CameraBob } from './render/CameraBob';
@@ -104,6 +105,7 @@ game.onError = (e) => {
 /** The game's event bus: what happens is announced here (for the NPC minds, the world state and the save). */
 const events = new Events();
 const renderer = new Renderer(canvas);
+const occluders = new Occluders();
 // Trailer capture: a fixed, supersampled resolution the governor never touches (core/Quality captureRatio).
 { const r = captureRatio(location.search); if (r !== null) renderer.lockRatio(r); }
 const debugAt = new URLSearchParams(location.search).has('at');
@@ -563,6 +565,23 @@ area.hooks.crownSeat = (out) => {
   out.y += CROWN.hatRest * r.root.scale.y;
   return true;
 };
+/** NPCs and ordinary mobs near the camera, as standing capsules (bosses stay solid: they are what you look at). */
+const occluderList: Occluder[] = [];
+function occluderBodies(): Occluder[] {
+  occluderList.length = 0;
+  const c = camera.position;
+  const near = (x: number, z: number) => Math.abs(x - c.x) < 30 && Math.abs(z - c.z) < 30;
+  for (const n of area.npcs) {
+    if (!near(n.pos.x, n.pos.z)) continue;
+    const s = n.object.scale.y || 1;
+    occluderList.push({ object: n.object, x: n.pos.x, y: n.pos.y, z: n.pos.z, r: 0.45 * s, h: (MODELS[n.def.model]?.height ?? 1.8) * s });
+  }
+  for (const e of combat.enemies) {
+    if (!e.alive || e.def.boss || e.def.bodyRadius > 1.5 || !near(e.pos.x, e.pos.z)) continue;
+    occluderList.push({ object: e.object, x: e.pos.x, y: e.pos.y, z: e.pos.z, r: e.def.bodyRadius, h: e.def.height });
+  }
+  return occluderList;
+}
 /** Sir Bonesworth's crown on the active hero's head (the head slot). */
 function crownWorn(): boolean { return inventory.headOf(party.active.id)?.itemId === 'bonesworth-crown'; }
 // It shows there wherever the hero goes (a friend's is drawn by RemotePlayers from the GEAR bit).
@@ -1644,6 +1663,8 @@ game
         tilt += ((combat.slowed > 0 ? 0.07 + Math.sin(performance.now() / 700) * 0.025 : 0) - tilt) * Math.min(1, dt * 3);
         if (Math.abs(tilt) > 1e-4) camera.rotateZ(tilt);
       }
+      // Whoever stands between the camera and the hero turns see-through (render/Occluders; the playtest of 2026-11-28).
+      occluders.update(camera.position, focus, occluderBodies(), dt);
       // The winner's moment: every camera on them.
       mp?.cinematic(camera);
       // A flashback (v15, "Who We Were"): the camera on the memory stage, letterbox and subtitles over it.
