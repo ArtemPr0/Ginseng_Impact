@@ -870,6 +870,9 @@ export class SpellCast {
   /** A Stone Wall stands (casting it again kicks it). */
   wallUp(): boolean { return !!this.wall?.up; }
 
+  /** Did a shot ending at `at` end on the standing Stone Wall (StoneWall.shields)? */
+  wallShields(at: { x: number; y: number; z: number }): boolean { return !!this.wall?.shields(at.x, at.y, at.z); }
+
   /** Sir Aldric's cup-hand flick as he throws his wall (characters/Flick): seconds since it began and the way the wall flies. */
   private flick: { t: number; x: number; z: number } | null = null;
   handFlick(): { t: number; x: number; z: number } | null { return this.flick; }

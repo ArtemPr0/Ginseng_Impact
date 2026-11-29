@@ -1670,6 +1670,17 @@ export class CombatSystem {
           // A volley's arrow (a skill's shot) bursts where it lands.
           if (p.kind === 'trip' || (p.kind === 'arrow' && p.cast)) this.caster.skillImpact('arrow', p.pos, p.color);
         }
+        else if (!p.ghost && this.caster.wallShields(p.pos)) {
+          // Stopped by Sir Aldric's Stone Wall: it bursts on the stone in its own colour, chips fly off the face, the
+          // wall shudders (the playtest of 2026-11-28: "show that the wall protected us from snail attacks").
+          this.fx.flash(p.pos, p.color, 2.6);
+          this.fx.sparks(p.pos, UP, 22, p.color, 7, 1.1);
+          this.fx.sparks(p.pos, UP, 14, 0x8c96b8, 5, 1.4);
+          this.fx.shock(p.pos, p.color, 2.6, 0.3);
+          this.fx.dust(p.pos, 1.2);
+          this.d.onShake?.(0.12);
+          this.d.audio.clatter();
+        }
         else this.fx.flash(p.pos, p.color, p.kind === 'log' ? 3.5 : 1.6);
         if (p.kind === 'log') { this.fx.dust(p.pos, 2.4); this.d.onShake?.(0.4); this.d.audio.stomp(); }
         if (p.look) {
