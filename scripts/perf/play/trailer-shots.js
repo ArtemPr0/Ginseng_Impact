@@ -191,56 +191,58 @@ const SHOTS = [
     vista('s4-village', 3.6, [-64, 6], [-62, 8, 8], [-65.6, 7.5, 4.4], [-94, 15, -12], [-94, 17, -12])),
   vista('s5-lune', 3.6, [1000, 14], [1000, 33, 26], [1000, 31.5, 14], [1000, 30, -26], [1000, 31, -26], 5000),
   {
-    // Sir Aldric among the graveyard's skeletons (playtest 2026-11-18): they come at him and strike; a leg off and one
-    // hops on at him on the other; both off and one falls on its front and crawls at him, striking with an arm; killed,
-    // each comes down in a heap of its bones.
-    name: 'g1-limbs', dur: 10,
+    // Sir Aldric in the graveyard (playtest 2026-11-29): he faces two skeletons, takes a sip, cuts one down into a heap
+    // of bones, turns and cuts down the next. The camera stays on his side: neither skeleton turns its back to us.
+    name: 'g1-limbs', dur: 7.5,
     setup: async () => {
       await hero_(0);
       // (Their models load by the graveyard: stand there first, then bring two out onto open ground.)
       await tp(10, -100, 8);
       await waitFor(() => C.enemies.filter((m) => m.def.kind === 'grave-skeleton' && m.model && dist2(m.pos, { x: 10, z: -105 }) < 30).length >= 2, 20000);
       await tp(GRAVE.x, GRAVE.z, 8, GRAVE.x + 3, GRAVE.z);
-      foe = mob('grave-skeleton', GRAVE.x + 2.3, GRAVE.z - 0.9);
-      crowd = [mob('grave-skeleton', GRAVE.x + 2.6, GRAVE.z + 1.3)].filter(Boolean);
+      foe = mob('grave-skeleton', GRAVE.x + 2.0, GRAVE.z + 0.5);
+      crowd = [mob('grave-skeleton', GRAVE.x + 2.9, GRAVE.z - 1.7)].filter(Boolean);
       for (const e of [foe, ...crowd]) { e.brain.p.aggroRange = 14; e.yaw = Math.atan2(GRAVE.z - e.pos.z, GRAVE.x - e.pos.x); }
-      // (Only the legs the shot takes come off: no chance bones or worn-off arms, a crawler needs its arms.)
       C.rnd = () => 0.999;
       face(GRAVE.x + 3, GRAVE.z);
-      G.renderer.gl.toneMappingExposure = 1.35;
+      // Key lights on the camera's side (the moon behind them left the knight a silhouette).
+      let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
+      if (PL) {
+        const k1 = new PL(0xd6e2ff, 45, 9, 1.4); k1.position.set(GRAVE.x + 1.2, hero().y + 2.6, GRAVE.z + 2.6); G.scene.add(k1);
+        const k2 = new PL(0x9fb8ff, 8, 10, 1.4); k2.position.set(GRAVE.x + 4.5, hero().y + 3, GRAVE.z + 3); G.scene.add(k2);
+      }
+      G.renderer.gl.toneMappingExposure = 1.4;
+      if (G.rigs[0]) G.rigs[0].sipIn = 99;
       await vsleep(500);
     },
-    cam: orbit(() => { const h = hero(); return { x: h.x + 1.5, y: h.y, z: h.z + 0.2 }; }, 3.6, 1.15, Math.PI * 0.64, Math.PI * 0.4, 0.45),
-    // (Portrait: centred nearer him and a little further out, so he and the skeletons share the tall frame.)
+    // (From behind his left shoulder, sweeping round: the skeletons face him, so they face us.)
+    cam: orbit(() => { const h = hero(); return { x: h.x + 1.3, y: h.y, z: h.z + 0.3 }; }, 4.2, 1.2, Math.PI * 0.6, Math.PI * 0.5, 0.85),
     vert: { fov: 80 },
-    vcam: orbit(() => { const h = hero(); return { x: h.x + 0.9, y: h.y, z: h.z + 0.2 }; }, 4.4, 1.5, Math.PI * 0.64, Math.PI * 0.4, 0.7),
+    vcam: orbit(() => { const h = hero(); return { x: h.x + 1.1, y: h.y, z: h.z + 0.3 }; }, 4.8, 1.6, Math.PI * 0.6, Math.PI * 0.52, 0.8),
     events: [
-      // Let go of them: they close in and strike.
-      [0.1, () => { pins = []; }],
-      ...[[0.7, 'leftLeg', 0, 1.1], [2.0, 'rightLeg', 1, 0.8], [2.6, 'leftLeg', 1, 3.2]].map(([t, part, who, kb]) => [t, async () => {
-        const e = who ? crowd[0] : foe;
-        if (!e?.alive) return;
+      // A sip first, eyes on them.
+      [0.2, () => { if (G.rigs[0]) G.rigs[0].sipIn = 0; }],
+      // Then the first: one heavy blow, and it comes down in a heap of its bones.
+      [2.7, async () => {
+        const e = foe; if (!e?.alive) return;
         face(e.pos.x, e.pos.z);
         mouseDown(0); await frames(2); mouseUp(0);
-        await vsleep(230);
-        const h = hero(), d = Math.hypot(e.pos.x - h.x, e.pos.z - h.z) || 1;
-        e.hp = e.def.maxHp * e.hpScale; e.wearFrom = 1;
-        C.hitEnemy(e, 200, 0.15, null, kb, 0.05, { blow: 'combo' });
-        e.hp = e.def.maxHp * e.hpScale; e.wearFrom = 1;
-        C.gore.sever(e, part, { x: (e.pos.x - h.x) / d, z: (e.pos.z - h.z) / d }, 1);
-        log.push({ g1: part, who, lost: [...e.lost], gait: e.lost.size });
-      }]),
-      [5.6, () => log.push({ g1: 'mid', foe: foe && [foe.alive, +foe.pos.x.toFixed(1), +foe.pos.z.toFixed(1), foe.brain?.state], crawler: crowd[0] && [crowd[0].alive, +crowd[0].pos.x.toFixed(1), +crowd[0].pos.z.toFixed(1), crowd[0].brain?.state] })],
-      // Killed: each falls to a heap of bones.
-      ...[[6.3, 0], [8.0, 1]].map(([t, who]) => [t, async () => {
-        const e = who ? crowd[0] : foe;
-        if (!e?.alive) return;
-        face(e.pos.x, e.pos.z);
-        mouseDown(0); await frames(2); mouseUp(0);
-        await vsleep(230);
+        await vsleep(260);
         e.hp = 1;
         C.hitEnemy(e, 900, 1, null, 0.8, 0.08, { blow: 'heavy', heavy: true });
-      }]),
+        log.push({ g1: 'first', alive: e.alive });
+      }],
+      // He turns to the next as it comes at him.
+      [3.6, () => { const e = crowd[0]; if (!e?.alive) return; pins = pins.filter((q) => q[0] !== e); face(e.pos.x, e.pos.z); }],
+      [5.0, async () => {
+        const e = crowd[0]; if (!e?.alive) return;
+        face(e.pos.x, e.pos.z);
+        mouseDown(0); await frames(2); mouseUp(0);
+        await vsleep(260);
+        e.hp = 1;
+        C.hitEnemy(e, 900, 1, null, 0.3, 0.08, { blow: 'heavy', heavy: true });
+        log.push({ g1: 'second', alive: e.alive, at: [+e.pos.x.toFixed(1), +e.pos.z.toFixed(1)] });
+      }],
     ],
   },
   {
@@ -316,25 +318,33 @@ const SHOTS = [
     // below, the wide lens keeps both houses in.)
     vert: { fov: 70, pull: 1 },
     vcam: (k, t) => {
-      const h = window.__g4h, a = window.__aim, L = window.__g4look;
-      if (t > 3.1) { a.x += (window.__house.x - 9 + 4 - a.x) * 0.06; a.z += (window.__house.z + 14 - a.z) * 0.06; }
-      // (Up and back off his left shoulder, looking along the throw: the house he lifts near and low, the one it
-      // smashes into beyond it and higher in the tall frame.)
-      cam.position.set(h.x - 5, h.y + 13, h.z - 7.5);
-      cam.lookAt(L.x - 3, L.y + 0.5, L.z + 1.5);
+      const h = window.__g4h, a = window.__aim, L = window.__g4look, T = window.__g4t;
+      if (t > 3.1) { a.x += (T.x - a.x) * 0.06; a.z += (T.z - a.z) * 0.06; a.y += (T.y - a.y) * 0.06; }
+      cam.position.set(h.x - h.fx * 6, h.y + 9, h.z - h.fz * 6);
+      cam.lookAt(L.x, L.y, L.z);
     },
     setup: async () => {
       await hero_(2);
       const p0 = hero();
-      const b = G.area.breakables.entries.filter((x) => x.state === 'intact' && !x.target.tree && x.target.size >= 4 && x.target.size <= 11)
-        .sort((a, c) => Math.hypot(a.x - p0.x, a.z - p0.z) - Math.hypot(c.x - p0.x, c.z - p0.z))[0];
-      window.__house = b;
-      const sx = b.x - 9, sz = b.z;
+      const all = G.area.breakables.entries.filter((x) => x.state === 'intact' && !x.target.tree && x.target.size >= 4 && x.target.size <= 11);
+      const b = all.slice().sort((a, c) => Math.hypot(a.x - p0.x, a.z - p0.z) - Math.hypot(c.x - p0.x, c.z - p0.z))[0];
+      // Thrown into the nearest house (playtest 2026-11-29: it went over a near one to a far one), one far enough off
+      // that it flies (not the shed beside it).
+      const t = all.filter((x) => x !== b && x.target.size >= 5.5 && Math.hypot(x.x - b.x, x.z - b.z) > 8)
+        .sort((a, c) => Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z))[0];
+      window.__house = b; window.__target = t;
+      // He stands off to the side of the line between them, both houses in front of him.
+      const mx = (b.x + t.x) / 2, mz = (b.z + t.z) / 2, lx = t.x - b.x, lz = t.z - b.z, ll = Math.hypot(lx, lz);
+      let nx = -lz / ll, nz = lx / ll;
+      if (Math.hypot(mx + nx * 10 - p0.x, mz + nz * 10 - p0.z) > Math.hypot(mx - nx * 10 - p0.x, mz - nz * 10 - p0.z)) { nx = -nx; nz = -nz; }
+      const sx = (b.x * 0.65 + t.x * 0.35) + nx * 9, sz = (b.z * 0.65 + t.z * 0.35) + nz * 9;
       await tp(sx, sz, undefined, b.x, b.z); face(b.x, b.z);
       window.__aim = { x: b.x, y: gy(b.x, b.z) + 1.5, z: b.z };
-      // Fixed framing: between the house he lifts and the one it is thrown into (b.x - 5, b.z + 14).
-      { const h = hero(); window.__g4h = { x: h.x, y: h.y, z: h.z }; }
-      window.__g4look = { x: b.x - 2.5, y: gy(b.x, b.z) + 2.5, z: b.z + 7 };
+      // (Aimed at its foot and a little short: a throw aimed at its middle carried over it into the next.)
+      window.__g4t = { x: t.x - (lx / ll) * 2.5, y: gy(t.x, t.z) - 1, z: t.z - (lz / ll) * 2.5 };
+      { const h = hero(); window.__g4h = { x: h.x, y: h.y, z: h.z, fx: -nx, fz: -nz }; }
+      window.__g4look = { x: mx, y: gy(mx, mz) + 2.5, z: mz };
+      log.push({ g4: 'stage', house: [b.x, b.z], target: [t.x, t.z], hero: [+sx.toFixed(1), +sz.toFixed(1)] });
       G.renderer.gl.toneMappingExposure = 1.5;
       const H = C.carry.h, aim0 = H.aimAt.bind(H);
       H.aimAt = () => new THREE_V(window.__aim.x, window.__aim.y - 1.5, window.__aim.z);
@@ -343,9 +353,10 @@ const SHOTS = [
       await vsleep(500);
     },
     cam: (k, t) => {
-      const h = window.__g4h, a = window.__aim, L = window.__g4look;
-      if (t > 3.1) { a.x += (window.__house.x - 9 + 4 - a.x) * 0.06; a.z += (window.__house.z + 14 - a.z) * 0.06; }
-      cam.position.set(h.x - 7.5, h.y + 4.4, h.z - 1.5);
+      const h = window.__g4h, a = window.__aim, L = window.__g4look, T = window.__g4t;
+      if (t > 3.1) { a.x += (T.x - a.x) * 0.06; a.z += (T.z - a.z) * 0.06; a.y += (T.y - a.y) * 0.06; }
+      // Behind him and up, both houses ahead.
+      cam.position.set(h.x - h.fx * 7, h.y + 4.6, h.z - h.fz * 7);
       cam.lookAt(L.x, L.y, L.z);
     },
     events: [
