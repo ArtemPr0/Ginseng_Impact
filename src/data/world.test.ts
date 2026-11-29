@@ -89,3 +89,20 @@ describe('staying in a realm (playtest 2026-11-18, round 4: the dream went dark 
     expect(frog).toEqual({ x: -50, z: -24 });
   });
 });
+
+// The playtest of 2026-11-28: "it looks very dark on that scene and it's hard to see the characters". On the island
+// and in the Endless Halls whoever the camera looks at is lit from the front, still under a cobalt sky.
+describe('characters read in the dark places', () => {
+  it('swings the island fill most of the way round behind the camera, brighter, and still blue', async () => {
+    const { ZONE_LIGHT } = await import('./world');
+    const l = ZONE_LIGHT.island;
+    expect(l.cameraFill).toBeGreaterThanOrEqual(0.5);
+    expect(l.fill).toBeGreaterThanOrEqual(0.9);
+    const r = (l.fillColor >> 16) & 255, b = l.fillColor & 255;
+    expect(b).toBeGreaterThan(r);
+  });
+  it('fills the Endless Halls enough to see faces', async () => {
+    const { ZONE_LIGHT } = await import('./world');
+    expect(ZONE_LIGHT.halls.fill).toBeGreaterThanOrEqual(0.65);
+  });
+});

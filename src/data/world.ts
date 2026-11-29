@@ -339,14 +339,16 @@ export const DISTRICT_AIR: Record<LeanDistrict, { fog: number; density: number; 
  */
 export interface ZoneLight { sky: number; ground: number; hemi: number; moon: number; fill: number; fillColor: number; cameraFill: number }
 export const ZONE_LIGHT: Record<string, ZoneLight> = {
-  island: { sky: 0x1a2cff, ground: 0x141c4a, hemi: 0.95, moon: 1.5, fill: 0.75, fillColor: 0x8fa5f0, cameraFill: 0 },
+  // (The fill swung most of the way behind the camera: from the south-east alone, whoever faced the camera from the
+  // north read blue-black, the playtest of 2026-11-28.)
+  island: { sky: 0x1a2cff, ground: 0x141c4a, hemi: 0.95, moon: 1.5, fill: 0.95, fillColor: 0x9cb0f4, cameraFill: 0.6 },
   lean: { sky: 0x5a4ab8, ground: 0x150a2a, hemi: 0.75, moon: 1.3, fill: 1.1, fillColor: 0xe6dcff, cameraFill: 1 },
   vale: { sky: 0x3a4ac0, ground: 0x0a1a1a, hemi: 0.7, moon: 1.4, fill: 1.0, fillColor: 0xe0e6ff, cameraFill: 1 },
   // Indoors: no moon; the hearth and the candles light the room (their own point lights), a dim warm fill for faces.
   'tavern-room': { sky: 0x6a3a1c, ground: 0x180a04, hemi: 0.7, moon: 0, fill: 0.85, fillColor: 0xffb878, cameraFill: 1 },
   'crypt-room': { sky: 0x3a3048, ground: 0x0a0806, hemi: 0.6, moon: 0, fill: 0.7, fillColor: 0xffc890, cameraFill: 1 },
   // The Endless Halls: flat, even, sourceless office light from the cyan panels overhead.
-  halls: { sky: 0x9ab8ff, ground: 0x1a2250, hemi: 1.0, moon: 0, fill: 0.35, fillColor: 0xb8d8ff, cameraFill: 1 },
+  halls: { sky: 0x9ab8ff, ground: 0x1a2250, hemi: 1.0, moon: 0, fill: 0.7, fillColor: 0xb8d8ff, cameraFill: 1 },
   // The castle hall: cobalt under its captive moon (its own light), blue flames between the pillars.
   'castle-hall': { sky: 0x2a3a9a, ground: 0x0a0c1e, hemi: 0.75, moon: 0, fill: 0.8, fillColor: 0xb8c8ff, cameraFill: 1 },
   pit: { sky: 0x3a44c0, ground: 0x0a0c22, hemi: 0.8, moon: 1.3, fill: 0.9, fillColor: 0xc8d0ff, cameraFill: 1 },
