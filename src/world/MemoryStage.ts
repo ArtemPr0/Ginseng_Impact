@@ -19,7 +19,7 @@ export class MemoryStage {
   private readonly cast = new Group();
   private rigs: ModelRig[] = [];
   /** Actors worn on another's head (the crown on Sir Aldric): the worn holder and the wearer's body. */
-  private worn: Array<{ holder: Group; on: Object3D }> = [];
+  private worn: Array<{ holder: Group; on: Object3D; yaw: number }> = [];
   /** Bumped by each `stage`, so a slow load for an earlier scene never lands in a later one. */
   private token = 0;
 
@@ -55,7 +55,7 @@ export class MemoryStage {
     });
     actors.forEach((a, i) => {
       const on = a.onHead !== undefined ? holders[a.onHead] : null;
-      if (on && holders[i]) this.worn.push({ holder: holders[i]!, on });
+      if (on && holders[i]) this.worn.push({ holder: holders[i]!, on, yaw: a.yaw });
     });
   }
 
@@ -63,7 +63,8 @@ export class MemoryStage {
     for (const r of this.rigs) r.update(dt);
     // A crown on a head follows the head (its top bone), its rim a little under the top.
     for (const w of this.worn) {
-      fitCrown(w.on, w.holder, 0.4, 0.05);
+      // (Turned as the scene sets it, as before the fit: review 2026-11-29.)
+      fitCrown(w.on, w.holder, w.yaw, 0.05);
     }
   }
 

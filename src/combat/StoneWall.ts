@@ -257,8 +257,14 @@ export class StoneWall {
    * Is (x, y, z) at the standing wall: within `r` of its faces, along its length, under its top? (A shot that ends
    * there was stopped by it: the playtest of 2026-11-28, "show that the wall protected us".)
    */
+  /** Every block has come up out of the ground. */
+  get risen(): boolean {
+    return this.blocks.every((b) => this.t >= b.delay + this.rise);
+  }
+
   shields(x: number, y: number, z: number, r = 0.8): boolean {
-    if (!this.up || this.isRing) return false;
+    // (Not while it is still coming up out of the ground: review 2026-11-29.)
+    if (!this.up || this.isRing || !this.risen) return false;
     const ox = x - this.base.x, oz = z - this.base.z;
     const along = ox * this.dir.x + oz * this.dir.z, across = -ox * this.dir.z + oz * this.dir.x;
     return Math.abs(along) < this.thick + r && Math.abs(across) < WIDTH / 2 + r && y > this.base.y - 0.5 && y < this.base.y + this.tall + r;

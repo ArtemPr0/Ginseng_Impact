@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Chain, fabrik } from './Fabrik';
+import { Chain, coil, fabrik } from './Fabrik';
 
 const len = (c: Chain, i: number) => Math.hypot(c.x[i + 1] - c.x[i], c.y[i + 1] - c.y[i], c.z[i + 1] - c.z[i]);
 
@@ -53,5 +53,18 @@ describe('coil (a chain\'s end wound round a body)', () => {
     expect(c.x[24]).toBeLessThan(c.x[16] + 1.2);
     expect(c.y[24]).toBeGreaterThan(c.y[16]);
     for (let i = 16; i < 24; i++) expect(Math.hypot(c.x[i + 1] - c.x[i], c.y[i + 1] - c.y[i], c.z[i + 1] - c.z[i])).toBeCloseTo(c.bones[i], 1);
+  });
+});
+
+// Review 2026-11-29: out of the arm's reach the joint before the coil was snapped onto it, one bone stretched metres.
+describe('coil out of reach', () => {
+  it('never stretches a bone: the arm reaches out straight toward whom it cannot wind round', () => {
+    const c = Chain.straight({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, 32, 13);
+    coil(c, { x: 20, y: 0, z: 0 }, { radius: 0.42, bottom: -0.5, top: 0.5, from: 18 });
+    for (let i = 0; i < 32; i++) {
+      const l = Math.hypot(c.x[i + 1] - c.x[i], c.y[i + 1] - c.y[i], c.z[i + 1] - c.z[i]);
+      expect(l).toBeLessThan(c.bones[i] * 1.05);
+    }
+    expect(c.x[32]).toBeGreaterThan(12);
   });
 });

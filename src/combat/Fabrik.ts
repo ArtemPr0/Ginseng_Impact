@@ -94,6 +94,9 @@ export function coil(c: Chain, center: P, o: CoilShape): void {
   let reach = 0;
   for (let i = 0; i < m; i++) reach += c.bones[i];
   while (m < n - MIN_COIL && reach < far) { reach += c.bones[m]; m++; }
+  // Out of reach even with the shortest coil: the whole arm stretches toward them instead (snapping the coil's first
+  // joint on would stretch one bone across the gap: review 2026-11-29).
+  if (reach < far) { fabrik(c, center); return; }
   const k = n - m;
   const dy = (o.top - o.bottom) / k;
   // Round the body: each step's chord is the bone's length (its rise and its way round).

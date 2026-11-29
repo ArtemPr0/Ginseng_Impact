@@ -11,9 +11,10 @@ import {
  * Where Big Gerald's siphon is (world): low on his mantle, out on the side toward `toward` (the ink comes out of him
  * there, not from inside his middle: the playtest of 2026-11-28).
  */
+/** (`height`: the body model's, not the hitbox's: review 2026-11-29.) */
 export function siphonAt(body: { x: number; y: number; z: number }, height: number, radius: number, toward: { x: number; z: number }): { x: number; y: number; z: number } {
   const dx = toward.x - body.x, dz = toward.z - body.z, l = Math.hypot(dx, dz) || 1;
-  return { x: body.x + (dx / l) * radius * 0.6, y: body.y + height * 0.25, z: body.z + (dz / l) * radius * 0.6 };
+  return { x: body.x + (dx / l) * radius * 0.6, y: body.y + height * 0.3, z: body.z + (dz / l) * radius * 0.6 };
 }
 
 const PUFFS = 240;

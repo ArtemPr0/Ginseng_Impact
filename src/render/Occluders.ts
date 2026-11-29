@@ -1,4 +1,4 @@
-import type { Material, Mesh, Object3D } from 'three';
+import type { Material, Mesh, MeshStandardMaterial, Object3D } from 'three';
 
 /**
  * Bodies between the camera and the hero fade to see-through (the playtest of 2026-11-28: "the camera is walking
@@ -52,7 +52,16 @@ export class Occluders {
       f.k = f.k < target ? Math.min(target, f.k + step) : Math.max(target, f.k - step);
       if (f.k >= 1) { this.restore(f); this.faded.delete(o); continue; }
       if (!f.swaps) f.swaps = this.swap(o);
-      for (const s of f.swaps) for (const m of Array.isArray(s.copy) ? s.copy : [s.copy]) m.opacity = f.k * ((m.userData.baseOpacity as number | undefined) ?? 1);
+      for (const s of f.swaps) {
+        const copies = Array.isArray(s.copy) ? s.copy : [s.copy], origs = Array.isArray(s.orig) ? s.orig : [s.orig];
+        copies.forEach((m, i) => {
+          m.opacity = f.k * ((m.userData.baseOpacity as number | undefined) ?? 1);
+          // The original's live colours (a mob's hit flash writes its own materials, not these copies).
+          const o = origs[i] as Partial<MeshStandardMaterial> | undefined, c = m as Partial<MeshStandardMaterial>;
+          if (o?.emissive && c.emissive) { c.emissive.copy(o.emissive); c.emissiveIntensity = o.emissiveIntensity; }
+          if (o?.color && c.color) c.color.copy(o.color);
+        });
+      }
     }
   }
 
@@ -61,6 +70,9 @@ export class Occluders {
     const out: NonNullable<Faded['swaps']> = [];
     const copyOf = (m: Material): Material => {
       const c = m.clone();
+      // (clone() drops shader patches: the green eyes, trippy mobs, gaits, dissolves. Review 2026-11-29.)
+      c.onBeforeCompile = m.onBeforeCompile;
+      c.customProgramCacheKey = m.customProgramCacheKey;
       c.userData.baseOpacity = m.transparent ? m.opacity : 1;
       c.transparent = true;
       c.depthWrite = false;

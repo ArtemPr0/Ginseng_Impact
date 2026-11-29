@@ -42,3 +42,25 @@ describe('Occluders', () => {
     expect(m.material).toBe(mat);
   });
 });
+
+describe('Occluders keep what the faded body\'s materials do (review 2026-11-29)', () => {
+  it('the see-through copy keeps a patched shader, and follows the original\'s hit flash', () => {
+    const mat = new MeshStandardMaterial({ emissive: 0x000000 });
+    const patch = () => {};
+    mat.onBeforeCompile = patch;
+    mat.customProgramCacheKey = () => 'glow';
+    const mesh = new Mesh(new BoxGeometry(), mat);
+    const body = new Group(); body.add(mesh);
+    const o = new Occluders();
+    const at = { object: body, x: 5, y: 0, z: 0, r: 0.6, h: 2 };
+    o.update({ x: 0, y: 1.6, z: 0 }, { x: 10, y: 1.6, z: 0 }, [at], 0.05);
+    const copy = mesh.material as MeshStandardMaterial;
+    expect(copy).not.toBe(mat);
+    expect(copy.onBeforeCompile).toBe(patch);
+    expect(copy.customProgramCacheKey()).toBe('glow');
+    mat.emissive.setRGB(1, 0, 0); mat.emissiveIntensity = 3;
+    o.update({ x: 0, y: 1.6, z: 0 }, { x: 10, y: 1.6, z: 0 }, [at], 0.05);
+    expect(copy.emissive.r).toBe(1);
+    expect(copy.emissiveIntensity).toBe(3);
+  });
+});

@@ -94,6 +94,9 @@ describe('StoneWall.shields', () => {
   }
   it('is true at its face, across its length, under its top; false beside it, over it, or once kicked away', () => {
     const w = new StoneWall(src(), new Vector3(0, 0, 0), 0, () => 0, () => () => {});
+    // (Not while it is still rising out of the ground: review 2026-11-29.)
+    expect(w.shields(0.7, 1.4, 0)).toBe(false);
+    w.update(1);
     // Across +x: it runs along z, its faces at x ≈ ±thickness.
     expect(w.shields(0.7, 1.4, 0)).toBe(true);
     expect(w.shields(-0.7, 2.5, 2.0)).toBe(true);

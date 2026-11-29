@@ -1761,7 +1761,8 @@ export class Enemy {
     r.rotation.x += (pitch - r.rotation.x) * a;
     r.rotation.z += (roll - r.rotation.z) * a;
     r.rotation.y += (wiggle - r.rotation.y) * a;
-    r.scale.set(1, sy, 1);
+    // (Big Gerald's arms drive his body's scale: the mantle breathes and squeezes as he inks. Review 2026-11-29.)
+    if (!this.octo) r.scale.set(1, sy, 1);
     if (LEG_GAIT.has(this.def.kind)) this.driveLegs(m, ph, k);
   }
 

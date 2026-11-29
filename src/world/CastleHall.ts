@@ -158,6 +158,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   const bend = new BoneBend();
   /** The hall's "forward" for him (toward the door, +z) and the axis a bow turns about (up × forward). */
   const BOW = new Vector3(1, 0, 0);
+  let wasSad = false;
   let wasRising = false;
   let sitAction: AnimationAction | null = null;
   let standAction: AnimationAction | null = null;
@@ -280,7 +281,11 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
         const at = keeperSpot(seat, floor, worn);
         kr.position.set(keeperBase.x + at.x - seat.x, keeperBase.y + at.y - seat.y, keeperBase.z + at.z - seat.z);
         // Crownless on his throne: slumped, his skull hung, sighing (the playtest of 2026-11-22: "sad, depressed").
-        if (!worn && keeper.sad(link.owns?.() ?? false)) {
+        const sad = !worn && keeper.sad(link.owns?.() ?? false);
+        // (Out of the slump the arms are let go too: the brood bends only the spine, neck and skull. Review 2026-11-29.)
+        if (wasSad && !sad) bend.release();
+        wasSad = sad;
+        if (sad) {
           sigh += dt;
           const breath = Math.sin(sigh * 0.7) * 0.05;
           const spine = rig.bone(/spine0?2$/i) ?? rig.bone(/spine0?1$/i);
