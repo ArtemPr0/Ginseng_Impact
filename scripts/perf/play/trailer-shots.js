@@ -295,7 +295,7 @@ const SHOTS = [
     events: [[0.3, () => C.caster.cast('wizard', 2, new THREE_V(-12, G.world.heightAt(-12, -9, hero().y + 3), -9))]],
   },
   {
-    // The Spider Chapel walks the snow at Wren (the user's frame 03.39.30): she shoots, it comes on.
+    // The Spider Chapel walks the snow at Wren (the user's frame 03.39.30): he shoots, it comes on.
     name: 'g9-spider', dur: 7,
     setup: async () => {
       await hero_(1);
@@ -463,11 +463,11 @@ const SHOTS = [
     events: [[0.2, () => { face(-1001.2, -40); keyDown('KeyW'); }], [6.8, () => keyUp('KeyW')]],
   },
   {
-    // Wren's fungus walk (playtest 2026-11-18): Space held grows a wall of tiny mushrooms under her; she climbs, runs
+    // Wren's fungus walk (playtest 2026-11-18): Space held grows a wall of tiny mushrooms under him; he climbs, runs
     // along its top and climbs again on the run.
     name: 'g6-mushrooms', dur: 6.5,
-    // Down the open band of the Lean plaza between its rows of towers (z -24..-14), seen from behind her left and
-    // below: the column rising under her, then the wall running back from under her feet.
+    // Down the open band of the Lean plaza between its rows of towers (z -24..-14), seen from behind his left and
+    // below: the column rising under him, then the wall running back from under his feet.
     setup: async () => {
       await hero_(1);
       await tp(976, -15, undefined, 1030, -15); face(1030, -15);
@@ -598,8 +598,8 @@ const SHOTS = [
     events: [[0.3, () => { const b = window.__hb; face(hero().x + b.dx, hero().z + b.dz); keyDown('KeyW'); }], [8.8, () => keyUp('KeyW')], [8.9, () => log.push({ n4: window.__hb })]],
   },
   {
-    // Sir Bonesworth: asked for his throne he rises ("You're gonna have to take it from me."), swings, and one blow
-    // breaks him into his bones; the crown falls.
+    // Sir Bonesworth (playtest 2026-11-29): he broods on his throne in the dark, then, asked for it, rises ("You're
+    // gonna have to take it from me."), and one blow breaks him into his bones; the crown falls.
     name: 'n5-bones', dur: 10, bubbles: true,
     setup: async () => {
       await hero_(0);
@@ -608,16 +608,23 @@ const SHOTS = [
       const s = G.area.crown.seat;
       window.__seat = s;
       await tp(s.x, s.z + 4.2, s.y + 1, s.x, s.z);
-      G.renderer.gl.toneMappingExposure = 1.2;
+      G.renderer.gl.toneMappingExposure = 1.4;
       await vsleep(2500);
     },
-    // (Low and close off his right: the throne and the rise fill the frame, the knight's shoulder at the left edge.)
-    cam: (k) => { const s = window.__seat, e = ease(k); cam.position.set(s.x + 2.3 - e * 0.5, s.y + 0.9, s.z + 4.0 - e * 0.6); cam.lookAt(s.x - 0.4, s.y + 0.8, s.z + 0.4); },
+    // (A slow push in on him brooding, low off his right; the knight's shoulder at the left edge.)
+    cam: (k) => { const s = window.__seat, e = ease(k); cam.position.set(s.x + 2.7 - e * 0.9, s.y + 0.95 - e * 0.1, s.z + 4.8 - e * 1.4); cam.lookAt(s.x - 0.4, s.y + 0.85, s.z + 0.4); },
     events: [
-      [0.3, () => G.adventures.challengeKeeper()],
-      [5.2, () => log.push({ n5: G.area.crown.keeper.state, fighter: !!G.area.crown.fighter })],
-      [6.4, async () => { const s = window.__seat; face(s.x, s.z); mouseDown(0); await frames(2); mouseUp(0); }],
-      [7.0, async () => { const f = G.area.crown.fighter; if (f?.alive) { const s = window.__seat; face(f.pos.x, f.pos.z); mouseDown(0); await frames(2); mouseUp(0); } }],
+      [1.8, () => G.adventures.challengeKeeper()],
+      [5.0, () => log.push({ n5: G.area.crown.keeper.state, fighter: !!G.area.crown.fighter })],
+      // One blow (early enough that his bones lie a while before the crown's memory takes over).
+      [5.3, async () => {
+        const f = G.area.crown.fighter, s = window.__seat;
+        face(f?.alive ? f.pos.x : s.x, f?.alive ? f.pos.z : s.z);
+        mouseDown(0); await frames(2); mouseUp(0);
+        await vsleep(260);
+        if (f?.alive) { f.hp = 1; C.hitEnemy(f, 900, 1, null, 0.6, 0.08, { blow: 'heavy', heavy: true }); }
+        log.push({ n5: 'blow', alive: f?.alive });
+      }],
       [9.5, () => log.push({ n5: 'end', alive: G.area.crown.fighter?.alive, state: G.area.crown.keeper.state })],
     ],
   },
