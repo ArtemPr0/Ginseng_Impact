@@ -404,16 +404,24 @@ const SHOTS = [
         sn.updateWorldMatrix(true, false);
         for (const t of [[2.1, 6.4, 10], [-2.1, 6.4, 10]]) G.area.hooks.shoot(sn.localToWorld(new THREE_V(...t)), { speed: 14, color: 0x5dff3a, atk: 85, kind: 'ring', size: 1.4, radius: 0.9 });
       };
+      // A soft key light on the snail's head and shell, and one on the knight: their shapes read against the night.
+      let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
+      if (PL) {
+        const k1 = new PL(0xbfd4ff, 60, 30, 1.4); k1.position.set(sn.position.x + dx * 8 - dz * 6, sn.position.y + 9, sn.position.z + dz * 8 + dx * 6); G.scene.add(k1);
+        const k2 = new PL(0xbfd4ff, 18, 10, 1.6); k2.position.set(px - dz * 3, hero().y + 3, pz + dx * 3); G.scene.add(k2);
+      }
       await vsleep(1200);
       for (const p of C.projectiles) if (p.kind === 'ring') p.life = 0;
       window.__rings = 0;
     },
-    // Over his left shoulder from up high (his back against the snow): the wall's face before him, the snail beyond.
+    // (The playtest of 2026-11-28: "you can't even tell that it's a snail behind the wall".) Low, three-quarters from
+    // the side: the snail's head and eye stalks at the right, the wall in the middle, the knight at the left.
     cam: (k) => {
-      const h = hero(), sn = window.__sn.position, e = ease(k);
-      const mx = (h.x + sn.x) / 2, mz = (h.z + sn.z) / 2;
-      cam.position.set(h.x - 6 + e * 0.5, h.y + 5.5 - e, h.z + 5 - e);
-      cam.lookAt(mx - 0.5, h.y + 2.2, mz - 2);
+      const h = hero(), sn = window.__sn.position, P = window.__snP, e = ease(k);
+      const sx = -P.dz, sz = P.dx;
+      const mx = h.x * 0.55 + sn.x * 0.45, mz = h.z * 0.55 + sn.z * 0.45;
+      cam.position.set(mx + sx * (11.5 - e * 1.2) + P.dx * 4.5, h.y + 2.8 - e * 0.3, mz + sz * (11.5 - e * 1.2) + P.dz * 4.5);
+      cam.lookAt(mx, h.y + 3.2, mz);
       const n = C.projectiles.filter((p) => p.kind === 'ring').length;
       window.__rings = Math.max(window.__rings ?? 0, n);
     },
@@ -471,28 +479,47 @@ const SHOTS = [
   {
     // Four heroes online (the page hosts three loopback guests, ?mpbots=3&mode=coop) cross the island heart together:
     // the camera leads the knight down the road, his friends round him.
-    name: 'n1-coop', dur: 5.5,
+    name: 'n1-coop', dur: 6.5,
+    // (The playtest of 2026-11-28: the bots walked backwards and it was too dark.) The squad at rest, side by side,
+    // facing the camera, lit: Sir Aldric sips, Orlan blows a pipe ring, Wren eats his mushroom, the camera easing in.
     setup: async () => {
       await hero_(0);
       await waitFor(() => G.mp?.playing, 20000);
       for (const b of G.mp.bots ?? []) b.n.cast = () => {};
-      const T = window.__coopTo ?? { x: 24, z: -8 };
-      await tp(-2, 50, undefined, T.x, T.z);
-      const L = Math.hypot(T.x + 2, T.z - 50);
-      window.__cd = { dx: (T.x + 2) / L, dz: (T.z - 50) / L };
-      G.renderer.gl.toneMappingExposure = 1.3;
-      await vsleep(1500);
+      const P = window.__coopAt ?? { x: -2, z: 50 }, C0 = window.__coopCam ?? { x: -2, z: 58 };
+      const L = Math.hypot(C0.x - P.x, C0.z - P.z), fx = (C0.x - P.x) / L, fz = (C0.z - P.z) / L;
+      window.__cd = { x: P.x, z: P.z, fx, fz };
+      await tp(P.x, P.z, undefined, C0.x, C0.z);
+      const yaw = Math.atan2(fz, fx);
+      // Wren on the hero's right, Orlan on the left (from the camera), a step back: a squad shot.
+      (G.mp.bots ?? []).forEach((b, i) => { const sd = i === 0 ? -1 : 1; b.w.hold(P.x - fz * 1.55 * sd - fx * 0.6, P.z + fx * 1.55 * sd - fz * 0.6, yaw); });
+      let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
+      if (PL) {
+        const k1 = new PL(0xd6e2ff, 26, 14, 1.4); k1.position.set(P.x + fx * 5 - fz * 3, hero().y + 4, P.z + fz * 5 + fx * 3); G.scene.add(k1);
+        const k2 = new PL(0x9fb8ff, 12, 12, 1.4); k2.position.set(P.x + fx * 4 + fz * 4, hero().y + 2.5, P.z + fz * 4 - fx * 4); G.scene.add(k2);
+      }
+      G.renderer.gl.toneMappingExposure = 1.55;
+      await vsleep(2500);
+      // Nobody idles before the shot starts.
+      const rs = [G.rigs[0], ...[...(G.mp.remotes?.values() ?? [])].map((r) => r.shown)].filter(Boolean);
+      for (const r of rs) { r.sipIn = 99; r.snackIn = 99; if (r.smoke) r.smoke.ringIn = 99; }
+      window.__squad = rs;
+      log.push({ n1: 'squad', rigs: rs.map((r) => r.def?.id), bots: (G.mp.bots ?? []).length });
     },
     cam: (k) => {
-      const h = hero(), d = window.__cd, e = ease(k);
-      const want = [h.x + d.dx * (5.2 - e * 0.6) - d.dz * 1.6, h.y + 2.0 + e * 0.4, h.z + d.dz * (5.2 - e * 0.6) + d.dx * 1.6];
-      const c = window.__cc ?? (window.__cc = want.slice());
-      for (let i = 0; i < 3; i++) c[i] += (want[i] - c[i]) * 0.1;
-      cam.position.set(...c);
-      cam.lookAt(h.x - d.dx * 2, h.y + 1.1, h.z - d.dz * 2);
+      const d = window.__cd, h = hero(), e = ease(k);
+      const dist = 5.0 - e * 1.2;
+      cam.position.set(d.x + d.fx * dist + d.fz * 0.4, h.y + 1.55 - e * 0.1, d.z + d.fz * dist - d.fx * 0.4);
+      cam.lookAt(d.x - d.fx * 0.3, h.y + 1.05, d.z - d.fz * 0.3);
     },
-    vert: { fov: 80 },
-    events: [[0.2, () => { const d = window.__cd; face(hero().x + d.dx, hero().z + d.dz); keyDown('KeyW'); }], [5.3, () => keyUp('KeyW')], [5.4, () => log.push({ n1: 'end', friends: G.mp?.friendsAt?.().length, hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })]],
+    vert: { fov: 62 },
+    events: [
+      [0.3, () => { for (const r of window.__squad) if (r.def?.id === 'knight') r.sipIn = 0; }],
+      [1.6, () => { for (const r of window.__squad) if (r.smoke) r.smoke.ringIn = 0; }],
+      [2.6, () => { for (const r of window.__squad) if (r.def?.id === 'archer') r.snackIn = 0; }],
+      [4.4, () => { for (const r of window.__squad) if (r.smoke) r.smoke.ringIn = 0; }],
+      [6.3, () => log.push({ n1: 'end', hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
+    ],
   },
   {
     // Big Gerald, enraged, seizes Sir Aldric with a tentacle, swings him and throws him (at the drowned church).
