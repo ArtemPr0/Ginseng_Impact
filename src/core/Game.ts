@@ -21,6 +21,16 @@ export function errorKey(e: unknown): string {
   return String(e);
 }
 
+/**
+ * How many fixed steps the accumulator holds, and what is left. A hair of tolerance, so a frame of exactly 1/60 s
+ * (or 1/30 s) never takes 0 steps then 2 from floating-point drift: a recorded trailer stays perfectly even.
+ */
+export function drainSteps(acc: number): { steps: number; rest: number } {
+  let steps = 0;
+  while (acc >= FIXED_DT - 1e-9) { acc -= FIXED_DT; steps++; }
+  return { steps, rest: acc };
+}
+
 /** Fixed-timestep loop with variable-rate rendering. Pauses when the tab is hidden. */
 export class Game {
   private readonly systems: System[] = [];
@@ -132,12 +142,11 @@ export class Game {
     } else if (!this.paused || this.online) {
       if (this.hitStop > 0) this.hitStop -= frameDt;
       this.accumulator += dt;
-      while (this.accumulator >= FIXED_DT) {
-        for (const s of this.systems) try { s.update?.(FIXED_DT); } catch (e) { this.faulted = true; this.report(e); }
-        this.accumulator -= FIXED_DT;
-      }
+      const { steps, rest } = drainSteps(this.accumulator);
+      this.accumulator = rest;
+      for (let i = 0; i < steps; i++) for (const s of this.systems) try { s.update?.(FIXED_DT); } catch (e) { this.faulted = true; this.report(e); }
     }
-    const alpha = this.accumulator / FIXED_DT;
+    const alpha = Math.max(0, this.accumulator) / FIXED_DT;
     for (const s of this.systems) try { s.render?.(alpha, dt); } catch (e) { this.report(e); }
     requestAnimationFrame(this.frame);
   };

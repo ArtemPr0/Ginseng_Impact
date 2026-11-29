@@ -166,3 +166,21 @@ const ASIDE = 2.4;
 export function keeperSpot(seat: { x: number; y: number; z: number }, floor: number, worn: boolean): { x: number; y: number; z: number } {
   return worn ? { x: seat.x - ASIDE, y: floor, z: seat.z } : seat;
 }
+
+/** The brooding cycle (s): bowed most of it, the skull lifted toward the door for a moment near its end. */
+export const BROOD = { cycle: 9, liftAt: 6.2, liftFor: 2.0, bow: 0.34 } as const;
+
+/**
+ * Crowned on his throne (the playtest of 2026-11-28: "sitting in a cool mysterious way"): bend angles (rad, forward)
+ * for his spine, neck and skull, and how bright his eyes burn (0-1). Bowed under the crown, the eyes two faint embers;
+ * once a cycle he lifts his skull to the door and they flare, then he sinks back.
+ */
+export function brood(t: number): { spine: number; neck: number; head: number; eyes: number } {
+  const c = ((t % BROOD.cycle) + BROOD.cycle) % BROOD.cycle;
+  const u = (c - BROOD.liftAt) / BROOD.liftFor;
+  // 0 → 1 → 0 over the lift, eased at both ends (no snap).
+  const up = u > 0 && u < 1 ? Math.sin(Math.PI * u) ** 2 : 0;
+  const breath = Math.sin(t * 0.8) * 0.03;
+  const head = BROOD.bow * (1 - up) + breath;
+  return { spine: 0.12 * (1 - up) + breath, neck: 0.18 * (1 - up), head: Math.max(0, head), eyes: Math.min(1, 0.25 + 0.75 * up + Math.abs(breath)) };
+}

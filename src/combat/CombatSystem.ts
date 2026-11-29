@@ -21,7 +21,7 @@ import type { Party } from '../player/Party';
 import { PALETTE } from '../render/palette';
 import type { CombatFx } from '../render/CombatFx';
 import { crescentShot, starShot } from '../render/ShotFx';
-import { InkClouds, swirlDisc } from '../render/OctoFx';
+import { InkClouds, siphonAt, swirlDisc } from '../render/OctoFx';
 import { TRAIL_COLORS, throwBurst, throwScale, throwTrail } from './Throws';
 import { GRAVEYARD } from '../data/world';
 import { surface } from '../render/Materials';
@@ -55,6 +55,7 @@ import { puffTexture } from '../render/Smoke';
 import { loadModel, ModelRig } from '../models/ModelRig';
 import { Vfx } from './Vfx';
 import { PRESENT_MODELS } from '../data/colliderGrids';
+import { MODELS } from '../data/models';
 import type { HeightWorld } from '../world/Colliders';
 import { blocksHero, pushOut, SolidBodies, type PushBody } from './Solid';
 import { edgeSafeReach, flightTime, lungeReach, SLOW_MO } from './Juice';
@@ -1587,6 +1588,8 @@ export class CombatSystem {
       }
       if (p.kind === 'crescent') this.fx.sparks(_v.set(p.pos.x, p.pos.y + 0.6, p.pos.z), _w.copy(p.vel).multiplyScalar(-0.1).add(UP), 1, p.color, 3, 0.7);
       let dead = blocked || p.life <= 0;
+      // (A shot ended on someone, not on the Stone Wall: no wall burst for it. Review 2026-11-29.)
+      let hitBody = false;
       if (!dead && p.ground === 0) {
         if (p.aoe > 0) {
           // A falling star bursts where it meets the ground (a deck it falls onto counts).
@@ -1643,12 +1646,14 @@ export class CombatSystem {
         if (p.web > 0 && !shielded) this.ensnare(p.web);
         if (p.kind === 'trip' && !shielded) this.d.onTrip?.(0.6, 3);
         dead = true;
+        hitBody = true;
       } else {
         // A companion in its way takes it instead (the blow only: webs, poison and the trip are the hero's).
         for (const a of this.allies) {
           if (a.hp <= 0 || Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) >= p.radius + BODY_REACH || Math.abs(a.pos.y + 1 - p.pos.y) >= 1.6 + p.radius) continue;
           this.hurtAlly(a, p.atk * p.mult, p.element, p.by ?? 'hazard', p.pos);
           dead = true;
+          hitBody = true;
           break;
         }
       }
@@ -1669,6 +1674,17 @@ export class CombatSystem {
           this.fx.flash(p.pos, _col.set(ELEMENT_COLOR[p.element ?? 'lunar']).multiplyScalar(0.6), 1.4);
           // A volley's arrow (a skill's shot) bursts where it lands.
           if (p.kind === 'trip' || (p.kind === 'arrow' && p.cast)) this.caster.skillImpact('arrow', p.pos, p.color);
+        }
+        else if (!p.ghost && !hitBody && this.caster.wallShields(p.pos)) {
+          // Stopped by Sir Aldric's Stone Wall: it bursts on the stone in its own colour, chips fly off the face, the
+          // wall shudders (the playtest of 2026-11-28: "show that the wall protected us from snail attacks").
+          this.fx.flash(p.pos, p.color, 2.6);
+          this.fx.sparks(p.pos, UP, 22, p.color, 7, 1.1);
+          this.fx.sparks(p.pos, UP, 14, 0x8c96b8, 5, 1.4);
+          this.fx.shock(p.pos, p.color, 2.6, 0.3);
+          this.fx.dust(p.pos, 1.2);
+          this.d.onShake?.(0.12);
+          this.d.audio.clatter();
         }
         else this.fx.flash(p.pos, p.color, p.kind === 'log' ? 3.5 : 1.6);
         if (p.kind === 'log') { this.fx.dust(p.pos, 2.4); this.d.onShake?.(0.4); this.d.audio.stomp(); }
@@ -2382,7 +2398,12 @@ export class CombatSystem {
         // The bell squeezes shut and ink billows out along its facing: a dark cloud that hangs in the water a while.
         e.octo?.squirt();
         const reach = coneReach(e.def, 'ink', e.currentAttack?.range ?? 12);
-        this.ink.jet(_v.set(e.pos.x, e.pos.y + e.def.height * 0.4, e.pos.z), e.yaw, reach, INK_HALF, this.feetOf(e));
+        // (Out of his siphon on the side he faces, down along his facing at whoever stands there: 2026-11-28.)
+        {
+          const fx = Math.cos(e.yaw), fz = Math.sin(e.yaw), floor = this.feetOf(e);
+          const sp = siphonAt(e.pos, MODELS[e.def.kind]?.height ?? e.def.height, e.def.bodyRadius, { x: e.pos.x + fx, z: e.pos.z + fz });
+          this.ink.jetTo(_v.set(sp.x, sp.y, sp.z), _w.set(sp.x + fx * reach, floor + 1.2, sp.z + fz * reach), INK_HALF, floor);
+        }
         this.d.audio.slurp(1.8);
         this.d.audio.roar();
         const c = this.d.controller;
@@ -3933,6 +3954,11 @@ export class CombatSystem {
     return this.poisonLeft;
   }
 
+  /** Seconds the hero has been held in Big Gerald's coil, or null (the struggle pose: Squeeze.ts). */
+  get seizedFor(): number | null {
+    return this.seized ? this.seized.t : null;
+  }
+
   /** True while a giant holds the hero (no moving until thrown). */
   get held(): boolean {
     return this.grab !== null || this.seized !== null;
@@ -3965,7 +3991,9 @@ export class CombatSystem {
       // (From his second phase: halfway through the swing he squirts his ink over whom he holds, then throws them.)
       if (seizeInks(s.phase) && s.t - dt < SEIZE_INK_AT && s.t >= SEIZE_INK_AT) {
         e.octo?.squirt();
-        this.ink.jet(_v.set(p.x, p.y + 1.5, p.z), e.yaw, 4, INK_HALF, p.y);
+        // Out of his siphon, up over whom he holds (the playtest of 2026-11-28: "the ink is not coming out of the octopus").
+        const sp = siphonAt(e.pos, MODELS[e.def.kind]?.height ?? e.def.height, e.def.bodyRadius, p);
+        this.ink.jetTo(_v.set(sp.x, sp.y, sp.z), _w.set(p.x, p.y + 1.2, p.z), INK_HALF * 0.7, this.feetOf(e));
         this.d.audio.slurp(1.8);
         this.d.onInk?.();
       }

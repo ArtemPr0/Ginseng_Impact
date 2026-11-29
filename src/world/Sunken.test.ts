@@ -75,3 +75,20 @@ describe('the jellyfish lanterns hang from the fish (playtest 2026-11-19: "on yo
     expect(cage.z).toBeCloseTo(fish.z + FISH_MOUTH * fish.scale, 5);
   });
 });
+
+// The playtest of 2026-11-28: "the jelly fishes as torches are not very well visible, they need to stand out". The fish
+// swim lower, so their lanterns pass at eye level, 1.5-5 m over the street, not up among the roofs.
+describe('the lantern fish swim low enough to be seen', () => {
+  it('hangs every lantern between 1.5 and 5 m over the street, whatever the seed', async () => {
+    const { swimHeight, JELLY } = await import('./Sunken');
+    const cageH = 4.2 * 0.38;
+    for (const r of [0, 0.25, 0.5, 0.75, 0.999]) for (const scale of [0.9, 1.4]) for (const bob of [-0.6, 0.6]) {
+      const fishY = swimHeight(r) + bob;
+      const lantern = fishY + 0.55 * scale - cageH;
+      expect(lantern).toBeGreaterThan(1.5);
+      expect(lantern).toBeLessThan(5);
+    }
+    expect(JELLY.halo).toBeGreaterThanOrEqual(4);
+    expect(JELLY.emissive).toBeGreaterThan(1.2);
+  });
+});

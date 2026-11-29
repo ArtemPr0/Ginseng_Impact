@@ -81,3 +81,29 @@ describe('StoneWall as a shield and a missile (playtest 2026-11-18: "that solid 
     expect(blocked.struck!.x).toBeLessThan(12.5);
   });
 });
+
+// The playtest of 2026-11-28: "show that the wall protected us from snail attacks". A shot that dies on the standing
+// wall is known to have hit it (CombatSystem bursts stone and sparks there), and none is counted once it has gone.
+describe('StoneWall.shields', () => {
+  function src() {
+    const root = new Group();
+    const m = new Mesh(new BoxGeometry(2.6, 1.2, 0.5, 8, 4, 2), new MeshStandardMaterial());
+    m.position.y = 0.6;
+    root.add(m);
+    return wallSource(root)!;
+  }
+  it('is true at its face, across its length, under its top; false beside it, over it, or once kicked away', () => {
+    const w = new StoneWall(src(), new Vector3(0, 0, 0), 0, () => 0, () => () => {});
+    // (Not while it is still rising out of the ground: review 2026-11-29.)
+    expect(w.shields(0.7, 1.4, 0)).toBe(false);
+    w.update(1);
+    // Across +x: it runs along z, its faces at x ≈ ±thickness.
+    expect(w.shields(0.7, 1.4, 0)).toBe(true);
+    expect(w.shields(-0.7, 2.5, 2.0)).toBe(true);
+    expect(w.shields(3, 1.4, 0)).toBe(false);
+    expect(w.shields(0.5, 1.4, 5)).toBe(false);
+    expect(w.shields(0.5, 9, 0)).toBe(false);
+    w.up = false;
+    expect(w.shields(0.7, 1.4, 0)).toBe(false);
+  });
+});

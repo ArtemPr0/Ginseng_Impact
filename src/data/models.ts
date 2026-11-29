@@ -353,8 +353,8 @@ export const MODELS: Record<string, ModelDef> = {
   // 2026-11-14). 12 m across; its arms move in the shader (combat/OctopusBody).
   // Big Gerald reborn (round 2 of the co-op playtest, 2026-11-21): the crowned deep-sea octopus king; his eight long
   // arms are the tentacle below, skinned in code (render/GeraldArms.ts) and bent by FABRIK.
-  octopus: stat('gerald-body.glb', 5, 'Big Gerald, the crowned octopus king round the drowned church (reborn 2026-11-21)'),
-  'gerald-tentacle': stat('gerald-tentacle.glb', 9, 'one long teal-violet octopus tentacle with glowing cyan runes (Big Gerald\'s arms)'),
+  octopus: stat('gerald-body.glb', 6.5, 'Big Gerald, the crowned octopus king round the drowned church: glowing rune veins, coral crown, siphon (reborn 2026-11-29)'),
+  'gerald-tentacle': stat('gerald-tentacle.glb', 9, 'one long teal-violet octopus tentacle, two rows of glowing-rimmed suckers, cyan rune veins (Big Gerald\'s arms, 2026-11-29)'),
   // The Antlered Warden's lash (2026-11-21): whips burst up out of the ground along a lane.
   // The Endless Halls (round 2 of the co-op playtest, 2026-11-21: the Backrooms, kept cobalt): Meshy pieces, instanced.
   // The wall panel is 1.15:1, so 3.47 m tall makes it 4 m wide: two to each 8 m cell edge.

@@ -15,7 +15,8 @@ import { SnapBuffer, INTERP_DELAY } from './Interp';
 import { GEAR, POSE, type PoseMsg } from './Protocol';
 import { FungusWalk } from '../player/MushroomRise';
 import { FungusWall } from '../render/FungusWall';
-import { CROWN, crownBase } from '../world/Crown';
+import { CROWN } from '../world/Crown';
+import { fitCrown } from '../render/CrownFit';
 
 export interface RemoteHost {
   scene: Scene;
@@ -230,10 +231,11 @@ export class RemotePlayer {
       if (this.crown.userData.zone !== zone) { this.crown.userData.zone = zone; this.h.adopt(zone, this.crown); }
       this.crown.visible = crowned;
       if (crowned) {
-        const top = rig.model?.bone(/headtop_end$/i);
-        if (top) { top.getWorldPosition(this.head); this.head.y = crownBase(this.head.y); } else this.head.set(s.x, s.y + CROWN.hatRest * rig.root.scale.y, s.z);
-        this.crown.position.copy(this.head);
-        this.crown.rotation.set(0.03, this.gearT * 0.3, 0.04);
+        if (!rig.model || !fitCrown(rig.model.root, this.crown, this.gearT * 0.3, 0.05)) {
+          this.head.set(s.x, s.y + CROWN.hatRest * rig.root.scale.y, s.z);
+          this.crown.position.copy(this.head);
+          this.crown.rotation.set(0.03, this.gearT * 0.3, 0.04);
+        }
       }
     }
   }

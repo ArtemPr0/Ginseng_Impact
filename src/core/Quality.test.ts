@@ -62,3 +62,25 @@ describe('Low gives a slow laptop more room (the playtest of 2026-11-25: "low fp
     expect(lo.shadowEvery).toBeGreaterThan(hi.shadowEvery);
   });
 });
+
+describe('captureRatio (?capture= for trailer recording)', () => {
+  it('is null without the parameter', async () => {
+    const { captureRatio } = await import('./Quality');
+    expect(captureRatio('?at=0,40')).toBeNull();
+  });
+  it('is 2 for ?capture=1 (supersample by default)', async () => {
+    const { captureRatio } = await import('./Quality');
+    expect(captureRatio('?at=0,40&capture=1')).toBe(2);
+  });
+  it('takes an explicit ratio, clamped to 0.5..3', async () => {
+    const { captureRatio } = await import('./Quality');
+    expect(captureRatio('?capture=1.5')).toBe(1.5);
+    expect(captureRatio('?capture=9')).toBe(3);
+    expect(captureRatio('?capture=0.1')).toBe(0.5);
+  });
+  it('forces High in pickMode when capturing, whatever is stored', async () => {
+    const { pickMode } = await import('./Quality');
+    expect(pickMode('?capture=1', 'low')).toBe('high');
+    expect(pickMode('?capture=1&quality=low', 'auto')).toBe('high');
+  });
+});

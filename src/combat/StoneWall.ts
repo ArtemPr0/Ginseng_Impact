@@ -108,6 +108,9 @@ export class StoneWall {
   /** Its height and half its thickness (m), for what it strikes in flight. */
   private readonly tall: number;
   private readonly thick: number;
+  /** Where it stands (its middle at the foot), and whether it is Earthsplitter's ring of slabs (no wall to stop shots). */
+  private readonly base: Vector3;
+  private readonly isRing: boolean;
 
   /**
    * A wall across `yaw` at `at`; or, with `ring`, Earthsplitter's slabs: `ring.count` blocks jutting up round `at`
@@ -116,6 +119,8 @@ export class StoneWall {
   constructor(src: WallSource, at: Vector3, yaw: number, groundAt: (x: number, z: number) => number,
     solid?: (x: number, z: number, r: number, top: number) => () => void, ring?: { r: number; count: number }) {
     this.dir = { x: Math.cos(yaw), z: Math.sin(yaw) };
+    this.base = at.clone();
+    this.isRing = !!ring;
     this.rise = ring ? 0.16 : RISE;
     const side = { x: -this.dir.z, z: this.dir.x };
     const UP = new Vector3(0, 1, 0);
@@ -247,6 +252,23 @@ export class StoneWall {
 
   /** A thrown wall still in the air (not yet struck anything). */
   get flying(): boolean { return !!this.flight && !this.struck; }
+
+  /**
+   * Is (x, y, z) at the standing wall: within `r` of its faces, along its length, under its top? (A shot that ends
+   * there was stopped by it: the playtest of 2026-11-28, "show that the wall protected us".)
+   */
+  /** Every block has come up out of the ground. */
+  get risen(): boolean {
+    return this.blocks.every((b) => this.t >= b.delay + this.rise);
+  }
+
+  shields(x: number, y: number, z: number, r = 0.8): boolean {
+    // (Not while it is still coming up out of the ground: review 2026-11-29.)
+    if (!this.up || this.isRing || !this.risen) return false;
+    const ox = x - this.base.x, oz = z - this.base.z;
+    const along = ox * this.dir.x + oz * this.dir.z, across = -ox * this.dir.z + oz * this.dir.x;
+    return Math.abs(along) < this.thick + r && Math.abs(across) < WIDTH / 2 + r && y > this.base.y - 0.5 && y < this.base.y + this.tall + r;
+  }
 
   /** Does the flying wall touch a body standing at (x, y, z), `r` round and `h` tall? */
   touches(x: number, y: number, z: number, r: number, h: number): boolean {

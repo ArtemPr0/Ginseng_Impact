@@ -7,14 +7,18 @@
 // crop or a letterbox of the wide frame): a portrait canvas, a wider lens, each camera pulled back from what it looks
 // at (`vert: { fov, pull, lift }` per shot).
 const VERT = !!window.__vertical;
-const FPS = 30, DT = 1000 / FPS, W = VERT ? 1080 : 1920, H = VERT ? 1920 : 1080;
+// 60 fps: exactly one fixed game step per frame. The canvas renders supersampled (?capture=2 locks a 2x pixel ratio)
+// and each frame is drawn down to the output size with high-quality smoothing (the anti-aliasing), near-lossless.
+const FPS = window.__fps ?? 60, DT = 1000 / FPS, W = VERT ? 1080 : 1920, H = VERT ? 1920 : 1080;
+// A shot's `speed` (0.5 = real slow motion) shrinks the game time per frame: every video frame is a new frame.
+let STEP = DT;
 const rNow = performance.now.bind(performance);
 const rRAF = window.requestAnimationFrame.bind(window);
 let V = rNow();
 performance.now = () => V;
 window.requestAnimationFrame = (cb) => rRAF(() => cb(V));
-let pending = 0, rec = null, n = 0, capNext = false;
-(function drive() { if (pending < 6) { V += DT; capNext = true; } rRAF(drive); })();
+let pending = 0, rec = null, n = 0, capNext = false, lost = 0;
+(function drive() { if (pending < 6) { V += STEP; capNext = true; } rRAF(drive); })();
 const R = G.renderer, render0 = R.render.bind(R);
 let pins = [], mute = [], muting = false, scan = 0;
 const isBubble = (o) => { const im = o.isSprite && o.renderOrder === 20 && o.material?.map?.image; return !!im && im.width === 512 && im.height === 112; };
@@ -29,11 +33,25 @@ R.render = (s, c) => {
   if (!rec || !capNext) return;
   capNext = false;
   const k = document.createElement('canvas'); k.width = W; k.height = H;
-  k.getContext('2d').drawImage(R.gl.domElement, 0, 0, W, H);
+  const g = k.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(R.gl.domElement, 0, 0, W, H);
   const name = `${rec}/${String(n++).padStart(5, '0')}.jpg`;
   pending++;
-  k.toBlob((b) => fetch(`http://127.0.0.1:4190/${name}`, { method: 'POST', body: b }).catch(() => {}).finally(() => pending--), 'image/jpeg', 0.92);
+  // (A failed upload is tried again: a missing frame would end ffmpeg's image sequence there.)
+  const post = (b, left) => fetch(`http://127.0.0.1:4190/${name}`, { method: 'POST', body: b }).then((r) => { if (!r.ok) throw new Error(r.status); })
+    .catch(() => (left > 0 ? new Promise((res) => setTimeout(res, 200)).then(() => post(b, left - 1)) : (lost++, null)));
+  k.toBlob((b) => post(b, 6).finally(() => pending--), 'image/jpeg', 0.97);
 };
+// Assets still loading (models, textures, sounds): a shot waits for them, so nothing pops in on camera.
+let inflight = 0;
+const fetch0 = window.fetch.bind(window);
+window.fetch = (u, o) => {
+  const asset = !String(u).includes('127.0.0.1:4190');
+  if (asset) inflight++;
+  return fetch0(u, o).finally(() => { if (asset) inflight--; });
+};
+const settled = async (max = 20000) => { const t0 = rNow(); let calm = 0; while (rNow() - t0 < max && calm < 6) { calm = inflight === 0 ? calm + 1 : 0; await new Promise((r) => setTimeout(r, 100)); } return inflight; };
 const vsleep = async (ms) => { const t = V + ms; while (V < t) await new Promise((r) => rRAF(r)); };
 const drain = async () => { while (pending > 0) await new Promise((r) => setTimeout(r, 50)); };
 
@@ -44,7 +62,7 @@ const C = G.combat, cam = G.camera;
 let looked = null;
 if (VERT) {
   window.addEventListener('resize', (e) => e.stopImmediatePropagation(), true);
-  G.renderer.resize(720, 1280);
+  G.renderer.resize(1080, 1920);
   const look0 = cam.lookAt.bind(cam);
   cam.lookAt = (x, y, z) => { looked = typeof x === 'number' ? [x, y, z] : [x.x, x.y, x.z]; look0(x, y, z); };
 }
@@ -84,21 +102,24 @@ async function shoot(s) {
     await s.setup?.();
     mute = [];
     G.scene.traverse((o) => { if (isBubble(o)) mute.push(o); });
-    muting = true;
+    muting = !s.bubbles;
+    if (s.bubbles) mute = [];
     const t0 = V;
     const T = () => (V - t0) / 1000;
     G.tpc.update = () => { const k = Math.min(1, T() / s.dur); looked = null; (VERT && s.vcam ? s.vcam : s.cam)(k, T()); verticalize(s); };
     const ev = [...(s.events ?? [])].sort((a, b) => a[0] - b[0]);
     await new Promise((r) => rRAF(r)); await new Promise((r) => rRAF(r));
+    const still = await settled();
+    if (still) log.push({ shot: s.name, stillLoading: still });
     log.push({ at: s.name, hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)), cam: cam.position.toArray().map((v) => +v.toFixed(1)), foe: foe && [foe.def.kind, +foe.pos.x.toFixed(1), +foe.pos.y.toFixed(1), +foe.pos.z.toFixed(1)] });
-    rec = s.name; n = 0;
+    rec = s.name + (window.__suffix ?? ''); n = 0; lost = 0; STEP = DT * (window.__speed ?? s.speed ?? 1);
     while (T() < s.dur) {
       while (ev.length && ev[0][0] <= T()) { const [, fn] = ev.shift(); try { await fn(); } catch (err) { log.push({ shot: s.name, err: String(err) }); } }
       await new Promise((r) => rRAF(r));
     }
-    rec = null;
+    rec = null; STEP = DT;
     await drain();
-    log.push({ shot: s.name, frames: n });
+    log.push({ shot: s.name, frames: n, lost });
   } catch (err) { rec = null; log.push({ shot: s.name, err: String(err) }); }
 }
 
@@ -155,6 +176,7 @@ const throwThrough = (name, plan) => ({
 });
 
 const ARENA = { x: 1000, z: -8 };
+const LANE = { x: 984, z: -19 };
 const GRAVE = { x: 0, z: -112 };
 let foe = null, crowd = [];
 const SHOTS = [
@@ -382,16 +404,24 @@ const SHOTS = [
         sn.updateWorldMatrix(true, false);
         for (const t of [[2.1, 6.4, 10], [-2.1, 6.4, 10]]) G.area.hooks.shoot(sn.localToWorld(new THREE_V(...t)), { speed: 14, color: 0x5dff3a, atk: 85, kind: 'ring', size: 1.4, radius: 0.9 });
       };
+      // A soft key light on the snail's head and shell, and one on the knight: their shapes read against the night.
+      let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
+      if (PL) {
+        const k1 = new PL(0xbfd4ff, 60, 30, 1.4); k1.position.set(sn.position.x + dx * 8 - dz * 6, sn.position.y + 9, sn.position.z + dz * 8 + dx * 6); G.scene.add(k1);
+        const k2 = new PL(0xbfd4ff, 18, 10, 1.6); k2.position.set(px - dz * 3, hero().y + 3, pz + dx * 3); G.scene.add(k2);
+      }
       await vsleep(1200);
       for (const p of C.projectiles) if (p.kind === 'ring') p.life = 0;
       window.__rings = 0;
     },
-    // Over his left shoulder from up high (his back against the snow): the wall's face before him, the snail beyond.
+    // (The playtest of 2026-11-28: "you can't even tell that it's a snail behind the wall".) Low, three-quarters from
+    // the side: the snail's head and eye stalks at the right, the wall in the middle, the knight at the left.
     cam: (k) => {
-      const h = hero(), sn = window.__sn.position, e = ease(k);
-      const mx = (h.x + sn.x) / 2, mz = (h.z + sn.z) / 2;
-      cam.position.set(h.x - 6 + e * 0.5, h.y + 5.5 - e, h.z + 5 - e);
-      cam.lookAt(mx - 0.5, h.y + 2.2, mz - 2);
+      const h = hero(), sn = window.__sn.position, P = window.__snP, e = ease(k);
+      const sx = -P.dz, sz = P.dx;
+      const mx = h.x * 0.55 + sn.x * 0.45, mz = h.z * 0.55 + sn.z * 0.45;
+      cam.position.set(mx + sx * (11.5 - e * 1.2) + P.dx * 4.5, h.y + 2.8 - e * 0.3, mz + sz * (11.5 - e * 1.2) + P.dz * 4.5);
+      cam.lookAt(mx, h.y + 3.2, mz);
       const n = C.projectiles.filter((p) => p.kind === 'ring').length;
       window.__rings = Math.max(window.__rings ?? 0, n);
     },
@@ -443,6 +473,183 @@ const SHOTS = [
       [2.0, () => keyDown('KeyW')],
       [3.4, () => keyDown('Space')], [4.3, () => keyUp('Space')],
       [5.6, () => keyUp('KeyW')],
+    ],
+  },
+  // ---- v15 shots (Z-Axis entry refresh, 2026-11-27): co-op, the new bosses, the memories, the Halls ----
+  {
+    // Four heroes online (the page hosts three loopback guests, ?mpbots=3&mode=coop) cross the island heart together:
+    // the camera leads the knight down the road, his friends round him.
+    name: 'n1-coop', dur: 6.5,
+    // (The playtest of 2026-11-28: the bots walked backwards and it was too dark.) The squad at rest, side by side,
+    // facing the camera, lit: Sir Aldric sips, Orlan blows a pipe ring, Wren eats his mushroom, the camera easing in.
+    setup: async () => {
+      await hero_(0);
+      await waitFor(() => G.mp?.playing, 20000);
+      for (const b of G.mp.bots ?? []) b.n.cast = () => {};
+      const P = window.__coopAt ?? { x: -2, z: 50 }, C0 = window.__coopCam ?? { x: -2, z: 58 };
+      const L = Math.hypot(C0.x - P.x, C0.z - P.z), fx = (C0.x - P.x) / L, fz = (C0.z - P.z) / L;
+      window.__cd = { x: P.x, z: P.z, fx, fz };
+      await tp(P.x, P.z, undefined, C0.x, C0.z);
+      const yaw = Math.atan2(fz, fx);
+      // Wren on the hero's right, Orlan on the left (from the camera), a step back: a squad shot.
+      (G.mp.bots ?? []).forEach((b, i) => { const sd = i === 0 ? -1 : 1; b.w.hold(P.x - fz * 1.55 * sd - fx * 0.6, P.z + fx * 1.55 * sd - fz * 0.6, yaw); });
+      let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
+      if (PL) {
+        const k1 = new PL(0xd6e2ff, 26, 14, 1.4); k1.position.set(P.x + fx * 5 - fz * 3, hero().y + 4, P.z + fz * 5 + fx * 3); G.scene.add(k1);
+        const k2 = new PL(0x9fb8ff, 12, 12, 1.4); k2.position.set(P.x + fx * 4 + fz * 4, hero().y + 2.5, P.z + fz * 4 - fx * 4); G.scene.add(k2);
+      }
+      G.renderer.gl.toneMappingExposure = 1.55;
+      await vsleep(2500);
+      // Nobody idles before the shot starts.
+      const rs = [G.rigs[0], ...[...(G.mp.remotes?.values() ?? [])].map((r) => r.shown)].filter(Boolean);
+      for (const r of rs) { r.sipIn = 99; r.snackIn = 99; if (r.smoke) r.smoke.ringIn = 99; }
+      window.__squad = rs;
+      log.push({ n1: 'squad', rigs: rs.map((r) => r.def?.id), bots: (G.mp.bots ?? []).length });
+    },
+    cam: (k) => {
+      const d = window.__cd, h = hero(), e = ease(k);
+      const dist = 5.0 - e * 1.2;
+      cam.position.set(d.x + d.fx * dist + d.fz * 0.4, h.y + 1.55 - e * 0.1, d.z + d.fz * dist - d.fx * 0.4);
+      cam.lookAt(d.x - d.fx * 0.3, h.y + 1.05, d.z - d.fz * 0.3);
+    },
+    vert: { fov: 62 },
+    events: [
+      [0.3, () => { for (const r of window.__squad) if (r.def?.id === 'knight') r.sipIn = 0; }],
+      [1.6, () => { for (const r of window.__squad) if (r.smoke) r.smoke.ringIn = 0; }],
+      [2.6, () => { for (const r of window.__squad) if (r.def?.id === 'archer') r.snackIn = 0; }],
+      [4.4, () => { for (const r of window.__squad) if (r.smoke) r.smoke.ringIn = 0; }],
+      [6.3, () => log.push({ n1: 'end', hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
+    ],
+  },
+  {
+    // Big Gerald, enraged, seizes Sir Aldric with a tentacle, swings him and throws him (at the drowned church).
+    name: 'n2-gerald', dur: 10,
+    setup: async () => {
+      await hero_(0);
+      const g = C.enemies.find((e) => e.def.kind === 'octopus');
+      window.__g = g;
+      await tp(g.pos.x + 7, g.pos.z + 3, 22, g.pos.x, g.pos.z);
+      await waitFor(() => g.model, 25000);
+      g.hp = g.def.maxHp * g.hpScale * 0.28;
+      g.brain.p.aggroRange = 40;
+      G.renderer.gl.toneMappingExposure = 1.6;
+      await vsleep(1500);
+    },
+    // (Follows the knight, eased, from his side away from Gerald: the octopus beyond him, then the knight in the air.)
+    cam: (k) => {
+      const g = window.__g.pos, h = hero();
+      const L = Math.hypot(h.x - g.x, h.z - g.z) || 1, dx = (h.x - g.x) / L, dz = (h.z - g.z) / L;
+      const want = [h.x + dx * 9 - dz * 5, h.y + 4.5, h.z + dz * 9 + dx * 5];
+      const c = window.__gc ?? (window.__gc = want.slice());
+      for (let i = 0; i < 3; i++) c[i] += (want[i] - c[i]) * 0.08;
+      cam.position.set(...c);
+      cam.lookAt((h.x + g.x) / 2, Math.max(h.y, g.y) + 2.5, (h.z + g.z) / 2);
+    },
+    vert: { fov: 80 },
+    events: [
+      ...[0.4, 1.2, 2.0].map((t) => [t, async () => { const g = window.__g.pos; face(g.x, g.z); mouseDown(0); await frames(2); mouseUp(0); }]),
+      [3.2, () => { if (!C.seized) { C.seizeBy(window.__g, 3); log.push({ n2: 'forced seize' }); } else log.push({ n2: 'natural seize' }); }],
+      [4.5, () => log.push({ n2: 'mid', seized: !!C.seized, hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
+      [9.0, () => log.push({ n2: 'after', hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
+    ],
+  },
+  {
+    // A memory comes back (v15, "Who We Were"): the flashback plays on the memory stage. (The letterbox and subtitles are
+    // the DOM HUD: the edit draws the bars.)
+    name: 'n3-memory', dur: 16,
+    setup: async () => { await hero_(0); G.winMemory('crown', true, true); },
+    cam: () => {},
+    events: [[0.5, () => log.push({ n3: G.flashbacks.active, cam: cam.position.toArray().map((v) => +v.toFixed(1)) })]],
+  },
+  {
+    // The Endless Halls: Wren walks the looping cobalt corridors.
+    name: 'n4-halls', dur: 9,
+    setup: async () => {
+      await hero_(1);
+      // (A corridor: the longest clear run from the realm's middle, tried along the four axes.)
+      const H0 = { x: -1000, z: 2600 };
+      let best = null;
+      for (const [ox, oz] of [[0, 0], [4, 0], [0, 4], [-4, 0], [0, -4], [4, 4], [-4, -4]]) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x0 = H0.x + ox, z0 = H0.z + oz, y0 = G.world.heightAt(x0, z0, 2);
+        let L = 0;
+        for (; L < 40; L += 0.5) if (Math.abs(G.world.heightAt(x0 + dx * L, z0 + dz * L, y0 + 0.5) - y0) > 0.3) break;
+        if (!best || L > best.L) best = { x0, z0, dx, dz, L };
+      }
+      window.__hb = best;
+      await tp(best.x0, best.z0, 2, best.x0 + best.dx, best.z0 + best.dz);
+      G.renderer.gl.toneMappingExposure = 2.1;
+      await vsleep(2500);
+    },
+    cam: (k) => { const h = hero(), b = window.__hb; cam.position.set(h.x - b.dx * 3.4 + b.dz * 0.6, h.y + 1.7, h.z - b.dz * 3.4 - b.dx * 0.6); cam.lookAt(h.x + b.dx * 6, h.y + 1.3, h.z + b.dz * 6); },
+    events: [[0.3, () => { const b = window.__hb; face(hero().x + b.dx, hero().z + b.dz); keyDown('KeyW'); }], [8.8, () => keyUp('KeyW')], [8.9, () => log.push({ n4: window.__hb })]],
+  },
+  {
+    // Sir Bonesworth: asked for his throne he rises ("You're gonna have to take it from me."), swings, and one blow
+    // breaks him into his bones; the crown falls.
+    name: 'n5-bones', dur: 10, bubbles: true,
+    setup: async () => {
+      await hero_(0);
+      await tp(-1000, 1600, 2);
+      await waitFor(() => G.area.crown?.seat && G.area.crown.keeper, 15000);
+      const s = G.area.crown.seat;
+      window.__seat = s;
+      await tp(s.x, s.z + 4.2, s.y + 1, s.x, s.z);
+      G.renderer.gl.toneMappingExposure = 1.2;
+      await vsleep(2500);
+    },
+    // (Low and close off his right: the throne and the rise fill the frame, the knight's shoulder at the left edge.)
+    cam: (k) => { const s = window.__seat, e = ease(k); cam.position.set(s.x + 2.3 - e * 0.5, s.y + 0.9, s.z + 4.0 - e * 0.6); cam.lookAt(s.x - 0.4, s.y + 0.8, s.z + 0.4); },
+    events: [
+      [0.3, () => G.adventures.challengeKeeper()],
+      [5.2, () => log.push({ n5: G.area.crown.keeper.state, fighter: !!G.area.crown.fighter })],
+      [6.4, async () => { const s = window.__seat; face(s.x, s.z); mouseDown(0); await frames(2); mouseUp(0); }],
+      [7.0, async () => { const f = G.area.crown.fighter; if (f?.alive) { const s = window.__seat; face(f.pos.x, f.pos.z); mouseDown(0); await frames(2); mouseUp(0); } }],
+      [9.5, () => log.push({ n5: 'end', alive: G.area.crown.fighter?.alive, state: G.area.crown.keeper.state })],
+    ],
+  },
+  {
+    // A second Endless Halls corridor, from another corner of the maze.
+    name: 'n6-halls', dur: 9,
+    setup: async () => {
+      await hero_(1);
+      const H0 = { x: -1012, z: 2612 };
+      let best = null;
+      for (const [ox, oz] of [[0, 0], [4, 0], [0, 4], [-4, 0], [0, -4], [8, 8]]) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x0 = H0.x + ox, z0 = H0.z + oz, y0 = G.world.heightAt(x0, z0, 2);
+        let L = 0;
+        for (; L < 40; L += 0.5) if (Math.abs(G.world.heightAt(x0 + dx * L, z0 + dz * L, y0 + 0.5) - y0) > 0.3) break;
+        if (!best || L > best.L) best = { x0, z0, dx, dz, L };
+      }
+      window.__hb = best;
+      await tp(best.x0, best.z0, 2, best.x0 + best.dx, best.z0 + best.dz);
+      G.renderer.gl.toneMappingExposure = 2.1;
+      await vsleep(2500);
+    },
+    cam: (k) => { const h = hero(), b = window.__hb; cam.position.set(h.x - b.dx * 3.4 - b.dz * 0.6, h.y + 1.7, h.z - b.dz * 3.4 + b.dx * 0.6); cam.lookAt(h.x + b.dx * 6, h.y + 1.3, h.z + b.dz * 6); },
+    events: [[0.3, () => { const b = window.__hb; face(hero().x + b.dx, hero().z + b.dz); keyDown('KeyW'); }], [8.8, () => keyUp('KeyW')], [8.9, () => log.push({ n6: window.__hb })]],
+  },
+  {
+    // Wren's mushroom walk, a long take down the Lune plaza's open lane: climb, run along the top, climb again.
+    name: 'n7-fungus', dur: 14,
+    setup: async () => {
+      await hero_(1);
+      await tp(962, -19, undefined, 1040, -19); face(1040, -19);
+      window.__g6g = gy(962, -19);
+      await vsleep(800);
+    },
+    cam: (k) => {
+      const h = hero(), g = window.__g6g, e = ease(k), top = Math.max(0, h.y - g);
+      cam.position.set(h.x - 4.5 - e * 1.5, g + 1 + top * 0.5, h.z - 6.5 - top * 0.3);
+      cam.lookAt(h.x + 2, g + top * 0.75 + 1.2, h.z);
+    },
+    events: [
+      [0.3, () => keyDown('Space')], [1.8, () => keyUp('Space')],
+      [2.1, () => keyDown('KeyW')],
+      [3.6, () => keyDown('Space')], [4.6, () => keyUp('Space')],
+      [7.0, () => keyDown('Space')], [8.2, () => keyUp('Space')],
+      [10.4, () => keyDown('Space')], [11.2, () => keyUp('Space')],
+      [13.5, () => keyUp('KeyW')],
+      [13.8, () => log.push({ n7: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
     ],
   },
   vista('s6-outro', 6, [-2, 50], [-30, 40, 70], [-10, 46, 90], [10, 0, -10], [10, 2, -20], 2500),

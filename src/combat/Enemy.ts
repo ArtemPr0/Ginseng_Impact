@@ -414,6 +414,7 @@ export class Enemy {
         if (!g || this.octo) return;
         const arms = new GeraldArms(g.scene);
         this.object.add(arms.object);
+        if (this.model) arms.setBody(this.model.root);
         this.octo = arms;
       });
     } else if (this.def.tentacles) {
@@ -1760,7 +1761,8 @@ export class Enemy {
     r.rotation.x += (pitch - r.rotation.x) * a;
     r.rotation.z += (roll - r.rotation.z) * a;
     r.rotation.y += (wiggle - r.rotation.y) * a;
-    r.scale.set(1, sy, 1);
+    // (Big Gerald's arms drive his body's scale: the mantle breathes and squeezes as he inks. Review 2026-11-29.)
+    if (!this.octo) r.scale.set(1, sy, 1);
     if (LEG_GAIT.has(this.def.kind)) this.driveLegs(m, ph, k);
   }
 

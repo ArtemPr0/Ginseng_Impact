@@ -1,11 +1,10 @@
-import { Group, Vector3, type Object3D, type Scene } from 'three';
+import { Group, type Object3D, type Scene } from 'three';
 import { disposeObject } from '../render/dispose';
 import type { Actor } from '../data/memories';
 import { MODELS } from '../data/models';
 import { loadModel, ModelRig } from '../models/ModelRig';
 import { memoryFloor } from '../render/MemoryFloor';
-import { boneIn } from '../models/BoneBend';
-import { crownBase } from './Crown';
+import { fitCrown } from '../render/CrownFit';
 
 /**
  * Where the flashbacks are played (v15, "Who We Were"): an empty patch of the night far from everything, its floor a
@@ -20,8 +19,7 @@ export class MemoryStage {
   private readonly cast = new Group();
   private rigs: ModelRig[] = [];
   /** Actors worn on another's head (the crown on Sir Aldric): the worn holder and the wearer's body. */
-  private worn: Array<{ holder: Group; on: Object3D }> = [];
-  private readonly top = new Vector3();
+  private worn: Array<{ holder: Group; on: Object3D; yaw: number }> = [];
   /** Bumped by each `stage`, so a slow load for an earlier scene never lands in a later one. */
   private token = 0;
 
@@ -57,7 +55,7 @@ export class MemoryStage {
     });
     actors.forEach((a, i) => {
       const on = a.onHead !== undefined ? holders[a.onHead] : null;
-      if (on && holders[i]) this.worn.push({ holder: holders[i]!, on });
+      if (on && holders[i]) this.worn.push({ holder: holders[i]!, on, yaw: a.yaw });
     });
   }
 
@@ -65,10 +63,8 @@ export class MemoryStage {
     for (const r of this.rigs) r.update(dt);
     // A crown on a head follows the head (its top bone), its rim a little under the top.
     for (const w of this.worn) {
-      const top = boneIn(w.on, /headtop_end$/i);
-      if (!top) continue;
-      top.getWorldPosition(this.top);
-      w.holder.position.set(this.top.x, crownBase(this.top.y), this.top.z);
+      // (Turned as the scene sets it, as before the fit: review 2026-11-29.)
+      fitCrown(w.on, w.holder, w.yaw, 0.05);
     }
   }
 
