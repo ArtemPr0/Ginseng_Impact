@@ -50,3 +50,21 @@ describe('a loaded model\'s mesh as the arm\'s source', () => {
     expect(armSource(new Group())).toBeNull();
   });
 });
+
+// The playtest of 2026-11-28: wound round a body, the skin must twist along the coil, never flip or pinch: each bone
+// turns from the one before by only its bend (parallel transport), not from straight up each time.
+describe('TentacleArm.pose twist', () => {
+  it('turns each bone from the last by no more than the bend between them', () => {
+    const arm = new TentacleArm(new CylinderGeometry(0.05, 0.4, 4, 8, 48), new MeshStandardMaterial(), 24, 9);
+    const c = Chain.straight({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }, 24, 9);
+    // A tight helix (a coil): every joint round the y axis.
+    for (let i = 0; i <= 24; i++) { const a = i * 0.8; c.x[i] = Math.cos(a) * 0.5; c.z[i] = Math.sin(a) * 0.5; c.y[i] = i * 0.1; }
+    arm.pose(c);
+    const bones = arm.mesh.skeleton.bones;
+    const d = (i: number) => new Vector3(c.x[i + 1] - c.x[i], c.y[i + 1] - c.y[i], c.z[i + 1] - c.z[i]).normalize();
+    for (let i = 1; i < 23; i++) {
+      const bend = d(i - 1).angleTo(d(i));
+      expect(bones[i].quaternion.angleTo(bones[i - 1].quaternion)).toBeLessThan(bend + 0.02);
+    }
+  });
+});

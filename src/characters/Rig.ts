@@ -1,3 +1,4 @@
+import { squeezeTurns } from './Squeeze';
 import { type AnimationAction, type Bone, Group, LoopOnce, Matrix4, Quaternion, Vector3, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Sprite } from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadModelOrWarn, ModelRig } from '../models/ModelRig';
@@ -53,6 +54,8 @@ export interface RigPose {
   burst?: { kind: BurstKind; t: number };
   /** Climbing: metres per second along the wall (up positive), so the climb clip keeps pace and stops when still. */
   climbRate?: number;
+  /** Held in Big Gerald's coil this many seconds: the struggle over the air pose (Squeeze.ts). */
+  squeezed?: number;
   /** Took a hit `t` seconds ago; `big` (the caller decides: ≥ 15 % of max HP) plays the whole reaction, else a flinch layer. */
   hurt?: { t: number; big: boolean };
   /** A dodge began `t` seconds ago (the controller does the dash; the body rolls). */
@@ -1488,6 +1491,21 @@ export class Rig {
     return this.fx;
   }
 
+  /** Wound in Big Gerald's coil: kicking, flailing, arching (squeezeTurns). */
+  private squeezePose(pose: RigPose): void {
+    const bn = this.bones;
+    if (pose.squeezed === undefined || !bn) return;
+    const q = squeezeTurns(pose.squeezed);
+    this.turn(bn.lUpLeg, LATERAL, q.lLeg);
+    this.turn(bn.rUpLeg, LATERAL, q.rLeg);
+    this.turn(bn.lLeg, LATERAL, -Math.abs(q.lLeg) * 0.8);
+    this.turn(bn.rLeg, LATERAL, -Math.abs(q.rLeg) * 0.8);
+    this.turn(bn.rArm, FORWARD, q.rArm);
+    this.turn(bn.lArm, FORWARD, q.lArm);
+    this.turn(bn.spine, LATERAL, q.spine);
+    this.turn(bn.head, UP, q.head);
+  }
+
   /**
    * A procedural turn on top of the clip. The bone's clip pose is restored at the start of the next frame: the mixer
    * only rewrites a bone when its track value changes, so a frozen or constant track would otherwise keep (and
@@ -1639,6 +1657,7 @@ export class Rig {
       this.flyPose(pose, dt);
       this.swimPose(pose, dt);
       this.animateCyclone(pose, dt);
+      this.squeezePose(pose);
       this.animateCup(pose, dt);
       this.animateSnack(pose, dt);
       this.animateHold(pose);

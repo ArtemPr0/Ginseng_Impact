@@ -30,6 +30,9 @@ export function alongAxis(g: BufferGeometry): { axis: 0 | 1 | 2; sign: 1 | -1; l
 
 const UP = new Vector3(0, 1, 0);
 const _d = new Vector3();
+const _prev = new Vector3();
+const _q = new Quaternion();
+const _dq = new Quaternion();
 
 export class TentacleArm {
   readonly object = new Group();
@@ -50,11 +53,19 @@ export class TentacleArm {
     const seg = length / n;
     const pos = g.getAttribute('position');
     const idx: number[] = [], wt: number[] = [];
+    // Each vertex on the bones round it, falling off over a bone and a half (smooth bends; with two hard-edged bones a
+    // tight coil pinched at every joint: the playtest of 2026-11-28).
     for (let i = 0; i < pos.count; i++) {
       const s = Math.max(0, Math.min(n, pos.getY(i) / seg));
-      const b = Math.min(n - 1, Math.floor(s)), f = Math.max(0, Math.min(1, s - b));
-      idx.push(b, b + 1, 0, 0);
-      wt.push(1 - f, f, 0, 0);
+      const near: Array<[number, number]> = [];
+      for (let j = Math.max(0, Math.floor(s) - 1); j <= Math.min(n, Math.floor(s) + 2); j++) {
+        const w = Math.max(0, 1 - Math.abs(s - j) / 1.5) ** 2;
+        if (w > 0) near.push([j, w]);
+      }
+      near.sort((p, q) => q[1] - p[1]);
+      const top = near.slice(0, 4);
+      const sum = top.reduce((a, q) => a + q[1], 0) || 1;
+      for (let k = 0; k < 4; k++) { idx.push(top[k]?.[0] ?? 0); wt.push((top[k]?.[1] ?? 0) / sum); }
     }
     g.setAttribute('skinIndex', new Uint16BufferAttribute(idx, 4));
     g.setAttribute('skinWeight', new Float32BufferAttribute(wt, 4));
@@ -77,13 +88,23 @@ export class TentacleArm {
   /** Lays the bones along chain `c` (in this arm's parent's space, as the arm's object sits at its origin). */
   pose(c: Chain): void {
     const n = this.bones.length - 1;
+    // Each bone turned from the one before by just its bend (parallel transport): wound into a coil the skin twists
+    // along it smoothly instead of flipping where a bone's shortest turn from straight up jumps (2026-11-28).
+    _prev.copy(UP);
+    _q.identity();
     for (let i = 0; i <= n; i++) {
       const j = Math.min(i, n - 1);
       _d.set(c.x[j + 1] - c.x[j], c.y[j + 1] - c.y[j], c.z[j + 1] - c.z[j]);
       const l = _d.length();
       const b = this.bones[i];
       b.position.set(c.x[i], c.y[i], c.z[i]);
-      if (l > 1e-6) b.quaternion.setFromUnitVectors(UP, _d.multiplyScalar(1 / l));
+      if (l > 1e-6) {
+        _d.multiplyScalar(1 / l);
+        _dq.setFromUnitVectors(_prev, _d);
+        _q.premultiply(_dq);
+        _prev.copy(_d);
+      }
+      b.quaternion.copy(_q);
     }
   }
 }

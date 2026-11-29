@@ -1580,6 +1580,7 @@ game
         burst: combat.burstState,
         climbRate: controller.mode === 'climb' && dt > 0 ? (controller.pos.y - lastClimbY) / dt + Math.hypot(controller.vel.x, controller.vel.z) * 0.5 * Math.sign(controller.pos.y - lastClimbY || 1) : 0,
         hurt: combat.hurtState,
+        squeezed: combat.seizedFor ?? undefined,
         dodge: combat.dodgeState,
         dead: combat.dead,
         holding: combat.carry.hand ? Math.min(1, combat.carry.hand.t / 0.2) : 0,

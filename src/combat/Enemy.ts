@@ -414,6 +414,7 @@ export class Enemy {
         if (!g || this.octo) return;
         const arms = new GeraldArms(g.scene);
         this.object.add(arms.object);
+        if (this.model) arms.setBody(this.model.root);
         this.octo = arms;
       });
     } else if (this.def.tentacles) {

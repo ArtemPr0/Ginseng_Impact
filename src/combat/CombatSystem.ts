@@ -21,7 +21,7 @@ import type { Party } from '../player/Party';
 import { PALETTE } from '../render/palette';
 import type { CombatFx } from '../render/CombatFx';
 import { crescentShot, starShot } from '../render/ShotFx';
-import { InkClouds, swirlDisc } from '../render/OctoFx';
+import { InkClouds, siphonAt, swirlDisc } from '../render/OctoFx';
 import { TRAIL_COLORS, throwBurst, throwScale, throwTrail } from './Throws';
 import { GRAVEYARD } from '../data/world';
 import { surface } from '../render/Materials';
@@ -2393,7 +2393,12 @@ export class CombatSystem {
         // The bell squeezes shut and ink billows out along its facing: a dark cloud that hangs in the water a while.
         e.octo?.squirt();
         const reach = coneReach(e.def, 'ink', e.currentAttack?.range ?? 12);
-        this.ink.jet(_v.set(e.pos.x, e.pos.y + e.def.height * 0.4, e.pos.z), e.yaw, reach, INK_HALF, this.feetOf(e));
+        // (Out of his siphon on the side he faces, down along his facing at whoever stands there: 2026-11-28.)
+        {
+          const fx = Math.cos(e.yaw), fz = Math.sin(e.yaw), floor = this.feetOf(e);
+          const sp = siphonAt(e.pos, e.def.height, e.def.bodyRadius, { x: e.pos.x + fx, z: e.pos.z + fz });
+          this.ink.jetTo(_v.set(sp.x, sp.y, sp.z), _w.set(sp.x + fx * reach, floor + 1.2, sp.z + fz * reach), INK_HALF, floor);
+        }
         this.d.audio.slurp(1.8);
         this.d.audio.roar();
         const c = this.d.controller;
@@ -3945,6 +3950,11 @@ export class CombatSystem {
   }
 
   /** True while a giant holds the hero (no moving until thrown). */
+  /** Seconds the hero has been held in Big Gerald's coil, or null (the struggle pose: Squeeze.ts). */
+  get seizedFor(): number | null {
+    return this.seized ? this.seized.t : null;
+  }
+
   get held(): boolean {
     return this.grab !== null || this.seized !== null;
   }
@@ -3976,7 +3986,9 @@ export class CombatSystem {
       // (From his second phase: halfway through the swing he squirts his ink over whom he holds, then throws them.)
       if (seizeInks(s.phase) && s.t - dt < SEIZE_INK_AT && s.t >= SEIZE_INK_AT) {
         e.octo?.squirt();
-        this.ink.jet(_v.set(p.x, p.y + 1.5, p.z), e.yaw, 4, INK_HALF, p.y);
+        // Out of his siphon, up over whom he holds (the playtest of 2026-11-28: "the ink is not coming out of the octopus").
+        const sp = siphonAt(e.pos, e.def.height, e.def.bodyRadius, p);
+        this.ink.jetTo(_v.set(sp.x, sp.y, sp.z), _w.set(p.x, p.y + 1.2, p.z), INK_HALF * 0.7, this.feetOf(e));
         this.d.audio.slurp(1.8);
         this.d.onInk?.();
       }
