@@ -486,7 +486,7 @@ const SHOTS = [
       await hero_(0);
       await waitFor(() => G.mp?.playing, 20000);
       for (const b of G.mp.bots ?? []) b.n.cast = () => {};
-      const P = window.__coopAt ?? { x: -2, z: 50 }, C0 = window.__coopCam ?? { x: -2, z: 58 };
+      const P = window.__coopAt ?? { x: 14, z: 59 }, C0 = window.__coopCam ?? { x: 11, z: 53 };
       const L = Math.hypot(C0.x - P.x, C0.z - P.z), fx = (C0.x - P.x) / L, fz = (C0.z - P.z) / L;
       window.__cd = { x: P.x, z: P.z, fx, fz };
       await tp(P.x, P.z, undefined, C0.x, C0.z);
@@ -495,10 +495,13 @@ const SHOTS = [
       (G.mp.bots ?? []).forEach((b, i) => { const sd = i === 0 ? -1 : 1; b.w.hold(P.x - fz * 1.55 * sd - fx * 0.6, P.z + fx * 1.55 * sd - fz * 0.6, yaw); });
       let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
       if (PL) {
-        const k1 = new PL(0xd6e2ff, 26, 14, 1.4); k1.position.set(P.x + fx * 5 - fz * 3, hero().y + 4, P.z + fz * 5 + fx * 3); G.scene.add(k1);
-        const k2 = new PL(0x9fb8ff, 12, 12, 1.4); k2.position.set(P.x + fx * 4 + fz * 4, hero().y + 2.5, P.z + fz * 4 - fx * 4); G.scene.add(k2);
+        const k1 = new PL(0xdde6ff, 70, 14, 1.3); k1.position.set(P.x + fx * 4 - fz * 3, hero().y + 3.5, P.z + fz * 4 + fx * 3); G.scene.add(k1);
+        const k2 = new PL(0x9fb8ff, 30, 12, 1.3); k2.position.set(P.x + fx * 3.5 + fz * 4, hero().y + 2.2, P.z + fz * 3.5 - fx * 4); G.scene.add(k2);
+        const rim = new PL(0x8fd0ff, 40, 10, 1.4); rim.position.set(P.x - fx * 3, hero().y + 3, P.z - fz * 3); G.scene.add(rim);
       }
-      G.renderer.gl.toneMappingExposure = 1.55;
+      // (The tall grass in front hid their legs and hands: not in this shot.)
+      if (G.area.grass?.mesh) G.area.grass.mesh.visible = false;
+      G.renderer.gl.toneMappingExposure = 1.7;
       await vsleep(2500);
       // Nobody idles before the shot starts.
       const rs = [G.rigs[0], ...[...(G.mp.remotes?.values() ?? [])].map((r) => r.shown)].filter(Boolean);
@@ -508,8 +511,8 @@ const SHOTS = [
     },
     cam: (k) => {
       const d = window.__cd, h = hero(), e = ease(k);
-      const dist = 5.0 - e * 1.2;
-      cam.position.set(d.x + d.fx * dist + d.fz * 0.4, h.y + 1.55 - e * 0.1, d.z + d.fz * dist - d.fx * 0.4);
+      const dist = 4.0 - e * 0.8;
+      cam.position.set(d.x + d.fx * dist - d.fz * 0.35, h.y + 1.5 - e * 0.1, d.z + d.fz * dist + d.fx * 0.35);
       cam.lookAt(d.x - d.fx * 0.3, h.y + 1.05, d.z - d.fz * 0.3);
     },
     vert: { fov: 62 },
