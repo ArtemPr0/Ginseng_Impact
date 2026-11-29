@@ -10,7 +10,8 @@
  * clear aisle 8 m wide down the middle; pillars in four rows either side, at x ±7.5 and ±11.5 from its middle and
  * z −11.5, −5, 4 and 10.5, each about 2.4 m through.
  */
-import { CROWN, crownBase } from './Crown';
+import { CROWN } from './Crown';
+import { fitCrown } from '../render/CrownFit';
 import { type AnimationAction, Color, Group, type Mesh, type Object3D, type MeshStandardMaterial, PointLight, Vector3 } from 'three';
 import { CASTLE_HALL, LAYOUT, SINK } from '../data/world';
 import { MODELS } from '../data/models';
@@ -23,7 +24,7 @@ import type { Footprint } from './Colliders';
 import { fire } from './Fire';
 import type { Interactable, Teleport } from './Interact';
 import { modelLandmark } from './ModelLandmark';
-import { keeperSpot, risePose, RISE, TAKE_IT, ThroneKeeper } from './ThroneKeeper';
+import { brood, keeperSpot, risePose, RISE, TAKE_IT, ThroneKeeper } from './ThroneKeeper';
 import { BoneBend, boneIn } from '../models/BoneBend';
 import type { DialogueNode } from '../game/Dialogue';
 import type { RealmApi } from './Realms';
@@ -162,6 +163,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   let standAction: AnimationAction | null = null;
   const UP = new Vector3(0, 1, 0);
   let sigh = 0;
+  let brooding: ReturnType<typeof brood> | null = null;
   api.place(modelLandmark('skeleton', seat.x, seat.z, seat.y, {
     yaw: face(Math.PI / 2), clip: 'sit', collider: 'none',
     update: (_dt, root, model) => { keeperRoot = root; keeperRig = model; link.keeperRig = model; },
@@ -170,12 +172,11 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   const head = new Vector3();
   let laughFor = 0;
   let crownTilt = 0;
-  /** The crown on his own skull (seated or rising): its rim a little under the top of his head. */
-  const skullSeat = (root: Object3D): void => {
+  /** The crown on his own skull (seated or rising): fitted to the skull and bowing with it (render/CrownFit). */
+  const skullSeat = (root: Object3D, spin: number, tilt: number): void => {
     const rig = keeperRig as ModelRig | null;
-    const top = rig?.bone(/headtop_end$/i);
-    const bone = rig?.bone(/head$/i);
-    if (top) { top.getWorldPosition(head); head.y = crownBase(head.y); } else if (bone) { bone.getWorldPosition(head); head.y += 0.2 - CROWN.sink; } else head.set(seat.x, seat.y + 1.1, seat.z);
+    if (rig && fitCrown(rig.root, root, spin, tilt)) return;
+    head.set(seat.x, seat.y + 1.1, seat.z);
     root.position.copy(head);
   };
   api.place(modelLandmark('giant-crown', seat.x, seat.z, seat.y + 1.5, {
@@ -188,22 +189,17 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
       const f = link.fighter;
       if (keeper.skullCrown(owns)) {
         root.visible = true;
-        skullSeat(root);
         // A touch askew on a skull, rocking a little as he breathes.
-        root.rotation.set(0.05, crownTilt * 0.1, 0.1 + Math.sin(crownTilt * 1.3) * 0.03);
+        skullSeat(root, 0.4, 0.1 + Math.sin(crownTilt * 1.3) * 0.03);
       } else if (keeper.state === 'up' && f?.alive && !owns) {
         root.visible = true;
         // On his skull as he moves (it ducks with his swing), else where a standing skull would be.
         // (Looked for until found, boneIn: his model loads a moment after he becomes an enemy, and the first, empty search
         // was kept, so the crown hung 1.68 m over his feet whatever he did: the playtest of 2026-11-22.)
-        const fighterTop = f.object ? boneIn(f.object, /headtop_end$/i) : null;
-        if (fighterTop) { fighterTop.getWorldPosition(head); root.position.set(head.x, crownBase(head.y), head.z); }
-        else root.position.set(f.pos.x, f.pos.y + 1.68, f.pos.z);
-        root.rotation.set(0.08, crownTilt * 0.5, 0.12);
+        if (!f.object || !fitCrown(f.object, root, 0.4, 0.12)) { root.position.set(f.pos.x, f.pos.y + 1.68, f.pos.z); root.rotation.set(0.08, 0, 0.12); }
       } else root.visible = false;
     },
   }));
-  glow(0xffc23a, 1.2, seat.x, seat.y + 1.6, seat.z, 0.3);
 
   // Blue flames in braziers along the aisle, between the inner pillars, and two chandeliers of candles.
   const flames: Array<{ group: Group; update: (dt: number) => void }> = [];
@@ -245,6 +241,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     for (const f of flames) f.group.scale.setScalar(1 + 0.8 * k);
     // The keeper: on his throne, getting up off it (the rise), or gone from it while he fights for it (Adventures'
     // enemy; then a heap of bones).
+    brooding = null;
     const kr = keeperRoot as Group | null;
     const rig = keeperRig as ModelRig | null;
     const rising = keeper.state === 'rising';
@@ -275,7 +272,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
         if (head && pose.neck !== 0) bend.bend(head, UP, pose.neck);
         if (pose.shake > 0) link.shake?.(pose.shake * dt * 3);
         // (He moved after his crown was set on him this frame: on it goes again, or it trails his skull through the lunge.)
-        if (link.crownRoot?.visible && keeper.skullCrown(link.owns?.() ?? false)) { kr.updateMatrixWorld(true); skullSeat(link.crownRoot); }
+        if (link.crownRoot?.visible && keeper.skullCrown(link.owns?.() ?? false)) { kr.updateMatrixWorld(true); skullSeat(link.crownRoot, 0.4, 0.1); }
       } else {
         if (wasRising) { wasRising = false; bend.release(); keeperUp = !worn; sitAction = standAction = null; }
         // (His crown on a hero's head: he gets up and stands beside the throne, cold, and the seat is theirs.)
@@ -293,6 +290,17 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
           if (neck) bend.bend(neck, BOW, 0.3);
           if (skull) bend.bend(skull, BOW, 0.42 + breath);
           for (const side of [/left_?arm$/i, /right_?arm$/i]) { const arm = rig.bone(side); if (arm) bend.bend(arm, BOW, 0.35); }
+        } else if (!worn && keeper.state === 'seated') {
+          // Crowned: brooding under the crown, now and then lifting his skull to the door, eyes flaring (ThroneKeeper.brood).
+          sigh += dt;
+          brooding = brood(sigh);
+          const spine = rig.bone(/spine0?2$/i) ?? rig.bone(/spine0?1$/i);
+          const neck = rig.bone(/neck$/i);
+          const skull = rig.bone(/head$/i);
+          if (spine) bend.bend(spine, BOW, brooding.spine);
+          if (neck) bend.bend(neck, BOW, brooding.neck);
+          if (skull) bend.bend(skull, BOW, brooding.head);
+          if (link.crownRoot?.visible && keeper.skullCrown(link.owns?.() ?? false)) { kr.updateMatrixWorld(true); skullSeat(link.crownRoot, 0.4, 0.1); }
         }
       }
     }
@@ -302,6 +310,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     let fwdYaw = Math.PI / 2;
     let glowK = 0;
     if (pose && rig) { eyeHead = rig.bone(/head$/i); glowK = pose.eyes; }
+    else if (brooding && rig && keeper.state === 'seated') { eyeHead = rig.bone(/head$/i); glowK = brooding.eyes; }
     else if (keeper.state === 'up' && fe?.alive && fe.object) {
       eyeHead = boneIn(fe.object, /head$/i); glowK = 1; fwdYaw = fe.yaw ?? fwdYaw;
     }
@@ -309,9 +318,12 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     if (eyeHead && eyeGlow.visible) {
       eyeHead.getWorldPosition(head);
       const fx = Math.cos(fwdYaw), fz = Math.sin(fwdYaw);
+      // (Bowed over: the sockets come forward and down with the skull.)
+      const a = brooding && !pose ? brooding.spine + brooding.neck + brooding.head : 0;
+      const up = 0.07 * Math.cos(a) - 0.1 * Math.sin(a), fwd = 0.1 * Math.cos(a) + 0.07 * Math.sin(a);
       for (let i = 0; i < 2; i++) {
         const side = i === 0 ? -1 : 1;
-        eyes[i].position.set(head.x + fx * 0.1 - fz * side * 0.04, head.y + 0.07, head.z + fz * 0.1 + fx * side * 0.04);
+        eyes[i].position.set(head.x + fx * fwd - fz * side * 0.04, head.y + up, head.z + fz * fwd + fx * side * 0.04);
         eyes[i].scale.setScalar(0.07 * glowK);
       }
     }

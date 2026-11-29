@@ -861,6 +861,12 @@ export class BotWorld implements NetWorld {
   readonly pvpTaken: number[] = [];
   enemies: Enemy[] = [];
   readonly at = new Map<number, Pt>();
+  /** Velocity of the last step (m/s), sent in the pose: the remote rig walks by it, and plays its idle at rest. */
+  private vx = 0;
+  private vz = 0;
+  /** A spot to stand on (a scripted shot of the squad at rest): no orbit, no blows, no casts. */
+  private spot: { x: number; z: number; yaw: number } | null = null;
+  hold(x: number | null, z = 0, yaw = 0): void { this.spot = x === null ? null : { x, z, yaw }; }
   constructor(private readonly host: ControllerState, readonly i: number) { this.x = host.pos.x + 3 + i; this.y = host.pos.y; this.z = host.pos.z + 2; }
   now(): number { return performance.now(); }
   step(dt: number, n: NetGame): void {
@@ -868,13 +874,20 @@ export class BotWorld implements NetWorld {
     // (Beaten down: the session takes it from here, as for a real player.)
     if (!this.down && this.hp <= 0) { this.down = true; n.down(); }
     if (this.down) return;
-    // Orbit the host at 4-7 m.
+    this.y = this.host.pos.y;
+    if (this.spot) {
+      this.x = this.spot.x; this.z = this.spot.z; this.yaw = this.spot.yaw;
+      this.vx = this.vz = 0;
+      return;
+    }
+    // Orbit the host at 4-7 m, facing the way it walks (forward is (cos yaw, sin yaw): ModelRig.yawToRotation).
     const a = this.t * 0.4 + this.i * 2.1, r = 4 + this.i * 1.5;
     const tx = this.host.pos.x + Math.cos(a) * r, tz = this.host.pos.z + Math.sin(a) * r;
-    this.yaw = Math.atan2(tx - this.x, tz - this.z);
-    this.x += (tx - this.x) * Math.min(1, dt * 2);
-    this.z += (tz - this.z) * Math.min(1, dt * 2);
-    this.y = this.host.pos.y;
+    const k = Math.min(1, dt * 2);
+    const dx = (tx - this.x) * k, dz = (tz - this.z) * k;
+    this.x += dx; this.z += dz;
+    if (dt > 0) { this.vx = dx / dt; this.vz = dz / dt; }
+    if (Math.hypot(dx, dz) > 1e-6) this.yaw = Math.atan2(dz, dx);
     // Every 1.5 s: a blow on the nearest mob (co-op) or the host (PvP).
     if (Math.floor(this.t / 1.5) !== Math.floor((this.t - dt) / 1.5)) {
       if (n.versus) n.pvp({ rival: 0 } as Enemy, 120, { x: 1, z: 0 }, 1, 'attack', null);
@@ -886,7 +899,7 @@ export class BotWorld implements NetWorld {
     }
   }
   pose(): LocalPose {
-    return { x: this.x, y: this.y, z: this.z, yaw: this.yaw, vx: 2, vy: 0, vz: 0, mode: 'ground', hero: (this.i + 1) % 3, zone: 'island', hp: this.hp, max: this.max, ld: 5 };
+    return { x: this.x, y: this.y, z: this.z, yaw: this.yaw, vx: this.vx, vy: 0, vz: this.vz, mode: 'ground', hero: (this.i + 1) % 3, zone: 'island', hp: this.hp, max: this.max, ld: 5 };
   }
   heroDown(): boolean { return this.down; }
   partyCanSwitch(): boolean { return false; }

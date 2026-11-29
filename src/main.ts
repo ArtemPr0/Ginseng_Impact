@@ -2,6 +2,7 @@ import { portalsOpen } from './game/Portals';
 import { NEW_GAME_ARM, NewGameGuard } from './game/NewGame';
 import { carryAcross, hallsWrap, inHalls, keepOnHalls } from './world/Backrooms';
 import { CROWN, crownBase } from './world/Crown';
+import { fitCrown } from './render/CrownFit';
 import { CROWN_FIT } from './world/CastleHall';
 import { GEAR } from './net/Protocol';
 import { CameraBob } from './render/CameraBob';
@@ -567,6 +568,7 @@ function crownWorn(): boolean { return inventory.headOf(party.active.id)?.itemId
 // It shows there wherever the hero goes (a friend's is drawn by RemotePlayers from the GEAR bit).
 let heroCrown: Object3D | null = null;
 const heroCrownAt = new Vector3();
+let heroCrownSpin = 0;
 function updateHeroCrown(dt: number): void {
   const on = crownWorn();
   if (on && !heroCrown) {
@@ -574,10 +576,15 @@ function updateHeroCrown(dt: number): void {
     if (g) { const fit = new Group(); fit.scale.setScalar(CROWN_FIT); fit.add(new ModelRig('giant-crown', g).root); heroCrown = fit; scene.add(fit); }
   }
   if (!heroCrown) return;
-  heroCrown.visible = on && !!area.hooks.crownSeat?.(heroCrownAt);
-  if (!heroCrown.visible) return;
+  heroCrown.visible = on;
+  if (!on) return;
+  heroCrownSpin += dt * 0.3;
+  // Fitted to the skull and tilting with the head (render/CrownFit); Orlan has no head bone: on his hat cone.
+  const r = rigs[party.activeIndex];
+  if (r.model && fitCrown(r.model.root, heroCrown, heroCrownSpin, 0.05)) return;
+  area.hooks.crownSeat?.(heroCrownAt);
   heroCrown.position.copy(heroCrownAt);
-  heroCrown.rotation.set(0.03, heroCrown.rotation.y + dt * 0.3, 0.04);
+  heroCrown.rotation.set(0.03, heroCrownSpin, 0.04);
 }
 area.hooks.soundWanted = () => adventures.quests.stage('sound') === 'active';
 area.hooks.foundSound = () => adventures.foundSound();

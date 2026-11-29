@@ -154,3 +154,30 @@ describe('beaten, his crown is on the floor, not on his skull (the playtest of 2
     expect(k.sad(false)).toBe(true);
   });
 });
+
+// The playtest of 2026-11-28: "sitting in a cool mysterious way". Crowned on his throne he broods: skull bowed under the
+// crown, the eyes two faint embers; now and then he lifts his skull toward the door and they flare, then sinks again.
+describe('brood (the seated keeper, crowned)', () => {
+  it('bows his skull and keeps his eyes as faint embers most of the time', async () => {
+    const { brood } = await import('./ThroneKeeper');
+    let bowed = 0, n = 0;
+    for (let t = 0; t < 30; t += 0.1) {
+      const b = brood(t); n++;
+      if (b.head > 0.25) bowed++;
+      expect(b.eyes).toBeGreaterThan(0.15);
+      expect(b.eyes).toBeLessThanOrEqual(1);
+    }
+    expect(bowed / n).toBeGreaterThan(0.6);
+  });
+  it('lifts his skull and flares his eyes now and then (at least once in 12 s), smoothly', async () => {
+    const { brood } = await import('./ThroneKeeper');
+    let lifted = false, maxStep = 0, prev = brood(0).head;
+    for (let t = 0; t < 12; t += 1 / 60) {
+      const b = brood(t);
+      if (b.head < 0.08 && b.eyes > 0.7) lifted = true;
+      maxStep = Math.max(maxStep, Math.abs(b.head - prev)); prev = b.head;
+    }
+    expect(lifted).toBe(true);
+    expect(maxStep).toBeLessThan(0.02);
+  });
+});
