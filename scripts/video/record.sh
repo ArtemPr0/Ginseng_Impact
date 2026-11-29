@@ -1,7 +1,8 @@
 #!/bin/bash
 # scripts/video/record.sh <outDir> [shot...]: records the trailer's shots (scripts/perf/play/trailer-shots.js), each in a
 # fresh page load at its own spawn, into <outDir>/<shot>/NNNNN.jpg. Needs the preview on :4173, headless Chrome on
-# :9333 and scripts/video/receiver.mjs <outDir> on :4190. VERTICAL=1 records the 1080x1920 reel natively.
+# :9333 and scripts/video/receiver.mjs <outDir> on :4190. VERTICAL=1 records the 1080x1920 reel natively. SLOW=1 records
+# each shot again at half the game step into <shot>-slow (real slow motion for the edit: no doubled frames).
 set -u
 cd "$(dirname "$0")/../.."
 OUT=$1; shift
@@ -18,9 +19,16 @@ for s in $SHOTS; do
     g10-*) at=1030,941 ;;
     g11-*) at=938,928 ;;
     g12-*) at=86,-93 ;;
+    n1-*) at='-2,50&mpbots=3&mode=coop' ;;
+    n2-*) at=-1005,-110 ;;
+    n4-*|n6-*) at=-1000,2600 ;;
+    n7-*) at=962,-19 ;;
+    n5-*) at=-1000,1600 ;;
     *) at=-2,50 ;;
   esac
-  rm -rf "$OUT/$s"
-  { echo '//#include lib.js'; echo "window.__only = ['$s'];"; [ -n "${VERTICAL:-}" ] && echo "window.__vertical = true;"; tail -n +2 scripts/perf/play/trailer-shots.js; } > scripts/perf/play/_trailer-test.js
-  echo "$s: $(node scripts/perf/run.mjs "http://127.0.0.1:4173/?at=$at" 8 scripts/perf/play/_trailer-test.js 2>&1 | tr -d '\n ' | head -c 300)"
+  suf=''; [ -n "${SLOW:-}" ] && suf='-slow'
+  rm -rf "$OUT/$s$suf"
+  view=1920x1080x1; [ -n "${VERTICAL:-}" ] && view=1080x1920x1
+  { echo '//#include lib.js'; echo "window.__only = ['$s'];"; [ -n "${VERTICAL:-}" ] && echo "window.__vertical = true;"; [ -n "$suf" ] && echo "window.__speed = 0.5; window.__suffix = '$suf';"; tail -n +2 scripts/perf/play/trailer-shots.js; } > scripts/perf/play/_trailer-test.js
+  echo "$s$suf: $(VIEW=$view node scripts/perf/run.mjs "http://127.0.0.1:4173/?at=$at&capture=2&quality=high" 8 scripts/perf/play/_trailer-test.js 2>&1 | tr -d '\n ' | head -c 300)"
 done

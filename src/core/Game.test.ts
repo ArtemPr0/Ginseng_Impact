@@ -164,3 +164,32 @@ describe('a frame that throws (2026-11-23: a friend\'s laptop sat on a black tit
     expect(errors).toHaveLength(2);
   });
 });
+
+describe('drainSteps (fixed steps from the accumulator)', () => {
+  it('takes exactly one step per 1/60 s frame for minutes of frames, never 0 then 2', async () => {
+    const { drainSteps, FIXED_DT: DT } = await import('./Game');
+    let acc = 0;
+    const counts = new Set<number>();
+    for (let i = 0; i < 20000; i++) {
+      acc += 1000 / 60 / 1000;
+      const r = drainSteps(acc);
+      counts.add(r.steps);
+      acc = r.rest;
+    }
+    expect([...counts]).toEqual([1]);
+    expect(DT).toBeCloseTo(1 / 60);
+  });
+
+  it('takes exactly two steps per 1/30 s frame (a 30 fps capture)', async () => {
+    const { drainSteps } = await import('./Game');
+    let acc = 0;
+    const counts = new Set<number>();
+    for (let i = 0; i < 20000; i++) {
+      acc += (1000 / 30) / 1000;
+      const r = drainSteps(acc);
+      counts.add(r.steps);
+      acc = r.rest;
+    }
+    expect([...counts]).toEqual([2]);
+  });
+});

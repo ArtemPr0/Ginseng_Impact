@@ -19,7 +19,7 @@ import { Ejecta } from './render/Ejecta';
 import { Billow } from './render/Billow';
 import { StepClock, surfaceOf } from './audio/Steps';
 import { LAYER_COUNT } from './render/Ground';
-import { AutoQuality, nextMode, pickMode, QUALITY_KEY, settingsFor, type QualityLevel, type QualityMode } from './core/Quality';
+import { AutoQuality, captureRatio, nextMode, pickMode, QUALITY_KEY, settingsFor, type QualityLevel, type QualityMode } from './core/Quality';
 import { WorkerFracturer } from './world/FractureObject';
 import { Bubbles } from './world/Portal';
 import { LightBudget } from './render/LightBudget';
@@ -103,6 +103,8 @@ game.onError = (e) => {
 /** The game's event bus: what happens is announced here (for the NPC minds, the world state and the save). */
 const events = new Events();
 const renderer = new Renderer(canvas);
+// Trailer capture: a fixed, supersampled resolution the governor never touches (core/Quality captureRatio).
+{ const r = captureRatio(location.search); if (r !== null) renderer.lockRatio(r); }
 const debugAt = new URLSearchParams(location.search).has('at');
 const input = new Input(canvas, debugAt);
 const audio = new Audio();
@@ -431,7 +433,7 @@ function applyQuality(): void {
   const q = settingsFor(level);
   renderer.setMinRatio(q.minRatio);
   renderer.setMaxRatio(q.maxRatio);
-  renderer.shadowEvery = q.shadowEvery;
+  if (!renderer.ratioLocked) renderer.shadowEvery = q.shadowEvery;
   lightBudget.setLimit(q.lights);
   area.breakables.sim.maxActive = q.debris;
   area.breakables.variants = q.variants;

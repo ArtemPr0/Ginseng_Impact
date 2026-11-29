@@ -62,7 +62,9 @@ await send('Runtime.enable');
 await send('Log.enable');
 await send('Runtime.addBinding', { name: '__cdpShot' });
 since = Date.now() - 5;
-await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 2, mobile: false });
+// VIEW=1920x1080x1 (width x height x device scale) overrides the default 1280x720 at 2x (the trailer capture).
+const [vw, vh, vs] = (process.env.VIEW ?? '1280x720x2').split('x').map(Number);
+await send('Emulation.setDeviceMetricsOverride', { width: vw, height: vh, deviceScaleFactor: vs, mobile: false });
 if (url !== '-') { await send('Page.navigate', { url }); await new Promise((r) => setTimeout(r, Number(loadS) * 1000)); }
 // `//#include <path>` lines (relative to the file) are replaced by that file: the play bodies share play/lib.js.
 const inline = (f) => readFileSync(f, 'utf8').replace(/^\/\/#include (.+)$/gm, (_, p) => inline(resolve(dirname(f), p.trim())));

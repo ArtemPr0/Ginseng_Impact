@@ -183,7 +183,22 @@ export class Renderer {
   /** The shadow map is redrawn every this many frames (Quality: 2 on High, 3 on Low). */
   shadowEvery = 2;
 
+  /** A fixed pixel ratio (trailer capture): no governor and no Quality range, ever again on this page. */
+  private locked = false;
+
+  lockRatio(r: number): void {
+    this.locked = true;
+    this.minRatio = this.maxRatio = this.ratio = r;
+    this.shadowEvery = 1;
+    this.gl.setPixelRatio(r);
+    this.composer.setPixelRatio(r);
+    this.resize(this.width, this.height);
+  }
+
+  get ratioLocked(): boolean { return this.locked; }
+
   setMinRatio(r: number): void {
+    if (this.locked) return;
     this.minRatio = r;
     // (Back up from Low to High: never left under High's floor, where the governor would not raise it on a slow machine.)
     if (this.ratio < r) {
@@ -195,6 +210,7 @@ export class Renderer {
   }
 
   setMaxRatio(r: number): void {
+    if (this.locked) return;
     this.maxRatio = Math.max(this.minRatio, r);
     if (this.ratio > this.maxRatio) {
       this.ratio = this.maxRatio;
@@ -210,6 +226,7 @@ export class Renderer {
 
   /** Watches frame times and steps the resolution down when frames are slow, back up when there is headroom. */
   private govern(): void {
+    if (this.locked) return;
     const now = performance.now();
     const dt = now - this.lastFrame;
     this.lastFrame = now;

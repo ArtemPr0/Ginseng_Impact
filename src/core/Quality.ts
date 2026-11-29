@@ -11,7 +11,20 @@ export const QUALITY_KEY = 'ginseng.quality';
 const MODES: QualityMode[] = ['auto', 'high', 'low'];
 const isMode = (v: unknown): v is QualityMode => typeof v === 'string' && (MODES as string[]).includes(v);
 
+/**
+ * Trailer capture (`?capture=1`, or a pixel ratio such as `?capture=1.5`): High quality, a fixed supersampled pixel
+ * ratio and no adaptive resolution, since the recorder's fixed clock reads to the governor like a slow machine.
+ */
+export function captureRatio(search: string): number | null {
+  const v = new URLSearchParams(search).get('capture');
+  if (v === null) return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n === 1 || n <= 0) return 2;
+  return Math.min(3, Math.max(0.5, n));
+}
+
 export function pickMode(search: string, stored: string | null): QualityMode {
+  if (captureRatio(search) !== null) return 'high';
   const q = new URLSearchParams(search).get('quality');
   if (isMode(q)) return q;
   return isMode(stored) ? stored : 'auto';
