@@ -11,7 +11,8 @@ import type { OctoDrive } from '../combat/OctopusBody';
  */
 // (13 m on 32 bones since the playtest of 2026-11-28: long enough to reach whom he holds and still wind round them,
 // and bones short enough that the coil bends smoothly.)
-export const ARMS = { count: 8, bones: 32, length: 13, ring: 1.4, rootY: 0.8, sprawl: 8 };
+// (girth: the 2026-11-29 tentacle mesh is stocky; at 13 m its own proportions made trunks.)
+export const ARMS = { count: 8, bones: 32, length: 13, ring: 1.4, rootY: 0.8, sprawl: 8, girth: 0.5 };
 /**
  * Wrapping whom he holds (the playtest of 2026-11-28: "the tentacle should wrap around the character"): one arm round
  * their body from the waist to the chest, a second round their legs; heights from the hold point (their chest).
@@ -63,7 +64,7 @@ export class GeraldArms {
       const n = ARMS.bones;
       this.tips.push(new Vector3(this.chains[i].x[n], this.chains[i].y[n], this.chains[i].z[n]));
       if (src) {
-        const arm = new TentacleArm(src.geometry, src.material, ARMS.bones, ARMS.length);
+        const arm = new TentacleArm(src.geometry, src.material, ARMS.bones, ARMS.length, ARMS.girth);
         this.arms.push(arm);
         this.object.add(arm.object);
       }

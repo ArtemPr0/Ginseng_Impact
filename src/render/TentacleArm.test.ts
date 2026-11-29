@@ -68,3 +68,15 @@ describe('TentacleArm.pose twist', () => {
     }
   });
 });
+
+describe('TentacleArm girth (2026-11-29: the new tentacle mesh is stockier; its arms were trunks)', () => {
+  it('thins the arm across, keeping its length', () => {
+    const src = new CylinderGeometry(0.5, 1, 8, 12, 8);
+    const thick = new TentacleArm(src, new MeshStandardMaterial(), 8, 10);
+    const thin = new TentacleArm(src, new MeshStandardMaterial(), 8, 10, 0.5);
+    const box = (a: TentacleArm) => { const g = a.mesh.geometry; g.computeBoundingBox(); return g.boundingBox!; };
+    const a = box(thick), b = box(thin);
+    expect(b.max.y - b.min.y).toBeCloseTo(a.max.y - a.min.y, 3);
+    expect(b.max.x - b.min.x).toBeCloseTo((a.max.x - a.min.x) * 0.5, 3);
+  });
+});

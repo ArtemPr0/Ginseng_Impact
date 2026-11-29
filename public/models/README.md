@@ -12,7 +12,7 @@ glb ("All added", "One file") → `node scripts/model-tools.mjs optimize <downlo
 Models should face +X; set `yaw` in the registry if a file faces another way. Clip names match by substring
 with alternatives (`"slam|attack|punch"`).
 
-211 registered, 211 present, 0 files to generate (0 ids).
+217 registered, 217 present, 0 files to generate (0 ids).
 
 | id | file | height (m) | what | status |
 |---|---|---|---|---|
@@ -33,6 +33,8 @@ with alternatives (`"slam|attack|punch"`).
 | `beast` | fog-wolf.glb | 1.85 | black wolf-headed beast, red-eyed | present |
 | `croc` | crocodile.glb | 0.7 | crocodile in the flooded ruins (DeJj8CDhL2f) | present |
 | `frogking` | frog-king.glb | 2.4 |  | present |
+| `sea-barrel` | barrel.glb | 1.4 | Big Gerald\ | present |
+| `pit-frog` | frog-king.glb | 0.6 | the Pit\ | present |
 | `dmt-entity` | frog-king.glb | 7 | the Frog God of the dream (frog-king.glb, trippy shader) | present |
 | `loggiant` | log-giant.glb | 4.2 |  | present |
 | `spiderchapel` | spider-chapel.glb | 28 |  | present |
@@ -82,8 +84,8 @@ with alternatives (`"slam|attack|punch"`).
 | `necromancer` | archway-shade.glb | 2.0 | grave necromancer: the hooded figure with the armoured gauntlet from the gothic archway, in violet (DdnJDwBMUoj) | present |
 | `grave-witch` | witch.glb | 1.85 | grave witch: the coven witch in a pointed hat (DeWji_1PuKW) | present |
 | `brazier-hermit` | brazier-hermit.glb | 1.9 | brown-robed hooded figure lifting a fire brazier on a ledge (DdyN2PNyIxb) | present |
-| `vale-knight` | vale-knight.glb | 1.9 | red-caped blue-armoured knight on the village street (Dd5Bqt7vQ5T) | present |
 | `grave-skeleton` | skeleton.glb | 1.75 | skeletons rising from the graves (the Alley of Graves) | present |
+| `throne-keeper` | skeleton.glb | 1.75 | Sir Bonesworth off his throne (the castle hall) | present |
 | `skeleton-banner` | skeleton-banner.glb | 1.85 | skeleton standard-bearer with banner and trident (Hollow Jack) | present |
 | `witch-cook` | witch-cook.glb | 1.8 | skeleton cook in a chef hat with a spoon (Mother Marrow) | present |
 | `bride` | bride.glb | 1.8 | the Pale Bride | present |
@@ -126,8 +128,8 @@ with alternatives (`"slam|attack|punch"`).
 | `styro-ghoul` | styro-ghoul.glb | 1.25 | purple imp in baggy streetwear with a double-cup backpack | present |
 | `lean-chucker` | styro-ghoul.glb | 1.9 | the Sap-Chucker, boss of the Styro-Ghouls | present |
 | `tankard` | tankard.glb | 0.21 | wooden beer tankard with iron bands, full of foam | present |
-| `lean-cup` | lean-cup.glb | 0.17 | double white styrofoam cup of glowing purple lean (frames/lean-cup.png) | present |
-| `lean-cup-island` | lean-cup.glb | 22 | giant double cup of lean, an island of the kingdom | present |
+| `lean-cup` | lean-cup.glb | 0.17 | double white styrofoam cup of glowing purple moonsap (frames/lean-cup.png) | present |
+| `lean-cup-island` | lean-cup.glb | 22 | giant double cup of moonsap, an island of the kingdom | present |
 | `croak-bag` | croak-bag.glb | 1.1 | burlap sack with Brother Croak inside | present |
 | `treehouse-door` | treehouse-door.glb | 2.3 | round plank door of the tree house | present |
 | `treehouse-interior` | treehouse-interior.glb | 7 | round room inside the tree house trunk | present |
@@ -220,7 +222,11 @@ with alternatives (`"slam|attack|punch"`).
 | `diver` | diver.glb | 1.9 | figure in a brass diving helmet with a glowing porthole and a long dark robe (DeVj-Z8POjl) | present |
 | `drowned-house` | drowned-house.glb | 7 | narrow half-timbered house with a slate roof and warm lit windows, under the sea (DeVj-Z8POjl) | present |
 | `blue-fish` | blue-fish.glb | 1.4 | big blue grouper swimming between the houses (DeVj-Z8POjl) | present |
-| `octopus` | octopus.glb | 3.9 | Big Gerald, the massive octopus round the drowned church (asked for in the playtest of 2026-11-14) | present |
+| `octopus` | gerald-body.glb | 6.5 | Big Gerald, the crowned octopus king round the drowned church: glowing rune veins, coral crown, siphon (reborn 2026-11-29) | present |
+| `halls-wall` | halls-wall.glb | 3.47 | office wall panel in faded cobalt and violet chevron wallpaper, damp stains, pale baseboard (the Endless Halls) | present |
+| `halls-light` | halls-light.glb | 1.3 | square fluorescent ceiling panel, pale cyan diffuser in a rusty frame (the Endless Halls) | present |
+| `halls-stop` | halls-stop.glb | 2.4 | scratched graffiti-tagged red STOP sign on a metal pole (the Endless Halls) | present |
+| `whip-branch` | whip-branch.glb | 6 | long gnarled black whip branch with thorns and faint blue cracks | present |
 | `jelly-lantern` | jelly-lantern.glb | 4.2 | iron post with a hanging cage lantern holding a glowing jellyfish (DeVj-Z8POjl) | present |
 | `bottle-shelf` | bottle-shelf.glb | 2.6 | wooden shelves of glowing orange bottles (DeVj-Z8POjl) | present |
 | `orb-lamp` | orb-lamp.glb | 2.2 | iron lamp stand with glowing red glass orbs (DeVj-Z8POjl) | present |

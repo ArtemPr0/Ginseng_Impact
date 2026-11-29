@@ -40,7 +40,8 @@ export class TentacleArm {
   private readonly bones: Bone[] = [];
 
   /** `n` bones, the mesh stretched to `length` from its thick end (at the arm's origin) up its +y. */
-  constructor(source: BufferGeometry, material: Material | Material[], n: number, length: number) {
+  /** `girth` scales the arm across (1: the mesh's own proportions at `length`). */
+  constructor(source: BufferGeometry, material: Material | Material[], n: number, length: number, girth = 1) {
     const g = source.clone();
     const a = alongAxis(g);
     // Thick end to the origin, running up +y, `length` long.
@@ -49,7 +50,7 @@ export class TentacleArm {
     g.applyQuaternion(new Quaternion().setFromUnitVectors(dir, UP));
     g.translate(0, a.length / 2, 0);
     const k = a.length > 1e-6 ? length / a.length : 1;
-    g.scale(k, k, k);
+    g.scale(k * girth, k, k * girth);
     const seg = length / n;
     const pos = g.getAttribute('position');
     const idx: number[] = [], wt: number[] = [];
