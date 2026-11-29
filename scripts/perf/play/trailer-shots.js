@@ -546,18 +546,65 @@ const SHOTS = [
       await waitFor(() => g.model, 25000);
       g.hp = g.def.maxHp * g.hpScale * 0.28;
       g.brain.p.aggroRange = 40;
-      G.renderer.gl.toneMappingExposure = 1.6;
+      // A key light from the camera's side on him (the deep water left him a dark shape).
+      { let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
+        const h = hero(), L = Math.hypot(h.x - g.pos.x, h.z - g.pos.z) || 1, nx = -(h.z - g.pos.z) / L, nz = (h.x - g.pos.x) / L;
+        if (PL) { const k1 = new PL(0xbfe0ff, 140, 30, 1.2); k1.position.set(g.pos.x + nx * 9, g.pos.y + 10, g.pos.z + nz * 9); G.scene.add(k1); } }
+      G.renderer.gl.toneMappingExposure = 1.8;
       await vsleep(1500);
     },
-    // (Follows the knight, eased, from his side away from Gerald: the octopus beyond him, then the knight in the air.)
+    // (Playtest 2026-11-29: side-on and still, so the grab, the arm winding round him, the ink from the siphon and the
+    // throw all play in one frame; a slow push in. The follow camera lost him behind the arms.)
+    cam: (k) => {
+      const g = window.__g, F = window.__gf ?? (() => {
+        const h = hero(), L = Math.hypot(h.x - g.pos.x, h.z - g.pos.z) || 1, dx = (h.x - g.pos.x) / L, dz = (h.z - g.pos.z) / L;
+        const side = window.__gside ?? 1;
+        return (window.__gf = { mx: g.pos.x * 0.7 + h.x * 0.3, mz: g.pos.z * 0.7 + h.z * 0.3, y: g.pos.y, nx: -dz * side, nz: dx * side });
+      })();
+      const e = ease(k), d = 17.5 - e * 2;
+      cam.position.set(F.mx + F.nx * d, F.y + 4.8 - e * 0.6, F.mz + F.nz * d);
+      cam.lookAt(F.mx, F.y + 4.8, F.mz);
+    },
+    vert: { fov: 80 },
+    events: [
+      ...[0.4, 1.2, 2.0].map((t) => [t, async () => { const g = window.__g.pos; face(g.x, g.z); mouseDown(0); await frames(2); mouseUp(0); }]),
+      [3.2, () => { if (!C.seized) { C.seizeBy(window.__g, 3); log.push({ n2: 'forced seize' }); } else log.push({ n2: 'natural seize' }); }],
+      [4.5, () => log.push({ n2: 'mid', seized: !!C.seized, hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
+      [9.0, () => log.push({ n2: 'after', hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
+    ],
+  },
+  {
+    // (n2-coil: the same grab, close on the knight in the coil: his kicks, the arm winding round him, the squeeze.)
+    // Big Gerald, enraged, seizes Sir Aldric with a tentacle, swings him and throws him (at the drowned church).
+    name: 'n2-coil', dur: 7,
+    setup: async () => {
+      await hero_(0);
+      const g = C.enemies.find((e) => e.def.kind === 'octopus');
+      window.__g = g;
+      await tp(g.pos.x + 7, g.pos.z + 3, 22, g.pos.x, g.pos.z);
+      await waitFor(() => g.model, 25000);
+      g.hp = g.def.maxHp * g.hpScale * 0.28;
+      g.brain.p.aggroRange = 40;
+      // A key light from the camera's side on him (the deep water left him a dark shape).
+      { let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
+        const h = hero(), L = Math.hypot(h.x - g.pos.x, h.z - g.pos.z) || 1, nx = -(h.z - g.pos.z) / L, nz = (h.x - g.pos.x) / L;
+        if (PL) { const k1 = new PL(0xbfe0ff, 140, 30, 1.2); k1.position.set(g.pos.x + nx * 9, g.pos.y + 10, g.pos.z + nz * 9); G.scene.add(k1); } }
+      G.renderer.gl.toneMappingExposure = 1.8;
+      await vsleep(1500);
+    },
+    // (Playtest 2026-11-29: side-on and still, so the grab, the arm winding round him, the ink from the siphon and the
+    // throw all play in one frame; a slow push in. The follow camera lost him behind the arms.)
     cam: (k) => {
       const g = window.__g.pos, h = hero();
-      const L = Math.hypot(h.x - g.x, h.z - g.z) || 1, dx = (h.x - g.x) / L, dz = (h.z - g.z) / L;
-      const want = [h.x + dx * 9 - dz * 5, h.y + 4.5, h.z + dz * 9 + dx * 5];
+      const F = window.__gf ?? (() => { const L = Math.hypot(h.x - g.x, h.z - g.z) || 1; return (window.__gf = { nx: -(h.z - g.z) / L, nz: (h.x - g.x) / L }); })();
+      // Close off his side, following him up into the coil (eased: the hold sways).
+      const want = [h.x + F.nx * 5.2, h.y + 1.4, h.z + F.nz * 5.2];
       const c = window.__gc ?? (window.__gc = want.slice());
-      for (let i = 0; i < 3; i++) c[i] += (want[i] - c[i]) * 0.08;
+      for (let i = 0; i < 3; i++) c[i] += (want[i] - c[i]) * 0.1;
       cam.position.set(...c);
-      cam.lookAt((h.x + g.x) / 2, Math.max(h.y, g.y) + 2.5, (h.z + g.z) / 2);
+      const t = window.__gt ?? (window.__gt = [h.x, h.y + 1, h.z]);
+      for (const [i, v] of [h.x, h.y + 1, h.z].entries()) t[i] += (v - t[i]) * 0.15;
+      cam.lookAt(t[0], t[1], t[2]);
     },
     vert: { fov: 80 },
     events: [
