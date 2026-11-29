@@ -8,7 +8,7 @@ const CARDS = {
   's3': [['Cathedrals of glass and moonlight', 500, 56, 0.82]],
   's4': [['Castles under the aurora', 500, 56, 0.82]],
   's5': [['The Lune Quarter', 500, 56, 0.82]],
-  'g1': [['One leg, it hops. No legs, it crawls.', 500, 50, 0.86]],
+  'g1': [['A sip, a swing, a heap of bones', 500, 50, 0.86]],
   'g2': [['Sir Aldric splits the earth', 500, 50, 0.86]],
   'g3': [['Orlan opens a black hole in the castle', 500, 50, 0.86]],
   'g8': [['Fire through the fog beasts', 500, 50, 0.86]],

@@ -665,6 +665,8 @@ const SHOTS = [
       [5.0, () => log.push({ n5: G.area.crown.keeper.state, fighter: !!G.area.crown.fighter })],
       // One blow (early enough that his bones lie a while before the crown's memory takes over).
       [5.3, async () => {
+        // (He may still be getting up: wait for the fighter, or a half-speed take swings at nothing and he lives.)
+        for (let i = 0; i < 120 && !G.area.crown.fighter?.alive; i++) await vsleep(DT);
         const f = G.area.crown.fighter, s = window.__seat;
         face(f?.alive ? f.pos.x : s.x, f?.alive ? f.pos.z : s.z);
         mouseDown(0); await frames(2); mouseUp(0);
