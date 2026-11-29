@@ -12,7 +12,7 @@
  * cobbles, bubbles rise everywhere. Buildings, props and creatures are Meshy models by id; the water is shaders.
  */
 import { dressSunken } from './Pois';
-import { Color, Group, type Mesh, type MeshStandardMaterial, PointLight, Vector3 } from 'three';
+import { Color, Group, type Mesh, type MeshStandardMaterial, type Object3D, PointLight, Vector3 } from 'three';
 import { ISLAND_PORTALS, SUNKEN } from '../data/world';
 import { MODELS } from '../data/models';
 import { glowSprite } from '../render/Glow';
@@ -49,6 +49,17 @@ export function hangLantern(fish: Placement, cageH: number, t: number, i: number
   out.y = fish.y + 0.55 * fish.scale - cageH;
   out.yaw = Math.sin(t * 0.9 + i) * 0.3;
 }
+/**
+ * The lantern fish (the playtest of 2026-11-28: "the jelly fishes ... need to stand out, a very cool model to show off"):
+ * how bright the jellyfish burns, its halo (m across), the light each throws (LightBudget lights the nearest).
+ */
+export const JELLY = { emissive: 1.7, halo: 4.4, core: 1.1, light: { color: 0x5ad0ff, intensity: 6, distance: 8 } } as const;
+
+/** A lantern fish's swimming height over the street for a seed `r` in [0, 1): low enough that its lantern hangs at eye level. */
+export function swimHeight(r: number): number {
+  return 3.4 + r * 1.7;
+}
+
 /** drowned-house.glb's front wall, from its middle (measured: it is 11.8 m deep). */
 const HOUSE_FRONT = 5.9;
 /** The sea castle's turn: its gate toward the drowned street (+z). */
@@ -219,7 +230,7 @@ export function buildSunken(api: RealmApi, link: (at: Vector3, radius: number, h
   const cages: Placement[] = [];
   for (let i = 0; i < 12; i++) {
     // (Down the middle of the street, 9-11 m between the house fronts: at 6 m out they swam through the fronts.)
-    const seed = { x: X + (api.rnd() - 0.5) * 4, y: sy + 4.5 + api.rnd() * 5, v: (api.rnd() < 0.5 ? -1 : 1) * (1.2 + api.rnd() * 1.2), ph: api.rnd() * 6, scale: 0.9 + api.rnd() * 0.5 };
+    const seed = { x: X + (api.rnd() - 0.5) * 4, y: sy + swimHeight(api.rnd()), v: (api.rnd() < 0.5 ? -1 : 1) * (1.2 + api.rnd() * 1.2), ph: api.rnd() * 6, scale: 0.9 + api.rnd() * 0.5 };
     fishSeed.push(seed);
     fish.push({ x: seed.x, y: seed.y, z: 0, yaw: 0, scale: seed.scale });
     cages.push({ x: seed.x, y: seed.y, z: 0, yaw: 0, scale: CAGE_SCALE });
@@ -247,15 +258,33 @@ export function buildSunken(api: RealmApi, link: (at: Vector3, radius: number, h
   // as the fish set last wrote it (hangLantern), so they cannot drift apart.
   const cageH = MODELS['jelly-lantern'].height * CAGE_SCALE;
   api.flora('jelly-lantern', cages, { shadows: false,
-    patch: (mat) => { if (mat.map) { mat.emissiveMap = mat.map; mat.emissive.setRGB(0.6, 0.85, 1); mat.emissiveIntensity = 0.9; } },
+    patch: (mat) => { if (mat.map) { mat.emissiveMap = mat.map; mat.emissive.setRGB(0.5, 0.88, 1); mat.emissiveIntensity = JELLY.emissive; } },
     update: (t, ps) => {
       ps.forEach((p, i) => hangLantern(fish[i], cageH, t, i, p));
       return true;
     } });
+  // Each jellyfish: a wide soft halo, a hot core, and a light of its own (the budget lights the nearest few), pulsing
+  // slowly like a jelly's bell.
   const halos = new Group();
-  for (let i = 0; i < fishSeed.length; i++) halos.add(glowSprite(0x7ad8ff, 2.6, 0.55, true));
-  // (Each halo on its cage as the flora last placed it: their clocks differ.)
-  api.vfx({ group: halos, update: () => { halos.children.forEach((h, i) => { const c = cages[i]; h.position.set(c.x, c.y + cageH * 0.45, c.z); }); } });
+  const glows: Array<{ halo: Object3D; core: Object3D; light: PointLight }> = [];
+  for (let i = 0; i < fishSeed.length; i++) {
+    // (The core ignores the sea's haze: down the street each jellyfish still reads as a point of neon.)
+    const halo = glowSprite(0x4fc8ff, JELLY.halo, 0.75, true), core = glowSprite(0xbff0ff, JELLY.core, 0.95, false);
+    const light = new PointLight(JELLY.light.color, JELLY.light.intensity, JELLY.light.distance, 1.6);
+    halos.add(halo, core, light);
+    glows.push({ halo, core, light });
+  }
+  let pulseT = 0;
+  // (Each on its cage as the flora last placed it: their clocks differ.)
+  api.vfx({ group: halos, update: (dt) => {
+    pulseT += dt;
+    glows.forEach((g, i) => {
+      const c = cages[i], y = c.y + cageH * 0.45, k = 1 + Math.sin(pulseT * 1.6 + i * 1.7) * 0.12;
+      g.halo.position.set(c.x, y, c.z); g.core.position.set(c.x, y, c.z); g.light.position.set(c.x, y, c.z);
+      g.halo.scale.setScalar(JELLY.halo * k); g.core.scale.setScalar(JELLY.core * (2 - k));
+      g.light.intensity = JELLY.light.intensity * k;
+    });
+  } });
   // ===== 3. The sea king's castle (z -60 -> -98): the square's walls, its open courtyard toward the street =====
   // Coral walls and towers round a courtyard (sea-castle.glb, measured: open floor x -1008..-994, z -62..-72, a narrow
   // lane on behind between the towers); the Fish King keeps his bar there, his coral throne and crown behind him.
