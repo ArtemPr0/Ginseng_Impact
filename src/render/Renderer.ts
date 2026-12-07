@@ -70,6 +70,8 @@ export interface Look {
 /** Per-world looks. The island is the reference night (#28): deep cobalt, neon glows that bloom hard. */
 export const LOOKS: Record<string, Look> = {
   island: { bloom: 0.7, radius: 0.6, threshold: 0.78, saturation: 1.18, contrast: 1.1, vignette: 0.5, exposure: 0.92, lift: [0.004, 0.01, 0.04] },
+  // Cleave's stopped time (DgPicT6vX8W): the world drained pale and grey, a warm wash over it.
+  cleave: { bloom: 0.5, radius: 0.6, threshold: 0.85, saturation: 0.22, contrast: 0.92, vignette: 0.55, exposure: 1.25, lift: [0.05, 0.045, 0.035] },
   galaxy: { bloom: 0.75, radius: 0.65, threshold: 0.75, saturation: 1.25, contrast: 1.08, vignette: 0.45, exposure: 1.0, lift: [0.01, 0.006, 0.04] },
   dream: { bloom: 0.9, radius: 0.75, threshold: 0.65, saturation: 1.4, contrast: 1.05, vignette: 0.35, exposure: 1.05, lift: [0.02, 0.005, 0.03] },
   graveyard: { bloom: 0.65, radius: 0.6, threshold: 0.78, saturation: 1.15, contrast: 1.14, vignette: 0.62, exposure: 0.95, lift: [0.025, 0.008, 0.04] },

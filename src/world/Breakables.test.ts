@@ -830,3 +830,36 @@ describe('the same broken world on every screen (playtest 2026-11-20)', () => {
   });
 });
 
+
+describe('Cleave on a house', () => {
+  it('cleave swaps its colliders for what is left; a later break cuts its own pieces; uncleave puts the whole back', () => {
+    const h = world();
+    const b = new Breakables(h);
+    const { target } = house();
+    h.add(...target.footprints);
+    b.register(target);
+    const e = b.entries[0];
+    const left = { ...grid(), top: 3 };
+    b.cleave(e, [left], 'c1');
+    expect(h.added).toEqual([left]);
+    expect(e.cutKey).toBe('c1');
+    b.uncleave(e);
+    expect(h.added).toEqual(target.footprints);
+    expect(e.cutKey).toBeUndefined();
+  });
+
+  it('a rebuild forgets the cut', () => {
+    const h = world();
+    const b = new Breakables(h);
+    const { target } = house();
+    h.add(...target.footprints);
+    b.register(target);
+    const e = b.entries[0];
+    b.cleave(e, [{ ...grid(), top: 3 }], 'c1');
+    b.damageAt(10, 2.4, 10, 3.2, 'burst');
+    expect(e.state).toBe('rubble');
+    for (let t = 0; t < 400 && e.state !== 'intact'; t += 1) b.update(1, { x: 500, z: 500 }, () => false);
+    expect(e.state).toBe('intact');
+    expect(e.cutKey).toBeUndefined();
+  });
+});

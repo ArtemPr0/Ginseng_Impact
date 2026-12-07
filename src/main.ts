@@ -34,6 +34,7 @@ import type { DialogueNode } from './game/Dialogue';
 import { Rig } from './characters/Rig';
 import { ROSTER } from './characters/roster';
 import { CombatSystem } from './combat/CombatSystem';
+import { CleaveSystem, CLEAVE_COOLDOWN } from './combat/CleaveSystem';
 import { Game } from './core/Game';
 import { Input, isTyping } from './core/Input';
 import { CLOUD_LEVEL, DISTRICT_AIR, GALAXY, LAYOUT, leanDistrict, keepInRealm, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
@@ -337,7 +338,7 @@ const COLLAPSE_YELLS = ['MY HOUSE!', 'Oi! I live there!', 'Who pays for that?!',
   // (Timber gives way with a crack and a splintering crash, bones with a clatter, the rest like stone.)
   const crumbleOf = (m?: string): 'stone' | 'wood' | 'bone' => (m === 'wood' ? 'wood' : m === 'bone' ? 'bone' : 'stone');
   const harvested = new HarvestLedger();
-  area.breakables.onRebuild = (b) => harvested.reset(b);
+  area.breakables.onRebuild = (b) => { harvested.reset(b); cleave.rebuilt(b); };
   area.breakables.onBreak = (b, x, y, z, n) => {
     audio.crumble(Math.min(1, b.target.size / 40) * Math.min(1, n / 4), near(x, z), crumbleOf(b.target.material));
     combatFx.dust(new Vector3(x, y, z), 1 + Math.min(2.5, n * 0.4));
@@ -528,6 +529,19 @@ const combat = new CombatSystem({
   onDodge: () => startDash(controller, tpc.moveToWorld(input.moveAxis())),
 });
 onQualityLate = (q) => { combat.caster.fires.cap = q.fires; };
+// Cleave (V, every hero; DgPicT6vX8W): time stops, draw a line, everything along it is cut in two.
+const cleave = new CleaveSystem({
+  camera, scene, input, breakables: area.breakables, heights: world,
+  enemies: () => combat.enemies,
+  hero: () => controller.pos,
+  hit: (e, at, kb) => combat.cleaveHit(e, at, kb),
+  send: (code, at) => mp?.breakAt(at.x, at.y, at.z, 0, 'cleave:' + code),
+  land: (x, y, z, size) => area.breakables.onLand?.(x, y, z, size, 'stone'),
+  sound: { freeze: () => audio.unlock(), slash: () => { audio.swing(true); audio.shatter(); } },
+  shake: (n) => tpc.shake(n),
+  // (Keys pressed while time stood still must not fire when it runs again: V would start it straight back up.)
+  onEnd: () => input.endStep(),
+});
 onQualityLate(settingsFor(qualityLevel ?? 'high'));
 
 /** Moves the hero (portals, doors, the frog's dream): everything that was chasing stays behind. */
@@ -1225,6 +1239,7 @@ mp = new Multiplayer({
   heightAt: (x, z, y) => world.heightAt(x, z, y),
   adopt: (zone, o) => area.adopt(zone, o),
   breakables: area.breakables as never,
+  onCleave: (code) => cleave.remote(code),
   dig: (x, z, r, depth, scorch) => { if (depth > 0 && area.craters.crater(x, z, r, depth)) ejecta.spawn(x, world.heightAt(x, z), z, r, depth); if (scorch) area.craters.scorch(x, z, r * 1.1, scorch); },
   teleport: (x, y, z, yaw) => teleport(x, y, z, yaw),
   rigPose: () => {
@@ -1332,14 +1347,15 @@ game
   });
 function step(dt: number): void {
       // (A flashback playing: the hero stands, deaf to the keys, till it is over.)
-      const live = input.locked && !flashbacks.active;
+      // (While Cleave's line is drawn the mouse and the keys are its own, in a session too, where time runs on.)
+      const live = input.locked && !flashbacks.active && !cleave.active;
       // (A session begins: the memories this player brings go to everyone, quietly; the host keeps them for late joiners.
       // Here in the fixed step, which a hidden tab still runs.)
       const together = !!mp?.playing;
       if (together && !wasTogether) for (const id of memories.toSave()) mp!.worldEvent(`mem-${id}`, 'had');
       wasTogether = together;
       prevPos.set(controller.pos.x, controller.pos.y, controller.pos.z);
-      const { dx, dy } = input.takeMouseDelta();
+      const { dx, dy } = cleave.active ? { dx: 0, dy: 0 } : input.takeMouseDelta();
       if (live) tpc.rotate(dx, dy);
       party.update(dt);
       // F1-F3 switch hero; 1-7 pick a slot on the bar; right click casts it at the crosshair, left click is the weapon.
@@ -1351,6 +1367,9 @@ function step(dt: number): void {
       if (live) for (let k = 1; k <= 7; k++) {
         // (Shift+1-7: the second page, the reel moves.)
         if (input.justPressed(`Digit${k}`)) spellBar.select(party.active.id, barKey(`Digit${k}`, input.isDown('ShiftLeft') || input.isDown('ShiftRight'))!);
+      }
+      if (live && input.justPressed('KeyV') && !combat.carry.hand) {
+        if (!cleave.begin() && !cleave.active) hud.announce(`Cleave is ready in ${Math.ceil(cleave.cooldown.fraction * CLEAVE_COOLDOWN)} s`, { seconds: 1.2 });
       }
       if (live && input.justPressed('KeyF')) pressF();
       if (live && input.justPressed('KeyE')) pressF();
@@ -1719,7 +1738,7 @@ game
       bubbles.group.visible = !!realm?.underwater;
       atmosphere.group.visible = !realm?.indoors;
       // Each world has its own grade (bloom, saturation, lift); the renderer blends toward it.
-      renderer.setLook(LOOKS[air?.look ?? realm?.id ?? 'island'] ?? LOOKS.island);
+      renderer.setLook(cleave.active ? LOOKS.cleave : LOOKS[air?.look ?? realm?.id ?? 'island'] ?? LOOKS.island);
       // (Right after a teleport the new sky is there at once: Sky.setPreset.)
       sky.setPreset(SKIES[realm?.id ?? 'island'] ?? SKIES.island);
       // A realm with a sky of its own (the kingdom, the frog's dream) hides the island's moon, stars and aurora; under
@@ -1770,7 +1789,8 @@ game
       if (titleMusic && input.locked) { audio.title(false); titleMusic = false; }
       if (input.locked && !resumed && !debugAt) resume();
       // (Offline a flashback stops the world; in a session it runs on, and the hero is kept out of harm.)
-      game.paused = !input.locked || (flashbacks.active && !mp?.playing);
+      cleave.frame(dt);
+      game.paused = !input.locked || (flashbacks.active && !mp?.playing) || (cleave.active && !mp?.playing);
       minimap.draw(controller.pos.x, controller.pos.z, tpc.yaw, combat.enemies.map((e) => ({ x: e.pos.x, z: e.pos.z, alive: e.alive, aggro: e.aggro, boss: !!e.def.boss })), inventory.reveals(), [...area.npcs.map((n) => ({ x: n.pos.x, z: n.pos.z })), ...(mp?.dots() ?? [])], objective());
       // The fight's effects run on real time (they keep moving through a hit-stop), after the camera has moved.
       combatFx.update(dt, camera);
@@ -1801,7 +1821,7 @@ declare global {
       /** The realms (id, centre, radius): the audits measure only what stands in the zone the hero is in. */
       realms: typeof REALMS;
       /** Headless play checks: the game's own move (portals, doors and the dream use it), the carriage, the world state, the story. */
-      teleport: typeof teleport; carriage: typeof CARRIAGE; heroCrown: () => Object3D | null; worldState: WorldState; story: Story; memories: Memories; flashbacks: Flashbacks; memoryStage: MemoryStage; winMemory: typeof winMemory;
+      teleport: typeof teleport; carriage: typeof CARRIAGE; heroCrown: () => Object3D | null; worldState: WorldState; story: Story; memories: Memories; flashbacks: Flashbacks; memoryStage: MemoryStage; winMemory: typeof winMemory; cleave: CleaveSystem;
       /** Multiplayer: the lobby, the session, the loopback bots (?mpbots=N&mode=). */
       mp: Multiplayer;
       /** The model loader, for the headless character lineup (scripts/perf/anim/lineup.mjs). */
@@ -1809,7 +1829,7 @@ declare global {
     };
   }
 }
-window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, memories, flashbacks, memoryStage, winMemory, mp: mp! };
+window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, memories, flashbacks, memoryStage, winMemory, cleave, mp: mp! };
 
 /** Where the crosshair meets the ground, at most AIM_RANGE metres off (`far`: it was clamped to that edge). */
 function spellAim(range = AIM_RANGE): { at: Vector3; far: boolean } {

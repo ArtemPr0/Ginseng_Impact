@@ -4530,6 +4530,22 @@ export class CombatSystem {
     if (this.gore.sever(e, part as Part, { x: 0, z: 0 }, 1)) this.d.audio.sever();
   }
 
+  /**
+   * Cleave's stroke through `e` (CleaveSystem): a cut through the neck takes the head, any other cut a part it crosses;
+   * then one heavy blow that fells all but a boss (a boss takes a big share). `at` is where the cut crosses the body.
+   */
+  cleaveHit(e: Enemy, at: Vector3, kb: { x: number; z: number }): void {
+    if (!e.alive) return;
+    // (Only the mob's own machine takes its parts off: a guest's cut of the host's mob comes back in its snapshot, and
+    // another player's body is theirs.)
+    const remote = this.net?.role === 'guest' && e.netId >= 0;
+    if (!remote && e.rival < 0 && !e.def.boss && e.model && !e.def.body) {
+      const part = pickPart(this.gore.partsOf(e), at, true);
+      if (part && this.gore.sever(e, part, kb, 1.4)) this.d.audio.sever();
+    }
+    this.hitEnemy(e, this.atkOf(this.active), e.def.boss ? 8 : 60, null, 3, 0.12, { blow: 'skill', heavy: true, at });
+  }
+
   /** Another player's shot, drawn here (strikes nothing). */
   ghostShot(from: Vector3, vel: Vector3, owner: 'player' | 'enemy', kind: string, color: number, size: number, trail: string | undefined, gravity: number): void {
     this.ghosting = true;

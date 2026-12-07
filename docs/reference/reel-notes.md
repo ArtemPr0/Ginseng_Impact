@@ -327,3 +327,101 @@ vibe only. Districts: the Lean Quarter (kingdom), the Sunken City, the Dragon's 
   a gothic church at the end, the surface rippling overhead with the sun.
 - A kelp road in teal fog lit by jellyfish cage-lanterns, where a robed diver in a brass helmet walks.
 - In game: the Sunken City, rebuilt in that order.
+
+# Round 9 reels (watched 2026-12-07, logged in; 8–16 frames per reel)
+
+## DgPicT6vX8W — patch_gg "Cleave" (Small Magic, 32 s)
+- 2.9–3.6 s: a wizard in a purple suit with a long crooked staff swings at a stone ruin; it splits.
+- 4.3–5.0 s: "and time stops": the frame washes pale and desaturated, a clock-rune ring of gold glyphs rolls round
+  the staff's crystal head (first person, staff at the right edge).
+- 5.7–6.4 s: "draw a line": a glowing gold-white line is dragged across the half-timbered house, left to right.
+- 7.1 s: "let go": a gold arc sweeps along the line with motion streaks; time runs again.
+- 7.8–9.2 s: "everything along it is cut clean in two": the house's top half slides off along the cut plane and
+  falls, dust and chunks, the lower half stays standing.
+- 9.9–10.6 s: same on a stone tower (red flag); the time-stop sphere of clock runes round the caster.
+- 16–29 s: the rest of the spell list (sky circles, fire, black hole, 1v1 duels): not new to us.
+- In game: Orlan's page-2 spell "Cleave" (plan: freeze, drag a line with the mouse, slice everything it crosses
+  with the existing mesh slicer). ❌
+
+## Df-HyTeOhox — ansenjeo "Waterfall test", dream ASCII MMORPG (45 s)
+- A dark mossy gorge, top-down 3/4 view. Every solid surface (boulders, cliffs, ground) is drawn as dense tiny
+  lowercase glyphs (p q b d w e o $ …) tinted by the surface's own colour: grey-blue rock, moss green, dark earth.
+- The waterfall and its plunge pool are white sparkle particles and soft mist (not glyphs), drifting spray.
+- A traveller in a straw hat and a red-trimmed robe stands on a stone by the pool; a straw-roofed hut sits on a
+  ledge behind the falls (12–15 s); green shrubs; a stone boulder glyph-ball in the foreground.
+- "A peaceful little spot to relax." In game: the ASCII realm's falls + rest spot. ❌
+
+## DgDis3ozpku — ztryfu "new skills" (15 s)
+- A rainy dark field (top-down iso), grass as fine glyph strokes, rain streaks; a hooded swordsman with a white
+  halo ring over the head (0.5 s), drawn in white glyphs.
+- 4.6–5.0 s: the ability: horizontal RGB scanline tearing sweeps the screen, then the whole world turns green
+  phosphor (Matrix vision): figure, grass, fence all bright green glyphs on black (5.4–7.0 s); tears back (7.4 s).
+- 8.6 s: a dash leaves a row of fading white afterimages along its path.
+- 10–12 s: green vision again near an iron fence and lamp posts.
+- In game: the dokkaebi's "Matrix" power (glitch → green glyph vision) + the afterimage dash. ❌
+
+## Df_JH2FhK_G — ztryfu: a Korean vampire, the dokkaebi (17 s)
+- Close-up: a figure in a wide-brimmed gat (Korean horsehair hat) and a long robe, all in white glyphs, holding a
+  pale long sword; purple glyph ground of `< > + -`, wall glyphs `# [ ] H N I` in lavender; amber glints.
+- 11–17 s: the pull-back: a gothic stone church with tall arched windows glowing amber, an iron railing fence along
+  a path, lamp posts, a teal glyph tree, a dark round pond; drizzle.
+- "It's about a Korean vampire, dokkaebi." In game: the ASCII realm's enemy (or NPC) + the church street. ❌
+
+## Dfe2AcaPqWM — vael.stry "Space adventures Pt. 4" (13 s)
+- 0–3 s: a witch tower and a long red-lit train/rail bridge ride through a swirling purple-and-orange nebula
+  vortex (the sky itself spirals).
+- 3.8–7 s: a skeleton wizard with steampunk goggles (one red lens, one violet) and a wide-brimmed hat in a potion
+  shop of shelves and arched windows, his bony hand over glowing orange and blue flasks; a violet portal window.
+- 8–10 s: the skeleton wizard in a red robe and blue pointed hat SURFS a wooden board down a glowing blue cosmic
+  river, lavender crystal shards beside him.
+- 10.5–13 s: flying pirate ships with cyan-glowing hulls and lit portholes hang over a sea of red-and-blue clouds
+  under a huge purple moon.
+- Style note: PS2-retro look (rejected for us): take the subjects, keep our cinematic look. In game: the space realm. ❌
+
+## DfaZGEXvxZt — vael.stry "The Goblin Village" (12 s)
+- 0–3 s: a street of crooked lantern-houses with red-lit windows under a huge purple moon; cobbles; a crowd of green
+  goblins with big ears and red eyes walking toward the camera; green and pink smoke.
+- 3.4–5.7 s: the goblin merchant: blue-skinned, red eyes, toothy grin, a blue pointed hat, pushes a swirling violet
+  crystal ball at the camera; red paper lanterns, a shop of glowing bottles behind.
+- 6.5–8.8 s: a hut whose roof is a monster mouth with fangs and red-lit windows in a dark forest, a pink crescent
+  moon, a violet path.
+- 9.5–12 s: a plaza with a giant horned dragon/demon head fountain pouring violet water into a basin; strings of red
+  lanterns; blue glowing flowers.
+- In game: the Goblin Village district (keep our look). ❌
+
+## Df0UF94x5FU — lastchnk (15 s, no caption)
+- 0–2.3 s: a skeleton in a hat drives a dark buggy with big gold-rimmed wheels through a blue forest of huge trunks,
+  teal glowing ground.
+- 3.3–5.2 s: on a giant tree branch: a violet WIREFRAME glowing figure sits cross-legged holding a cup, with goblins
+  (gold chains) and skeletons sipping purple glowing cups; a purple moon, a waterfall behind.
+- 6–9 s: close-up: a goblin in gold chains with a smoking purple cup; purple vapour rises.
+- 9.9–15 s: the view from the branch: a purple moon and a second planet over a night gothic city of orange lights,
+  floating islands/ships, purple smoke plumes rising from the city; rain.
+- In game: fits the Lean Quarter / returndark vibe (lean sippers on a giant branch over a city). ❌
+
+## DfwNbybgw7w — pcNastyx "the most unique element" (31 s)
+- A bare-chested fighter in a night town under an aurora; floating dark rocks in the sky; a full moon.
+- The element is ICE SURFING: an ice ribbon (pale blue, cracked white surface) grows under his feet and he rides it,
+  curving up, looping, branching into bridges and spirals in the air, jumping between ribbons.
+- In game: Wren's ice slide (ice + traversal fits him, beside the mushroom walk). ❌
+
+## DfqmKWQt6sl — "Be the leaf in the wind" (43 s)
+- A 1v1 arena: orange court floor with yin-yang circle, crates and wooden barricades, banners.
+- Air moves: a dash on white wind swirls, wall-cling / wall-run, a whirlwind spin round the body (36 s) that dodges
+  and deflects the opponent's fireballs; quick sidesteps.
+- In game: an air dodge-spin for a hero's bar (Flowbound "air"). ❌
+
+## DfzobEFAvlx — pcNastyx "Earth user moveset" (84 s)
+- Night town, aurora, floating rocks. Moves: a ground fissure that runs forward and bursts into rubble at its end
+  (7–14 s); a RING of tall grey standing stones erupts round the caster like a cage (21–33 s); stacked boulders
+  launched (40–47 s); a rock slam with debris (54 s).
+- In game: Aldric already has spikes/fissure/wall: add the standing-stone ring and the travelling rubble wave. ❌
+
+## DfOUPIOuc6E — the knight against the falling moon (16 s, no caption)
+- 0–3.5 s: a huge red cracked moon/meteor hangs over a burning city; meteors rain down in streaks of fire.
+- 4.5–7.5 s: a knight in dark blue plate on a rooftop thrusts his greatsword up at it; white flash; the red sphere
+  cracks into glowing lava lines.
+- 8.5–11.5 s: night restored: the knight crouches on the roof, lightning crackling along his sword, a calm pale moon,
+  a light shaft.
+- 12–16 s: a wide view of a gothic city at night with lit windows and a castle on the hill, stars, the moon.
+- In game: Aldric's sky event / ultimate: the falling red moon he splits with one thrust. ❌

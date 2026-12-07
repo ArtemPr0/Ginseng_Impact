@@ -276,7 +276,7 @@ export class Hud {
       <div class="hud-xp" id="hud-xp"><div class="hud-xp-fill" id="hud-xp-fill"></div><span class="hud-xp-pop" id="hud-xp-pop"></span></div>
       <div class="hud-banner" id="hud-banner"></div>
       <div class="hud-curtain" id="hud-curtain"></div>
-      <div class="hud-hint">LMB attack (hold: heavy) · 1-7 spell (SHIFT: page 2) · hold RMB aim, release cast · G grab · R dodge · TAB lock · E/F interact · I bag · F1-F3 hero</div>
+      <div class="hud-hint">LMB attack (hold: heavy) · 1-7 spell (SHIFT: page 2) · hold RMB aim, release cast · V cleave · G grab · R dodge · TAB lock · E/F interact · I bag · F1-F3 hero</div>
       <div class="hud-quests" id="hud-quests"></div>
       <div class="hud-timer panel" id="hud-timer"><div class="hud-timer-label" id="hud-timer-label"></div><div class="hud-timer-time" id="hud-timer-time"></div></div>
       <div class="hud-panel panel" id="hud-dialog"></div>

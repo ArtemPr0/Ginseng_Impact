@@ -197,6 +197,8 @@ export interface Breakable {
   pending: Array<[number, number, number, number, BlowKind, { x: number; y: number; z: number }?]>;
   /** Which of its three ways to break it takes this time. */
   variant: number;
+  /** Cut in two by Cleave: its model is now only the part left standing, so its fracture is cut apart from the whole model's. */
+  cutKey?: string;
   /** Where it was registered, the same on every machine: its name in a session (Breakables.keyOf). */
   home: string;
 }
@@ -321,7 +323,8 @@ export class Breakables {
     let b: Breakable | null = null, bd = 1.5;
     for (const e of this.near(x, z, 8)) {
       const t = e.target;
-      if (e.state !== 'intact' || e.pending.length || t.brief || t.hide || t.size < 1 || t.size >= 12 || !t.object.parent) continue;
+      // (Not a thing Cleave cut: set down again it would stand on its whole collider, its cut one lost.)
+      if (e.state !== 'intact' || e.cutKey || e.pending.length || t.brief || t.hide || t.size < 1 || t.size >= 12 || !t.object.parent) continue;
       const d = Math.hypot(e.x - x, e.z - z) - e.r;
       if (d < bd) { bd = d; b = e; }
     }
@@ -579,7 +582,7 @@ export class Breakables {
     const blocks = t.tree || t.brief || !hasBlocks(kind) ? 0 : blockCount(t.size, mono ? Math.max(1, this.blockScale) * 1.6 : this.blockScale);
     const n = blocks || chunkCount(t.size);
     const s = t.object.getWorldScale(new Vector3()).x || 1;
-    const f = this.fracturer.get(`${t.id}:${n}:${b.variant}${blocks ? ':b' : ''}`, t.object, n, 1 + b.variant * 977, thicknessOf(kind, t.size) / s, blocks ? kind : undefined);
+    const f = this.fracturer.get(`${t.id}:${n}:${b.variant}${blocks ? ':b' : ''}${b.cutKey ? ':' + b.cutKey : ''}`, t.object, n, 1 + b.variant * 977, thicknessOf(kind, t.size) / s, blocks ? kind : undefined);
     if (f) this.cut.set(b, f);
     return f;
   }
@@ -760,6 +763,7 @@ export class Breakables {
     // Next time it breaks another way; in a session always the seeded way (a friend who joins later has only the seed,
     // so a house the host broke and rebuilt before would otherwise cut differently on its screen: review 2026-11-22).
     b.variant = this.isShared ? seedVariant(b.target.id, b.home) : (b.variant + 1) % this.variants;
+    b.cutKey = undefined;
     this.cut.delete(b);
     this.onRebuild?.(b);
     this.onState?.(b);
@@ -795,6 +799,28 @@ export class Breakables {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return undefined;
     this.near(x, z, 0.5);
     return this.byHome.get(key);
+  }
+
+  /**
+   * Cleave cut `b` in two (CleaveSystem): its colliders become `next` (what is left standing), and its model (whose
+   * meshes the caller has cut down) breaks from here on into that part's pieces, not the whole model's.
+   */
+  cleave(b: Breakable, next: Footprint[], cutKey: string): void {
+    this.heights.remove(...b.live);
+    this.heights.add(...next);
+    b.live = next;
+    b.cutKey = cutKey;
+    this.cut.delete(b);
+  }
+
+  /** Whole again (CleaveSystem put its meshes back): its own colliders and its own fracture. */
+  uncleave(b: Breakable): void {
+    b.cutKey = undefined;
+    this.cut.delete(b);
+    if (b.state !== 'intact') return;
+    this.heights.remove(...b.live);
+    this.heights.add(...b.target.footprints);
+    b.live = b.target.footprints.slice();
   }
 
   /** The host's word: `key` is down (rubble) or standing again (intact). */
