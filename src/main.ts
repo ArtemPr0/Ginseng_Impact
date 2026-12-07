@@ -539,6 +539,8 @@ const cleave = new CleaveSystem({
   land: (x, y, z, size) => area.breakables.onLand?.(x, y, z, size, 'stone'),
   sound: { freeze: () => audio.unlock(), slash: () => { audio.swing(true); audio.shatter(); } },
   shake: (n) => tpc.shake(n),
+  // (Keys pressed while time stood still must not fire when it runs again: V would start it straight back up.)
+  onEnd: () => input.endStep(),
 });
 onQualityLate(settingsFor(qualityLevel ?? 'high'));
 
@@ -1345,14 +1347,15 @@ game
   });
 function step(dt: number): void {
       // (A flashback playing: the hero stands, deaf to the keys, till it is over.)
-      const live = input.locked && !flashbacks.active;
+      // (While Cleave's line is drawn the mouse and the keys are its own, in a session too, where time runs on.)
+      const live = input.locked && !flashbacks.active && !cleave.active;
       // (A session begins: the memories this player brings go to everyone, quietly; the host keeps them for late joiners.
       // Here in the fixed step, which a hidden tab still runs.)
       const together = !!mp?.playing;
       if (together && !wasTogether) for (const id of memories.toSave()) mp!.worldEvent(`mem-${id}`, 'had');
       wasTogether = together;
       prevPos.set(controller.pos.x, controller.pos.y, controller.pos.z);
-      const { dx, dy } = input.takeMouseDelta();
+      const { dx, dy } = cleave.active ? { dx: 0, dy: 0 } : input.takeMouseDelta();
       if (live) tpc.rotate(dx, dy);
       party.update(dt);
       // F1-F3 switch hero; 1-7 pick a slot on the bar; right click casts it at the crosshair, left click is the weapon.

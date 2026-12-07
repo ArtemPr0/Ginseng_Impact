@@ -4,7 +4,7 @@
  * is the plane through the eye and that screen line; the part on its far side slides off and falls. This module holds
  * the pure geometry; CleaveSystem runs it in the game.
  */
-import { BufferGeometry, Float32BufferAttribute, Plane, Vector3, type Camera, type Vector2 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Plane, Vector3, type BufferAttribute, type Camera, type InterleavedBufferAttribute, type Vector2 } from 'three';
 import type { GridFootprint } from '../world/Colliders';
 
 const _a = new Vector3(), _b = new Vector3(), _e = new Vector3();
@@ -42,52 +42,74 @@ export function triArea(g: BufferGeometry): number {
   return s;
 }
 
-type Attr = { name: string; size: number; src: ArrayLike<number>; out: number[] };
+type Attr = { name: string; size: number; src: BufferAttribute | InterleavedBufferAttribute; out: number[][] };
+
+/** Component `c` of item `i`, decoded (quantized, normalized and interleaved attributes read as their real values). */
+function comp(a: BufferAttribute | InterleavedBufferAttribute, i: number, c: number): number {
+  return c === 0 ? a.getX(i) : c === 1 ? a.getY(i) : c === 2 ? a.getZ(i) : a.getW(i);
+}
 
 /**
  * Cuts `geo` along `plane` (in the geometry's own frame) into the triangles in `front` of it (the side its normal
- * points to) and `back`; triangles that cross are clipped, with uvs, normals and colours interpolated at the cut.
- * A side with nothing on it is null. Both halves are non-indexed (Meshy shells are hollow: no cap is needed).
+ * points to) and `back`; triangles that cross are clipped, with uvs, normals and colours interpolated at the cut, and
+ * each keeps its material group. A side with nothing on it is null. Both halves are non-indexed float geometry (Meshy
+ * shells are hollow: no cap is needed).
  */
 export function splitGeometry(geo: BufferGeometry, plane: Plane): { front: BufferGeometry | null; back: BufferGeometry | null } {
-  const g = geo.getIndex() ? geo.toNonIndexed() : geo;
-  const names = Object.keys(g.attributes).filter((k) => k === 'position' || k === 'normal' || k === 'uv' || k === 'color');
-  const mk = (): Attr[] => names.map((name) => ({ name, size: g.attributes[name].itemSize, src: g.attributes[name].array as ArrayLike<number>, out: [] }));
+  const index = geo.getIndex();
+  const pos = geo.attributes.position;
+  const triN = (index ? index.count : pos.count) / 3;
+  const vi = (t: number, k: number) => (index ? index.getX(t * 3 + k) : t * 3 + k);
+  // The material group of each triangle (one group, 0, when it has none).
+  const groups = geo.groups.length ? geo.groups : [{ start: 0, count: triN * 3, materialIndex: 0 }];
+  const groupOf = new Int32Array(triN).fill(-1);
+  groups.forEach((gr, gi) => { for (let t = Math.floor(gr.start / 3); t < Math.min(triN, Math.floor((gr.start + gr.count) / 3)); t++) groupOf[t] = gi; });
+  const names = Object.keys(geo.attributes).filter((k) => k === 'position' || k === 'normal' || k === 'uv' || k === 'color');
+  const mk = (): Attr[] => names.map((name) => ({ name, size: geo.attributes[name].itemSize, src: geo.attributes[name] as BufferAttribute, out: groups.map(() => []) }));
   const F = mk(), B = mk();
-  const pos = g.attributes.position;
-  const count = pos.count;
-  const d = new Float32Array(count);
+  const d = new Float32Array(pos.count);
   const p = new Vector3();
-  for (let i = 0; i < count; i++) d[i] = plane.distanceToPoint(p.fromBufferAttribute(pos, i));
+  for (let i = 0; i < pos.count; i++) d[i] = plane.distanceToPoint(p.fromBufferAttribute(pos, i));
   // A vertex of the output: an input vertex, or the point `t` of the way from vertex i to j.
   type V = { i: number; j: number; t: number };
-  const push = (side: Attr[], vs: V[]) => {
+  const push = (side: Attr[], g: number, vs: V[]) => {
     for (const a of side) for (const v of vs) for (let c = 0; c < a.size; c++) {
-      const x = a.src[v.i * a.size + c], y = a.src[v.j * a.size + c];
-      a.out.push(x + (y - x) * v.t);
+      const x = comp(a.src, v.i, c), y = comp(a.src, v.j, c);
+      a.out[g].push(x + (y - x) * v.t);
     }
   };
   const at = (i: number): V => ({ i, j: i, t: 0 });
   const cut = (i: number, j: number): V => ({ i, j, t: d[i] / (d[i] - d[j]) });
-  for (let t = 0; t < count; t += 3) {
-    const ids = [t, t + 1, t + 2];
+  for (let t = 0; t < triN; t++) {
+    const g = groupOf[t];
+    if (g < 0) continue;
+    const ids = [vi(t, 0), vi(t, 1), vi(t, 2)];
     const inF = ids.map((i) => d[i] >= 0);
     const nF = inF.filter(Boolean).length;
-    if (nF === 3) { push(F, ids.map(at)); continue; }
-    if (nF === 0) { push(B, ids.map(at)); continue; }
+    if (nF === 3) { push(F, g, ids.map(at)); continue; }
+    if (nF === 0) { push(B, g, ids.map(at)); continue; }
     // Rotate so the lone vertex (alone on its side) comes first, keeping the winding.
     const lone = nF === 1 ? inF.indexOf(true) : inF.indexOf(false);
     const [a, b, c] = [ids[lone], ids[(lone + 1) % 3], ids[(lone + 2) % 3]];
     const ab = cut(a, b), ac = cut(a, c);
     const loneSide = nF === 1 ? F : B, pairSide = nF === 1 ? B : F;
-    push(loneSide, [at(a), ab, ac]);
-    push(pairSide, [ab, at(b), at(c)]);
-    push(pairSide, [ab, at(c), ac]);
+    push(loneSide, g, [at(a), ab, ac]);
+    push(pairSide, g, [ab, at(b), at(c)]);
+    push(pairSide, g, [ab, at(c), ac]);
   }
   const build = (side: Attr[]) => {
-    if (!side[0].out.length) return null;
+    const pos0 = side[0];
+    const total = pos0.out.reduce((n, o) => n + o.length, 0);
+    if (!total) return null;
     const out = new BufferGeometry();
-    for (const a of side) out.setAttribute(a.name, new Float32BufferAttribute(a.out, a.size));
+    for (const a of side) out.setAttribute(a.name, new Float32BufferAttribute(a.out.flat(), a.size));
+    // One draw group per material that has triangles on this side.
+    let start = 0;
+    pos0.out.forEach((o, gi) => {
+      const n = o.length / 3;
+      if (n) out.addGroup(start, n, groups[gi].materialIndex ?? 0);
+      start += n;
+    });
     out.computeBoundingSphere(); out.computeBoundingBox();
     return out;
   };
@@ -120,7 +142,11 @@ export function cutGrid(f: GridFootprint, plane: Plane, gone: Vector3): GridFoot
     } else if (ny > 0) {
       // Cut off above y0: the column ends there.
       const y0 = -flat / ny;
-      bins = Math.min(bins, Math.max(0, Math.floor((y0 - f.base) / f.unit)));
+      const cutBin = Math.max(0, Math.floor((y0 - f.base) / f.unit));
+      // (A cut through an arch's open passage, between its low part and its overhang: only the low part stays.)
+      const low = data[o], bottom = data[o + 1];
+      if (bottom !== 255 && cutBin >= low && cutBin < bottom) bins = low;
+      else bins = Math.min(bins, cutBin);
     } else {
       // Cut off below y0 (an overhang's underside): what is left floats, so the column goes when y0 is above its top.
       const y0 = -flat / ny;

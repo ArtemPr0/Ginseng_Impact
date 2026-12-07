@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, PerspectiveCamera, Plane, Vector2, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Float32BufferAttribute, InterleavedBuffer, InterleavedBufferAttribute, PerspectiveCamera, Plane, Vector2, Vector3 } from 'three';
 import { cutGrid, cutSide, screenLinePlane, splitGeometry, triArea } from './Cleave';
 import type { GridFootprint } from '../world/Colliders';
 
@@ -81,6 +81,39 @@ describe('splitGeometry', () => {
   });
 });
 
+describe('splitGeometry on a real (optimised) model', () => {
+  it('reads quantized, normalized positions as metres, not raw integers', () => {
+    const g = new BufferGeometry();
+    // A triangle from (0,0,0) to (1,0,0) to (0,1,0), stored as normalized int16.
+    g.setAttribute('position', new BufferAttribute(new Int16Array([0, 0, 0, 32767, 0, 0, 0, 32767, 0]), 3, true));
+    const { front, back } = splitGeometry(g, new Plane(new Vector3(1, 0, 0), -0.5));
+    const xs = (h: BufferGeometry) => Array.from({ length: h.attributes.position.count }, (_, i) => h.attributes.position.getX(i));
+    expect(Math.max(...xs(front!))).toBeCloseTo(1, 3);
+    expect(Math.max(...xs(back!))).toBeCloseTo(0.5, 3);
+  });
+
+  it('reads interleaved attributes', () => {
+    const buf = new InterleavedBuffer(new Float32Array([0, 0, 0, 9, 2, 0, 0, 9, 0, 2, 0, 9]), 4);
+    const g = new BufferGeometry();
+    g.setAttribute('position', new InterleavedBufferAttribute(buf, 3, 0));
+    const { front } = splitGeometry(g, new Plane(new Vector3(1, 0, 0), -1));
+    expect(front!.attributes.position.getX(0)).toBeGreaterThanOrEqual(1 - 1e-6);
+    expect(Math.abs(front!.attributes.position.getZ(0))).toBeLessThan(1e-6);
+  });
+
+  it('keeps each triangle in its material group', () => {
+    const box = new BoxGeometry(2, 2, 2); // six groups, one per face
+    const { front } = splitGeometry(box, new Plane(new Vector3(0, 1, 0), 0));
+    const mats = new Set(front!.groups.map((gr) => gr.materialIndex));
+    // The top face (group 2) and the four sides are above y = 0.
+    expect(mats.has(2)).toBe(true);
+    expect(mats.has(0)).toBe(true);
+    expect(mats.has(3)).toBe(false);
+    const counted = front!.groups.reduce((n, gr) => n + gr.count, 0);
+    expect(counted).toBe(front!.attributes.position.count);
+  });
+});
+
 describe('cutGrid', () => {
   // A 4 x 4 m grid of 1 m cells, 8 m tall (bins of 0.1 m), feet at y = 2.
   const grid = (): GridFootprint => {
@@ -109,6 +142,15 @@ describe('cutGrid', () => {
     const at = (i: number) => out.data[i * 3 + 2];
     expect(at(0)).toBe(80); expect(at(1)).toBe(80);
     expect(at(2)).toBe(0); expect(at(3)).toBe(0);
+  });
+
+  it('a level cut through the open passage of an arch leaves the passage open', () => {
+    const g = grid();
+    // Cell 0: stone up to 1 m (low 10), open from 1 m to 4 m (bottom 40), the vault above to 8 m.
+    g.data[0] = 10; g.data[1] = 40; g.data[2] = 80;
+    const out = cutGrid(g, new Plane(new Vector3(0, 1, 0), -4.5), new Vector3(0, 1, 0)); // cut at 2.5 m over the feet
+    expect(out.data[2]).toBe(10);
+    expect(out.data[1]).toBe(255);
   });
 
   it('leaves the original untouched', () => {

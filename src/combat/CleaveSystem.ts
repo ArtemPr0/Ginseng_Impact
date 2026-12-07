@@ -44,13 +44,17 @@ export interface CleaveDeps {
   land?: (x: number, y: number, z: number, size: number) => void;
   sound?: { freeze?: () => void; slash?: () => void };
   shake?: (n: number) => void;
+  /** It is over (cut or let go): the presses made while it was out are dropped. */
+  onEnd?: () => void;
 }
 
+/** Everything cut off one breakable (however many cuts): each mesh's own geometry and material, to put back. */
 interface Cut {
   b: Breakable;
   meshes: Array<{ mesh: Mesh; geometry: BufferGeometry; material: Material | Material[]; visible: boolean }>;
+  /** The kept parts made by the cuts and the two-sided materials: freed when it is whole again. */
+  made: Array<BufferGeometry | Material>;
   at: number;
-  broken: boolean;
 }
 
 interface Falling {
@@ -121,6 +125,7 @@ export class CleaveSystem {
 
   /** Lets it go without cutting (no cooldown spent). */
   cancel(): void {
+    if (this.active) this.d.onEnd?.();
     this.active = false;
     this.from = null;
     this.stroke = -1;
@@ -162,6 +167,7 @@ export class CleaveSystem {
 
   private release(): void {
     const a = this.from!, b = this.to.clone();
+    this.d.onEnd?.();
     this.active = false;
     this.from = null;
     const aspect = innerWidth / Math.max(1, innerHeight);
@@ -206,7 +212,7 @@ export class CleaveSystem {
       this.d.hit(e, at, { x: kx / kl, z: kz / kl });
       mobs++;
     }
-    if (keys.length && this.d.send) this.d.send(encode(plane, gone, keys), heroV);
+    if (keys.length && this.d.send) this.d.send(encode(plane, gone, keys, heroV), heroV);
     return { buildings, mobs };
   }
 
@@ -216,12 +222,15 @@ export class CleaveSystem {
     if (!m) return;
     for (const key of m.keys) {
       const br = this.d.breakables.find(key);
-      if (br && br.state === 'intact') this.cutBuilding(br, m.plane, m.gone);
+      if (br && br.state === 'intact') this.cutBuilding(br, m.plane, m.gone, m.from);
     }
   }
 
-  /** Cuts one standing thing in two along `plane`; `gone` points to the part that comes off. */
-  cutBuilding(br: Breakable, plane: Plane, gone: Vector3): boolean {
+  /**
+   * Cuts one standing thing in two along `plane`; `gone` points to the part that comes off, `from` is where the caster
+   * stood (a level cut slides off away from them, on every screen).
+   */
+  cutBuilding(br: Breakable, plane: Plane, gone: Vector3, from: { x: number; z: number } = this.d.hero()): boolean {
     const root = br.target.object;
     root.updateMatrixWorld(true);
     const meshes: Mesh[] = [];
@@ -243,20 +252,25 @@ export class CleaveSystem {
     const pivot = offBox.getCenter(new Vector3());
     group.position.copy(pivot);
     const inv = new Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z);
-    const cut: Cut = { b: br, meshes: [], at: this.now, broken: false };
+    // (Cut again: the record keeps each mesh's own geometry from the first cut, so mending puts back the whole model.)
+    let cut = this.cuts.find((c) => c.b === br);
+    if (!cut) { cut = { b: br, meshes: [], made: [], at: this.now }; this.cuts.push(cut); }
+    cut.at = this.now;
     for (const p of parts) {
       const mat = twoSided(p.mesh.material);
       if (p.off) {
-        const piece = new Mesh(p.off, mat);
+        const piece = new Mesh(p.off, twoSided(p.mesh.material));
         _m.multiplyMatrices(inv, p.mesh.matrixWorld).decompose(piece.position, piece.quaternion, piece.scale);
         piece.castShadow = p.mesh.castShadow;
         group.add(piece);
       }
-      cut.meshes.push({ mesh: p.mesh, geometry: p.mesh.geometry, material: p.mesh.material, visible: p.mesh.visible });
-      if (p.keep) { p.mesh.geometry = p.keep; p.mesh.material = mat; } else p.mesh.visible = false;
+      if (!cut.meshes.some((m) => m.mesh === p.mesh)) cut.meshes.push({ mesh: p.mesh, geometry: p.mesh.geometry, material: p.mesh.material, visible: p.mesh.visible });
+      if (p.keep) {
+        p.mesh.geometry = p.keep; cut.made.push(p.keep);
+        if (p.mesh.material !== mat) { p.mesh.material = mat; for (const m of Array.isArray(mat) ? mat : [mat]) cut.made.push(m); }
+      } else p.mesh.visible = false;
     }
     this.d.scene.add(group);
-    this.cuts.push(cut);
     // What is left stands on its own collider, cut down to it.
     _box.setFromObject(root);
     const next = br.live.map((f) => cutGrid(f.kind === 'grid' ? f : gridOf(f, [{ y: _box.min.y, r: 0 }]), plane, gone));
@@ -266,10 +280,7 @@ export class CleaveSystem {
     const slope = g.clone().addScaledVector(plane.normal, -plane.normal.dot(g));
     // (It slides at least as if the cut were a 20° slope: a near-level cut is pushed off the far side, away from the hero.)
     let accel = Math.max(3.4, 9.8 * slope.length());
-    if (slope.lengthSq() < 0.09) {
-      const hero = this.d.hero();
-      slope.set(pivot.x - hero.x, 0, pivot.z - hero.z);
-    }
+    if (slope.lengthSq() < 0.09) slope.set(pivot.x - from.x, 0, pivot.z - from.z);
     slope.normalize();
     const size = offBox.getSize(new Vector3());
     const across = Math.max(size.x, size.z) / 2;
@@ -284,7 +295,8 @@ export class CleaveSystem {
   }
 
   private fall(dt: number): void {
-    if (this.active && this.d.input.locked) return; // (frozen with the world)
+    // (Frozen with the world: while time stands still, and while the game is paused.)
+    if (this.active || !this.d.input.locked) return;
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const f = this.falling[i];
       f.t += dt;
@@ -315,14 +327,15 @@ export class CleaveSystem {
       if (f.restT > 14) {
         if (f.foot) { this.d.heights.remove(f.foot); f.foot = null; }
         p.y -= dt * 0.8;
-        if (f.restT > 18) { f.group.removeFromParent(); this.falling.splice(i, 1); }
+        if (f.restT > 18) { f.group.removeFromParent(); freeGroup(f.group); this.falling.splice(i, 1); }
       }
     }
   }
 
   /** A cut thing that broke and was rebuilt is whole again (Breakables.onRebuild). */
   rebuilt(b: Breakable): void {
-    for (let i = this.cuts.length - 1; i >= 0; i--) if (this.cuts[i].b === b) { this.mend(this.cuts[i]); this.cuts.splice(i, 1); }
+    const i = this.cuts.findIndex((c) => c.b === b);
+    if (i >= 0) { this.mend(this.cuts[i]); this.cuts.splice(i, 1); }
   }
 
   /** A cut left standing grows whole again after two minutes, out of sight of the hero. */
@@ -339,10 +352,9 @@ export class CleaveSystem {
   }
 
   private mend(c: Cut): void {
-    for (const m of c.meshes) {
-      if (m.mesh.geometry !== m.geometry) m.mesh.geometry.dispose();
-      m.mesh.geometry = m.geometry; m.mesh.material = m.material; m.mesh.visible = m.visible;
-    }
+    for (const m of c.meshes) { m.mesh.geometry = m.geometry; m.mesh.material = m.material; m.mesh.visible = m.visible; }
+    for (const x of c.made) x.dispose();
+    c.made = [];
   }
 
   private draw(): void {
@@ -395,9 +407,19 @@ export class CleaveSystem {
   }
 }
 
+/** Frees what a fallen piece was drawn with (its own geometry and its two-sided material clones). */
+function freeGroup(g: Group): void {
+  g.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    m.geometry.dispose();
+    for (const x of Array.isArray(m.material) ? m.material : [m.material]) if (x.userData.cleaveClone) x.dispose();
+  });
+}
+
 /** A clone of `m` drawn from both sides (a cut shell is open: its inside shows). */
 function twoSided(m: Material | Material[]): Material | Material[] {
-  const one = (x: Material) => { if (x.side === DoubleSide) return x; const c = x.clone(); c.side = DoubleSide; return c; };
+  const one = (x: Material) => { if (x.side === DoubleSide) return x; const c = x.clone(); c.side = DoubleSide; c.userData.cleaveClone = true; return c; };
   return Array.isArray(m) ? m.map(one) : one(m);
 }
 
@@ -440,15 +462,15 @@ export function boxOnLine(box: Box3, cam: PerspectiveCamera, a: Vector2, b: Vect
   return false;
 }
 
-/** The cut as a break message's kind: the plane, the side that comes off and the keys of what it cut. */
-export function encode(plane: Plane, gone: Vector3, keys: string[]): string {
+/** The cut as a break message's kind: the plane, the side that comes off, where the caster stood and the keys of what it cut. */
+export function encode(plane: Plane, gone: Vector3, keys: string[], from: { x: number; z: number } = { x: 0, z: 0 }): string {
   const r = (v: number) => Math.round(v * 1e4) / 1e4;
-  return [[plane.normal.x, plane.normal.y, plane.normal.z, plane.constant, gone.x, gone.y, gone.z].map(r).join(','), ...keys].join('|');
+  return [[plane.normal.x, plane.normal.y, plane.normal.z, plane.constant, gone.x, gone.y, gone.z, from.x, from.z].map(r).join(','), ...keys].join('|');
 }
 
-export function decode(code: string): { plane: Plane; gone: Vector3; keys: string[] } | null {
+export function decode(code: string): { plane: Plane; gone: Vector3; from: { x: number; z: number }; keys: string[] } | null {
   const [head, ...keys] = code.split('|');
   const n = head.split(',').map(Number);
-  if (n.length !== 7 || n.some((v) => !Number.isFinite(v))) return null;
-  return { plane: new Plane(new Vector3(n[0], n[1], n[2]).normalize(), n[3]), gone: new Vector3(n[4], n[5], n[6]), keys };
+  if (n.length !== 9 || n.some((v) => !Number.isFinite(v))) return null;
+  return { plane: new Plane(new Vector3(n[0], n[1], n[2]).normalize(), n[3]), gone: new Vector3(n[4], n[5], n[6]), from: { x: n[7], z: n[8] }, keys };
 }

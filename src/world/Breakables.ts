@@ -323,7 +323,8 @@ export class Breakables {
     let b: Breakable | null = null, bd = 1.5;
     for (const e of this.near(x, z, 8)) {
       const t = e.target;
-      if (e.state !== 'intact' || e.pending.length || t.brief || t.hide || t.size < 1 || t.size >= 12 || !t.object.parent) continue;
+      // (Not a thing Cleave cut: set down again it would stand on its whole collider, its cut one lost.)
+      if (e.state !== 'intact' || e.cutKey || e.pending.length || t.brief || t.hide || t.size < 1 || t.size >= 12 || !t.object.parent) continue;
       const d = Math.hypot(e.x - x, e.z - z) - e.r;
       if (d < bd) { bd = d; b = e; }
     }

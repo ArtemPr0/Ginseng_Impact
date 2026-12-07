@@ -4536,7 +4536,10 @@ export class CombatSystem {
    */
   cleaveHit(e: Enemy, at: Vector3, kb: { x: number; z: number }): void {
     if (!e.alive) return;
-    if (!e.def.boss && e.model && !e.def.body) {
+    // (Only the mob's own machine takes its parts off: a guest's cut of the host's mob comes back in its snapshot, and
+    // another player's body is theirs.)
+    const remote = this.net?.role === 'guest' && e.netId >= 0;
+    if (!remote && e.rival < 0 && !e.def.boss && e.model && !e.def.body) {
       const part = pickPart(this.gore.partsOf(e), at, true);
       if (part && this.gore.sever(e, part, kb, 1.4)) this.d.audio.sever();
     }

@@ -12,7 +12,7 @@ function grid(): GridFootprint {
 }
 
 /** A 4 x 6 x 4 m house at (0, 0, -20), the hero at the origin, the camera behind him looking at it. */
-function setup(enemies: Enemy[] = []) {
+function setup(enemies: Enemy[] = [], heroAt = { x: 0, y: 0, z: 0 }, locked = { on: true }) {
   const scene = new Scene();
   const added: Footprint[] = [];
   const heights = {
@@ -36,8 +36,8 @@ function setup(enemies: Enemy[] = []) {
   const sent: string[] = [];
   const cleave = new CleaveSystem({
     camera, scene, breakables, heights, enemies: () => enemies,
-    input: { mouseDown: () => false, isDown: () => false, takeMouseDelta: () => ({ dx: 0, dy: 0 }), locked: true },
-    hero: () => ({ x: 0, y: 0, z: 0 }),
+    input: { mouseDown: () => false, isDown: () => false, takeMouseDelta: () => ({ dx: 0, dy: 0 }), get locked() { return locked.on; } },
+    hero: () => heroAt,
     hit: (e, at) => hits.push({ e, at }),
     send: (code) => sent.push(code),
   });
@@ -107,6 +107,58 @@ describe('CleaveSystem', () => {
     s.cleave.cutAlong(new Vector2(-0.6, 0.05), new Vector2(0.6, -0.02));
     s.cleave.rebuilt(s.breakables.entries[0]);
     expect(s.mesh.geometry).toBe(before);
+  });
+});
+
+describe('CleaveSystem, the review of 2026-12-07', () => {
+  it('a house cut twice is whole again after its rebuild (its own geometry, not the first cut)', () => {
+    const s = setup();
+    const before = s.mesh.geometry;
+    s.cleave.cutAlong(new Vector2(-0.6, 0.05), new Vector2(0.6, -0.02));
+    s.cleave.cutAlong(new Vector2(-0.6, -0.15), new Vector2(0.6, -0.12));
+    s.cleave.rebuilt(s.breakables.entries[0]);
+    expect(s.mesh.geometry).toBe(before);
+  });
+
+  it('a cut house cannot be lifted whole (its cut collider would be lost)', () => {
+    const s = setup();
+    s.cleave.cutAlong(new Vector2(-0.6, 0.05), new Vector2(0.6, -0.02));
+    expect(s.breakables.takeWhole(0, -20)).toBeNull();
+  });
+
+  it('a level cut slides off away from the one who cast it on every screen', () => {
+    const a = setup();
+    a.cleave.cutAlong(new Vector2(-0.6, 0.0), new Vector2(0.6, 0.0));
+    // The other player stands on the far side of the house.
+    const b = setup([], { x: 0, y: 0, z: -40 });
+    b.cleave.remote(a.sent[0]);
+    for (let t = 0; t < 1; t += 0.05) { a.cleave.frame(0.05); b.cleave.frame(0.05); }
+    const pa = a.scene.children.find((o) => o.name === 'cleaved:house')!.position;
+    const pb = b.scene.children.find((o) => o.name === 'cleaved:house')!.position;
+    expect(Math.sign(pb.z + 20)).toBe(Math.sign(pa.z + 20));
+  });
+
+  it('a falling piece waits while the game is paused (a menu)', () => {
+    const lock = { on: true };
+    const s = setup([], { x: 0, y: 0, z: 0 }, lock);
+    s.cleave.cutAlong(new Vector2(-0.6, 0.05), new Vector2(0.6, -0.02));
+    const piece = s.scene.children.find((o) => o.name === 'cleaved:house')!;
+    const y0 = piece.position.y;
+    lock.on = false;
+    for (let t = 0; t < 1; t += 0.05) s.cleave.frame(0.05);
+    expect(piece.position.y).toBe(y0);
+  });
+
+  it('a sunk piece is taken away and its meshes freed', () => {
+    const s = setup();
+    s.cleave.cutAlong(new Vector2(-0.6, 0.05), new Vector2(0.6, -0.02));
+    const piece = s.scene.children.find((o) => o.name === 'cleaved:house')! as Group;
+    const geo = (piece.children[0] as Mesh).geometry;
+    let freed = false;
+    geo.addEventListener('dispose', () => { freed = true; });
+    for (let t = 0; t < 30; t += 0.1) s.cleave.frame(0.1);
+    expect(piece.parent).toBeNull();
+    expect(freed).toBe(true);
   });
 });
 
