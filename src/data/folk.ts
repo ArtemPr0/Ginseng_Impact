@@ -100,6 +100,9 @@ export const FOLK: Folk[] = [
   // ----- The alley of graves -----
   person('folk-g-a', 'Mother Lull', 'Who Visits', 'robed-priest', { x: 1.6, z: -930 }, walk([[1.6, -930], [1.6, -960], [1.6, -1000], [1.6, -960]], 0.7),
     ['I come every day. They appreciate the walk.', 'Most of them are in. A few are out.', 'If you hear digging, it is not me.']),
+  // ----- The Glyph Gorge (Df-HyTeOhox): resting on his stone by the falls' pool, looking at the water -----
+  person('ascii-traveller', 'Ondo', 'Who Rests by the Falls', 'straw-hat-traveller', { x: -991, z: 2959, dy: 0.15 }, stand(Math.atan2(-9, -9)),
+    ['A peaceful little spot. I came for a minute. That was a while ago.', 'Everything here is written down. Even the water. Even me.', 'The ones in hats by the church are not travellers. Do not rest near them.']),
   person('folk-g-b', 'Thrum', 'Gravedigger', 'skeleton', { x: -2.4, z: -1040 }, stand(0),
     ['Digging my way out of a job.', 'This one is mine. For later. It has a nice view.', 'They all come back, you know. Bad for business.']),
 ];

@@ -3,7 +3,7 @@ import type { BrainParams } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
 import { RIVER } from '../world/Terrain';
 
-export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'throne-keeper' | 'koi' | 'pit-frog' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'sea-barrel' | 'necromancer' | 'grave-witch' | 'moonsnail';
+export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'throne-keeper' | 'koi' | 'pit-frog' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'sea-barrel' | 'necromancer' | 'grave-witch' | 'moonsnail' | 'dokkaebi';
 
 /** What can circle a mob, and the projectile each flies as when thrown. */
 /** How a thrown thing trails, bursts and turns in the air (combat/Throws). */
@@ -21,7 +21,7 @@ export type OrbitModel = 'gem' | 'lean-cup' | 'barrel';
 /** How a circling thing flies when thrown: a gem, a double cup, or the model itself tumbling (a barrel). */
 export const ORBIT_SHOT: Record<OrbitModel, 'gem' | 'cup' | 'prop'> = { gem: 'gem', 'lean-cup': 'cup', barrel: 'prop' };
 
-export type BossAttackKind = 'slam' | 'boulder' | 'roar' | 'volley' | 'summon' | 'blink' | 'roots' | 'sweep' | 'breath' | 'charge' | 'bite' | 'logthrow' | 'punch' | 'grab' | 'cupmortar' | 'cupvolley' | 'snowstorm' | 'web' | 'webdrop' | 'hop' | 'kaleido' | 'eyebeam' | 'mirror' | 'glare' | 'thorns' | 'rainbow' | 'diamond' | 'tentacle' | 'ink' | 'whirlpool' | 'grove' | 'lash' | 'seize' | 'erupt';
+export type BossAttackKind = 'slam' | 'boulder' | 'roar' | 'volley' | 'summon' | 'blink' | 'roots' | 'sweep' | 'breath' | 'charge' | 'bite' | 'logthrow' | 'punch' | 'grab' | 'cupmortar' | 'cupvolley' | 'snowstorm' | 'web' | 'webdrop' | 'hop' | 'kaleido' | 'eyebeam' | 'mirror' | 'glare' | 'thorns' | 'rainbow' | 'diamond' | 'tentacle' | 'ink' | 'whirlpool' | 'grove' | 'lash' | 'seize' | 'erupt' | 'matrix';
 
 export interface BossAttack {
   kind: BossAttackKind; range: number; windup: number; recover: number; weight: number;
@@ -255,6 +255,15 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
     kind: 'vale-knight', name: 'Vale Knight', maxHp: 950, def: 46, atk: 104, speed: 3.6, element: 'lunar', hover: 0, bodyRadius: 0.5, height: 1.9,
     brain: { aggroRange: 12, attackRange: 2.4, windup: 0.5, recover: 0.9, attackCooldown: 0.7 }, respawn: 120, leash: 22, shards: [12, 22],
     drops: [{ itemId: 'beast-fang', chance: 0.3 }, { itemId: 'moon-dew', chance: 0.3 }],
+  },
+  // The Glyph Gorge's church street (Df_JH2FhK_G, DgDis3ozpku): the dokkaebi, a Korean vampire in a gat with a pale
+  // sword. Its power is ztryfu's: the world tears and turns to green text (Matrix vision) and it dashes through it,
+  // three blinks round the hero leaving afterimages, each ending in a cut.
+  dokkaebi: {
+    kind: 'dokkaebi', name: 'Dokkaebi', maxHp: 980, def: 40, atk: 102, speed: 3.8, element: 'astral', hover: 0, bodyRadius: 0.5, height: 1.9,
+    brain: { aggroRange: 14, attackRange: 2.6, windup: 0.5, recover: 0.9, attackCooldown: 0.8 }, respawn: 120, leash: 18, shards: [14, 24],
+    attacks: [{ kind: 'sweep', range: 2.8, windup: 0.5, recover: 0.9, weight: 4 }, { kind: 'matrix', range: 12, windup: 0.6, recover: 1.2, weight: 1 }, { kind: 'blink', range: 9, windup: 0.4, recover: 0.4, weight: 1 }],
+    drops: [{ itemId: 'moon-dew', chance: 0.35 }],
   },
   // The castle at the end of the Alley of Graves (the playtest of 2026-11-14: "add some witchcraft, necromancy, skeleton
   // mobs on and around the mountain castle"): necromancers in the reel's hooded robes, purple bolts, raising the risen
@@ -548,6 +557,8 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   // (The hermits behind the Void Monk's ring portals on the kingdom's plaza: their reel is the galaxy cave, not the island.)
   { kind: 'brazier-hermit', x: 1012, z: 46 }, { kind: 'brazier-hermit', x: 980, z: 44 },
   { kind: 'vale-knight', x: 1035, z: 945 }, { kind: 'vale-knight', x: 960, z: 955 },
+  // The Glyph Gorge: the dokkaebi on the church street, by the railings and the dark pond (data/world ASCII).
+  { kind: 'dokkaebi', x: -1007, z: 3044 }, { kind: 'dokkaebi', x: -993, z: 3038 }, { kind: 'dokkaebi', x: -1000, z: 3050 },
   { kind: 'crystalsentry', x: 74, z: 52 }, { kind: 'crystalsentry', x: 70, z: 59 }, // the desert's east end, off the Pale Bride's walk
   // Yung Lune's kingdom: Styro-Ghouls on the moonsap cups and round the plaza; the Sap-Chucker on the pavilion's throne.
   // (Off the cups: by the Sap-Chucker's pavilion and along the plaza; the cups belong to the moonsap bubbles. Since the

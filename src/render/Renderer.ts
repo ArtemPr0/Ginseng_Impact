@@ -6,6 +6,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { AsciiPass, matrixState } from './AsciiPass';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { WIND } from './Materials';
 import { PALETTE } from './palette';
@@ -65,6 +66,8 @@ export interface Look {
   vignette: number;
   exposure: number;
   lift: [number, number, number];
+  /** How much of the frame is drawn in text glyphs (AsciiPass; the Glyph Gorge). Default 0. */
+  ascii?: number;
 }
 
 /** Per-world looks. The island is the reference night (#28): deep cobalt, neon glows that bloom hard. */
@@ -87,6 +90,8 @@ export const LOOKS: Record<string, Look> = {
   'lune-castle': { bloom: 0.85, radius: 0.7, threshold: 0.7, saturation: 1.18, contrast: 1.1, vignette: 0.66, exposure: 1.0, lift: [0.014, 0.004, 0.03] },
   pit: { bloom: 0.75, radius: 0.65, threshold: 0.74, saturation: 1.2, contrast: 1.1, vignette: 0.55, exposure: 1.0, lift: [0.004, 0.008, 0.035] },
   'castle-hall': { bloom: 0.8, radius: 0.7, threshold: 0.72, saturation: 1.15, contrast: 1.1, vignette: 0.66, exposure: 1.0, lift: [0.004, 0.008, 0.03] },
+  // The Glyph Gorge (Df-HyTeOhox): drawn in letters; little bloom, so the glyphs stay crisp.
+  ascii: { bloom: 0.25, radius: 0.4, threshold: 0.9, saturation: 1.25, contrast: 1.15, vignette: 0.45, exposure: 1.15, lift: [0.0, 0.0, 0.0], ascii: 1 },
   // The Endless Halls: sickly flat light, a little washed, the panels blooming.
   halls: { bloom: 0.4, radius: 0.5, threshold: 0.85, saturation: 0.9, contrast: 1.04, vignette: 0.6, exposure: 0.9, lift: [0.01, 0.014, 0.03] },
   'crypt-room': { bloom: 0.85, radius: 0.7, threshold: 0.68, saturation: 1.15, contrast: 1.14, vignette: 0.68, exposure: 0.98, lift: [0.012, 0.008, 0.02] },
@@ -109,8 +114,12 @@ export class Renderer {
   private readonly renderPass: RenderPass;
   private readonly bloom: UnrealBloomPass;
   private readonly fxaa: ShaderPass;
+  private readonly ascii: AsciiPass;
+  /** Matrix vision (the dokkaebi's power, DgDis3ozpku): from, until (s, performance clock). */
+  private matrixFrom = 0;
+  private matrixUntil = 0;
   private readonly grade: Record<string, { value: unknown }>;
-  private readonly look: Look = { ...LOOKS.island, lift: [...LOOKS.island.lift] };
+  private readonly look: Look = { ...LOOKS.island, lift: [...LOOKS.island.lift], ascii: 0 };
   private target: Look = LOOKS.island;
   private tripLevel = 0;
   private tripUntil = 0;
@@ -156,6 +165,9 @@ export class Renderer {
     this.composer.addPass(output);
     this.fxaa = new ShaderPass(FXAAShader);
     this.composer.addPass(this.fxaa);
+    // Last: the frame in text glyphs (the Glyph Gorge, Matrix vision); off while neither is on.
+    this.ascii = new AsciiPass();
+    this.composer.addPass(this.ascii);
     // The moon's shadow map is redrawn every shadowEvery frames (see render): a share of the shadow cost, no visible lag.
     this.gl.shadowMap.autoUpdate = false;
     this.resize(window.innerWidth, window.innerHeight);
@@ -170,6 +182,14 @@ export class Renderer {
     this.bloom.setSize(Math.max(1, Math.round(width / 4)), Math.max(1, Math.round(height / 4)));
     const px = this.gl.getPixelRatio();
     (this.fxaa.material.uniforms.resolution.value as Vector2).set(1 / Math.max(1, width * px), 1 / Math.max(1, height * px));
+    this.ascii.setSize(width * px, height * px);
+  }
+
+  /** Matrix vision for `seconds` (the dokkaebi's power): the frame tears, turns to green text, and tears back. */
+  matrix(seconds: number): void {
+    const now = performance.now() / 1000;
+    if (now >= this.matrixUntil) this.matrixFrom = now;
+    this.matrixUntil = Math.max(this.matrixUntil, now + seconds);
   }
 
   /** Current render scale (device pixels per CSS pixel), adapted to keep frames under ~25 ms. */
@@ -292,6 +312,8 @@ export class Renderer {
     l.vignette += (t.vignette - l.vignette) * k;
     l.exposure += (t.exposure - l.exposure) * k;
     for (let i = 0; i < 3; i++) l.lift[i] += (t.lift[i] - l.lift[i]) * k;
+    const was = l.ascii ?? 0;
+    l.ascii = was + ((t.ascii ?? 0) - was) * k;
     this.bloom.strength = l.bloom;
     this.bloom.radius = l.radius;
     this.bloom.threshold = l.threshold;
@@ -311,6 +333,12 @@ export class Renderer {
     if (this.pulseLevel < 0.004) this.pulseLevel = 0;
     this.grade.uPulse.value = this.pulseLevel;
     this.grade.uTime.value = now % 1000;
+    // Text: the place's own (eased in with a tear as it comes and goes) and Matrix vision over it.
+    const m = matrixState(now, this.matrixFrom, this.matrixUntil);
+    const placeTear = l.ascii > 0.02 && l.ascii < 0.9 ? 0.8 : 0;
+    const textMix = Math.max(l.ascii > 0.5 ? 1 : l.ascii * 2 * (l.ascii > 0.02 ? 1 : 0), m.ascii);
+    // (Glyphs a hair over 7 CSS pixels wide, whatever the render scale.)
+    this.ascii.set(textMix, m.green, Math.max(m.tear, placeTear), now % 1000, Math.max(5, Math.round(7.5 * this.gl.getPixelRatio())));
   }
 
   get aspect(): number {

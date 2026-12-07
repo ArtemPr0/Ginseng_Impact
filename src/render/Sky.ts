@@ -220,6 +220,11 @@ export const SKIES: Record<string, SkyPreset> = {
     horizon: 0x1c2470, mid: 0x0c1250, zenith: 0x03051a, cloudDark: 0x080c30, cloudLit: 0x4a4ab8, cover: 0.25, swirl: 0.5,
     vortex: 0.35, vortexA: 0x3a3cff, vortexB: 0x8a4ad8, vortexC: 0x37f5ff, nebula: 0.8, stars: 1.3, moon: 1, eclipse: 0, wonders: 0,
   },
+  // The Glyph Gorge (Df-HyTeOhox): a dark grey-green night of low drizzle cloud, a few stars, no wonders (it is drawn in text).
+  ascii: {
+    horizon: 0x1a2226, mid: 0x0e1418, zenith: 0x05080a, cloudDark: 0x0a0e10, cloudLit: 0x3a4a50, cover: 0.35, swirl: 0.2,
+    vortex: 0, vortexA: 0x000000, vortexB: 0x000000, vortexC: 0x000000, nebula: 0, stars: 0.5, moon: 0.6, eclipse: 0, wonders: 0,
+  },
   graveyard: {
     horizon: 0x3a1460, mid: 0x5a2a28, zenith: 0x1a0c06, cloudDark: 0x2a1206, cloudLit: 0xd88a2a, cover: 0.34, swirl: 0.25,
     vortex: 0, vortexA: 0x000000, vortexB: 0x000000, vortexC: 0x000000, nebula: 0, stars: 0.25, moon: 0, eclipse: 0, wonders: 1,

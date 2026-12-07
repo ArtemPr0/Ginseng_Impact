@@ -1,0 +1,142 @@
+/**
+ * The ASCII look (round 9 reels: ansenjeo's dream ASCII MMORPG Df-HyTeOhox, ztryfu's dokkaebi DgDis3ozpku /
+ * Df_JH2FhK_G): the finished frame is redrawn as a grid of text glyphs, each cell one glyph picked by how bright the
+ * scene is there and drawn in the scene's own colour (moss green rock, grey-blue stone, white falls), on a dark cell.
+ * Two of ztryfu's effects ride on it: Matrix vision (every glyph green phosphor on black) and the glitch tear that
+ * brings it in and out (rows of the frame thrown sideways, the colour channels split). Runs last, after FXAA, so the
+ * glyphs stay crisp; off (no cost) while nothing asks for it.
+ */
+import { CanvasTexture, LinearFilter, Vector2, type Texture } from 'three';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+
+/** Glyphs from empty to dense (the reel's lowercase letters and signs). */
+export const ASCII_RAMP = ' .,:-~=+*oeswqpdbm#%$@';
+
+/** The ramp position for a luminance (0..1): lifted, so a night scene's dim surfaces are still letters. Mirrors the shader. */
+export function rampIndex(l: number): number {
+  const n = ASCII_RAMP.length;
+  return Math.floor(Math.pow(Math.min(1, Math.max(0, l * GAIN)), 0.5) * (n - 1) + 0.5);
+}
+
+/** How much a cell's light is raised before it picks its glyph (a night frame is mostly under 0.2). Mirrors the shader. */
+export const GAIN = 2.4;
+
+const hash = (n: number) => { const x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); };
+
+/** How far (of the screen's width) the row at height `v` (0..1) is thrown sideways at time `t` by a tear of `strength`. Mirrors the shader. */
+export function tearOffset(v: number, t: number, strength: number): number {
+  if (strength <= 0) return 0;
+  const band = Math.floor(v * 18) + Math.floor(t * 12) * 7;
+  return hash(band) > 0.6 ? (hash(band + 3.1) - 0.5) * 0.08 * strength : 0;
+}
+
+const SHADER = {
+  uniforms: {
+    tDiffuse: { value: null as Texture | null },
+    tGlyphs: { value: null as Texture | null },
+    uRes: { value: new Vector2(1, 1) },
+    uCell: { value: 8 },
+    uCount: { value: ASCII_RAMP.length },
+    uMix: { value: 0 },
+    uGreen: { value: 0 },
+    uTear: { value: 0 },
+    uTime: { value: 0 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform sampler2D tGlyphs;
+    uniform vec2 uRes;
+    uniform float uCell, uCount, uMix, uGreen, uTear, uTime;
+    varying vec2 vUv;
+    float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
+    float tear(float v) {
+      if (uTear <= 0.0) return 0.0;
+      float band = floor(v * 18.0) + floor(uTime * 12.0) * 7.0;
+      return h(band) > 0.6 ? (h(band + 3.1) - 0.5) * 0.08 * uTear : 0.0;
+    }
+    vec3 scene(vec2 uv) {
+      // (The tear splits the colour channels too.)
+      float s = 0.006 * uTear;
+      return vec3(texture2D(tDiffuse, uv + vec2(s, 0.0)).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - vec2(s, 0.0)).b);
+    }
+    void main() {
+      vec2 uv = vUv;
+      uv.x += tear(uv.y);
+      vec3 orig = scene(uv);
+      vec2 cellPx = vec2(uCell, uCell * 1.6);
+      vec2 px = uv * uRes;
+      vec2 cell = floor(px / cellPx);
+      vec2 c = (cell + 0.5) * cellPx / uRes;
+      // The cell's colour: its middle and four points round it.
+      vec2 q = cellPx / uRes * 0.25;
+      vec3 col = (scene(c) * 2.0 + scene(c + q) + scene(c - q) + scene(c + vec2(q.x, -q.y)) + scene(c + vec2(-q.x, q.y))) / 6.0;
+      float l = dot(col, vec3(0.299, 0.587, 0.114));
+      float idx = floor(pow(clamp(l * ${GAIN.toFixed(2)}, 0.0, 1.0), 0.5) * (uCount - 1.0) + 0.5);
+      vec2 inCell = fract(px / cellPx);
+      float mask = texture2D(tGlyphs, vec2((idx + inCell.x) / uCount, inCell.y)).r;
+      // The glyph in the surface's own hue, brightened so it reads; the cell behind it nearly black.
+      float m = max(max(col.r, col.g), col.b);
+      vec3 hue = col / max(m, 0.04);
+      vec3 ink = hue * mix(0.5, 1.15, clamp(m * 1.6, 0.0, 1.0));
+      vec3 ascii = mix(col * 0.12, ink, mask);
+      // Matrix vision: green phosphor on black.
+      vec3 green = mix(vec3(0.0, 0.025, 0.01), vec3(0.25, 1.0, 0.4) * (0.35 + l * 1.3), mask);
+      ascii = mix(ascii, green, uGreen);
+      gl_FragColor = vec4(mix(orig, ascii, uMix), 1.0);
+    }`,
+};
+
+/** The glyph strip: every ramp glyph white on black, side by side. */
+function glyphAtlas(): Texture | null {
+  if (typeof document === 'undefined') return null;
+  const w = 32, h = 52, n = ASCII_RAMP.length;
+  const c = document.createElement('canvas');
+  c.width = w * n; c.height = h;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#fff'; g.font = `bold ${Math.round(h * 0.78)}px "Courier New", ui-monospace, monospace`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i < n; i++) g.fillText(ASCII_RAMP[i], w * (i + 0.5), h * 0.54);
+  const t = new CanvasTexture(c);
+  t.minFilter = LinearFilter; t.magFilter = LinearFilter; t.generateMipmaps = false;
+  t.flipY = true;
+  return t;
+}
+
+export class AsciiPass extends ShaderPass {
+  constructor() {
+    super(SHADER);
+    this.uniforms.tGlyphs.value = glyphAtlas();
+    this.enabled = false;
+  }
+
+  /** `mix`: how much of the frame is glyphs (0..1); `green`: Matrix vision; `tear`: the glitch; `cell`: glyph width (device px). */
+  set(mix: number, green: number, tear: number, time: number, cell: number): void {
+    const u = this.uniforms;
+    u.uMix.value = mix; u.uGreen.value = green; u.uTear.value = tear; u.uTime.value = time; u.uCell.value = cell;
+    this.enabled = mix > 0.002 || tear > 0.002;
+  }
+
+  setSize(width: number, height: number): void {
+    (this.uniforms.uRes.value as Vector2).set(width, height);
+  }
+}
+
+/** How long Matrix vision tears in and out (s). */
+const TEAR_S = 0.35;
+
+/**
+ * Matrix vision from `start` to `until` (DgDis3ozpku): it tears in (the rows thrown sideways, the world turning to
+ * text and green), holds all green text, and tears back out. `ascii` is how much of the frame it turns to text.
+ */
+export function matrixState(now: number, start: number, until: number): { green: number; tear: number; ascii: number } {
+  if (now < start || now >= until + TEAR_S * 0.5) return { green: 0, tear: 0, ascii: 0 };
+  const into = now - start, left = until - now;
+  if (into < TEAR_S) { const k = into / TEAR_S; return { green: k, tear: 1 - k * 0.4, ascii: Math.min(1, k * 2) }; }
+  if (left < TEAR_S) { const k = Math.max(0, left) / TEAR_S; return { green: k, tear: 1 - k * 0.4, ascii: k }; }
+  return { green: 1, tear: 0, ascii: 1 };
+}

@@ -295,6 +295,12 @@ export const MODELS: Record<string, ModelDef> = {
   'world-tree': stat('world-tree.glb', 22, 'giant tree veined with glowing blue light (Ddn0A49tnW7)'),
   'rune-grave': { ...stat('rune-grave.glb', 1.6, 'pointed gothic headstone (Ddn0A49tnW7, shot-011654)'), tint: 0x585d6c },
   'grave-cross': { ...stat('grave-cross.glb', 1.8, 'celtic cross gravestone (shot-011654)'), tint: 0x5f6472 },
+  // The Glyph Gorge (round 9: Df-HyTeOhox, Df_JH2FhK_G, DgDis3ozpku), drawn in text by the renderer.
+  'mossy-cliff': stat('mossy-cliff.glb', 14, 'tall mossy grey-blue rock cliff face, green moss on its ledges (Df-HyTeOhox)'),
+  'straw-hut': stat('straw-hut.glb', 4.5, 'small round hut with a thick straw roof on a rock ledge by a waterfall (Df-HyTeOhox)'),
+  'iron-fence': stat('iron-fence.glb', 1.6, 'black wrought-iron railing panel with spear-tipped bars, 2.6 m long (Df_JH2FhK_G)'),
+  'straw-hat-traveller': { file: 'straw-hat-traveller.glb', height: 1.75, label: 'traveller in a wide straw hat and a red-trimmed robe resting by a waterfall (Df-HyTeOhox)', clips: NPC_CLIPS('idle') },
+  dokkaebi: { file: 'dokkaebi.glb', height: 1.9, label: 'Korean vampire in a wide-brimmed black gat and a long white robe with a pale long sword (Df_JH2FhK_G)', clips: BOSS_CLIPS },
   'robed-priest': { file: 'robed-priest.glb', height: 1.9, label: 'robed figure raising its arms to the world tree (Ddn0A49tnW7)', clips: NPC_CLIPS('idle') },
   'spire-city': stat('spire-city.glb', 90, 'city of spires and aqueduct bridges beyond the cliffs (DdwXCyeSsXn)'),
   crystalsentry: { file: 'mail-knight.glb', height: 1.95, faceForward: 0.3, label: 'crystal sentry: knight in faceted blue chain mail and a gold chain with a crystal spear (DeaqHWJBBPw)', held: { model: 'staff', tint: 0x9fd4ff, glow: 0.35, grip: SPEAR_GRIP }, clips: BOSS_CLIPS },

@@ -475,6 +475,7 @@ const combat = new CombatSystem({
   fist: (out) => rigs[party.activeIndex].fistAt(out),
   takeBuilding: (x, z) => area.breakables.takeWhole(x, z),
   onTrip: (strength, seconds) => renderer.trip(strength, seconds),
+  onMatrix: (seconds) => renderer.matrix(seconds),
   onInk: () => inkSplat.splash(),
   // (Online, what breaks here breaks on everyone's screen: Multiplayer sends it.)
   breakAt: (x, y, z, radius, kind) => { mp?.breakAt(x, y, z, radius, kind); return area.breakables.damageAt(x, y, z, radius, kind); },
