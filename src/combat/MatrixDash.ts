@@ -25,3 +25,8 @@ export function matrixDashes(target: { x: number; z: number }, from: { x: number
   }
   return out;
 }
+
+/** A landing picked round the hero at `castAt`, moved to keep its place round them now they stand at `now`. */
+export function followHero(spot: { x: number; z: number }, castAt: { x: number; z: number }, now: { x: number; z: number }): { x: number; z: number } {
+  return { x: spot.x - castAt.x + now.x, z: spot.z - castAt.z + now.z };
+}

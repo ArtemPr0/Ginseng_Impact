@@ -10,7 +10,8 @@
  */
 import { Group, Vector3 } from 'three';
 import { ASCII } from '../data/world';
-import { grassGround, rockTop } from '../render/Floors';
+import { grassGround } from '../render/Floors';
+import { PRESENT_MODELS } from '../data/colliderGrids';
 import { cascade } from './Falls';
 import { fire } from './Fire';
 import type { Placement } from './Flora';
@@ -28,7 +29,9 @@ const C = ASCII;
 /** The falls' lip, the pool under it, the ledge with the hut. */
 export const ASCII_FALLS = { x: C.x, z: C.z - 60, top: 15 } as const;
 export const ASCII_POOL = { x: C.x, z: C.z - 50, r: 8 } as const;
-export const ASCII_LEDGE = { x: C.x - 13, z: C.z - 49, r: 5, y: 2.4 } as const;
+export const ASCII_LEDGE = { x: C.x - 13, z: C.z - 47 } as const;
+/** The traveller's stone, on the bank just south-east of the pool (outside its water). */
+export const ASCII_REST = { x: C.x + 9, z: C.z - 41, top: 0.15 } as const;
 /** The church street: the path from the river's mouth south to the church door. */
 export const ASCII_CHURCH = { x: C.x, z: C.z + 58 } as const;
 
@@ -38,7 +41,7 @@ const face = (yaw: number) => Math.PI / 2 - yaw;
 /** The gorge's river from the pool to the street (world x, y, z), wandering a little. */
 export function asciiRiver(): Array<[number, number, number]> {
   const pts: Array<[number, number, number]> = [];
-  for (let z = ASCII_POOL.z + ASCII_POOL.r - 1; z <= C.z + 24; z += 3) pts.push([C.x + Math.sin((z - C.z) * 0.07) * 4, C.y + 0.04, z]);
+  for (let z = ASCII_POOL.z + ASCII_POOL.r - 1; z <= C.z + 19; z += 3) pts.push([C.x + Math.sin((z - C.z) * 0.07) * 4, C.y + 0.04, z]);
   return pts;
 }
 
@@ -47,10 +50,12 @@ export function buildAscii(api: RealmApi): PortalLink[] {
   const y = C.y;
 
   // ===== The way in, on the island =====
+  // (Opens once the gorge has its walls: without the Meshy cliffs it is a falls pouring out of the empty sky.)
+  const open = PRESENT_MODELS.has('mossy-cliff') || (typeof location !== 'undefined' && /[?&]ascii\b/.test(location.search));
   const gx = ASCII_GATE.x, gz = ASCII_GATE.z, gy = api.h(gx, gz);
   // (A vortex in the text's own colours: moss green and white, so it reads as the place it leads to.)
-  api.place(portal(gx, gy + 2.6, gz, 2.2, { vertical: true, facing: Math.PI / 2, colors: [0x06240f, 0x3cdc78] }));
-  links.push({ at: new Vector3(gx, gy + 1, gz), radius: 1.7, height: 3, to: { x: ASCII_ARRIVAL.x, z: ASCII_ARRIVAL.z, yaw: -Math.PI / 2, cameraYaw: 0 }, name: ASCII.name });
+  if (open) api.place(portal(gx, gy + 2.6, gz, 2.2, { vertical: true, facing: Math.PI / 2, colors: [0x06240f, 0x3cdc78] }));
+  if (open) links.push({ at: new Vector3(gx, gy + 1, gz), radius: 1.7, height: 3, to: { x: ASCII_ARRIVAL.x, z: ASCII_ARRIVAL.z, yaw: -Math.PI / 2, cameraYaw: 0 }, name: ASCII.name });
 
   api.realm(ASCII.id);
   // The ground: mossy grass the whole way; solid underfoot.
@@ -74,24 +79,21 @@ export function buildAscii(api: RealmApi): PortalLink[] {
   const rocks: Array<[number, number, number]> = [[-6, -40, 1.4], [7, -38, 1.1], [-9, -30, 1.7], [9, -24, 1.3], [-7, -16, 1.0], [10, -10, 1.6], [-12, -4, 1.2], [6, -54, 0.9], [-5, -57, 1.0]];
   for (const [dx, dz, s] of rocks) api.place(modelLandmark('floating-rock', C.x + dx, C.z + dz, y - 0.3 * s, { scale: s, yaw: api.rnd() * 6 }));
 
-  // ===== The rest spot: a straw hut on a rock ledge by the falls, a fire, the traveller on his stone =====
+  // ===== The rest spot: a straw hut on the bank by the falls, a fire, the traveller on his stone =====
+  // (On the grass: a ledge needs a rock model under it, and the reel's ledge is part of the cliff.)
   const L = ASCII_LEDGE;
-  api.group.add(rockTop(L.x, L.z, L.r, y + L.y));
-  api.place({ object: new Group(), footprints: [{ kind: 'cyl', x: L.x, z: L.z, r: L.r, top: y + L.y }] });
-  // Steps up to it.
-  const steps: Placement[] = [[L.x + 5.5, L.z + 3, 0.8], [L.x + 4.2, L.z + 4.6, 1.6]].map(([x, z, h]) => ({ x, y: y + h - 1, z, yaw: api.rnd() * 6, scale: 1.4 }));
-  api.flora('stepping-stone', steps);
-  for (const s of steps) api.place({ object: new Group(), footprints: [{ kind: 'cyl', x: s.x, z: s.z, r: 0.7, top: s.y + 1 }] });
-  api.place(modelLandmark('straw-hut', L.x - 0.5, L.z - 0.5, y + L.y, { yaw: face(Math.atan2(2, 3)) }));
-  api.vfx(fire(L.x + 2.6, y + L.y + 0.3, L.z + 2.2, 0.45, 10));
-  // (The traveller himself is an NPC: data/npcs, 'ascii-traveller', standing on the stone by the pool.)
-  api.flora('stepping-stone', [{ x: C.x + 6, y: y - 0.6, z: ASCII_POOL.z + 5, yaw: 0.4, scale: 1.8 }]);
+  api.place(modelLandmark('straw-hut', L.x, L.z, y, { yaw: face(Math.atan2(2, 3)) }));
+  api.vfx(fire(L.x + 3.4, y + 0.3, L.z + 3, 0.45, 10));
+  // (The traveller himself is folk, 'ascii-traveller', standing on this stone; its top a hand over the grass.)
+  const R = ASCII_REST;
+  api.flora('stepping-stone', [{ x: R.x, y: y + R.top - 0.133 * 1.8, z: R.z, yaw: 0.4, scale: 1.8 }]);
+  api.place({ object: new Group(), footprints: [{ kind: 'cyl', x: R.x, z: R.z, r: 0.85, top: y + R.top }] });
 
   // ===== The church street (Df_JH2FhK_G): an iron railing either side of the path, lamps, a teal tree, a dark pond =====
   const ch = ASCII_CHURCH;
   api.place(modelLandmark('drowned-church', ch.x, ch.z, y, { yaw: face(-Math.PI / 2) }));
   for (let z = C.z + 22; z <= ch.z - 12; z += 2.6) {
-    for (const side of [-1, 1]) api.place(modelLandmark('iron-fence', C.x + side * 4.2, z, y, { yaw: face(Math.PI / 2) }));
+    for (const side of [-1, 1]) api.place(modelLandmark('iron-fence', C.x + side * 4.2, z, y, { yaw: face(side < 0 ? 0 : Math.PI) }));
   }
   const lamps: Placement[] = [];
   for (let z = C.z + 24; z <= ch.z - 12; z += 9) for (const side of [-1, 1]) lamps.push({ x: C.x + side * 5.4, y, z, yaw: face(side < 0 ? 0 : Math.PI), scale: 1 });

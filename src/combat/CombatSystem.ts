@@ -1,5 +1,5 @@
 import { fightingBoss, shutsPortals } from '../game/Portals';
-import { MATRIX, matrixDashes } from './MatrixDash';
+import { MATRIX, followHero, matrixDashes } from './MatrixDash';
 import { onlineIds } from '../net/NetIds';
 import { allyThrowable, armBlow, bossPhase, canGrab, canSeize, SEIZE_INK_AT, seizeInks, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
 import { summonKind } from './summon';
@@ -2485,23 +2485,38 @@ export class CombatSystem {
       }
       case 'matrix': {
         // ztryfu's Matrix vision: the hero's world tears into green text, and the dokkaebi dashes round them three
-        // times through it, an afterimage where it left, a cut where it lands.
-        const mine = Math.hypot(t.x - c.pos.x, t.z - c.pos.z) < 0.01;
-        if (mine) this.d.onMatrix?.(MATRIX.vision);
+        // times through it, an afterimage where it left, a warned cut where it lands. Each landing keeps its place
+        // round the hero as they move; one that has become a wall or a drop is skipped.
         const w = this.d.world as Partial<HeightWorld> & WorldQuery;
-        const spots = matrixDashes(t, e.pos, (x, z) => !!w.blocked?.(x, z) || Math.abs(this.d.world.heightAt(x, z, e.pos.y + 2) - e.pos.y) > 2
-          || (e.def.leash !== undefined && Math.hypot(x - e.spawn.x, z - e.spawn.z) > e.def.leash));
+        const shut = (x: number, z: number) => !!w.blocked?.(x, z) || Math.abs(this.d.world.heightAt(x, z, e.pos.y + 2) - e.pos.y) > 2
+          || (e.def.leash !== undefined && Math.hypot(x - e.spawn.x, z - e.spawn.z) > e.def.leash);
+        const castAt = { x: t.x, z: t.z };
+        const spots = matrixDashes(castAt, e.pos, shut);
+        if (!spots.length) {
+          // Nowhere to dance: it throws instead (as a refused blink does), and no vision.
+          for (const sp of [-0.14, 0, 0.14]) this.enemyBolt(e, sp, 18, 0.8);
+          this.d.audio.cast();
+          break;
+        }
+        if (Math.hypot(t.x - c.pos.x, t.z - c.pos.z) < 0.01) this.d.onMatrix?.(MATRIX.vision);
         const ghost = 0x6aff8a;
         spots.forEach((s, i) => {
           this.delayed.push({ t: 0.1 + i * MATRIX.step, fn: () => {
             if (!e.alive) return;
+            const now = this.aimOf(e, { x: 0, y: 0, z: 0, vx: 0, vz: 0 });
+            const p = followHero(s, castAt, now);
+            if (shut(p.x, p.z)) return;
             this.fx.flash(_v.set(e.pos.x, e.pos.y + 1.2, e.pos.z), ghost, 4);
-            e.pos.x = s.x; e.pos.z = s.z;
-            e.yaw = Math.atan2(t.z - s.z, t.x - s.x);
-            this.fx.flash(_v.set(s.x, e.pos.y + 1.2, s.z), ghost, 3);
+            e.pos.x = p.x; e.pos.z = p.z;
+            e.yaw = Math.atan2(now.z - p.z, now.x - p.x);
+            this.fx.flash(_v.set(p.x, e.pos.y + 1.2, p.z), ghost, 3);
             this.d.audio.dodge();
+            this.strikeLater(0.25, 'disc', 4, WARN_COLOR.blow, new Vector3(p.x, e.pos.y, p.z), () => {
+              if (!e.alive) return false;
+              this.strike(e, 0.6, (x, z) => inCone(e.pos, e.yaw, { x, z }, 4, SWEEP_HALF));
+              this.fx.arc(_v.set(e.pos.x, e.pos.y + 1.4, e.pos.z), e.yaw, 0, 4, ghost);
+            });
           } });
-          this.delayed.push({ t: 0.35 + i * MATRIX.step, fn: () => { if (e.alive) { this.strike(e, 0.6, (x, z) => inCone(e.pos, e.yaw, { x, z }, 4, SWEEP_HALF)); this.fx.arc(_v.set(e.pos.x, e.pos.y + 1.4, e.pos.z), e.yaw, 0, 4, ghost); } } });
         });
         break;
       }

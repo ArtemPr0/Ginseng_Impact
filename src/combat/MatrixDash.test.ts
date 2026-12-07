@@ -26,3 +26,11 @@ describe("the dokkaebi's Matrix dash (DgDis3ozpku)", () => {
     expect(MATRIX.vision).toBeGreaterThan(MATRIX.step * 3);
   });
 });
+
+describe('the dashes follow the hero', () => {
+  it('a landing picked round where the hero stood moves with them when they step away', async () => {
+    const { followHero } = await import('./MatrixDash');
+    const p = followHero({ x: 13, z: 5 }, { x: 10, z: 5 }, { x: 14, z: 8 });
+    expect(p).toEqual({ x: 17, z: 8 });
+  });
+});

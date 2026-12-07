@@ -90,9 +90,9 @@ export const LOOKS: Record<string, Look> = {
   'lune-castle': { bloom: 0.85, radius: 0.7, threshold: 0.7, saturation: 1.18, contrast: 1.1, vignette: 0.66, exposure: 1.0, lift: [0.014, 0.004, 0.03] },
   pit: { bloom: 0.75, radius: 0.65, threshold: 0.74, saturation: 1.2, contrast: 1.1, vignette: 0.55, exposure: 1.0, lift: [0.004, 0.008, 0.035] },
   'castle-hall': { bloom: 0.8, radius: 0.7, threshold: 0.72, saturation: 1.15, contrast: 1.1, vignette: 0.66, exposure: 1.0, lift: [0.004, 0.008, 0.03] },
-  // The Endless Halls: sickly flat light, a little washed, the panels blooming.
   // The Glyph Gorge (Df-HyTeOhox): drawn in letters; little bloom, so the glyphs stay crisp.
   ascii: { bloom: 0.25, radius: 0.4, threshold: 0.9, saturation: 1.25, contrast: 1.15, vignette: 0.45, exposure: 1.15, lift: [0.0, 0.0, 0.0], ascii: 1 },
+  // The Endless Halls: sickly flat light, a little washed, the panels blooming.
   halls: { bloom: 0.4, radius: 0.5, threshold: 0.85, saturation: 0.9, contrast: 1.04, vignette: 0.6, exposure: 0.9, lift: [0.01, 0.014, 0.03] },
   'crypt-room': { bloom: 0.85, radius: 0.7, threshold: 0.68, saturation: 1.15, contrast: 1.14, vignette: 0.68, exposure: 0.98, lift: [0.012, 0.008, 0.02] },
 };
@@ -338,7 +338,7 @@ export class Renderer {
     const placeTear = l.ascii > 0.02 && l.ascii < 0.9 ? 0.8 : 0;
     const textMix = Math.max(l.ascii > 0.5 ? 1 : l.ascii * 2 * (l.ascii > 0.02 ? 1 : 0), m.ascii);
     // (Glyphs a hair over 7 CSS pixels wide, whatever the render scale.)
-    this.ascii.set(textMix, m.green, Math.max(m.tear, placeTear), now, Math.max(5, Math.round(7.5 * this.gl.getPixelRatio())));
+    this.ascii.set(textMix, m.green, Math.max(m.tear, placeTear), now % 1000, Math.max(5, Math.round(7.5 * this.gl.getPixelRatio())));
   }
 
   get aspect(): number {
