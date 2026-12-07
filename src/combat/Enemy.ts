@@ -1886,7 +1886,7 @@ export function attackClips(kind: BossAttackKind | undefined): string[] {
   switch (kind) {
     case 'slam': case 'roots': case 'grove': return ['charged_ground_slam', 'heavy', 'attack'];
     case 'volley': return ['charged_spell_cast', 'mage_s', 'cast', 'attack'];
-    case 'summon': case 'blink': return ['shouting', 'charged_spell_cast', 'mage_s', 'cast', 'attack'];
+    case 'summon': case 'blink': case 'matrix': return ['shouting', 'charged_spell_cast', 'mage_s', 'cast', 'attack'];
     case 'breath': case 'roar': return ['zombie_scream', 'shouting', 'roar', 'attack'];
     // A swing or a charge: the plain Attack clip, which boss bodies list under 'heavy' ('attack' is their slam).
     case 'sweep': case 'lash': case 'bite': case 'charge': return ['heavy', 'attack'];
