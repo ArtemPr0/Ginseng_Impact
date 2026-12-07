@@ -48,6 +48,8 @@ export interface MpDeps {
   controller: ControllerState;
   heightAt(x: number, z: number, y?: number): number;
   adopt(zone: string | null, o: Object3D): void;
+  /** Another player's Cleave (CleaveSystem.remote). */
+  onCleave?: (code: string) => void;
   breakables: {
     damageAt(x: number, y: number, z: number, r: number, kind: never): number;
     impact(x: number, y: number, z: number, r: number, dx?: number, dz?: number): unknown;
@@ -727,7 +729,7 @@ export class Multiplayer {
       remoteShot(m) {
         d.combat.ghostShot(self.tmp.set(m.from[0], m.from[1], m.from[2]), new Vector3(m.v[0], m.v[1], m.v[2]), m.owner, m.kind, m.color, m.size, m.trail, m.g);
       },
-      remoteBreak(m) { applyBreak(d.breakables, m); },
+      remoteBreak(m) { if (m.kind.startsWith('cleave:')) d.onCleave?.(m.kind.slice(7)); else applyBreak(d.breakables, m); },
       remoteDig(m) { d.dig(m.at[0], m.at[2], m.r, m.d ?? 0.6, m.sc); },
       remoteState: (k, st) => d.breakables.setState(k, st),
       remoteLift: (k, by) => d.breakables.remoteLift(k, by),

@@ -18,6 +18,7 @@ const ALLOW = new Set([
   'world/Graveyard.ts', // the alley's floor and plot tops (a terrain shader); walls, graves, trees and towers are GLBs
   'world/Fracture.ts', 'world/SolidFracture.ts', 'world/FractureObject.ts', 'world/Breakables.ts', 'world/Flora.ts', 'combat/Gore.ts', 'combat/Sever.ts', 'combat/SpellCast.ts', 'render/RuneCircle.ts', 'render/Spray.ts', // chunks, torn-off parts and stumps cut from the Meshy models themselves when they break (2026-11-15)
   'net/RemotePlayers.ts', // the glowing ring under each other player's feet (VFX); their heroes are the same GLBs
+  'combat/Cleave.ts', 'combat/CleaveSystem.ts', // Cleave's two halves, cut from the Meshy model itself (2026-12-07)
   'world/Kingdom.ts', // the kingdom's sky (aurora, horizon grid, line-drawn computers, moons), floor, tea, lean surfaces and waves, fog, snow; cups, lotus and buildings are GLBs
 ]);
 const ALLOW_PREFIX = ['render/'];
