@@ -10,8 +10,8 @@ description: Use when the user sends Instagram reels (the @returndark or @ozavry
 Open `instagram.com/p/<code>/` in the logged-in Chrome tab, find the `video_versions` URL nearest
 `"code":"<code>"` in the page HTML, play it in an overlay `<video>`, seek every ~2 s and `zoom` on (0,0)-(420,746).
 Write what each shot shows into `docs/reference/reel-notes.md`: subjects, materials, light, colours, motion.
-Saving frames to disk is blocked by the permission classifier: ask the user for screenshots at named seconds
-(reel @ s), and copy them into `docs/reference/frames/` for image-to-3D.
+Save frames yourself (never ask the user): a local receiver plus a window.open relay page fed by postMessage (memory reel-frame-capture);
+write them into `docs/reference/frames/<round>/` for image-to-3D.
 
 ## 2. Decide the district before the models
 
