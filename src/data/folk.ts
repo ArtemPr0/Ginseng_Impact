@@ -103,6 +103,9 @@ export const FOLK: Folk[] = [
   // ----- The Glyph Gorge (Df-HyTeOhox): resting on his stone by the falls' pool, looking at the water -----
   person('ascii-traveller', 'Ondo', 'Who Rests by the Falls', 'straw-hat-traveller', { x: -991, z: 2959, dy: 0.15 }, stand(Math.atan2(-9, -9)),
     ['A peaceful little spot. I came for a minute. That was a while ago.', 'Everything here is written down. Even the water. Even me.', 'The ones in hats by the church are not travellers. Do not rest near them.']),
+  // ----- The Star Sea (Dfe2AcaPqWM): the goggled wizard behind his potion shelves (he surfs the river between customers) -----
+  person('star-wizard', 'Professor Brasseye', 'Who Sells Starlight', 'goggle-wizard', { x: 988, z: -906 }, stand(0),
+    ['Potions! Bottled nebula, comet tail, a little moon. Shake before use. Do not shake the moon.', 'Red lens for the near things, violet for the far. I see the far things better.', 'When the shop is quiet I take the board down the river. The shop is quiet a lot.']),
   person('folk-g-b', 'Thrum', 'Gravedigger', 'skeleton', { x: -2.4, z: -1040 }, stand(0),
     ['Digging my way out of a job.', 'This one is mine. For later. It has a nice view.', 'They all come back, you know. Bad for business.']),
 ];

@@ -1,0 +1,195 @@
+/**
+ * The Star Sea (data/world STARSEA; vael.stry's "Space adventures Pt. 4", Dfe2AcaPqWM). The reel, shot by shot:
+ * - 0-3 s: a witch tower beside a long red-lit rail bridge running through a swirling violet-and-red nebula vortex;
+ * - 4-7 s: a skeleton wizard in steampunk goggles (one red lens, one violet) in his potion shop, a violet portal window;
+ * - 8-10 s: the same wizard surfing a wooden board down a glowing blue cosmic river past lavender crystal shards;
+ * - 10-13 s: flying galleons with cyan-lit keels moored over a sea of red-and-blue cloud under a huge purple moon.
+ *
+ * Here: one street of glowing cobbles hung in the nebula (you arrive at its south end), crooked witch towers down both
+ * edges, the river running its length to pour off the south end into the clouds, the wizard surfing it and, between
+ * rides, selling potions from his shop on the west side; galleons off both edges; the rail bridge running on north
+ * from the street's end into the vortex. North is -z. Every structure is a Meshy model by id.
+ */
+import { Color, Group, Vector3 } from 'three';
+import { STARSEA } from '../data/world';
+import { flagstoneFloor } from '../render/Floors';
+import { glowSprite } from '../render/Glow';
+import { mistLayers } from '../render/LeanFx';
+import { purpleMoon } from '../render/PurpleMoon';
+import { yawToRotation } from '../models/ModelRig';
+import { cascade } from './Falls';
+import type { Placement } from './Flora';
+import { modelLandmark } from './ModelLandmark';
+import { portal, type PortalLink } from './Portal';
+import type { RealmApi } from './Realms';
+import { waterRibbon } from './Water';
+
+const C = STARSEA;
+
+/** The street: half-width and half-depth of its glowing cobbles. */
+export const STAR_FLOOR = { hw: 20, hd: 75 } as const;
+/** Where you arrive, at the street's south end, looking up it. */
+export const STAR_ARRIVAL = { x: C.x - 6, z: C.z + 64 } as const;
+/** Where the island's way in stands: the west cliffs under the castle, over the cloud sea (free, level ground). */
+export const STAR_GATE = { x: -96, z: 26 } as const;
+/** The potion shop: the wizard's spot behind his shelves on the street's west side. */
+export const STAR_SHOP = { x: C.x - 12, z: C.z - 6 } as const;
+
+/** The witch towers (the wizard tower, crooked and red-windowed): down both edges of the street. */
+export const STAR_TOWERS: ReadonlyArray<{ x: number; z: number; scale: number }> = [
+  { x: C.x - 21, z: C.z + 42, scale: 0.55 }, { x: C.x + 21, z: C.z + 26, scale: 0.6 },
+  { x: C.x - 21, z: C.z - 32, scale: 0.62 }, { x: C.x + 21, z: C.z - 18, scale: 0.5 },
+  { x: C.x + 21, z: C.z - 58, scale: 0.58 },
+];
+
+/** The galleons off the street's edges over the cloud sea: where each hangs, how high, which way its bow points. */
+export const SHIPS: ReadonlyArray<{ x: number; z: number; y: number; yaw: number }> = [
+  { x: C.x - 42, z: C.z + 30, y: 3, yaw: -Math.PI / 2 },
+  { x: C.x - 52, z: C.z - 34, y: 9, yaw: -Math.PI / 2 + 0.3 },
+  { x: C.x + 46, z: C.z + 4, y: 6, yaw: Math.PI / 2 - 0.2 },
+];
+
+/** The rail bridge's sections: each this long (the model fits its length), this many of them. */
+export const RAIL = { length: 12, count: 6, width: 4.2 } as const;
+
+/** The river's line down the street (world x, y, z), north to south: wandering, never off the cobbles. */
+export function starRiver(): Array<[number, number, number]> {
+  const pts: Array<[number, number, number]> = [];
+  for (let z = C.z - STAR_FLOOR.hd + 6; z <= C.z + STAR_FLOOR.hd; z += 3) pts.push([C.x + 7 + Math.sin((z - C.z) * 0.05) * 3.5, C.y + 0.05, z]);
+  return pts;
+}
+
+/** How fast the wizard surfs (m/s), and the pause at the top before each ride. */
+const SURF = { speed: 7, rest: 2 } as const;
+
+/** Where the surfing wizard is at `t` seconds (on the river, heading downstream; back at the top after each ride). */
+export function surferAt(t: number): { x: number; z: number; heading: number } {
+  const r = starRiver();
+  const segs: number[] = [];
+  let total = 0;
+  for (let i = 1; i < r.length; i++) { const d = Math.hypot(r[i][0] - r[i - 1][0], r[i][2] - r[i - 1][2]); segs.push(d); total += d; }
+  const ride = total / SURF.speed + SURF.rest;
+  let s = Math.max(0, (t % ride) - SURF.rest) * SURF.speed;
+  for (let i = 0; i < segs.length; i++) {
+    if (s <= segs[i] || i === segs.length - 1) {
+      const k = Math.min(1, s / segs[i]);
+      const a = r[i], b = r[i + 1];
+      return { x: a[0] + (b[0] - a[0]) * k, z: a[2] + (b[2] - a[2]) * k, heading: Math.atan2(b[2] - a[2], b[0] - a[0]) };
+    }
+    s -= segs[i];
+  }
+  const a = r.at(-2)!, b = r.at(-1)!;
+  return { x: b[0], z: b[2], heading: Math.atan2(b[2] - a[2], b[0] - a[0]) };
+}
+
+/** The rail bridge's sections, from the street's north end on north (centre and deck top of each). */
+export function starBridge(): Array<{ x: number; z: number; top: number }> {
+  const z0 = C.z - STAR_FLOOR.hd - RAIL.length / 2;
+  return Array.from({ length: RAIL.count }, (_, i) => ({ x: C.x - 4, z: z0 - i * RAIL.length, top: C.y }));
+}
+
+export function buildStarSea(api: RealmApi): PortalLink[] {
+  const links: PortalLink[] = [];
+  const y = C.y;
+  const VIOLET: [number, number] = [0x1a0640, 0xb04aff];
+
+  // ===== The way in, on the island: the west cliffs under the castle =====
+  const gx = STAR_GATE.x, gz = STAR_GATE.z, gy = api.h(gx, gz);
+  api.place(portal(gx, gy + 2.6, gz, 2.2, { vertical: true, facing: 0, colors: [0x3a0a20, 0xff5a3a] }));
+  links.push({ at: new Vector3(gx, gy + 1, gz), radius: 1.7, height: 3, to: { x: STAR_ARRIVAL.x, z: STAR_ARRIVAL.z, yaw: -Math.PI / 2, cameraYaw: 0 }, name: C.name });
+
+  api.realm(C.id);
+  // ===== The street: glowing cobbles over nothing, the red of the nebula in their cracks (11 s) =====
+  api.group.add(flagstoneFloor(C.x, C.z, STAR_FLOOR.hw * 2, STAR_FLOOR.hd * 2, y, new Color(0.95, 0.22, 0.12)));
+  api.place({ object: new Group(), footprints: [{ kind: 'box', x: C.x, z: C.z, hw: STAR_FLOOR.hw, hd: STAR_FLOOR.hd, top: y }] });
+  // Red and violet haze below the street's edges, over the cloud sea.
+  api.group.add(mistLayers(C.x, C.z, 220, 300, y - 6, 0x8a1a3a, 0.22));
+  api.group.add(mistLayers(C.x, C.z, 260, 320, y - 11, 0x3a2aa0, 0.2));
+
+  // ===== The witch towers down both edges (0-3 s, 11 s), red lanterns between them =====
+  for (const t of STAR_TOWERS) api.place(modelLandmark('tower', t.x, t.z, y - 0.4, { scale: t.scale, yaw: t.x < C.x ? Math.PI / 2 : -Math.PI / 2 }));
+  const lamps: Placement[] = [];
+  for (let z = C.z - 66; z <= C.z + 66; z += 12) for (const side of [-1, 1]) lamps.push({ x: C.x + side * 15, y, z: z + (side > 0 ? 6 : 0), yaw: 0, scale: 1 });
+  api.flora('lantern-post', lamps);
+  for (const l of lamps) api.place({ object: new Group(), footprints: [{ kind: 'cyl', x: l.x, z: l.z, r: 0.2, top: y + 2.5 }] });
+
+  // ===== The cosmic river (8-10 s): glowing blue down the street, lavender crystals on its banks, off the south end =====
+  const river = starRiver();
+  // (waterRibbon takes its points as x, z, y.)
+  api.place(waterRibbon(river.map(([x, ry, z]) => [x, z, ry] as const), 2.4, [0x120a6a, 0x4a6aff, 0xe6dcff], 4));
+  const end = river.at(-1)!;
+  api.place(cascade({ x: end[0], z: C.z + STAR_FLOOR.hd, top: y, height: 18, width: 4.8, yaw: 0, curve: 1.6, color: new Color(0x6a7aff) }));
+  const crystals: Placement[] = [];
+  for (let i = 2; i < river.length - 2; i += 3) {
+    const [x, , z] = river[i];
+    const side = i % 2 ? 1 : -1;
+    crystals.push({ x: x + side * (3.2 + api.rnd() * 0.8), y, z, yaw: api.rnd() * 6, scale: 0.9 + api.rnd() * 0.8 });
+  }
+  api.flora('purple-crystal', crystals, { patch: (m) => { m.color.set(0xc8b0ff); m.emissive?.set(0x6a3ad8); m.emissiveIntensity = 0.6; } });
+
+  // The wizard on his board, surfing it down and starting again from the top.
+  {
+    let t = 0;
+    // (His board: a round plank door laid flat, the nearest thing the game has to the reel's wooden board.)
+    const board = modelLandmark('treehouse-door', 0, 0, 0, { collider: 'none' });
+    const rider = modelLandmark('goggle-wizard', river[0][0], river[0][2], y, { clip: 'surf', collider: 'none',
+      update: (dt, root, model) => {
+        t += dt;
+        const s = surferAt(t);
+        root.position.set(s.x, y + 0.22 + Math.sin(t * 3) * 0.05, s.z);
+        root.rotation.y = yawToRotation(s.heading);
+        // (Side-on to the board, knees bent, as a surfer stands: turned a quarter off the way he goes.)
+        if (model) model.root.rotation.y = Math.PI / 2;
+        root.rotation.z = Math.sin(t * 1.7) * 0.06;
+      } });
+    board.root.scale.set(0.75, 0.75, 0.75);
+    board.root.rotation.x = -Math.PI / 2;
+    board.root.position.set(0, -0.08, 0.85);
+    rider.root.add(board.root);
+    api.place(rider);
+  }
+
+  // ===== The potion shop (4-7 s): shelves of bottles behind the goggled wizard, a violet portal window over them =====
+  const S = STAR_SHOP;
+  for (const dz of [-2.1, 2.1]) api.place(modelLandmark('bottle-shelf', S.x - 2.2, S.z + dz, y, { yaw: Math.PI / 2 }));
+  api.place(portal(S.x - 2.6, y + 3.6, S.z, 1.1, { vertical: true, facing: 0, colors: VIOLET }));
+  api.flora('potion-bottle', [-1.2, -0.4, 0.5, 1.3].map((dz, i) => ({ x: S.x + 1.4, y, z: S.z + dz, yaw: i, scale: 0.9 + (i % 2) * 0.3 })));
+
+  // ===== The galleons (10-13 s), bobbing over the cloud sea, their keels glowing cyan =====
+  SHIPS.forEach((sh, i) => {
+    let t = i * 2.1;
+    const glow = glowSprite(0x37f5ff, 18, 0.55);
+    glow.position.set(0, 1.2, 0);
+    api.place(modelLandmark('sky-galleon', sh.x, sh.z, y + sh.y, { yaw: yawToRotation(sh.yaw), collider: 'none',
+      onLoad: (m) => m.root.parent?.add(glow),
+      update: (dt, root) => {
+        t += dt;
+        root.position.y = y + sh.y + Math.sin(t * 0.6) * 0.6;
+        root.rotation.z = Math.sin(t * 0.45) * 0.04;
+        root.rotation.x = Math.sin(t * 0.38) * 0.02;
+      } }));
+  });
+  // The purple moon over them, far off west.
+  const moon = purpleMoon(60);
+  moon.position.set(C.x - 420, y + 150, C.z - 60);
+  api.group.add(moon);
+
+  // ===== The rail bridge (0-3 s): north from the street's end into the vortex, a witch tower at its far end =====
+  const bridge = starBridge();
+  for (const b of bridge) {
+    api.place(modelLandmark('rail-bridge', b.x, b.z, b.top - 0.6, { yaw: Math.PI / 2, collider: 'manual',
+      footprints: [{ kind: 'box', x: b.x, z: b.z, hw: RAIL.width / 2, hd: RAIL.length / 2, top: b.top }] }));
+  }
+  const far = bridge.at(-1)!;
+  api.group.add(flagstoneFloor(far.x, far.z - RAIL.length / 2 - 8, 16, 16, y, new Color(0.95, 0.22, 0.12)));
+  api.place({ object: new Group(), footprints: [{ kind: 'box', x: far.x, z: far.z - RAIL.length / 2 - 8, hw: 8, hd: 8, top: y }] });
+  api.place(modelLandmark('tower', far.x + 4, far.z - RAIL.length / 2 - 11, y - 0.4, { scale: 0.6 }));
+
+  // ===== The way back: a vortex beside where you arrive =====
+  const back = { x: C.x - 12, z: C.z + 70 };
+  api.place(portal(back.x, y + 2.6, back.z, 2.2, { vertical: true, facing: Math.PI / 2, colors: [0x3a0a20, 0xff5a3a] }));
+  links.push({ at: new Vector3(back.x, y + 1, back.z), radius: 1.7, height: 3, to: { x: gx + 4, z: gz, yaw: 0, cameraYaw: -Math.PI / 2 }, name: 'The Island' });
+
+  api.realm(null);
+  return links;
+}

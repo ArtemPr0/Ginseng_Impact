@@ -92,6 +92,8 @@ export const LOOKS: Record<string, Look> = {
   'castle-hall': { bloom: 0.8, radius: 0.7, threshold: 0.72, saturation: 1.15, contrast: 1.1, vignette: 0.66, exposure: 1.0, lift: [0.004, 0.008, 0.03] },
   // The Glyph Gorge (Df-HyTeOhox): drawn in letters; little bloom, so the glyphs stay crisp.
   ascii: { bloom: 0.25, radius: 0.4, threshold: 0.9, saturation: 1.25, contrast: 1.15, vignette: 0.45, exposure: 1.15, lift: [0.0, 0.0, 0.0], ascii: 1 },
+  // The Star Sea (Dfe2AcaPqWM): saturated nebula reds and violets, glows that bloom, the edges closing in.
+  starsea: { bloom: 0.85, radius: 0.7, threshold: 0.7, saturation: 1.3, contrast: 1.1, vignette: 0.55, exposure: 1.0, lift: [0.02, 0.0, 0.05] },
   // The Endless Halls: sickly flat light, a little washed, the panels blooming.
   halls: { bloom: 0.4, radius: 0.5, threshold: 0.85, saturation: 0.9, contrast: 1.04, vignette: 0.6, exposure: 0.9, lift: [0.01, 0.014, 0.03] },
   'crypt-room': { bloom: 0.85, radius: 0.7, threshold: 0.68, saturation: 1.15, contrast: 1.14, vignette: 0.68, exposure: 0.98, lift: [0.012, 0.008, 0.02] },

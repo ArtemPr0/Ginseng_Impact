@@ -4,7 +4,7 @@
  *
  * Clip names are matched case-insensitively and by substring, so "Idle", "idle_01" and "Armature|Idle" all work.
  */
-export type ClipName = 'idle' | 'walk' | 'run' | 'jump' | 'attack' | 'heavy' | 'cast' | 'hit' | 'death' | 'sit' | 'kneel' | 'roar' | 'fly' | 'drink' | 'bow' | 'lantern' | 'offer' | 'talk' | 'swim' | 'swimIdle' | 'throw' | 'punch' | 'grab' | 'stand' | 'climb' | 'dodge' | 'combo' | 'slam' | 'spell' | 'upslash' | 'quick' | 'roll' | 'aimWalk';
+export type ClipName = 'idle' | 'walk' | 'run' | 'jump' | 'attack' | 'heavy' | 'cast' | 'hit' | 'death' | 'sit' | 'kneel' | 'roar' | 'fly' | 'drink' | 'bow' | 'lantern' | 'offer' | 'talk' | 'swim' | 'swimIdle' | 'throw' | 'punch' | 'grab' | 'stand' | 'climb' | 'dodge' | 'combo' | 'slam' | 'spell' | 'upslash' | 'quick' | 'roll' | 'aimWalk' | 'surf';
 
 export interface ModelDef {
   file: string;
@@ -299,6 +299,10 @@ export const MODELS: Record<string, ModelDef> = {
   'mossy-cliff': stat('mossy-cliff.glb', 14, 'tall mossy grey-blue rock cliff face, green moss on its ledges (Df-HyTeOhox)'),
   'straw-hut': stat('straw-hut.glb', 4.5, 'small round hut with a thick straw roof on a rock ledge by a waterfall (Df-HyTeOhox)'),
   'iron-fence': stat('iron-fence.glb', 1.6, 'black wrought-iron railing panel with spear-tipped bars, 3.5 m long (Df_JH2FhK_G)'),
+  // The Star Sea (vael.stry, Dfe2AcaPqWM).
+  'goggle-wizard': { file: 'goggle-wizard.glb', height: 1.9, label: 'skeleton wizard in steampunk goggles (one red lens, one violet), a crooked blue pointed hat and a red swirl-patterned robe, potion seller and river surfer (Dfe2AcaPqWM)', clips: { ...NPC_CLIPS('idle'), idle: 'idle_03|idle', surf: 'idle_5|idle' } },
+  'sky-galleon': stat('sky-galleon.glb', 16, 'flying three-masted galleon with tattered black sails, orange portholes and a keel of glowing cyan crystal (Dfe2AcaPqWM)'),
+  'rail-bridge': { ...stat('rail-bridge.glb', 12, 'section of a dark wooden railway trestle with iron rails and red lanterns along its railings (Dfe2AcaPqWM)'), fit: 'x' },
   'straw-hat-traveller': { file: 'straw-hat-traveller.glb', height: 1.75, label: 'traveller in a long white robe with red trim and a red sash, a pale conical straw hat, resting by a waterfall (Df-HyTeOhox)', clips: NPC_CLIPS('idle') },
   dokkaebi: {
     file: 'dokkaebi.glb', height: 1.9, label: 'Korean vampire in a wide-brimmed black gat and a long white robe with a pale long sword (Df_JH2FhK_G)',
