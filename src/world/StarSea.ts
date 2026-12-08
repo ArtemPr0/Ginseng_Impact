@@ -11,7 +11,8 @@
  * from the street's end into the vortex. North is -z. Every structure is a Meshy model by id.
  */
 import { Color, Group, Vector3 } from 'three';
-import { STARSEA } from '../data/world';
+import { CLOUD_LEVEL, STARSEA } from '../data/world';
+import type { Footprint } from './Colliders';
 import { flagstoneFloor } from '../render/Floors';
 import { glowSprite } from '../render/Glow';
 import { mistLayers } from '../render/LeanFx';
@@ -27,7 +28,7 @@ import { waterRibbon } from './Water';
 const C = STARSEA;
 
 /** The street: half-width and half-depth of its glowing cobbles. */
-export const STAR_FLOOR = { hw: 20, hd: 75 } as const;
+export const STAR_FLOOR = { hw: 26, hd: 75 } as const;
 /** Where you arrive, at the street's south end, looking up it. */
 export const STAR_ARRIVAL = { x: C.x - 6, z: C.z + 64 } as const;
 /** Where the island's way in stands: the west cliffs under the castle, over the cloud sea (free, level ground). */
@@ -37,9 +38,9 @@ export const STAR_SHOP = { x: C.x - 12, z: C.z - 6 } as const;
 
 /** The witch towers (the wizard tower, crooked and red-windowed): down both edges of the street. */
 export const STAR_TOWERS: ReadonlyArray<{ x: number; z: number; scale: number }> = [
-  { x: C.x - 21, z: C.z + 42, scale: 0.55 }, { x: C.x + 21, z: C.z + 26, scale: 0.6 },
-  { x: C.x - 21, z: C.z - 32, scale: 0.62 }, { x: C.x + 21, z: C.z - 18, scale: 0.5 },
-  { x: C.x + 21, z: C.z - 58, scale: 0.58 },
+  { x: C.x - 25, z: C.z + 42, scale: 0.55 }, { x: C.x + 25, z: C.z + 26, scale: 0.6 },
+  { x: C.x - 25, z: C.z - 32, scale: 0.62 }, { x: C.x + 25, z: C.z - 18, scale: 0.5 },
+  { x: C.x + 25, z: C.z - 58, scale: 0.58 },
 ];
 
 /** The galleons off the street's edges over the cloud sea: where each hangs, how high, which way its bow points. */
@@ -49,13 +50,16 @@ export const SHIPS: ReadonlyArray<{ x: number; z: number; y: number; yaw: number
   { x: C.x + 46, z: C.z + 4, y: 6, yaw: Math.PI / 2 - 0.2 },
 ];
 
-/** The rail bridge's sections: each this long (the model fits its length), this many of them. */
-export const RAIL = { length: 12, count: 6, width: 4.2 } as const;
+/**
+ * The rail bridge's sections: each this long (the model fits its length), this many of them; `width` is the walkable
+ * deck between its railings and `deck` how far its deck sits above the model's base (measured from its collider grid).
+ */
+export const RAIL = { length: 12, count: 6, width: 2.2, deck: 2.03 } as const;
 
 /** The river's line down the street (world x, y, z), north to south: wandering, never off the cobbles. */
 export function starRiver(): Array<[number, number, number]> {
   const pts: Array<[number, number, number]> = [];
-  for (let z = C.z - STAR_FLOOR.hd + 6; z <= C.z + STAR_FLOOR.hd; z += 3) pts.push([C.x + 7 + Math.sin((z - C.z) * 0.05) * 3.5, C.y + 0.05, z]);
+  for (let z = C.z - STAR_FLOOR.hd + 6; z <= C.z + STAR_FLOOR.hd; z += 3) pts.push([C.x + 6 + Math.sin((z - C.z) * 0.05) * 3, C.y + 0.05, z]);
   return pts;
 }
 
@@ -109,7 +113,13 @@ export function buildStarSea(api: RealmApi): PortalLink[] {
   // ===== The witch towers down both edges (0-3 s, 11 s), red lanterns between them =====
   for (const t of STAR_TOWERS) api.place(modelLandmark('tower', t.x, t.z, y - 0.4, { scale: t.scale, yaw: t.x < C.x ? Math.PI / 2 : -Math.PI / 2 }));
   const lamps: Placement[] = [];
-  for (let z = C.z - 66; z <= C.z + 66; z += 12) for (const side of [-1, 1]) lamps.push({ x: C.x + side * 15, y, z: z + (side > 0 ? 6 : 0), yaw: 0, scale: 1 });
+  for (let z = C.z - 66; z <= C.z + 66; z += 12) for (const side of [-1, 1]) {
+    const l = { x: C.x + side * 15, y, z: z + (side > 0 ? 6 : 0), yaw: 0, scale: 1 };
+    // (None inside a tower's base, none in the potion shop.)
+    if (STAR_TOWERS.some((t) => Math.sign(t.x - C.x) === side && Math.abs(t.z - l.z) < 10)) continue;
+    if (Math.hypot(l.x - STAR_SHOP.x, l.z - STAR_SHOP.z) < 5) continue;
+    lamps.push(l);
+  }
   api.flora('lantern-post', lamps);
   for (const l of lamps) api.place({ object: new Group(), footprints: [{ kind: 'cyl', x: l.x, z: l.z, r: 0.2, top: y + 2.5 }] });
 
@@ -118,7 +128,8 @@ export function buildStarSea(api: RealmApi): PortalLink[] {
   // (waterRibbon takes its points as x, z, y.)
   api.place(waterRibbon(river.map(([x, ry, z]) => [x, z, ry] as const), 2.4, [0x120a6a, 0x4a6aff, 0xe6dcff], 4));
   const end = river.at(-1)!;
-  api.place(cascade({ x: end[0], z: C.z + STAR_FLOOR.hd, top: y, height: 18, width: 4.8, yaw: 0, curve: 1.6, color: new Color(0x6a7aff) }));
+  // (All the way down into the cloud sea, no plunge pool: it falls into the void.)
+  api.place(cascade({ x: end[0], z: C.z + STAR_FLOOR.hd, top: y, height: y - (CLOUD_LEVEL.starsea ?? -28) + 2, width: 4.8, yaw: 0, curve: 1.6, color: new Color(0x6a7aff), foot: false }));
   const crystals: Placement[] = [];
   for (let i = 2; i < river.length - 2; i += 3) {
     const [x, , z] = river[i];
@@ -127,15 +138,22 @@ export function buildStarSea(api: RealmApi): PortalLink[] {
   }
   api.flora('purple-crystal', crystals, { patch: (m) => { m.color.set(0xc8b0ff); m.emissive?.set(0x6a3ad8); m.emissiveIntensity = 0.6; } });
 
-  // The wizard on his board, surfing it down and starting again from the top.
+  // The wizard on his board, surfing it down and starting again from the top: only while nobody is at his shop (one
+  // Professor Brasseye at a time; he is behind his shelves the moment a customer comes near).
   {
     let t = 0;
+    const body: Footprint = { kind: 'cyl', x: river[0][0], z: river[0][2], r: 0.55, top: y + 1.9 };
+    api.moving?.(body);
     // (His board: a round plank door laid flat, the nearest thing the game has to the reel's wooden board.)
     const board = modelLandmark('treehouse-door', 0, 0, 0, { collider: 'none' });
     const rider = modelLandmark('goggle-wizard', river[0][0], river[0][2], y, { clip: 'surf', collider: 'none',
-      update: (dt, root, model) => {
+      update: (dt, root, model, player) => {
         t += dt;
         const s = surferAt(t);
+        const away = !player || Math.hypot(player.x - STAR_SHOP.x, player.z - STAR_SHOP.z) > 28;
+        root.visible = away;
+        body.x = s.x; body.z = s.z;
+        body.top = away ? y + 1.9 : y - 50;
         root.position.set(s.x, y + 0.22 + Math.sin(t * 3) * 0.05, s.z);
         root.rotation.y = yawToRotation(s.heading);
         // (Side-on to the board, knees bent, as a surfer stands: turned a quarter off the way he goes.)
@@ -177,13 +195,15 @@ export function buildStarSea(api: RealmApi): PortalLink[] {
   // ===== The rail bridge (0-3 s): north from the street's end into the vortex, a witch tower at its far end =====
   const bridge = starBridge();
   for (const b of bridge) {
-    api.place(modelLandmark('rail-bridge', b.x, b.z, b.top - 0.6, { yaw: Math.PI / 2, collider: 'manual',
+    api.place(modelLandmark('rail-bridge', b.x, b.z, b.top - RAIL.deck, { yaw: Math.PI / 2, collider: 'manual',
       footprints: [{ kind: 'box', x: b.x, z: b.z, hw: RAIL.width / 2, hd: RAIL.length / 2, top: b.top }] }));
   }
   const far = bridge.at(-1)!;
-  api.group.add(flagstoneFloor(far.x, far.z - RAIL.length / 2 - 8, 16, 16, y, new Color(0.95, 0.22, 0.12)));
-  api.place({ object: new Group(), footprints: [{ kind: 'box', x: far.x, z: far.z - RAIL.length / 2 - 8, hw: 8, hd: 8, top: y }] });
-  api.place(modelLandmark('tower', far.x + 4, far.z - RAIL.length / 2 - 11, y - 0.4, { scale: 0.6 }));
+  // The landing at its far end, big enough that its tower stands wholly on it, east of where the bridge comes in.
+  const land = { x: far.x, z: far.z - RAIL.length / 2 - 14 };
+  api.group.add(flagstoneFloor(land.x, land.z, 28, 28, y, new Color(0.95, 0.22, 0.12)));
+  api.place({ object: new Group(), footprints: [{ kind: 'box', x: land.x, z: land.z, hw: 14, hd: 14, top: y }] });
+  api.place(modelLandmark('tower', land.x + 6.5, land.z - 5, y - 0.4, { scale: 0.55 }));
 
   // ===== The way back: a vortex beside where you arrive =====
   const back = { x: C.x - 12, z: C.z + 70 };

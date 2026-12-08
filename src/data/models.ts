@@ -301,7 +301,8 @@ export const MODELS: Record<string, ModelDef> = {
   'iron-fence': stat('iron-fence.glb', 1.6, 'black wrought-iron railing panel with spear-tipped bars, 3.5 m long (Df_JH2FhK_G)'),
   // The Star Sea (vael.stry, Dfe2AcaPqWM).
   'goggle-wizard': { file: 'goggle-wizard.glb', height: 1.9, label: 'skeleton wizard in steampunk goggles (one red lens, one violet), a crooked blue pointed hat and a red swirl-patterned robe, potion seller and river surfer (Dfe2AcaPqWM)', clips: { ...NPC_CLIPS('idle'), idle: 'idle_03|idle', surf: 'idle_5|idle' } },
-  'sky-galleon': stat('sky-galleon.glb', 16, 'flying three-masted galleon with tattered black sails, orange portholes and a keel of glowing cyan crystal (Dfe2AcaPqWM)'),
+  // (The file's hull runs along its x: turned so the bow faces +z like every other model.)
+  'sky-galleon': { ...stat('sky-galleon.glb', 16, 'flying three-masted galleon with tattered black sails, orange portholes and a keel of glowing cyan crystal (Dfe2AcaPqWM)'), yaw: -Math.PI / 2 },
   'rail-bridge': { ...stat('rail-bridge.glb', 12, 'section of a dark wooden railway trestle with iron rails and red lanterns along its railings (Dfe2AcaPqWM)'), fit: 'x' },
   'straw-hat-traveller': { file: 'straw-hat-traveller.glb', height: 1.75, label: 'traveller in a long white robe with red trim and a red sash, a pale conical straw hat, resting by a waterfall (Df-HyTeOhox)', clips: NPC_CLIPS('idle') },
   dokkaebi: {
