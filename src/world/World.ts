@@ -39,6 +39,7 @@ import { buildHalls } from './Backrooms';
 import { buildLuneCastle } from './LuneCastle';
 import { buildPit } from './Pit';
 import { buildAscii } from './AsciiRealm';
+import { buildStarSea } from './StarSea';
 import { landableIsland } from './Islands';
 import { CARRIAGE } from './Carriage';
 import { buildTreeHouse } from './TreeHouse';
@@ -934,6 +935,7 @@ export class World {
     buildPit(realmApi);
     // The Glyph Gorge (round 9: Df-HyTeOhox, Df_JH2FhK_G), through the green vortex in the north dead wood.
     this.portals.push(...buildAscii(realmApi));
+    this.portals.push(...buildStarSea(realmApi));
     this.interactables.push(...buildLuneCastle(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
     // The crypt bar under the Lune Quarter's snow chapel.
     this.interactables.push(...buildCryptRoom(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));

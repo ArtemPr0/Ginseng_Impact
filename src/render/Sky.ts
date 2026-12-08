@@ -225,6 +225,11 @@ export const SKIES: Record<string, SkyPreset> = {
     horizon: 0x1a2226, mid: 0x0e1418, zenith: 0x05080a, cloudDark: 0x0a0e10, cloudLit: 0x3a4a50, cover: 0.35, swirl: 0.2,
     vortex: 0, vortexA: 0x000000, vortexB: 0x000000, vortexC: 0x000000, nebula: 0, stars: 0.5, moon: 0.6, eclipse: 0, wonders: 0,
   },
+  // The Star Sea (Dfe2AcaPqWM): the whole sky a swirling nebula vortex, violet and burning red, thick with stars.
+  starsea: {
+    horizon: 0x5a1430, mid: 0x2a0c5a, zenith: 0x07031a, cloudDark: 0x2a0818, cloudLit: 0xd8402a, cover: 0.4, swirl: 0.9,
+    vortex: 0.9, vortexA: 0x7a3cff, vortexB: 0xff4a2a, vortexC: 0x5a8aff, nebula: 1, stars: 1.6, moon: 0, eclipse: 0, wonders: 0,
+  },
   graveyard: {
     horizon: 0x3a1460, mid: 0x5a2a28, zenith: 0x1a0c06, cloudDark: 0x2a1206, cloudLit: 0xd88a2a, cover: 0.34, swirl: 0.25,
     vortex: 0, vortexA: 0x000000, vortexB: 0x000000, vortexC: 0x000000, nebula: 0, stars: 0.25, moon: 0, eclipse: 0, wonders: 1,

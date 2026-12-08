@@ -23,10 +23,10 @@ const BUDGET = {
   'blood-eye.glb': 30000, 'moon-laugh.glb': 12000, 'moon-grin.glb': 12000, 'floating-island.glb': 30000, 'cyclops.glb': 14000,
   // single but far too dense
   'straw-hut.glb': 25000,
-  'marsh-demon.glb': 40000, 'lake-lurker.glb': 40000, 'cathedral.glb': 50000, 'cup-gnome.glb': 30000,
+  'rail-bridge.glb': 6000, 'sky-galleon.glb': 14000, 'marsh-demon.glb': 40000, 'lake-lurker.glb': 40000, 'cathedral.glb': 50000, 'cup-gnome.glb': 30000,
 };
 /** Seen big and close: heroes, bosses, landmarks. Everything else gets 512 px textures. */
-const KEEP_1024 = new Set(['mossy-cliff.glb', 'straw-hut.glb', 'dokkaebi.glb', 'straw-hat-traveller.glb', 'candle-gate.glb', 'drowned-church.glb', 'spire-castle.glb', 'archway-shade.glb', 'brazier-hermit.glb', 'vale-knight.glb', 'knight.glb', 'archer.glb', 'wizard.glb', 'cathedral.glb', 'castle.glb', 'giant-head.glb', 'wizard-tower.glb',
+const KEEP_1024 = new Set(['goggle-wizard.glb', 'sky-galleon.glb', 'mossy-cliff.glb', 'straw-hut.glb', 'dokkaebi.glb', 'straw-hat-traveller.glb', 'candle-gate.glb', 'drowned-church.glb', 'spire-castle.glb', 'archway-shade.glb', 'brazier-hermit.glb', 'vale-knight.glb', 'knight.glb', 'archer.glb', 'wizard.glb', 'cathedral.glb', 'castle.glb', 'giant-head.glb', 'wizard-tower.glb',
   'yeti.glb', 'rock-troll.glb', 'antlered-warden.glb', 'horned-shade.glb', 'lake-lurker.glb', 'marsh-demon.glb', 'hollow-king.glb',
   'frog-king.glb', 'spider-chapel.glb', 'log-giant.glb', 'demon-church.glb', 'tree-house.glb', 'world-tree.glb', 'galaxy-hall.glb', 'cup-gnome.glb', 'rift-king.glb', 'gnome-brother.glb', 'treehouse-interior.glb', 'galaxy-wizard.glb', 'cyclops.glb', 'blood-eye.glb', 'moon-laugh.glb', 'moon-grin.glb', 'floating-island.glb',
   // Round 6 (@returndark): the rigged characters and the big landmarks.
