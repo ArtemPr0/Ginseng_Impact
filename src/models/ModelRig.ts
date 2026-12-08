@@ -458,12 +458,8 @@ export class ModelRig {
   private lookup(key: ClipKey | string): AnimationAction | null {
     const def = MODELS[this.id];
     // A clip entry may list alternatives ("slam|attack|punch"); the first alternative with a match wins.
-    const wanted = (def.clips?.[key as ClipKey] ?? key).toLowerCase().split('|');
-    for (const w of wanted) {
-      for (const [name, action] of this.actions) if (name === w) return action;
-      for (const [name, action] of this.actions) if (name.includes(w)) return action;
-    }
-    return null;
+    const name = matchClip(def.clips?.[key as ClipKey] ?? key, [...this.actions.keys()]);
+    return name === null ? null : this.actions.get(name) ?? null;
   }
 
   /**
@@ -737,4 +733,16 @@ export class ModelRig {
   get object(): Object3D {
     return this.root;
   }
+}
+
+/**
+ * Which clip a registry entry picks: alternatives ("slam|attack|punch") tried in order, each first by exact
+ * name, then by substring (case-insensitive). `names` are the clip names as the rig keys them.
+ */
+export function matchClip(pattern: string, names: string[]): string | null {
+  for (const w of pattern.toLowerCase().split('|')) {
+    for (const n of names) if (n.toLowerCase() === w) return n;
+    for (const n of names) if (n.toLowerCase().includes(w)) return n;
+  }
+  return null;
 }

@@ -12,7 +12,7 @@ glb ("All added", "One file") → `node scripts/model-tools.mjs optimize <downlo
 Models should face +X; set `yaw` in the registry if a file faces another way. Clip names match by substring
 with alternatives (`"slam|attack|punch"`).
 
-217 registered, 217 present, 0 files to generate (0 ids).
+222 registered, 222 present, 0 files to generate (0 ids).
 
 | id | file | height (m) | what | status |
 |---|---|---|---|---|
@@ -177,6 +177,11 @@ with alternatives (`"slam|attack|punch"`).
 | `world-tree` | world-tree.glb | 22 | giant tree veined with glowing blue light (Ddn0A49tnW7) | present |
 | `rune-grave` | rune-grave.glb | 1.6 | pointed gothic headstone (Ddn0A49tnW7, shot-011654) | present |
 | `grave-cross` | grave-cross.glb | 1.8 | celtic cross gravestone (shot-011654) | present |
+| `mossy-cliff` | mossy-cliff.glb | 14 | tall mossy grey-blue rock cliff face, green moss on its ledges (Df-HyTeOhox) | present |
+| `straw-hut` | straw-hut.glb | 4.5 | small round hut with a thick straw roof on a rock ledge by a waterfall (Df-HyTeOhox) | present |
+| `iron-fence` | iron-fence.glb | 1.2 | black wrought-iron railing panel with spear-tipped bars, 2.6 m long (Df_JH2FhK_G) | present |
+| `straw-hat-traveller` | straw-hat-traveller.glb | 1.75 | traveller in a long white robe with red trim and a red sash, a pale conical straw hat, resting by a waterfall (Df-HyTeOhox) | present |
+| `dokkaebi` | dokkaebi.glb | 1.9 | Korean vampire in a wide-brimmed black gat and a long white robe with a pale long sword (Df_JH2FhK_G) | present |
 | `robed-priest` | robed-priest.glb | 1.9 | robed figure raising its arms to the world tree (Ddn0A49tnW7) | present |
 | `spire-city` | spire-city.glb | 90 | city of spires and aqueduct bridges beyond the cliffs (DdwXCyeSsXn) | present |
 | `crystalsentry` | mail-knight.glb | 1.95 | crystal sentry: knight in faceted blue chain mail and a gold chain with a crystal spear (DeaqHWJBBPw) | present |

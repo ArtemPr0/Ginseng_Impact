@@ -298,9 +298,13 @@ export const MODELS: Record<string, ModelDef> = {
   // The Glyph Gorge (round 9: Df-HyTeOhox, Df_JH2FhK_G, DgDis3ozpku), drawn in text by the renderer.
   'mossy-cliff': stat('mossy-cliff.glb', 14, 'tall mossy grey-blue rock cliff face, green moss on its ledges (Df-HyTeOhox)'),
   'straw-hut': stat('straw-hut.glb', 4.5, 'small round hut with a thick straw roof on a rock ledge by a waterfall (Df-HyTeOhox)'),
-  'iron-fence': stat('iron-fence.glb', 1.6, 'black wrought-iron railing panel with spear-tipped bars, 2.6 m long (Df_JH2FhK_G)'),
-  'straw-hat-traveller': { file: 'straw-hat-traveller.glb', height: 1.75, label: 'traveller in a wide straw hat and a red-trimmed robe resting by a waterfall (Df-HyTeOhox)', clips: NPC_CLIPS('idle') },
-  dokkaebi: { file: 'dokkaebi.glb', height: 1.9, label: 'Korean vampire in a wide-brimmed black gat and a long white robe with a pale long sword (Df_JH2FhK_G)', clips: BOSS_CLIPS },
+  'iron-fence': stat('iron-fence.glb', 1.6, 'black wrought-iron railing panel with spear-tipped bars, 3.5 m long (Df_JH2FhK_G)'),
+  'straw-hat-traveller': { file: 'straw-hat-traveller.glb', height: 1.75, label: 'traveller in a long white robe with red trim and a red sash, a pale conical straw hat, resting by a waterfall (Df-HyTeOhox)', clips: NPC_CLIPS('idle') },
+  dokkaebi: {
+    file: 'dokkaebi.glb', height: 1.9, label: 'Korean vampire in a wide-brimmed black gat and a long white robe with a pale long sword (Df_JH2FhK_G)',
+    // (His sword presets: the plain swing is the slash, the sweep the two-handed Sword Judgment, his cry the sword shout.)
+    clips: { ...BOSS_CLIPS, idle: 'combat_stance|idle', attack: 'right_hand_sword_slash|slash', heavy: 'sword_judgment|slash', roar: 'sword_shout|shout', cast: 'charged_spell|cast' },
+  },
   'robed-priest': { file: 'robed-priest.glb', height: 1.9, label: 'robed figure raising its arms to the world tree (Ddn0A49tnW7)', clips: NPC_CLIPS('idle') },
   'spire-city': stat('spire-city.glb', 90, 'city of spires and aqueduct bridges beyond the cliffs (DdwXCyeSsXn)'),
   crystalsentry: { file: 'mail-knight.glb', height: 1.95, faceForward: 0.3, label: 'crystal sentry: knight in faceted blue chain mail and a gold chain with a crystal spear (DeaqHWJBBPw)', held: { model: 'staff', tint: 0x9fd4ff, glow: 0.35, grip: SPEAR_GRIP }, clips: BOSS_CLIPS },

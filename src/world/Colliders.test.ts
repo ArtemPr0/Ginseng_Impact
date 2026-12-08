@@ -168,3 +168,15 @@ describe('a blow straight up through a deck (review 2026-11-22)', () => {
     expect(w.clearLine(0, 1.2, 0, 0.3, 2.1, 0)).toBe(true);
   });
 });
+
+describe('HeightWorld — what stands in the way', () => {
+  it('a realm floor is not in the way of feet on it; a wall or a railing taller than a step is', () => {
+    const w = new HeightWorld(flat);
+    // (A realm's floor: one wide box whose top is the ground.)
+    w.add({ kind: 'box', x: 0, z: 0, hw: 60, hd: 80, top: 0 }, { kind: 'box', x: 10, z: 0, hw: 0.1, hd: 2, top: 1.25 });
+    expect(w.blocked(3, 3, 0.3)).toBe(false);
+    expect(w.blocked(10, 0, 0.3)).toBe(true);
+    // Without a height every footprint counts, the floor too (the old meaning).
+    expect(w.blocked(3, 3)).toBe(true);
+  });
+});

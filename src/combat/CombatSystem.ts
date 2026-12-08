@@ -2488,7 +2488,8 @@ export class CombatSystem {
         // times through it, an afterimage where it left, a warned cut where it lands. Each landing keeps its place
         // round the hero as they move; one that has become a wall or a drop is skipped.
         const w = this.d.world as Partial<HeightWorld> & WorldQuery;
-        const shut = (x: number, z: number) => !!w.blocked?.(x, z) || Math.abs(this.d.world.heightAt(x, z, e.pos.y + 2) - e.pos.y) > 2
+        // (Shut by anything rising past a step above its feet: a wall, a railing; the realm's floor is not.)
+        const shut = (x: number, z: number) => !!w.blocked?.(x, z, e.pos.y + 0.3) || Math.abs(this.d.world.heightAt(x, z, e.pos.y + 2) - e.pos.y) > 2
           || (e.def.leash !== undefined && Math.hypot(x - e.spawn.x, z - e.spawn.z) > e.def.leash);
         const castAt = { x: t.x, z: t.z };
         const spots = matrixDashes(castAt, e.pos, shut);
@@ -2511,6 +2512,8 @@ export class CombatSystem {
             e.yaw = Math.atan2(now.z - p.z, now.x - p.x);
             this.fx.flash(_v.set(p.x, e.pos.y + 1.2, p.z), ghost, 3);
             this.d.audio.dodge();
+            // (The cut is a sword swing timed to land with the strike, not the cast held through the dance.)
+            e.strikeNow(MATRIX.swing, 0.25);
             this.strikeLater(0.25, 'disc', 4, WARN_COLOR.blow, new Vector3(p.x, e.pos.y, p.z), () => {
               if (!e.alive) return false;
               this.strike(e, 0.6, (x, z) => inCone(e.pos, e.yaw, { x, z }, 4, SWEEP_HALF));
@@ -2531,7 +2534,8 @@ export class CombatSystem {
         // (A flyer only needs open air: its own height is not the ground's.)
         // (Nor past its leash, which would only walk it straight back. Refused, it throws instead of doing nothing.)
         const home = e.def.leash !== undefined && Math.hypot(bx - e.spawn.x, bz - e.spawn.z) > e.def.leash;
-        if (home || w.blocked?.(bx, bz) || (!e.def.flying && Math.abs(this.d.world.heightAt(bx, bz, e.pos.y + 2) - (e.pos.y - e.def.hover)) > 3)) {
+        // (Only what rises past a step above its feet counts as a wall: a realm's floor is a footprint too.)
+        if (home || w.blocked?.(bx, bz, e.pos.y - e.def.hover + 0.3) || (!e.def.flying && Math.abs(this.d.world.heightAt(bx, bz, e.pos.y + 2) - (e.pos.y - e.def.hover)) > 3)) {
           for (const sp of [-0.14, 0, 0.14]) this.enemyBolt(e, sp, 18, 0.8);
           this.d.audio.cast();
           break;

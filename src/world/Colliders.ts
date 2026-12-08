@@ -375,10 +375,11 @@ export class HeightWorld implements WorldQuery {
     return h;
   }
 
-  blocked(x: number, z: number): boolean {
+  /** Whether a footprint covers (x, z); with `above`, only one whose top rises past that height (a realm's floor is not). */
+  blocked(x: number, z: number, above = -Infinity): boolean {
     const list = this.grid.get(HeightWorld.key(Math.floor(x / HeightWorld.CELL), Math.floor(z / HeightWorld.CELL)));
-    if (list) for (const f of list) if (footprintContains(f, x, z)) return true;
-    for (const f of this.moving) if (footprintContains(f, x, z)) return true;
+    if (list) for (const f of list) if (f.top > above && footprintContains(f, x, z)) return true;
+    for (const f of this.moving) if (f.top > above && footprintContains(f, x, z)) return true;
     return false;
   }
 }
