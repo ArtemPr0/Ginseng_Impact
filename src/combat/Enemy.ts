@@ -216,6 +216,8 @@ export class Enemy {
   onStomp?: (x: number, y: number, z: number) => void;
   /** The boss attack chosen for the current windup. */
   currentAttack: BossAttack | null = null;
+  /** A swing asked for by a scripted move (a Matrix dash landing), played on the next clip update. */
+  private wantSwing: { key: string; seconds: number } | null = null;
   /** The octopus's arms (EnemyDef.tentacles), moved in the shader from what it is doing. */
   octo: { slamAt(x: number, y: number, z: number, delay: number): void; spinFor(s: number): void; squirt(): void; drive(dt: number, s: ArmsDrive): void } | null = null;
   /** Whom it holds (world; Big Gerald's seize), for its arms to keep hold of; null when nobody. */
@@ -1538,6 +1540,9 @@ export class Enemy {
    * the hit is dealt; the gait follows the real ground speed (walk or run, played faster or slower so the feet stay
    * planted, backwards when retreating); standing still shows the stance, never a walk in place.
    */
+  /** Plays the `key` clip now, its blow landing in `seconds` (a move the combat system scripts itself). */
+  strikeNow(key: string, seconds: number): void { this.wantSwing = { key, seconds }; }
+
   private driveClips(m: ModelRig, st: EnemyState, entered: boolean): void {
     if (entered && st === 'dead') {
       if (this.def.collapse && !this.yeet) { this.startHeap(m); return; }
@@ -1552,6 +1557,10 @@ export class Enemy {
     // Gloating over a fallen hero: a little dance, when it is not swinging or on the move (models/Emotes.ts).
     if (this.tauntT > 0 && st !== 'windup' && st !== 'attack' && this.groundSpeed < 0.6 && m.play('dance')) return;
     if (this.rising > 0) { if (m.playing !== 'stand' && !m.play('stand', true, 1, STAND_UP)) m.play('idle'); return; }
+    if (this.wantSwing) {
+      const w = this.wantSwing; this.wantSwing = null;
+      if (m.playStrike(w.key, w.seconds)) { this.oneShot = 'attack'; return; }
+    }
     if (entered && st === 'windup') {
       const windup = this.brain.p.windup;
       for (const key of attackClips(this.currentAttack?.kind)) if (m.playStrike(key, windup)) { this.oneShot = 'attack'; return; }

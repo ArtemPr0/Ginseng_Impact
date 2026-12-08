@@ -298,7 +298,7 @@ export const MODELS: Record<string, ModelDef> = {
   // The Glyph Gorge (round 9: Df-HyTeOhox, Df_JH2FhK_G, DgDis3ozpku), drawn in text by the renderer.
   'mossy-cliff': stat('mossy-cliff.glb', 14, 'tall mossy grey-blue rock cliff face, green moss on its ledges (Df-HyTeOhox)'),
   'straw-hut': stat('straw-hut.glb', 4.5, 'small round hut with a thick straw roof on a rock ledge by a waterfall (Df-HyTeOhox)'),
-  'iron-fence': stat('iron-fence.glb', 1.2, 'black wrought-iron railing panel with spear-tipped bars, 2.6 m long (Df_JH2FhK_G)'),
+  'iron-fence': stat('iron-fence.glb', 1.6, 'black wrought-iron railing panel with spear-tipped bars, 3.5 m long (Df_JH2FhK_G)'),
   'straw-hat-traveller': { file: 'straw-hat-traveller.glb', height: 1.75, label: 'traveller in a long white robe with red trim and a red sash, a pale conical straw hat, resting by a waterfall (Df-HyTeOhox)', clips: NPC_CLIPS('idle') },
   dokkaebi: {
     file: 'dokkaebi.glb', height: 1.9, label: 'Korean vampire in a wide-brimmed black gat and a long white robe with a pale long sword (Df_JH2FhK_G)',

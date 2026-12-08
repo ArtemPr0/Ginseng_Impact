@@ -9,6 +9,8 @@ export const MATRIX = {
   step: 0.6,
   /** How long the hero sees in green text (it outlasts the dance). */
   vision: 2.6,
+  /** The clip each landing plays, timed to its cut (the dokkaebi's right-hand sword slash). */
+  swing: 'attack',
 } as const;
 
 /** Three landings round `target`: a side, the other side, then behind (away from `from`). Blocked spots are skipped. */

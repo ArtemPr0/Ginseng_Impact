@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MODELS } from './models';
 import { matchClip } from '../models/ModelRig';
 import { attackClips } from '../combat/Enemy';
+import { MATRIX } from '../combat/MatrixDash';
 
 /** The clips in public/models/dokkaebi.glb (Meshy presets, round 9 Df_JH2FhK_G). */
 const DOKKAEBI = ['Running', 'Walking', 'Charged_Spell_Cast', 'Combat_Stance', 'Hit_Reaction', 'Right_Hand_Sword_Slash', 'Sword_Judgment', 'Sword_Shout', 'dying_backwards'];
@@ -21,6 +22,10 @@ describe('the Glyph Gorge bodies play their own clips', () => {
     expect(resolve('dokkaebi', DOKKAEBI, ['roar'])).toBe('Sword_Shout');
     expect(resolve('dokkaebi', DOKKAEBI, ['hit'])).toBe('Hit_Reaction');
     expect(resolve('dokkaebi', DOKKAEBI, ['death'])).toBe('dying_backwards');
+  });
+
+  it('each Matrix dash lands with a sword cut, not the held cast', () => {
+    expect(resolve('dokkaebi', DOKKAEBI, [MATRIX.swing])).toBe('Right_Hand_Sword_Slash');
   });
 
   it('the traveller idles', () => {

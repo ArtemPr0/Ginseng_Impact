@@ -26,9 +26,13 @@ export const ASCII_GATE = { x: 0, z: -92 } as const;
 export const ASCII_ARRIVAL = { x: ASCII.x, z: ASCII.z + 14 } as const;
 
 const C = ASCII;
-/** The falls' lip, the pool under it, the ledge with the hut. */
-export const ASCII_FALLS = { x: C.x, z: C.z - 60, top: 15 } as const;
-export const ASCII_POOL = { x: C.x, z: C.z - 50, r: 8 } as const;
+/** The mossy cliff model's proportions (mossy-cliff.glb: width and depth as fractions of its height). */
+export const CLIFF = { height: 14, width: 0.68, depth: 0.505 } as const;
+/** The head wall: four cliffs across the gorge's end, their faces on this line. */
+const HEAD_Z = C.z - 72, HEAD_SCALE = 1.1;
+/** The falls' lip (on the head wall's face), the pool under it, the ledge with the hut. */
+export const ASCII_FALLS = { x: C.x, z: HEAD_Z + (CLIFF.depth * CLIFF.height * HEAD_SCALE) / 2, top: 15 } as const;
+export const ASCII_POOL = { x: C.x, z: C.z - 59, r: 9 } as const;
 export const ASCII_LEDGE = { x: C.x - 13, z: C.z - 47 } as const;
 /** The traveller's stone, on the bank just south-east of the pool (outside its water). */
 export const ASCII_REST = { x: C.x + 9, z: C.z - 41, top: 0.15 } as const;
@@ -37,6 +41,25 @@ export const ASCII_CHURCH = { x: C.x, z: C.z + 58 } as const;
 
 /** Rotation that turns a model's front (local +z) toward world direction `yaw` (cos, sin). */
 const face = (yaw: number) => Math.PI / 2 - yaw;
+
+/** The church railing: rail top as a fraction of the panel's height, panel length per height, the step between panels. */
+export const FENCE = { top: 0.78, aspect: 2.21, step: 3.5 } as const;
+
+/**
+ * The gorge's walls: cliffs down both sides (facing across, `across`) and four across its head, every cliff
+ * overlapping the next so no slit shows the field behind. `rnd` jitters size and turn.
+ */
+export function asciiCliffs(rnd: () => number): Array<{ x: number; z: number; scale: number; yaw: number; across: boolean }> {
+  const out: Array<{ x: number; z: number; scale: number; yaw: number; across: boolean }> = [];
+  for (let z = C.z - 66; z <= C.z - 6; z += 8.5) {
+    for (const side of [-1, 1]) {
+      const scale = 1 + rnd() * 0.2;
+      out.push({ x: C.x + side * (21 + Math.sin(z) * 1.5), z, scale, yaw: face(side < 0 ? 0 : Math.PI) + (rnd() - 0.5) * 0.2, across: true });
+    }
+  }
+  for (const x of [-15, -5, 5, 15]) out.push({ x: C.x + x, z: HEAD_Z, scale: HEAD_SCALE, yaw: face(Math.PI / 2), across: false });
+  return out;
+}
 
 /** The gorge's river from the pool to the street (world x, y, z), wandering a little. */
 export function asciiRiver(): Array<[number, number, number]> {
@@ -63,20 +86,14 @@ export function buildAscii(api: RealmApi): PortalLink[] {
   api.place({ object: new Group(), footprints: [{ kind: 'box', x: C.x, z: C.z, hw: 60, hd: 80, top: y }] });
 
   // ===== The gorge: mossy cliffs either side and across its head, the falls pouring off the head wall =====
-  for (let z = C.z - 66; z <= C.z - 6; z += 11) {
-    for (const side of [-1, 1]) {
-      const x = C.x + side * (21 + Math.sin(z) * 1.5);
-      api.place(modelLandmark('mossy-cliff', x, z, y, { yaw: face(side < 0 ? 0 : Math.PI) + (api.rnd() - 0.5) * 0.3, scale: 0.9 + api.rnd() * 0.25 }));
-    }
-  }
-  for (let x = -16; x <= 16; x += 11) api.place(modelLandmark('mossy-cliff', C.x + x, C.z - 72, y, { yaw: face(Math.PI / 2), scale: 1.1 }));
+  for (const c of asciiCliffs(api.rnd)) api.place(modelLandmark('mossy-cliff', c.x, c.z, y, { yaw: c.yaw, scale: c.scale }));
   const F = ASCII_FALLS;
   api.place(cascade({ x: F.x, z: F.z, top: y + F.top, height: F.top, width: 7, yaw: 0, curve: 2.4, foot: true }));
   api.place(poolWater(ASCII_POOL.x, ASCII_POOL.z, ASCII_POOL.r, y + 0.06));
   api.place(waterRibbon(asciiRiver(), 2.6, [0x0a2030, 0x3a8cb0, 0xe0f4ff], 2.2));
 
   // Mossy boulders along the banks (Df-HyTeOhox's foreground glyph-boulders).
-  const rocks: Array<[number, number, number]> = [[-6, -40, 1.4], [7, -38, 1.1], [-9, -30, 1.7], [9, -24, 1.3], [-7, -16, 1.0], [10, -10, 1.6], [-12, -4, 1.2], [6, -54, 0.9], [-5, -57, 1.0]];
+  const rocks: Array<[number, number, number]> = [[-6, -40, 1.4], [7, -38, 1.1], [-9, -30, 1.7], [9, -24, 1.3], [-7, -16, 1.0], [10, -10, 1.6], [-12, -4, 1.2], [11, -62, 0.9], [-11, -63, 1.0]];
   for (const [dx, dz, s] of rocks) api.place(modelLandmark('floating-rock', C.x + dx, C.z + dz, y - 0.3 * s, { scale: s, yaw: api.rnd() * 6 }));
 
   // ===== The rest spot: a straw hut on the bank by the falls, a fire, the traveller on his stone =====
@@ -92,7 +109,7 @@ export function buildAscii(api: RealmApi): PortalLink[] {
   // ===== The church street (Df_JH2FhK_G): an iron railing either side of the path, lamps, a teal tree, a dark pond =====
   const ch = ASCII_CHURCH;
   api.place(modelLandmark('drowned-church', ch.x, ch.z, y, { yaw: face(-Math.PI / 2) }));
-  for (let z = C.z + 22; z <= ch.z - 12; z += 2.6) {
+  for (let z = C.z + 22; z <= ch.z - 12; z += FENCE.step) {
     for (const side of [-1, 1]) api.place(modelLandmark('iron-fence', C.x + side * 4.2, z, y, { yaw: face(side < 0 ? 0 : Math.PI) }));
   }
   const lamps: Placement[] = [];
