@@ -15,6 +15,8 @@ import { SnapBuffer, INTERP_DELAY } from './Interp';
 import { GEAR, POSE, type PoseMsg } from './Protocol';
 import { FungusWalk } from '../player/MushroomRise';
 import { FungusWall } from '../render/FungusWall';
+import { IceSurf } from '../player/IceSurf';
+import { IceRibbon } from '../render/IceRibbon';
 import { CROWN } from '../world/Crown';
 import { fitCrown } from '../render/CrownFit';
 
@@ -65,6 +67,8 @@ export class RemotePlayer {
   /** Their fungus walk, grown here from their poses (drawn only: it blocks nothing on this screen). */
   private fungus: FungusWalk | null = null;
   private wall: FungusWall | null = null;
+  private ice: IceSurf | null = null;
+  private ribbon: IceRibbon | null = null;
   /** Croak's sack on their back and the crown on their head, as they wear them (GEAR bits). */
   private sack: Object3D | null = null;
   private crown: Object3D | null = null;
@@ -213,6 +217,18 @@ export class RemotePlayer {
       const f = this.fungus;
       this.wall.update(f.slices, (sl) => f.scale(sl));
     }
+    // Their ice surf: the ribbon laid under where they ride.
+    const surfing = (gr & GEAR.SURF) !== 0;
+    if (surfing && !this.ice) {
+      this.ice = new IceSurf();
+      this.ribbon = new IceRibbon();
+      this.h.scene.add(this.ribbon.mesh);
+    }
+    if (this.ice && this.ribbon) {
+      const ice = this.ice;
+      ice.trace(dt, s, surfing);
+      this.ribbon.update(ice.segs, (g) => ice.scale(g));
+    }
     // Croak's sack, swaying on their back (Adventures hangs it the same way on this hero).
     const bagged = (gr & GEAR.SACK) !== 0;
     if (bagged && !this.sack) this.sack = this.h.gearModel('sack');
@@ -259,6 +275,9 @@ export class RemotePlayer {
     this.wall?.clear();
     this.wall?.group.removeFromParent();
     this.fungus?.clear();
+    this.ice?.clear();
+    this.ribbon?.mesh.removeFromParent();
+    this.ribbon?.mesh.geometry.dispose();
     this.sack?.removeFromParent();
     this.crown?.removeFromParent();
     this.beam.geometry.dispose();

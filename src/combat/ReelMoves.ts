@@ -6,6 +6,9 @@
  * bends water and ice (v2: an ice ramp, a water shield, a burst of ice shards, a water whip, wave surfing, an ice
  * wall, thrown ice discs). Each move is a few short tasks run every step (they end themselves); what they draw is the
  * spell system's own (spikes, explosions, ground fire, ice shards) and bent water (WaterFx).
+ *
+ * The third page (Alt+1-7, round 9) is the second set of Flowbound reels: Sir Aldric's standing stones and rubble
+ * wave (DfzobEFAvlx), Wren's whirlwind and wind dash (DfqmKWQt6sl) and his ice surf (DfwNbybgw7w, player/IceSurf).
  */
 import { Vector3, type Object3D } from 'three';
 import type { SpellHost } from './SpellCast';
@@ -25,6 +28,8 @@ export interface ReelKit {
   quake(at: Vector3, r: number, shake: number): void;
   spikes(): SpikeField;
   ice(): SpikeField;
+  /** Standing stones (the ruin column, grey). */
+  stones(): SpikeField;
   water: WaterFx;
   explosions: Explosions;
   fires: GroundFires;
@@ -44,6 +49,13 @@ const UP = new Vector3(0, 1, 0);
 const EARTH_WALL_S = 6, SHIELD_S = 6, ICE_WALL_S = 8, RAMP_S = 8;
 /** Water Whip's reach (m): its aim preview's lane is as long. */
 export const WHIP_REACH = 14;
+/** Standing Stones (DfzobEFAvlx 21-33 s): how many tall stones ring him, how far out, how tall, how long they stand. */
+export const STONES = { count: 10, radius: 4.2, height: 3.6, life: 8 } as const;
+/** Rubble Wave: how far it can run (m) and how fast (m/s). */
+export const RUBBLE = { reach: 16, speed: 15 } as const;
+/** Wren's Wind Dash: how far (m) in how long (s); the Whirlwind's spin (s) and how far round him it turns shots. */
+export const WIND = { dash: 11, dashTime: 0.35, spin: 2.5, deflect: 3 } as const;
+const WIND_WHITE = 0xe8f6ff;
 
 type Task = (dt: number) => boolean;
 
@@ -379,7 +391,7 @@ export class ReelMoves {
       }
       // Wren ---------------------------------------------------------------------------------------------------------
       case 'ice-ramp': {
-        // An ice path rises from her feet ahead of her, up to three metres over ten: walk up it, jump off it.
+        // An ice path rises from his feet ahead of him, up to three metres over ten: walk up it, jump off it.
         const tag = `ramp${this.tags++}`;
         const removers: Array<() => void> = [];
         for (let i = 0; i < 8; i++) {
@@ -397,7 +409,7 @@ export class ReelMoves {
         break;
       }
       case 'water-shield': {
-        // A curved wall of water rises before her: it stops what runs at her and pushes it off.
+        // A curved wall of water rises before him: it stops what runs at him and pushes it off.
         const pts: Vector3[] = [];
         for (let i = -2; i <= 2; i++) {
           const o = i * 1.1, bow = (1 - (i * i) / 4) * 0.7;
@@ -430,7 +442,7 @@ export class ReelMoves {
         break;
       }
       case 'water-whip': {
-        // A whip of water lashes out along her aim, catches the first one on it and drags it to her.
+        // A whip of water lashes out along his aim, catches the first one on it and drags it to him.
         // (As far as its preview lane reaches: Aim's 'water-whip' lane, WHIP_REACH.)
         const found = k.lineTarget(me, aim);
         const e = found && Math.hypot(found.pos.x - me.x, found.pos.z - me.z) <= WHIP_REACH ? found : null;
@@ -452,7 +464,7 @@ export class ReelMoves {
         break;
       }
       case 'wave-surf': {
-        // She rides a wave twelve metres forward: it knocks what it meets aside.
+        // He rides a wave twelve metres forward: it knocks what it meets aside.
         c.dashDir = { x: way.x, z: way.z };
         c.dashLeft = 0.6;
         c.dashSpeedNow = 12 / 0.6;
@@ -495,6 +507,164 @@ export class ReelMoves {
           });
         }
         h.audio.spell('whoosh');
+        break;
+      }
+      // Page 3 (round 9: the second set of Flowbound reels) -----------------------------------------------------------
+      case 'standing-stones': {
+        // (DfzobEFAvlx 21-33 s) He drives his fist down and a ring of tall grey stones erupts round him, a cage: what
+        // stood where they burst up is thrown clear; nothing walks through it until the stones sink again.
+        const once = new Set<Enemy>();
+        const R = STONES.radius;
+        for (let i = 0; i < STONES.count; i++) {
+          const a = (i / STONES.count) * Math.PI * 2;
+          const p = this.ground(new Vector3(me.x + Math.cos(a) * R, me.y, me.z + Math.sin(a) * R));
+          k.stones().raise(p, { height: STONES.height + Math.random() * 0.5, width: 1.3 + Math.random() * 0.2, delay: i * 0.02, life: STONES.life,
+            lean: { x: Math.cos(a) * 0.05, z: Math.sin(a) * 0.05 }, yaw: -a });
+          // Low rubble heaped between them: the ring is closed.
+          const b = a + Math.PI / STONES.count;
+          k.spikes().raise(this.ground(new Vector3(me.x + Math.cos(b) * R, me.y, me.z + Math.sin(b) * R)), { height: 1.3 + Math.random() * 0.4, width: 0.9, delay: i * 0.02 + 0.05, life: STONES.life,
+            lean: { x: Math.cos(b) * 0.15, z: Math.sin(b) * 0.15 } });
+          h.fx.dust(p, 0.9);
+        }
+        // The cage's colliders: the stones, and posts between them so no body slips through.
+        const removers: Array<() => void> = [];
+        if (h.solid) {
+          for (let i = 0; i < STONES.count * 3; i++) {
+            const a = (i / (STONES.count * 3)) * Math.PI * 2;
+            const p = this.ground(new Vector3(me.x + Math.cos(a) * R, me.y, me.z + Math.sin(a) * R));
+            removers.push(h.solid(p.x, p.z, i % 3 === 0 ? 0.62 : 0.5, p.y + (i % 3 === 0 ? STONES.height : 1.5)));
+          }
+        }
+        let t = 0;
+        this.tasks.push((dt) => { if ((t += dt) < STONES.life) return false; for (const f of removers) f(); return true; });
+        // Caught on the ring as it bursts: struck and thrown out, clear of the stones.
+        for (const e of h.enemies.slice()) {
+          if (!e.alive || once.has(e)) continue;
+          const dx = e.pos.x - me.x, dz = e.pos.z - me.z, d = Math.hypot(dx, dz);
+          if (Math.abs(d - R) > 1.2) continue;
+          once.add(e);
+          h.hit(e, s.mult, 6, 0.1, new Vector3(e.pos.x, e.pos.y + 0.8, e.pos.z));
+          if (!e.alive) continue;
+          const ux = d > 1e-3 ? dx / d : 1, uz = d > 1e-3 ? dz / d : 0;
+          e.shove(ux * (R + 1.6 - d), uz * (R + 1.6 - d));
+          if (this.canToss(e)) e.leap(0.7, 2);
+        }
+        h.fx.shock(me, s.color, R * 1.3, 0.6);
+        h.smash(me.x, me.y + 0.5, me.z, 1.2, 'skill');
+        h.shake(0.7);
+        h.audio.spell('rumble');
+        break;
+      }
+      case 'rubble-wave': {
+        // (DfzobEFAvlx 7-14 s) A wave of rubble rolls out along the ground to the crosshair, sweeping what it meets on
+        // ahead of it, and bursts at its end in a heap of flying stone.
+        const once = new Set<Enemy>();
+        const len = Math.max(6, Math.min(RUBBLE.reach, way.d || RUBBLE.reach));
+        const end = this.ground(new Vector3(me.x + way.x * len, me.y, me.z + way.z * len));
+        this.run(me, way, len, RUBBLE.speed, 0.6, (at, d) => {
+          // The crest: a short row of rocks across the front that heave up and sink as it passes.
+          for (const o of [-0.9, 0, 0.9]) {
+            k.spikes().raise(new Vector3(at.x + side.x * o, at.y, at.z + side.z * o), { height: 0.7 + Math.random() * 0.5 + (o === 0 ? 0.3 : 0), width: 0.7 + Math.random() * 0.3, delay: 0, life: 0.45,
+              lean: { x: way.x * 0.35 + (Math.random() - 0.5) * 0.3, z: way.z * 0.35 + (Math.random() - 0.5) * 0.3 } });
+          }
+          this.hitAt(at, s.radius, s.mult, 1, once);
+          // What it has caught rides the crest on toward its end.
+          for (const e of once) {
+            if (!e.alive || e.def.boss) continue;
+            const ahead = (e.pos.x - me.x) * way.x + (e.pos.z - me.z) * way.z;
+            if (ahead > d - 1 && ahead < d + 2.5 && ahead < len) e.shove(way.x * 0.6, way.z * 0.6);
+          }
+          h.fx.dust(at, 0.7);
+          h.dig(at.x, at.z, 0.6, 0.08);
+          if (d + 0.6 > len) {
+            // Its end: the rubble bursts.
+            k.quake(end, 3.4, 0.6);
+            for (const e of k.blast(end, 3.4, s.mult * 1.4, 9, 0.12)) if (e.alive && this.canToss(e)) e.leap(0.7, 2.4);
+            for (let i = 0; i < 8; i++) {
+              const a = (i / 8) * Math.PI * 2;
+              k.spikes().raise(this.ground(new Vector3(end.x + Math.cos(a) * 1.2, end.y, end.z + Math.sin(a) * 1.2)), { height: 1.4 + Math.random() * 0.8, width: 0.8, delay: 0, life: 1.4,
+                lean: { x: Math.cos(a) * 0.5, z: Math.sin(a) * 0.5 } });
+            }
+            h.smash(end.x, end.y + 0.5, end.z, 2.4, 'skill');
+            h.smoke?.(end, 2.4, DUST, 3);
+            h.shake(0.6);
+          }
+        });
+        h.shake(0.3);
+        h.audio.spell('rumble');
+        break;
+      }
+      case 'whirlwind': {
+        // (DfqmKWQt6sl 36 s) He spins inside a whirlwind of white wind: nothing touches him while it turns, shots
+        // flying at him are thrown back, and those on him are blown off.
+        h.ward?.(WIND.spin + 0.1);
+        let t = 0, tick = 0, wisp = 0;
+        const struck = new Map<Enemy, number>();
+        this.tasks.push((dt) => {
+          t += dt;
+          const at = _v.set(c.pos.x, c.pos.y + 1, c.pos.z);
+          h.deflect?.(at, WIND.deflect);
+          c.yaw += dt * 14;
+          if ((tick -= dt) <= 0) {
+            tick = 0.25;
+            for (const e of h.enemies.slice()) {
+              if (!e.alive) continue;
+              const dx = e.pos.x - c.pos.x, dz = e.pos.z - c.pos.z, d = Math.hypot(dx, dz);
+              if (d > s.radius + 0.4) continue;
+              if (t - (struck.get(e) ?? -1) >= 0.5) { struck.set(e, t); h.hit(e, s.mult, 2, 0.03, new Vector3(e.pos.x, e.pos.y + 0.8, e.pos.z)); }
+              if (e.alive && !e.def.boss && d > 1e-3) e.shove((dx / d) * 1.1, (dz / d) * 1.1);
+            }
+          }
+          if ((wisp -= dt) <= 0) {
+            // Three strands of wind coiling up round him, each turned a little on from the last.
+            wisp = 0.1;
+            for (let j = 0; j < 3; j++) {
+              const pts: Vector3[] = [];
+              for (let i = 0; i <= 8; i++) {
+                const a = t * 9 + j * 2.1 + i * 0.55, r = 0.9 + i * 0.09;
+                pts.push(new Vector3(c.pos.x + Math.cos(a) * r, c.pos.y + 0.1 + i * 0.3, c.pos.z + Math.sin(a) * r));
+              }
+              k.water.ribbon(pts, { width: 0.22, life: 0.32, color: WIND_WHITE });
+            }
+            h.fx.dust(_v.set(c.pos.x, c.pos.y, c.pos.z), 0.4);
+          }
+          return t >= WIND.spin;
+        });
+        h.audio.spell('whoosh');
+        break;
+      }
+      case 'wind-dash': {
+        // (DfqmKWQt6sl) A dash on the wind toward the crosshair: untouchable while it carries him, cutting through
+        // what it passes, white swirls left in the air behind.
+        c.dashDir = { x: way.x, z: way.z };
+        c.dashLeft = WIND.dashTime;
+        c.dashSpeedNow = WIND.dash / WIND.dashTime;
+        c.dashPlant = true;
+        h.ward?.(WIND.dashTime + 0.15);
+        const once = new Set<Enemy>();
+        this.run(me, way, WIND.dash, WIND.dash / WIND.dashTime, 0.6, (at) => {
+          for (const e of this.hitAt(at, s.radius, s.mult, 3, once)) {
+            const sx = (e.pos.x - at.x) * side.x + (e.pos.z - at.z) * side.z >= 0 ? 1 : -1;
+            if (e.alive) e.shove(side.x * sx * 1.5, side.z * sx * 1.5);
+          }
+        });
+        for (const j of [-1, 1]) {
+          const pts: Vector3[] = [];
+          for (let i = 0; i <= 10; i++) {
+            const d = (i / 10) * WIND.dash, a = i * 1.1 + (j > 0 ? Math.PI : 0);
+            pts.push(new Vector3(me.x + way.x * d + side.x * Math.cos(a) * 0.6, me.y + 1 + Math.sin(a) * 0.6, me.z + way.z * d + side.z * Math.cos(a) * 0.6));
+          }
+          k.water.ribbon(pts, { width: 0.3, life: 0.7, grow: 0.4, color: WIND_WHITE });
+        }
+        h.fx.dust(me, 0.8);
+        h.audio.spell('whoosh');
+        break;
+      }
+      case 'ice-surf': {
+        // (DfwNbybgw7w) A ribbon of ice grows under his feet and he rides it (player/IceSurf: the game drives it).
+        h.surf?.();
+        h.fx.sparks(me, UP, 18, s.color, 4, 1);
+        h.audio.spell('frost');
         break;
       }
     }

@@ -192,6 +192,12 @@ describe('Rock Armor halves what the hero takes while it lasts', () => {
     expect(armorShare(0)).toBe(1);
     expect(armorShare(3)).toBe(0.5);
   });
+  it("Wren's whirlwind and wind dash: armorShare is nothing while warded (round 9, DfqmKWQt6sl)", async () => {
+    const { armorShare } = await import('./CombatSystem');
+    expect(armorShare(0, 1)).toBe(0);
+    expect(armorShare(3, 0.2)).toBe(0);
+    expect(armorShare(3, 0)).toBe(0.5);
+  });
 });
 
 describe('ice raised before its model loaded shows once it has (review: an invisible ice wall with a solid collider)', () => {
