@@ -65,6 +65,12 @@ export interface SpellHost {
   pulse?(strength: number): void;
   /** Rock Armor: the hero takes half damage for `seconds`. */
   armor?(seconds: number): void;
+  /** Wren's whirlwind and wind dash: nothing touches him for `seconds`. */
+  ward?(seconds: number): void;
+  /** The whirlwind turns enemy shots within `r` of `at` back (Deflect.turnBack); returns how many. */
+  deflect?(at: Vector3, r: number): number;
+  /** Ice Surf: the game starts his ride on the ice (player/IceSurf). */
+  surf?(): void;
   announce(text: string): void;
   /** A short line under the crosshair ("No target"). */
   tip?(text: string): void;
@@ -200,6 +206,7 @@ export class SpellCast {
   private fissure: { from: Vector3; end: Vector3; dir: { x: number; z: number }; len: number; d: number; next: number; hit: Set<Enemy> } | null = null;
   private spikeField: SpikeField | null = null;
   private iceField: SpikeField | null = null;
+  private stoneField: SpikeField | null = null;
   private readonly water = new WaterFx();
   /** The second page's moves (Shift+1-7). */
   readonly reel: ReelMoves;
@@ -234,6 +241,7 @@ export class SpellCast {
       quake: (at, r, shake) => this.quake(at, r, shake),
       spikes: () => this.spikes,
       ice: () => this.ice,
+      stones: () => this.stones,
       water: this.water,
       explosions: this.explosions,
       fires: this.fires,
@@ -420,6 +428,7 @@ export class SpellCast {
     // (Through the getters: a field drawing nothing picks up its model once it has loaded.)
     if (this.spikeField) this.spikes.update(dt);
     if (this.iceField) this.ice.update(dt);
+    if (this.stoneField) this.stones.update(dt);
     this.water.update(dt);
     if (this.charge) this.charging(dt);
     for (let i = this.holes.length - 1; i >= 0; i--) if (this.hole(this.holes[i], dt)) this.holes.splice(i, 1);
@@ -495,6 +504,23 @@ export class SpellCast {
    * up out of cracked ground across his line of sight, from the middle out, tall and leaning every which way, a lower
    * row before and behind it. They stand as long as the wall and sink when it goes.
    */
+  /**
+   * Standing stones (Sir Aldric's ring, DfzobEFAvlx 21-33 s: tall grey stones, flat-faced, broken-topped): the ruin
+   * column, weathered grey. Built once it has loaded, the stones raised before then kept.
+   */
+  get stones(): SpikeField {
+    if (!this.stoneField || !this.stoneField.mesh) {
+      const src = this.h.model?.('ruin-column') ?? null;
+      if (!this.stoneField || src) {
+        const old = this.stoneField;
+        this.stoneField = new SpikeField(src, (m) => { m.color.set(0xb4b2ae); m.roughness = 0.95; m.metalness = 0; });
+        if (old) this.stoneField.adopt(old);
+        if (this.stoneField.mesh) this.h.scene.add(this.stoneField.mesh);
+      }
+    }
+    return this.stoneField!;
+  }
+
   /** Ice crystals (Wren's ramp and wall): the reel's ice crystal, else the purple crystal turned to ice. */
   get ice(): SpikeField {
     // (As the spikes: the stand-in until the reel's own ice has loaded, then that, the crystals kept.)
@@ -1010,7 +1036,8 @@ export class SpellCast {
     this.holes.length = 0;
     this.tornados.length = 0;
     for (const w of this.whirls) { const k = WHIRLS.indexOf(w); if (k >= 0) WHIRLS.splice(k, 1); }
-    this.whirls.length = 0;
+    this.whirls.length = 0;    // (Its standing stones, walls and ramps come down with it: their own clocks stop running here.)
+    this.reel.release();
   }
 
   /** Returns true when the black hole is done. */

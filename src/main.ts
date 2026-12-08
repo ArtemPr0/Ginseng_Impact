@@ -33,7 +33,7 @@ import { DIALOGUE } from './data/dialogue';
 import type { DialogueNode } from './game/Dialogue';
 import { Rig } from './characters/Rig';
 import { ROSTER } from './characters/roster';
-import { CombatSystem } from './combat/CombatSystem';
+import { CombatSystem, poseGuard } from './combat/CombatSystem';
 import { CleaveSystem, CLEAVE_COOLDOWN } from './combat/CleaveSystem';
 import { Game } from './core/Game';
 import { Input, isTyping } from './core/Input';
@@ -44,6 +44,8 @@ import { riverAt, WORLD } from './world/Terrain';
 import { ITEMS, leftForFriends } from './items/Items';
 import { CONTROLLER, createControllerState, downedInput, haltController, startDash, stepController, type ControllerInput } from './player/CharacterController';
 import { FUNGUS, FungusWalk } from './player/MushroomRise';
+import { IceSurf, SURF } from './player/IceSurf';
+import { IceRibbon } from './render/IceRibbon';
 import { FungusWall } from './render/FungusWall';
 import { Party } from './player/Party';
 import { ThirdPersonCamera } from './player/ThirdPersonCamera';
@@ -192,6 +194,7 @@ spellModel('spiky-rock');
 spellModel('ice-crystal');
 spellModel('purple-crystal');
 spellModel('boulder');
+spellModel('ruin-column');
 // (The Warden's whips and Big Gerald's arms, skinned in code: render/TentacleArm.ts.)
 spellModel('whip-branch');
 spellModel('gerald-tentacle');
@@ -211,7 +214,7 @@ spellModel('giant-mushroom');
 function growShrooms(dt: number): void {
   const p = controller.pos;
   const wren = party.active.id === 'archer';
-  const can = wren && input.locked && (!combat.busy || (shootsOnTheMove('archer', fungus.walking) && !combat.isDown)) && (controller.mode === 'ground' || controller.mode === 'air');
+  const can = wren && input.locked && !iceSurf.riding && (!combat.busy || (shootsOnTheMove('archer', fungus.walking) && !combat.isDown)) && (controller.mode === 'ground' || controller.mode === 'air');
   // (The ground under the wall: the terrain, not the wall itself.)
   fungus.update(dt, {
     up: can && input.isDown('Space'),
@@ -221,6 +224,33 @@ function growShrooms(dt: number): void {
   const src = spellModel('giant-mushroom');
   if (src) fungusWall.setModel(src);
   fungusWall.update(fungus.slices, (s) => fungus.scale(s));
+}
+/** Wren's Ice Surf (Alt+3; DfwNbybgw7w): the ribbon's pieces and their colliders, the ice drawn. */
+const iceSurf = new IceSurf();
+iceSurf.onAdd = (f) => world.add(f);
+iceSurf.onRemove = (f) => world.remove(f);
+const iceRibbon = new IceRibbon();
+scene.add(iceRibbon.mesh);
+/** Carries Wren along his ice (before the step): the stick steers it, Space climbs, C dives, X lets go. */
+function rideIce(dt: number): void {
+  const p = controller.pos;
+  const free = input.locked && !combat.isDown && !combat.held && !adventures.riding && !CARRIAGE.aboard;
+  iceSurf.update(dt, {
+    up: free && input.isDown('Space'),
+    down: free && input.isDown('KeyC'),
+    letGo: iceSurf.riding && (party.active.id !== 'archer' || combat.isDown || !!combat.held || !!adventures.riding || CARRIAGE.aboard || (input.locked && input.justPressed('KeyX'))),
+    steer: free ? tpc.moveToWorld(input.moveAxis()) : null,
+    // (Capped under a bridge deck or an arch as well as a room's ceiling: the ice never climbs through either.)
+  }, p, (x, z) => world.groundUnder(x, z, p.y), (x, z) => Math.min(world.roofAt(x, z), world.ceilingAt(x, z, p.y + 0.1)));
+  iceRibbon.update(iceSurf.segs, (s) => iceSurf.scale(s));
+}
+/** On the ice he rides at its height (after the step). */
+function standOnIce(): void {
+  if (!iceSurf.riding) return;
+  const p = controller.pos, v = controller.vel;
+  p.y = iceSurf.level;
+  if (v.y < 0) v.y = 0;
+  controller.mode = 'ground';
 }
 /** On the walk she stands on the top it grows to (after the step). */
 function standOnShrooms(): void {
@@ -504,6 +534,8 @@ const combat = new CombatSystem({
   smoke: (at, r, color, life) => billow.cloud(at, r, color, { life, puffs: Math.round(8 + r * 5), rise: 1.6 + r * 0.4, spread: 0.6 + r * 0.25, size: 0.5 + r * 0.3 }),
   sprout: (ids) => area.sprout(ids),
   model: (id) => spellModel(id),
+  // (Not on the mushroom walk: one ride at a time.)
+  surf: () => { if (party.active.id === 'archer' && !fungus.walking) iceSurf.start(controller.pos, controller.yaw, (x, z) => world.groundUnder(x, z, controller.pos.y)); },
   solid: (x, z, r, top) => {
     const f = { kind: 'cyl' as const, x, z, r, top };
     world.add(f);
@@ -550,6 +582,7 @@ function teleport(x: number, y: number, z: number, yaw: number, name?: string): 
   hud.curtain();
   safeStand.set(x, y, z);
   adventures.riding = null;
+  iceSurf.stop();
   controller.pos = { x, y: y + 0.05, z };
   controller.vel = { x: 0, y: 0, z: 0 };
   controller.mode = 'ground';
@@ -1274,9 +1307,9 @@ mp = new Multiplayer({
   arenaOn: (on) => { if (on) for (const n of area.npcs) n.standAside(); },
   leaveArena: () => { const w = worldSpot(hereSpot(), lastOutside, spawnSpot()); teleport(w.x, w.y, w.z, w.yaw); },
   gear: () =>
-    (fungus.walking ? GEAR.FUNGUS : 0) | (adventures.quests.stage('croak') === 'bagged' ? GEAR.SACK : 0)
+    (fungus.walking ? GEAR.FUNGUS : 0) | (iceSurf.riding ? GEAR.SURF : 0) | (adventures.quests.stage('croak') === 'bagged' ? GEAR.SACK : 0)
     | (crownWorn() ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.riding ? GEAR.RIDE : 0) | (CARRIAGE.driving ? GEAR.CART : 0)
-    | (combat.burstGuard ? GEAR.GUARD : 0),
+    | (poseGuard(combat.burstGuard, combat.wardLeft) ? GEAR.GUARD : 0),
   gearModel: (kind) => {
     if (kind === 'fungus') return spellModel('giant-mushroom');
     const id = kind === 'sack' ? 'croak-bag' : 'giant-crown';
@@ -1367,7 +1400,7 @@ function step(dt: number): void {
       }
       if (live) for (let k = 1; k <= 7; k++) {
         // (Shift+1-7: the second page, the reel moves.)
-        if (input.justPressed(`Digit${k}`)) spellBar.select(party.active.id, barKey(`Digit${k}`, input.isDown('ShiftLeft') || input.isDown('ShiftRight'))!);
+        if (input.justPressed(`Digit${k}`)) spellBar.select(party.active.id, barKey(`Digit${k}`, input.isDown('ShiftLeft') || input.isDown('ShiftRight'), input.isDown('AltLeft') || input.isDown('AltRight'))!);
       }
       if (live && input.justPressed('KeyV') && !combat.carry.hand) {
         if (!cleave.begin() && !cleave.active) hud.announce(`Cleave is ready in ${Math.ceil(cleave.cooldown.fraction * CLEAVE_COOLDOWN)} s`, { seconds: 1.2 });
@@ -1418,7 +1451,9 @@ function step(dt: number): void {
       const chargeK = chargeMove(party.active.id, combat.charging > 0, fungus.walking);
       // (Wren on her mushroom walk keeps going while she shoots.)
       const onTheMove = shootsOnTheMove(party.active.id, fungus.walking) && !combat.isDown;
-      const move = live && (!combat.busy || onTheMove) && chargeK > 0 ? tpc.moveToWorld(input.moveAxis()) : { x: 0, z: 0 };
+      rideIce(dt);
+      // (On the ice he is carried along it whatever the keys say: the stick steers the ribbon, rideIce.)
+      const move = iceSurf.riding ? { x: iceSurf.dirX, z: iceSurf.dirZ } : live && (!combat.busy || onTheMove) && chargeK > 0 ? tpc.moveToWorld(input.moveAxis()) : { x: 0, z: 0 };
       const space = live && input.justPressed('Space');
       adventures.update(dt);
       worldState.setShards(inventory.shards);
@@ -1433,7 +1468,9 @@ function step(dt: number): void {
       // (Not after an error: the world may be half-updated, and a save would keep it broken.)
       if (resumed && !game.faulted) save.tick(dt, snapshot);
       if (live) { const z = placeZone(), d = placeDistrict(z); audio.score.zone(z, d); ambience.zone(d === 'frost' ? 'frost' : z, dt); }
-      controller.speedScale = (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK * (fungus.walking ? FUNGUS.run : 1);
+      // (A dash cast on the ice keeps its own speed: scaled by the surf's it would carry him three times as far.)
+      controller.speedScale = iceSurf.riding ? (combat.webbed > 0 ? 0 : controller.dashLeft > 0 ? 1 : SURF.speed / CONTROLLER.walkSpeed)
+        : (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK * (fungus.walking ? FUNGUS.run : 1);
       // Co-op: a friend's driving moves this carriage; both on the reins at once, the lower slot drives.
       CARRIAGE.share(mp?.cartDriver() ?? null, mp?.slot ?? 0, dt);
       if (adventures.riding) { if (space) adventures.leaveBoat(); }
@@ -1452,22 +1489,24 @@ function step(dt: number): void {
       else if (combat.held) { /* the combat system carries the hero */ }
       else {
       growShrooms(dt);
+      // (On the fungus walk or the ice, Space, C and X steer it instead.)
+      const steering = fungus.walking || iceSurf.riding;
       const held: ControllerInput = {
         move,
-        sprint: input.isDown('ShiftLeft') || input.isDown('ShiftRight'),
-        // (On the fungus walk Space, C and X steer the wall instead.)
-        jump: space && !combat.busy && !fungus.walking,
-        jumpHeld: input.isDown('Space') && !fungus.walking,
+        sprint: !iceSurf.riding && (input.isDown('ShiftLeft') || input.isDown('ShiftRight')),
+        jump: space && !combat.busy && !steering,
+        jumpHeld: input.isDown('Space') && !steering,
         // Space again in the air takes off; hold Space to climb, C to dive, X to let go (Ctrl+W would close the tab).
-        fly: space && !fungus.walking,
-        ascend: input.isDown('Space') && !fungus.walking,
-        descend: input.isDown('KeyC') && !fungus.walking,
+        fly: space && !steering,
+        ascend: input.isDown('Space') && !steering,
+        descend: input.isDown('KeyC') && !steering,
         stopFly: live && input.justPressed('KeyX'),
         hold: combat.busy || combat.charging > 0,
       };
       // Downed (0 HP, waiting for a revive): no keys move the body; gravity takes it to the ground (2026-11-21).
       stepController(controller, combat.isDown ? downedInput(held) : held, world, dt);
       standOnShrooms();
+      standOnIce();
       }
       // Bodies on foot stand their ground (CombatSystem.blockHero), after the step so no frame shows the hero inside one.
       if (!adventures.riding && !CARRIAGE.aboard) combat.blockHero();
@@ -1822,7 +1861,7 @@ declare global {
       /** The realms (id, centre, radius): the audits measure only what stands in the zone the hero is in. */
       realms: typeof REALMS;
       /** Headless play checks: the game's own move (portals, doors and the dream use it), the carriage, the world state, the story. */
-      teleport: typeof teleport; carriage: typeof CARRIAGE; heroCrown: () => Object3D | null; worldState: WorldState; story: Story; memories: Memories; flashbacks: Flashbacks; memoryStage: MemoryStage; winMemory: typeof winMemory; cleave: CleaveSystem;
+      teleport: typeof teleport; carriage: typeof CARRIAGE; heroCrown: () => Object3D | null; worldState: WorldState; story: Story; memories: Memories; flashbacks: Flashbacks; memoryStage: MemoryStage; winMemory: typeof winMemory; cleave: CleaveSystem; iceSurf: IceSurf;
       /** Multiplayer: the lobby, the session, the loopback bots (?mpbots=N&mode=). */
       mp: Multiplayer;
       /** The model loader, for the headless character lineup (scripts/perf/anim/lineup.mjs). */
@@ -1830,7 +1869,7 @@ declare global {
     };
   }
 }
-window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, memories, flashbacks, memoryStage, winMemory, cleave, mp: mp! };
+window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, memories, flashbacks, memoryStage, winMemory, cleave, iceSurf, mp: mp! };
 
 /** Where the crosshair meets the ground, at most AIM_RANGE metres off (`far`: it was clamped to that edge). */
 function spellAim(range = AIM_RANGE): { at: Vector3; far: boolean } {

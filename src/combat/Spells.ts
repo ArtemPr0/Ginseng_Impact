@@ -13,7 +13,9 @@ export type SpellId =
   // Page 2 (Shift+1-7, playtest 2026-11-17: the Flowbound reels' moves).
   | 'stone-ring' | 'spike-row' | 'boulder' | 'pillars' | 'earth-wall' | 'dust-kick' | 'rock-armor'
   | 'fire-jets' | 'fire-wave' | 'fire-ring' | 'fire-column' | 'fire-dash' | 'flame-body' | 'fire-fist'
-  | 'ice-ramp' | 'water-shield' | 'ice-shards' | 'water-whip' | 'wave-surf' | 'ice-wall' | 'ice-discs';
+  | 'ice-ramp' | 'water-shield' | 'ice-shards' | 'water-whip' | 'wave-surf' | 'ice-wall' | 'ice-discs'
+  // Page 3 (Alt+1-7, round 9: the new Flowbound reels, earth DfzobEFAvlx, air DfqmKWQt6sl, ice DfwNbybgw7w).
+  | 'standing-stones' | 'rubble-wave' | 'whirlwind' | 'wind-dash' | 'ice-surf';
 
 export interface SpellDef {
   id: SpellId;
@@ -114,6 +116,29 @@ for (const hero of Object.keys(SECOND)) SPELLS[hero].push(...SECOND[hero]);
 
 /** The second page's spells by hero, in bar order (Shift+1-7). */
 export const PAGE2: Record<string, SpellId[]> = Object.fromEntries(Object.entries(SECOND).map(([h, list]) => [h, list.map((s) => s.id)]));
+
+const STONE = 0xa8a49c, WIND = 0xe8f6ff;
+/**
+ * The third page (Alt+1-7; round 9, the second set of Flowbound reels): Sir Aldric's earth user (DfzobEFAvlx) raises a
+ * ring of standing stones round himself and sends a wave of rubble along the ground; Wren is the leaf in the wind
+ * (DfqmKWQt6sl: a whirlwind round his body that turns shots back, a dash on the wind) and surfs his own ice
+ * (DfwNbybgw7w).
+ */
+const THIRD: Record<string, SpellDef[]> = {
+  knight: [
+    sp('standing-stones', 'Standing Stones', 14, STONE, 1.8, 4.2, false, '<path d="M3 21 H21"/><path d="M4 21 V9 L6 7 L8 9 V21"/><path d="M10 21 V5 L12 3 L14 5 V21"/><path d="M16 21 V9 L18 7 L20 9 V21"/>'),
+    sp('rubble-wave', 'Rubble Wave', 8, EARTH, 1.6, 1.8, true, '<path d="M2 20 H22"/><path d="M2 20 Q5 17 7 19 Q9 15 12 18 Q15 12 18 16"/><circle cx="20" cy="9" r="1.6"/><circle cx="17" cy="6" r="1.2"/><circle cx="21" cy="4" r="1"/>'),
+  ],
+  archer: [
+    sp('whirlwind', 'Whirlwind', 12, WIND, 0.6, 2.6, false, '<path d="M4 6 Q12 2 20 6 Q12 10 4 6"/><path d="M6 11 Q12 8 18 11 Q12 14 6 11"/><path d="M8 16 Q12 14 16 16 Q12 18 8 16"/><path d="M12 19 V22"/>'),
+    sp('wind-dash', 'Wind Dash', 5, WIND, 1.2, 1.6, true, '<path d="M2 8 H12 Q16 8 16 5"/><path d="M2 13 H18 Q22 13 22 16"/><path d="M2 18 H10"/><path d="M15 15 L18 18 L15 21"/>'),
+    sp('ice-surf', 'Ice Surf', 12, ICE, 0, 0, false, '<path d="M2 18 Q8 20 13 14 Q17 9 22 10"/><path d="M2 21 Q9 22 14 17 Q18 13 22 13"/><circle cx="12" cy="7" r="2"/><path d="M12 9 L11 13 M9 11 H15"/>'),
+  ],
+};
+for (const hero of Object.keys(THIRD)) SPELLS[hero].push(...THIRD[hero]);
+
+/** The third page's spells by hero, in bar order (Alt+1-7). */
+export const PAGE3: Record<string, SpellId[]> = Object.fromEntries(Object.entries(THIRD).map(([h, list]) => [h, list.map((s) => s.id)]));
 
 /** Every hero's spell cooldowns; they run on while the hero is benched. */
 export class SpellBook {

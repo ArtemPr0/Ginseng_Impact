@@ -71,6 +71,7 @@ import { CarrySystem, type CarryHost } from './CarrySystem';
 import { SpellBook, SPELLS } from './Spells';
 import { spellPress } from './SpellBar';
 import { SpellCast } from './SpellCast';
+import { turnBack } from './Deflect';
 import type { BlowKind } from '../world/Breakables';
 import { CONTROLLER, fallDown, rolling, startLeap, startLunge } from '../player/CharacterController';
 
@@ -291,6 +292,8 @@ export interface CombatDeps {
   sprout?: (ids: string[]) => { object: Group; scale: number } | null;
   /** A solid trunk while a grown tree stands; returns its remover. */
   solid?: (x: number, z: number, r: number, top: number) => () => void;
+  /** Wren's Ice Surf: start his ride on the ice (main.ts drives player/IceSurf). */
+  surf?: () => void;
 }
 
 /** Orlan's smoke: a cloud that lingers where he blew it, the puffs that make it, and his attack when he blew it. */
@@ -595,6 +598,8 @@ export class CombatSystem {
   spellsCast = 0;
   /** Seconds of Rock Armor left (half damage). */
   armorLeft = 0;
+  /** Wren's whirlwind or wind dash: seconds nothing touches him. */
+  wardLeft = 0;
   /** Wren's arrows left in the bodies they hit (StuckArrows). */
   readonly stuck = new StuckArrows();
   private readonly bonesOf = new Map<number, Object3D[]>();
@@ -688,6 +693,11 @@ export class CombatSystem {
       debris: () => [self.gore.sim, ...(d.debris?.() ?? [])],
       bloodMoon: (seconds) => { self.bloodMoon = seconds; },
       armor: (seconds) => { self.armorLeft = Math.max(self.armorLeft, seconds); },
+      ward: (seconds) => { const w = wardOn({ iframes: self.iframes, wardLeft: self.wardLeft }, seconds); self.iframes = w.iframes; self.wardLeft = w.wardLeft; },
+      // (A guest's enemy shots are the host's, drawn here: turned here to be seen turning, and by the host's replay of
+      // this cast for real.)
+      deflect: (at, r) => turnBack(self.projectiles, at, r),
+      surf: () => d.surf?.(),
       announce: (text) => d.hud.announce(text),
       tip: (text) => d.hud.announce(text, { seconds: 1.2 }),
       heal: (at, r, share) => this.groveHeal(at, r, share),
@@ -901,6 +911,12 @@ export class CombatSystem {
 
   /** A burst's opening, when nothing lands on its caster (sent in the pose: the host judges PvP blows by it). */
   get burstGuard(): boolean { return !!this.burstCast && this.iframes > 0; }
+
+  /** The ward ends with its hero's turn: a switch or a fall takes it, and the spin, away. */
+  private endWard(): void {
+    if (this.wardLeft > 0) { this.iframes = 0; this.wardLeft = 0; }
+    this.caster.reel.endSelf();
+  }
   /** Keeps the hero out of harm for `seconds` (a flashback playing over a world that runs on: v15 in a session). */
   shelter(seconds: number): void { this.iframes = Math.max(this.iframes, seconds); this.sheltered = Math.max(this.sheltered, seconds); }
   /** Seconds the hero is still sheltered (no hit lands, no giant grabs). */
@@ -974,6 +990,7 @@ export class CombatSystem {
   }
 
   onSwitch(): void {
+    this.endWard();
     this.casting = null;
     this.heavy = null;
     this.heavyCharge = 0;
@@ -1095,6 +1112,7 @@ export class CombatSystem {
     this.iframes = Math.max(0, this.iframes - dt);
     this.sheltered = Math.max(0, this.sheltered - dt);
     this.armorLeft = Math.max(0, this.armorLeft - dt);
+    this.wardLeft = Math.max(0, this.wardLeft - dt);
     this.dodgeCd = Math.max(0, this.dodgeCd - dt);
     this.frenzyLeft = Math.max(0, this.frenzyLeft - dt);
     // What the body is shown: the hit and the dodge age out; a fallen hero lies there, then the party moves on. The
@@ -4131,7 +4149,9 @@ export class CombatSystem {
 
   private damagePlayer(atk: number, _element: Element | null, by = 'hazard'): void {
     if (this.iframes > 0 || this.downed) return;
-    atk *= this.plus * armorShare(this.armorLeft);
+    atk *= this.plus * armorShare(this.armorLeft, this.wardLeft);
+    // (Inside the whirlwind, or on the wind: untouched.)
+    if (atk <= 0) return;
     const me = this.active;
     const dmg = computeDamage({ atk, multiplier: 1, defense: PLAYER_DEF });
     const hp = Math.max(0, this.hp.get(me.id)! - dmg);
@@ -4157,6 +4177,7 @@ export class CombatSystem {
     this.netHeld = this.net?.down() ?? false;
     // (Alone with a hired soldier standing: you lie there a while for them to come and get you up.)
     this.downed = { t: 0, hold: downHold(!this.netHeld, this.d.medic?.() ?? false) };
+    this.endWard();
     this.casting = null;
     this.heavy = null;
     this.heavyCharge = 0;
@@ -4617,6 +4638,8 @@ export class CombatSystem {
       heal: (at, r, share) => self.groveHeal(at, r, share),
       // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
+      // (Their whirlwind throws back the host's mobs' real shots here: on their screen it turns only the drawn ones.)
+      deflect: this.net?.role === 'host' ? (at, r) => turnBack(self.projectiles.filter((p) => !p.ghost), at, r) : undefined,
     });
   }
 
@@ -4679,7 +4702,18 @@ function webDisc(r: number, opacity: number): Group {
  * showed nothing new): only for Blood Moon itself or a burst being cast.
  */
 /** Rock Armor: the share of a blow the hero takes while it lasts. */
-export function armorShare(armorLeft: number): number { return armorLeft > 0 ? 0.5 : 1; }
+export function armorShare(armorLeft: number, wardLeft = 0): number { return wardLeft > 0 ? 0 : armorLeft > 0 ? 0.5 : 1; }
+
+/**
+ * Wren's ward (whirlwind, wind dash) for `seconds`: it shelters him as a dodge does (iframes), so no web, poison, daze,
+ * ensnare or shove gets in either, not just the damage.
+ */
+export function wardOn(s: { iframes: number; wardLeft: number }, seconds: number): { iframes: number; wardLeft: number } {
+  return { iframes: Math.max(s.iframes, seconds), wardLeft: Math.max(s.wardLeft, seconds) };
+}
+
+/** The pose's guard bit (the host judges duel blows by it): a burst's opening, or the ward. */
+export function poseGuard(burstGuard: boolean, wardLeft: number): boolean { return burstGuard || wardLeft > 0; }
 
 export function bloodSky(_anyAggro: boolean, bursting: boolean, bloodMoon: number, friendsMoon = 0): boolean {
   return bursting || bloodMoon > 0 || friendsMoon > 0;

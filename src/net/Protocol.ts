@@ -31,7 +31,7 @@ export const POSE = { DOWN: 1, SHIELD: 2, BOUNTY: 4, SPECTATE: 8, DEAD: 16 } as 
  *  growing under her, Croak in the sack, the crown worn, sitting in a ride (beside a friend on the cart, the boat),
  *  driving the cart (every screen's carriage goes where their seat on its bench says). */
 /** (GUARD: a burst's opening frames, when no blow lands on its caster: the host judges PvP blows by it.) */
-export const GEAR = { FUNGUS: 1, SACK: 2, CROWN: 4, RIDE: 8, CART: 16, GUARD: 32 } as const;
+export const GEAR = { FUNGUS: 1, SACK: 2, CROWN: 4, RIDE: 8, CART: 16, GUARD: 32, SURF: 64 } as const;
 
 /**
  * A hero as its owner sees it, 20 times a second: where, how it moves, what its body is doing (the Rig's pose

@@ -14,9 +14,9 @@ describe('BAR (the user calls of 2026-11-16: keys 1-7 pick, right click casts)',
       expect(BAR[hero][1].action).toEqual({ kind: 'burst' });
       for (let i = 2; i < 7; i++) expect(BAR[hero][i].action).toEqual({ kind: 'spell', slot: i - 2 });
       // Page 2 (Shift+1-7): the reel moves, slots 7-13.
-      expect(BAR[hero]).toHaveLength(14);
+      expect(BAR[hero]).toHaveLength(2 + SPELLS[hero].length);
       for (let k = 0; k < 7; k++) expect(BAR[hero][7 + k].action).toEqual({ kind: 'spell', slot: 5 + k });
-      expect(SPELLS[hero]).toHaveLength(12);
+      expect(SPELLS[hero].length).toBeGreaterThanOrEqual(12);
     }
   });
   it('only telekinesis is held; every slot has an icon and a colour', () => {
@@ -41,6 +41,12 @@ describe('keys', () => {
     expect(barPage(3)).toBe(0);
     expect(barPage(9)).toBe(1);
   });
+  it('Alt+1-7 pick the third page (slots 14-20: the new Flowbound reels)', () => {
+    expect(['Digit1', 'Digit7'].map((c) => barKey(c, false, true))).toEqual([14, 20]);
+    expect(barPage(16)).toBe(2);
+    expect(BAR.archer[16].name).toBe('Ice Surf');
+    expect(BAR.knight[14].name).toBe('Standing Stones');
+  });
   it('F1-F3 switch hero', () => {
     expect(['F1', 'F2', 'F3'].map(heroKey)).toEqual([0, 1, 2]);
     expect(heroKey('F4')).toBeNull();
@@ -60,8 +66,10 @@ describe('SpellBar', () => {
   });
   it('ignores slots off the bar', () => {
     const b = new SpellBar();
-    b.select('archer', 14);
+    b.select('archer', 21);
+    b.select('wizard', 14);
     expect(b.selected('archer')).toBe(2);
+    expect(b.selected('wizard')).toBe(2);
   });
 });
 
