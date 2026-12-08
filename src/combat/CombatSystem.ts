@@ -693,8 +693,10 @@ export class CombatSystem {
       debris: () => [self.gore.sim, ...(d.debris?.() ?? [])],
       bloodMoon: (seconds) => { self.bloodMoon = seconds; },
       armor: (seconds) => { self.armorLeft = Math.max(self.armorLeft, seconds); },
-      ward: (seconds) => { self.wardLeft = Math.max(self.wardLeft, seconds); },
-      deflect: (at, r) => turnBack(self.projectiles.filter((p) => !p.ghost), at, r),
+      ward: (seconds) => { const w = wardOn({ iframes: self.iframes, wardLeft: self.wardLeft }, seconds); self.iframes = w.iframes; self.wardLeft = w.wardLeft; },
+      // (A guest's enemy shots are the host's, drawn here: turned here to be seen turning, and by the host's replay of
+      // this cast for real.)
+      deflect: (at, r) => turnBack(self.projectiles, at, r),
       surf: () => d.surf?.(),
       announce: (text) => d.hud.announce(text),
       tip: (text) => d.hud.announce(text, { seconds: 1.2 }),
@@ -909,6 +911,12 @@ export class CombatSystem {
 
   /** A burst's opening, when nothing lands on its caster (sent in the pose: the host judges PvP blows by it). */
   get burstGuard(): boolean { return !!this.burstCast && this.iframes > 0; }
+
+  /** The ward ends with its hero's turn: a switch or a fall takes it, and the spin, away. */
+  private endWard(): void {
+    if (this.wardLeft > 0) { this.iframes = 0; this.wardLeft = 0; }
+    this.caster.reel.endSelf();
+  }
   /** Keeps the hero out of harm for `seconds` (a flashback playing over a world that runs on: v15 in a session). */
   shelter(seconds: number): void { this.iframes = Math.max(this.iframes, seconds); this.sheltered = Math.max(this.sheltered, seconds); }
   /** Seconds the hero is still sheltered (no hit lands, no giant grabs). */
@@ -982,6 +990,7 @@ export class CombatSystem {
   }
 
   onSwitch(): void {
+    this.endWard();
     this.casting = null;
     this.heavy = null;
     this.heavyCharge = 0;
@@ -4168,6 +4177,7 @@ export class CombatSystem {
     this.netHeld = this.net?.down() ?? false;
     // (Alone with a hired soldier standing: you lie there a while for them to come and get you up.)
     this.downed = { t: 0, hold: downHold(!this.netHeld, this.d.medic?.() ?? false) };
+    this.endWard();
     this.casting = null;
     this.heavy = null;
     this.heavyCharge = 0;
@@ -4628,6 +4638,8 @@ export class CombatSystem {
       heal: (at, r, share) => self.groveHeal(at, r, share),
       // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
+      // (Their whirlwind throws back the host's mobs' real shots here: on their screen it turns only the drawn ones.)
+      deflect: this.net?.role === 'host' ? (at, r) => turnBack(self.projectiles.filter((p) => !p.ghost), at, r) : undefined,
     });
   }
 
@@ -4691,6 +4703,17 @@ function webDisc(r: number, opacity: number): Group {
  */
 /** Rock Armor: the share of a blow the hero takes while it lasts. */
 export function armorShare(armorLeft: number, wardLeft = 0): number { return wardLeft > 0 ? 0 : armorLeft > 0 ? 0.5 : 1; }
+
+/**
+ * Wren's ward (whirlwind, wind dash) for `seconds`: it shelters him as a dodge does (iframes), so no web, poison, daze,
+ * ensnare or shove gets in either, not just the damage.
+ */
+export function wardOn(s: { iframes: number; wardLeft: number }, seconds: number): { iframes: number; wardLeft: number } {
+  return { iframes: Math.max(s.iframes, seconds), wardLeft: Math.max(s.wardLeft, seconds) };
+}
+
+/** The pose's guard bit (the host judges duel blows by it): a burst's opening, or the ward. */
+export function poseGuard(burstGuard: boolean, wardLeft: number): boolean { return burstGuard || wardLeft > 0; }
 
 export function bloodSky(_anyAggro: boolean, bursting: boolean, bloodMoon: number, friendsMoon = 0): boolean {
   return bursting || bloodMoon > 0 || friendsMoon > 0;

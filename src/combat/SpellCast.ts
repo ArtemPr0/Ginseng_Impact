@@ -1036,7 +1036,8 @@ export class SpellCast {
     this.holes.length = 0;
     this.tornados.length = 0;
     for (const w of this.whirls) { const k = WHIRLS.indexOf(w); if (k >= 0) WHIRLS.splice(k, 1); }
-    this.whirls.length = 0;
+    this.whirls.length = 0;    // (Its standing stones, walls and ramps come down with it: their own clocks stop running here.)
+    this.reel.release();
   }
 
   /** Returns true when the black hole is done. */

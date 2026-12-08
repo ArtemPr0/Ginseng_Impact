@@ -60,10 +60,15 @@ const WIND_WHITE = 0xe8f6ff;
 type Task = (dt: number) => boolean;
 
 const _v = new Vector3();
+const _w = new Vector3();
 
 export class ReelMoves {
   private readonly tasks: Task[] = [];
   private tags = 0;
+  /** Colliders standing until their task takes them down (run at once by release). */
+  private readonly standing = new Set<() => void>();
+  /** Tasks that act on the caster's own body (the whirlwind's spin): they end with that hero's turn (endSelf). */
+  private readonly own = new Set<Task>();
 
   constructor(private readonly h: SpellHost, private readonly k: ReelKit) {}
 
@@ -71,7 +76,29 @@ export class ReelMoves {
   get running(): number { return this.tasks.length; }
 
   update(dt: number): void {
-    for (let i = this.tasks.length - 1; i >= 0; i--) if (this.tasks[i](dt)) this.tasks.splice(i, 1);
+    for (let i = this.tasks.length - 1; i >= 0; i--) if (this.tasks[i](dt)) { this.own.delete(this.tasks[i]); this.tasks.splice(i, 1); }
+  }
+
+  /** The hero who cast is off the field (switched out, fallen, moved away): what moves their body stops. */
+  endSelf(): void {
+    for (let i = this.tasks.length - 1; i >= 0; i--) if (this.own.has(this.tasks[i])) this.tasks.splice(i, 1);
+    this.own.clear();
+  }
+
+  /** Done with (its player left): every collider still standing comes down now, and nothing runs on. */
+  release(): void {
+    for (const f of this.standing) f();
+    this.standing.clear();
+    this.own.clear();
+    this.tasks.length = 0;
+  }
+
+  /** Takes `removers` down after `seconds` (or at release). */
+  private expire(removers: Array<() => void>, seconds: number): void {
+    let t = 0;
+    const down = () => { for (const f of removers) f(); this.standing.delete(down); };
+    this.standing.add(down);
+    this.tasks.push((dt) => { if ((t += dt) < seconds) return false; down(); return true; });
   }
 
   // --- helpers ------------------------------------------------------------------------------------------------------
@@ -108,8 +135,7 @@ export class ReelMoves {
       const p = this.ground(new Vector3().lerpVectors(a, b, i / n));
       removers.push(this.h.solid(p.x, p.z, r, p.y + top));
     }
-    let t = 0;
-    this.tasks.push((dt) => { if ((t += dt) < seconds) return false; for (const f of removers) f(); return true; });
+    this.expire(removers, seconds);
   }
 
   /** A packed row of rocks (or ice) along a line through `at` across `yaw`, `width` long, standing `seconds`. */
@@ -402,8 +428,7 @@ export class ReelMoves {
           k.ice().raise(p, { height: top - p.y, width: 1.4, delay: i * 0.05, life: RAMP_S, tag, lean: { x: -way.z * 0, z: 0 } });
           if (h.solid) removers.push(h.solid(p.x, p.z, 0.8, top));
         }
-        let t = 0;
-        this.tasks.push((dt) => { if ((t += dt) < RAMP_S) return false; for (const f of removers) f(); return true; });
+        this.expire(removers, RAMP_S);
         h.fx.sparks(me, UP, 16, s.color, 4, 1);
         h.audio.spell('frost');
         break;
@@ -519,11 +544,11 @@ export class ReelMoves {
           const a = (i / STONES.count) * Math.PI * 2;
           const p = this.ground(new Vector3(me.x + Math.cos(a) * R, me.y, me.z + Math.sin(a) * R));
           k.stones().raise(p, { height: STONES.height + Math.random() * 0.5, width: 1.3 + Math.random() * 0.2, delay: i * 0.02, life: STONES.life,
-            lean: { x: Math.cos(a) * 0.05, z: Math.sin(a) * 0.05 }, yaw: -a });
+            lean: { x: Math.sin(a) * 0.05, z: -Math.cos(a) * 0.05 }, yaw: -a });
           // Low rubble heaped between them: the ring is closed.
           const b = a + Math.PI / STONES.count;
           k.spikes().raise(this.ground(new Vector3(me.x + Math.cos(b) * R, me.y, me.z + Math.sin(b) * R)), { height: 1.3 + Math.random() * 0.4, width: 0.9, delay: i * 0.02 + 0.05, life: STONES.life,
-            lean: { x: Math.cos(b) * 0.15, z: Math.sin(b) * 0.15 } });
+            lean: { x: Math.sin(b) * 0.15, z: -Math.cos(b) * 0.15 } });
           h.fx.dust(p, 0.9);
         }
         // The cage's colliders: the stones, and posts between them so no body slips through.
@@ -535,11 +560,10 @@ export class ReelMoves {
             removers.push(h.solid(p.x, p.z, i % 3 === 0 ? 0.62 : 0.5, p.y + (i % 3 === 0 ? STONES.height : 1.5)));
           }
         }
-        let t = 0;
-        this.tasks.push((dt) => { if ((t += dt) < STONES.life) return false; for (const f of removers) f(); return true; });
+        this.expire(removers, STONES.life);
         // Caught on the ring as it bursts: struck and thrown out, clear of the stones.
         for (const e of h.enemies.slice()) {
-          if (!e.alive || once.has(e)) continue;
+          if (!e.alive || once.has(e) || !h.reachable(e, R + 1.2, me)) continue;
           const dx = e.pos.x - me.x, dz = e.pos.z - me.z, d = Math.hypot(dx, dz);
           if (Math.abs(d - R) > 1.2) continue;
           once.add(e);
@@ -565,7 +589,7 @@ export class ReelMoves {
           // The crest: a short row of rocks across the front that heave up and sink as it passes.
           for (const o of [-0.9, 0, 0.9]) {
             k.spikes().raise(new Vector3(at.x + side.x * o, at.y, at.z + side.z * o), { height: 0.7 + Math.random() * 0.5 + (o === 0 ? 0.3 : 0), width: 0.7 + Math.random() * 0.3, delay: 0, life: 0.45,
-              lean: { x: way.x * 0.35 + (Math.random() - 0.5) * 0.3, z: way.z * 0.35 + (Math.random() - 0.5) * 0.3 } });
+              lean: { x: way.z * 0.35 + (Math.random() - 0.5) * 0.3, z: -way.x * 0.35 + (Math.random() - 0.5) * 0.3 } });
           }
           this.hitAt(at, s.radius, s.mult, 1, once);
           // What it has caught rides the crest on toward its end.
@@ -583,7 +607,7 @@ export class ReelMoves {
             for (let i = 0; i < 8; i++) {
               const a = (i / 8) * Math.PI * 2;
               k.spikes().raise(this.ground(new Vector3(end.x + Math.cos(a) * 1.2, end.y, end.z + Math.sin(a) * 1.2)), { height: 1.4 + Math.random() * 0.8, width: 0.8, delay: 0, life: 1.4,
-                lean: { x: Math.cos(a) * 0.5, z: Math.sin(a) * 0.5 } });
+                lean: { x: Math.sin(a) * 0.5, z: -Math.cos(a) * 0.5 } });
             }
             h.smash(end.x, end.y + 0.5, end.z, 2.4, 'skill');
             h.smoke?.(end, 2.4, DUST, 3);
@@ -600,7 +624,7 @@ export class ReelMoves {
         h.ward?.(WIND.spin + 0.1);
         let t = 0, tick = 0, wisp = 0;
         const struck = new Map<Enemy, number>();
-        this.tasks.push((dt) => {
+        const spin: Task = (dt) => {
           t += dt;
           const at = _v.set(c.pos.x, c.pos.y + 1, c.pos.z);
           h.deflect?.(at, WIND.deflect);
@@ -608,9 +632,8 @@ export class ReelMoves {
           if ((tick -= dt) <= 0) {
             tick = 0.25;
             for (const e of h.enemies.slice()) {
-              if (!e.alive) continue;
+              if (!e.alive || !h.reachable(e, s.radius, _w.set(c.pos.x, c.pos.y, c.pos.z))) continue;
               const dx = e.pos.x - c.pos.x, dz = e.pos.z - c.pos.z, d = Math.hypot(dx, dz);
-              if (d > s.radius + 0.4) continue;
               if (t - (struck.get(e) ?? -1) >= 0.5) { struck.set(e, t); h.hit(e, s.mult, 2, 0.03, new Vector3(e.pos.x, e.pos.y + 0.8, e.pos.z)); }
               if (e.alive && !e.def.boss && d > 1e-3) e.shove((dx / d) * 1.1, (dz / d) * 1.1);
             }
@@ -629,7 +652,9 @@ export class ReelMoves {
             h.fx.dust(_v.set(c.pos.x, c.pos.y, c.pos.z), 0.4);
           }
           return t >= WIND.spin;
-        });
+        };
+        this.tasks.push(spin);
+        this.own.add(spin);
         h.audio.spell('whoosh');
         break;
       }

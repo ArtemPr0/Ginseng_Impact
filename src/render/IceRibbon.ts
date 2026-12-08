@@ -75,6 +75,15 @@ export class IceRibbon {
     this.mesh.receiveShadow = true;
   }
 
+  /** Frees its geometry, material and crack texture (a friend who surfed has left). */
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    const m = this.mesh.material as MeshStandardMaterial;
+    m.map?.dispose();
+    m.dispose();
+  }
+
   /** Triangles drawn (tests). */
   get triangles(): number { return this.n / 3; }
 

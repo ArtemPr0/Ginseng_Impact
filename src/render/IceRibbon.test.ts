@@ -25,4 +25,11 @@ describe('IceRibbon: the ridden ice, drawn as one solid strip per ride', () => {
     r.update([seg(0), seg(0.5)], () => 0);
     expect(r.triangles).toBe(0);
   });
+  it('dispose frees the material and its crack texture too (review 2026-12-08)', () => {
+    const r = new IceRibbon();
+    let freed = 0;
+    (r.mesh.material as import('three').Material).addEventListener('dispose', () => { freed++; });
+    r.dispose();
+    expect(freed).toBe(1);
+  });
 });

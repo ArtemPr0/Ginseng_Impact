@@ -21,7 +21,7 @@ function run(hero: string, id: string, aim: Vector3, mobs: M[], seconds = 3) {
   const asked = { ward: 0, deflects: 0, surf: 0, smash: 0 };
   const { host } = fakeHost({
     enemies: mobs as never,
-    reachable: (e, r, at) => Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= r + 0.4,
+    reachable: (e, r, at) => Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= r + 0.4 && Math.abs(e.pos.y - at.y) < 2.5,
     hit: (e) => { hits.set(e as unknown as M, (hits.get(e as unknown as M) ?? 0) + 1); },
     model: (m) => (m === 'pinnacle' || m === 'boulder' ? rock() : null),
     solid: (x, z, r, top) => { const s = { x, z, r, top, gone: false }; solids.push(s); return () => { s.gone = true; }; },
@@ -37,7 +37,7 @@ function run(hero: string, id: string, aim: Vector3, mobs: M[], seconds = 3) {
   sc.cast(hero, slot, aim);
   const start = { dash: host.controller.dashLeft, dir: { ...host.controller.dashDir }, speed: host.controller.dashSpeedNow, yaw: host.controller.yaw };
   for (let t = 0; t < seconds; t += 0.05) sc.update(0.05);
-  return { hits, solids, asked, start, host };
+  return { hits, solids, asked, start, host, sc };
 }
 
 describe('page 3 (Alt+1-7): the new Flowbound reels — earth (DfzobEFAvlx), air (DfqmKWQt6sl), ice (DfwNbybgw7w)', () => {
@@ -116,5 +116,28 @@ describe('Wren: Ice Surf (DfwNbybgw7w)', () => {
   it('hands him to the ride (IceSurf, driven by the game loop)', () => {
     const r = run('archer', 'ice-surf', new Vector3(0, 0, 8), [], 0.1);
     expect(r.asked.surf).toBe(1);
+  });
+});
+
+describe('review 2026-12-08: page 3 keeps to its caster, its height and its time', () => {
+  it('Standing Stones and Whirlwind strike only what is level with them, not a mob on a deck overhead', () => {
+    const above = mob(0, STONES.radius); above.pos.y = 6;
+    expect(run('knight', 'standing-stones', new Vector3(0, 0, 0), [above], 1).hits.has(above)).toBe(false);
+    const over = mob(1, 0); over.pos.y = 6;
+    expect(run('archer', 'whirlwind', new Vector3(0, 0, 0), [over], 1).hits.has(over)).toBe(false);
+  });
+  it('a released caster (its player left) takes its stones down at once, not never', () => {
+    const r = run('knight', 'standing-stones', new Vector3(0, 0, 0), [], 1);
+    expect(r.solids.some((s) => !s.gone)).toBe(true);
+    r.sc.release();
+    expect(r.solids.every((s) => s.gone)).toBe(true);
+    expect(r.sc.reel.running).toBe(0);
+  });
+  it('the whirlwind ends when its hero leaves the field (a switch, a fall): the next one does not spin', () => {
+    const r = run('archer', 'whirlwind', new Vector3(0, 0, 0), [], 0.3);
+    r.sc.reel.endSelf();
+    const yaw = r.host.controller.yaw;
+    for (let t = 0; t < 1; t += 0.05) r.sc.update(0.05);
+    expect(r.host.controller.yaw).toBe(yaw);
   });
 });

@@ -33,7 +33,7 @@ import { DIALOGUE } from './data/dialogue';
 import type { DialogueNode } from './game/Dialogue';
 import { Rig } from './characters/Rig';
 import { ROSTER } from './characters/roster';
-import { CombatSystem } from './combat/CombatSystem';
+import { CombatSystem, poseGuard } from './combat/CombatSystem';
 import { CleaveSystem, CLEAVE_COOLDOWN } from './combat/CleaveSystem';
 import { Game } from './core/Game';
 import { Input, isTyping } from './core/Input';
@@ -240,7 +240,8 @@ function rideIce(dt: number): void {
     down: free && input.isDown('KeyC'),
     letGo: iceSurf.riding && (party.active.id !== 'archer' || combat.isDown || !!combat.held || !!adventures.riding || CARRIAGE.aboard || (input.locked && input.justPressed('KeyX'))),
     steer: free ? tpc.moveToWorld(input.moveAxis()) : null,
-  }, p, (x, z) => world.groundUnder(x, z, p.y), (x, z) => world.roofAt(x, z));
+    // (Capped under a bridge deck or an arch as well as a room's ceiling: the ice never climbs through either.)
+  }, p, (x, z) => world.groundUnder(x, z, p.y), (x, z) => Math.min(world.roofAt(x, z), world.ceilingAt(x, z, p.y + 0.1)));
   iceRibbon.update(iceSurf.segs, (s) => iceSurf.scale(s));
 }
 /** On the ice he rides at its height (after the step). */
@@ -1308,7 +1309,7 @@ mp = new Multiplayer({
   gear: () =>
     (fungus.walking ? GEAR.FUNGUS : 0) | (iceSurf.riding ? GEAR.SURF : 0) | (adventures.quests.stage('croak') === 'bagged' ? GEAR.SACK : 0)
     | (crownWorn() ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.riding ? GEAR.RIDE : 0) | (CARRIAGE.driving ? GEAR.CART : 0)
-    | (combat.burstGuard ? GEAR.GUARD : 0),
+    | (poseGuard(combat.burstGuard, combat.wardLeft) ? GEAR.GUARD : 0),
   gearModel: (kind) => {
     if (kind === 'fungus') return spellModel('giant-mushroom');
     const id = kind === 'sack' ? 'croak-bag' : 'giant-crown';
@@ -1467,7 +1468,8 @@ function step(dt: number): void {
       // (Not after an error: the world may be half-updated, and a save would keep it broken.)
       if (resumed && !game.faulted) save.tick(dt, snapshot);
       if (live) { const z = placeZone(), d = placeDistrict(z); audio.score.zone(z, d); ambience.zone(d === 'frost' ? 'frost' : z, dt); }
-      controller.speedScale = iceSurf.riding ? (combat.webbed > 0 ? 0 : SURF.speed / CONTROLLER.walkSpeed)
+      // (A dash cast on the ice keeps its own speed: scaled by the surf's it would carry him three times as far.)
+      controller.speedScale = iceSurf.riding ? (combat.webbed > 0 ? 0 : controller.dashLeft > 0 ? 1 : SURF.speed / CONTROLLER.walkSpeed)
         : (combat.webbed > 0 ? 0 : combat.slowed > 0 ? 0.6 : combat.mired > 0 ? 0.55 : 1) * combat.carry.carrySlow * chargeK * (fungus.walking ? FUNGUS.run : 1);
       // Co-op: a friend's driving moves this carriage; both on the reins at once, the lower slot drives.
       CARRIAGE.share(mp?.cartDriver() ?? null, mp?.slot ?? 0, dt);

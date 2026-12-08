@@ -276,8 +276,7 @@ export class RemotePlayer {
     this.wall?.group.removeFromParent();
     this.fungus?.clear();
     this.ice?.clear();
-    this.ribbon?.mesh.removeFromParent();
-    this.ribbon?.mesh.geometry.dispose();
+    this.ribbon?.dispose();
     this.sack?.removeFromParent();
     this.crown?.removeFromParent();
     this.beam.geometry.dispose();
