@@ -41,8 +41,8 @@ function run(hero: string, id: string, aim: Vector3, mobs: M[], seconds = 3) {
 }
 
 describe('page 3 (Alt+1-7): the new Flowbound reels — earth (DfzobEFAvlx), air (DfqmKWQt6sl), ice (DfwNbybgw7w)', () => {
-  it('Sir Aldric gets two earth moves and Wren three (air and ice), all on the third page', () => {
-    expect(PAGE3.knight).toEqual(['standing-stones', 'rubble-wave']);
+  it('Sir Aldric gets two earth moves and Moonfall, Wren three (air and ice), all on the third page', () => {
+    expect(PAGE3.knight).toEqual(['standing-stones', 'rubble-wave', 'moonfall']);
     expect(PAGE3.archer).toEqual(['whirlwind', 'wind-dash', 'ice-surf']);
     for (const hero of ['knight', 'archer']) expect(SPELLS[hero].slice(12).map((s) => s.id)).toEqual(PAGE3[hero]);
   });
