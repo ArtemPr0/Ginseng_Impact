@@ -354,6 +354,8 @@ export const ZONE_LIGHT: Record<string, ZoneLight> = {
   pit: { sky: 0x3a44c0, ground: 0x0a0c22, hemi: 0.8, moon: 1.3, fill: 0.9, fillColor: 0xc8d0ff, cameraFill: 1 },
   // The Glyph Gorge: lit evenly and fairly bright, so every surface reads as its own colour of letters (the reel's moss, stone, water).
   ascii: { sky: 0xb8c8d0, ground: 0x2a3a22, hemi: 1.3, moon: 1.2, fill: 1.1, fillColor: 0xe8f0e0, cameraFill: 1 },
+  // Goblin Hollow: violet night, red from the windows and lanterns below, a fill so goblin faces read.
+  goblins: { sky: 0x5a3ab8, ground: 0x3a0a14, hemi: 0.9, moon: 1.2, fill: 1.0, fillColor: 0xd8c8ff, cameraFill: 1 },
   // The Star Sea: violet from above, the nebula's red from below, a pale fill so faces read against the swirl.
   starsea: { sky: 0x6a3ac8, ground: 0x3a0a1a, hemi: 0.85, moon: 1.3, fill: 1.0, fillColor: 0xe4d4ff, cameraFill: 1 },
   // Yung Lune's throne room: violet under its moonsap falls (their glow and the purple braziers light it).
@@ -431,7 +433,13 @@ export const ASCII: RealmDef = { id: 'ascii', name: 'The Glyph Gorge', x: -1000,
  * a red-lit rail bridge running on from its north end into the vortex. World/StarSea.ts.
  */
 export const STARSEA: RealmDef = { id: 'starsea', name: 'The Star Sea', x: 1000, z: -900, y: 0, radius: 170, fog: { color: 0x1a0828, density: 0.006 } };
-export const REALMS: readonly RealmDef[] = [GALAXY, SUNKEN, TREEHOUSE_ROOM, DREAM, GRAVEYARD, VALE, TAVERN_ROOM, CRYPT_ROOM, CASTLE_HALL, LUNE_CASTLE, PIT, HALLS, ASCII, STARSEA];
+/**
+ * Goblin Hollow (round 9: vael.stry's goblin village, DfaZGEXvxZt): crooked red-windowed houses round a cobbled
+ * market square crowded with goblins under a huge purple moon, a blue goblin merchant with a crystal ball, a dragon-head
+ * fountain pouring violet water, and a path through a dark violet wood to a monster-mouth hut. World/GoblinHollow.ts.
+ */
+export const GOBLINS: RealmDef = { id: 'goblins', name: 'Goblin Hollow', x: -1000, z: -900, y: 0, radius: 120, fog: { color: 0x140a24, density: 0.012 } };
+export const REALMS: readonly RealmDef[] = [GALAXY, SUNKEN, TREEHOUSE_ROOM, DREAM, GRAVEYARD, VALE, TAVERN_ROOM, CRYPT_ROOM, CASTLE_HALL, LUNE_CASTLE, PIT, HALLS, ASCII, STARSEA, GOBLINS];
 
 /** How far past its radius a realm still holds you once you are in it (a throw, a dash or a blink past the edge must
  *  not switch the whole place off and leave the frame empty fog: the playtest of 2026-11-18, round 4). */
@@ -464,7 +472,7 @@ export function keepInRealm(p: { x: number; z: number }, realm: RealmDef | undef
 export const CLOUD_LEVEL: Record<Zone, number | null> = {
   island: LAYOUT.cloudSea.y, galaxy: -16, vale: -30, graveyard: -30, dream: -40,
   sunken: null, treehouse: null, 'tavern-room': null, 'crypt-room': null, 'castle-hall': null, 'lune-castle': null, halls: null,
-  pit: -26, ascii: null, starsea: -28,
+  pit: -26, ascii: null, starsea: -28, goblins: -30,
 };
 
 /** A sky as reflected in water and polished ground (SKY_SHARED's horizon, mid, zenith and cloud colours). */
@@ -490,6 +498,7 @@ export const REALM_SKY: Partial<Record<Zone, RealmSky>> = {
   pit: { horizon: 0x1c2470, mid: 0x0c1250, zenith: 0x03051a, cloud: 0x4a4ab8 },
   ascii: { horizon: 0x1a2226, mid: 0x0e1418, zenith: 0x05080a, cloud: 0x3a4a50 },
   starsea: { horizon: 0x5a1430, mid: 0x2a0c5a, zenith: 0x07031a, cloud: 0xd8402a },
+  goblins: { horizon: 0x3a1a6a, mid: 0x1a0c40, zenith: 0x05031a, cloud: 0x2a1a4a },
 };
 
 /** Portal ends on the island. */

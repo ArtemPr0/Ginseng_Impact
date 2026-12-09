@@ -299,6 +299,9 @@ export const MODELS: Record<string, ModelDef> = {
   'mossy-cliff': stat('mossy-cliff.glb', 14, 'tall mossy grey-blue rock cliff face, green moss on its ledges (Df-HyTeOhox)'),
   'straw-hut': stat('straw-hut.glb', 4.5, 'small round hut with a thick straw roof on a rock ledge by a waterfall (Df-HyTeOhox)'),
   'iron-fence': stat('iron-fence.glb', 1.6, 'black wrought-iron railing panel with spear-tipped bars, 3.5 m long (Df_JH2FhK_G)'),
+  // Goblin Hollow (vael.stry, DfaZGEXvxZt).
+  'goblin-merchant': { file: 'goblin-merchant.glb', height: 1.3, label: 'blue goblin merchant with huge glowing red eyes, a tall crooked blue hat, a patched robe and a pouch of potions, reading futures in a crystal ball (DfaZGEXvxZt)', clips: { ...NPC_CLIPS('idle'), cast: 'mage_soell_cast|spell' } },
+  'monster-hut': stat('monster-hut.glb', 11, 'crooked timber goblin house over a giant fanged pink monster mouth for a door, red-lit windows, witch-hat roofs (DfaZGEXvxZt)'),
   // The Star Sea (vael.stry, Dfe2AcaPqWM).
   'goggle-wizard': { file: 'goggle-wizard.glb', height: 1.9, label: 'skeleton wizard in steampunk goggles (one red lens, one violet), a crooked blue pointed hat and a red swirl-patterned robe, potion seller and river surfer (Dfe2AcaPqWM)', clips: { ...NPC_CLIPS('idle'), idle: 'idle_03|idle', surf: 'idle_5|idle' } },
   // (The file's hull runs along its x: turned so the bow faces +z like every other model.)
