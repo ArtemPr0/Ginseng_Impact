@@ -6,7 +6,7 @@
  * branch reaches north over the roofs, 8 m up (fliers get there; the view from it is the reel's 9-15 s).
  * The tree is the world tree, the branch the whip branch laid flat and scaled up: both Meshy models by id.
  */
-import { Color, Group, type Mesh, type MeshStandardMaterial } from 'three';
+import { AdditiveBlending, Color, Group, type Mesh, type MeshStandardMaterial } from 'three';
 import { GALAXY } from '../data/world';
 import { PipeSmoke } from '../render/Smoke';
 import { modelLandmark } from './ModelLandmark';
@@ -48,9 +48,14 @@ function wireframe(root: Group): void {
     const mat = (m.material as MeshStandardMaterial).clone();
     mat.wireframe = true;
     mat.map = null;
-    mat.color.set(0x6a2aff);
-    mat.emissive = new Color(0xa64aff);
-    mat.emissiveIntensity = 1.6;
+    // (Dim, see-through lines: a 30k-triangle body at full glow blooms into a solid blob.)
+    mat.color.set(0x3a1a8a);
+    mat.emissive = new Color(0x7a3aff);
+    mat.emissiveIntensity = 0.55;
+    mat.transparent = true;
+    mat.opacity = 0.5;
+    mat.blending = AdditiveBlending;
+    mat.depthWrite = false;
     m.material = mat;
   });
 }
