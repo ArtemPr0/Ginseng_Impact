@@ -4,7 +4,7 @@
  * halves that drift apart and burn out. Two hemispheres of one cracked red rock (its cracks an emissive canvas that
  * flares as it breaks), a red halo behind; meteors are small burning heads with a trail. Used by combat/ReelMoves.
  */
-import { AdditiveBlending, CanvasTexture, Color, Group, Mesh, MeshStandardMaterial, SphereGeometry, Sprite, SpriteMaterial, type Texture } from 'three';
+import { AdditiveBlending, CanvasTexture, Color, Group, Mesh, MeshStandardMaterial, SphereGeometry, Sprite, SpriteMaterial, type Object3D, type Texture } from 'three';
 import { glowSprite } from './Glow';
 
 /** A glow (a plain additive sprite where there is no canvas to draw one: tests). */
@@ -90,6 +90,11 @@ export class FallingMoon {
     this.mat.dispose();
     this.halo.material.dispose();
   }
+}
+
+/** Frees a meteor's glows (each has its own materials). */
+export function disposeMeteor(m: Object3D): void {
+  for (const c of m.children) (c as Sprite).material.dispose();
 }
 
 /** A meteor: a burning head with a short trail behind it (a stretched second glow), additive. */

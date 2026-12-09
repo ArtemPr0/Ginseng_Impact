@@ -15,23 +15,24 @@ type M = ReturnType<typeof mob>;
 const moonOf = (scene: Object3D) => scene.getObjectByName('moonfall-moon');
 
 /** Casts Moonfall at `aim` with `mobs` about; steps `seconds`, recording every hit (time, mob, mult). */
-function cast(aim: Vector3, mobs: M[], seconds: number, each?: (t: number, scene: Object3D) => void) {
+function cast(aim: Vector3, mobs: M[], seconds: number, each?: (t: number, scene: Object3D, sc: SpellCast, host: ReturnType<typeof fakeHost>['host']) => void) {
   const hits: Array<{ t: number; e: M; mult: number }> = [];
   let t = 0;
-  const asked = { shake: 0, smash: 0 };
+  const asked = { shake: 0, smash: 0, bloodMoon: 0 };
   const { host, scene } = fakeHost({
     enemies: mobs as never,
     reachable: (e, r, at) => Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= r + 0.4 && Math.abs(e.pos.y - at.y) < 3,
     hit: (e, mult) => { hits.push({ t, e: e as unknown as M, mult }); },
     shake: (n) => { asked.shake = Math.max(asked.shake, n); },
     smash: () => { asked.smash++; },
+    bloodMoon: () => { asked.bloodMoon++; },
   });
   host.controller.yaw = Math.PI / 2;
   const sc = new SpellCast(host);
   const slot = SPELLS.knight.findIndex((s) => s.id === 'moonfall');
   sc.cast('knight', slot, aim);
-  for (; t < seconds; t += 0.05) { sc.update(0.05); each?.(t, scene); }
-  return { hits, asked, sc, scene };
+  for (; t < seconds; t += 0.05) { sc.update(0.05); each?.(t, scene, sc, host); }
+  return { hits, asked, sc, scene, host };
 }
 
 describe('Sir Aldric: Moonfall (DfOUPIOuc6E — the knight against the falling moon)', () => {
@@ -74,5 +75,28 @@ describe('Sir Aldric: Moonfall (DfOUPIOuc6E — the knight against the falling m
     r.sc.release();
     expect(moonOf(r.scene)).toBeUndefined();
     expect(r.sc.reel.running).toBe(0);
+  });
+  it('is not Blood Moon: no severing, no healing, and it never cuts a running Blood Moon short (review)', () => {
+    const r = cast(new Vector3(0, 0, 10), [mob(0, 10)], MOONFALL.fall + MOONFALL.after);
+    expect(r.asked.bloodMoon).toBe(0);
+  });
+  it('turns only his own facing to the moon: after a hero switch the split leaves the new hero\'s facing alone (review)', () => {
+    let switched = false;
+    const r = cast(new Vector3(0, 0, 10), [], MOONFALL.fall + 0.5, (t, _s, sc, host) => {
+      if (!switched && t > 0.5) { switched = true; sc.reel.endSelf(); host.controller.yaw = 1.234; }
+    });
+    expect(r.host.controller.yaw).toBeCloseTo(1.234, 5);
+  });
+  it('lets go of every meteor it made (their materials disposed) when it ends', () => {
+    let made = 0, freed = 0;
+    cast(new Vector3(0, 0, 10), [], MOONFALL.fall + MOONFALL.after + 0.2, (_t, scene) => {
+      scene.traverse((o) => {
+        if (o.name !== 'moonfall-meteor' || o.userData.counted) return;
+        o.userData.counted = true;
+        for (const c of o.children) { made++; (c as unknown as { material: { addEventListener(e: string, f: () => void): void } }).material.addEventListener('dispose', () => freed++); }
+      });
+    });
+    expect(made).toBeGreaterThan(0);
+    expect(freed).toBe(made);
   });
 });

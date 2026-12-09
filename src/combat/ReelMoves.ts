@@ -20,7 +20,7 @@ import type { WaterFx } from '../render/WaterFx';
 import type { Explosions } from '../render/Explosion';
 import type { GroundFires } from '../render/GroundFire';
 import { flightPoint } from './Aim';
-import { FallingMoon, meteorHead } from '../render/Moonfall';
+import { FallingMoon, disposeMeteor, meteorHead } from '../render/Moonfall';
 
 /** What the spell system lends the moves. */
 export interface ReelKit {
@@ -627,18 +627,28 @@ export class ReelMoves {
         break;
       }
       case 'moonfall': {
-        // (DfOUPIOuc6E) A huge red cracked moon comes down over the crosshair, the sky turning blood red, meteors raining
+        // (DfOUPIOuc6E) A huge red cracked moon comes down over the crosshair, meteors raining
         // round it in streaks of fire; then he thrusts his sword up at it: a white flash, it cracks into glowing lava
         // lines and breaks in two, and everything under it is struck. The halves burn out; the night comes back.
         const at = this.ground(new Vector3(aim.x, aim.y, aim.z), 3);
         const moon = new FallingMoon(MOONFALL.size);
         moon.group.position.set(at.x, at.y + MOONFALL.high, at.z);
         h.scene.add(moon.group);
-        h.bloodMoon(MOONFALL.fall + 0.6);
         const rain: Array<{ m: Object3D; from: Vector3; to: Vector3; u: number }> = [];
         let t = 0, n = 0, next = 0.2, broken = false;
-        const gone = () => { moon.dispose(); for (const r of rain) r.m.removeFromParent(); rain.length = 0; this.standing.delete(gone); };
+        const drop = (m: Object3D) => { m.removeFromParent(); disposeMeteor(m); };
+        const gone = () => { moon.dispose(); for (const r of rain) drop(r.m); rain.length = 0; this.standing.delete(gone); };
         this.standing.add(gone);
+        // He turns to it as he thrusts: his own body, so it ends with his turn (a hero switch, a fall).
+        let turnIn = MOONFALL.fall;
+        const turn = (dt: number) => {
+          turnIn -= dt;
+          if (turnIn > 0) return false;
+          c.yaw = Math.atan2(at.z - c.pos.z, at.x - c.pos.x);
+          return true;
+        };
+        this.tasks.push(turn);
+        this.own.add(turn);
         this.tasks.push((dt) => {
           t += dt;
           if (!broken) {
@@ -662,17 +672,16 @@ export class ReelMoves {
               r.u += dt / 0.45;
               r.m.position.lerpVectors(r.from, r.to, Math.min(1, r.u));
               if (r.u < 1) continue;
-              r.m.removeFromParent();
+              drop(r.m);
               rain.splice(i, 1);
               k.boom(r.to, s.color, 1.6, 0.12);
               this.hitAt(r.to, 1.8, s.mult * 0.2, 2, new Set());
               h.dig(r.to.x, r.to.z, 0.5, 0.05);
             }
             if (t < MOONFALL.fall) return false;
-            // The thrust: he turns to it and drives his blade up; the flash; it splits.
+            // The thrust (he has turned to it: `turn`): the flash; it splits.
             broken = true;
-            c.yaw = Math.atan2(at.z - c.pos.z, at.x - c.pos.x);
-            for (const r of rain) r.m.removeFromParent();
+            for (const r of rain) drop(r.m);
             rain.length = 0;
             moon.crack(1);
             k.boom(moon.group.position, 0xffffff, MOONFALL.size * 1.4, 0);

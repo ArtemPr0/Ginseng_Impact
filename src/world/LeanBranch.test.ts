@@ -19,6 +19,9 @@ describe('the lean sippers on the giant branch (lastchnk, Df0UF94x5FU 3-9 s)', (
       expect(Math.abs(p.x - BRANCH.tree.x)).toBeLessThan(BRANCH.half + 0.05);
       expect(p.z).toBeLessThan(BRANCH.tree.z - BRANCH.trunk);
       expect(p.z).toBeGreaterThan(BRANCH.tree.z - BRANCH.length + 1);
+      // (On the bark: above the branch's underside, no higher than its crown.)
+      expect(p.y).toBeGreaterThan(BRANCH.ground + BRANCH.under);
+      expect(p.y).toBeLessThan(BRANCH.ground + BRANCH.under + BRANCH.thick + 0.2);
     }
     // (Nobody sits in anybody's lap.)
     for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) expect(Math.hypot(s[i].x - s[j].x, s[i].z - s[j].z)).toBeGreaterThan(0.9);
