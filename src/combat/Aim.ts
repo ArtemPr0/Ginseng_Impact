@@ -8,7 +8,7 @@ export const LEAP_RANGE = 12;
 
 /** How far from the hero a spell may land (the aim ring clamps to it, so it shows where the spell really lands). */
 export function spellRange(id: string): number {
-  return id === 'earthsplitter' ? LEAP_RANGE : id === 'spike-row' ? 18 : id === 'rubble-wave' ? 16 : AIM_RANGE;
+  return id === 'earthsplitter' ? LEAP_RANGE : id === 'spike-row' ? 18 : id === 'rubble-wave' ? 16 : id === 'moonfall' ? 20 : AIM_RANGE;
 }
 
 interface P { x: number; y: number; z: number }
@@ -190,6 +190,7 @@ export function aimShape(id: string, radius = 3): AimShape {
     case 'wind-dash': return { kind: 'lane', length: 11, width: 3.2 }; // (ReelMoves.WIND.dash)
     case 'whirlwind': return { kind: 'ring', radius, self: true };
     case 'ice-surf': return { kind: 'none' };
+    case 'moonfall': return { kind: 'ring', radius }; // (ReelMoves.MOONFALL.radius)
     default: return { kind: 'ring', radius };
   }
 }

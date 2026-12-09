@@ -8,7 +8,8 @@
  * spell system's own (spikes, explosions, ground fire, ice shards) and bent water (WaterFx).
  *
  * The third page (Alt+1-7, round 9) is the second set of Flowbound reels: Sir Aldric's standing stones and rubble
- * wave (DfzobEFAvlx), Wren's whirlwind and wind dash (DfqmKWQt6sl) and his ice surf (DfwNbybgw7w, player/IceSurf).
+ * wave (DfzobEFAvlx), Wren's whirlwind and wind dash (DfqmKWQt6sl) and his ice surf (DfwNbybgw7w, player/IceSurf), and
+ * Sir Aldric's Moonfall (DfOUPIOuc6E): the red moon he calls down and splits with one thrust.
  */
 import { Vector3, type Object3D } from 'three';
 import type { SpellHost } from './SpellCast';
@@ -19,6 +20,7 @@ import type { WaterFx } from '../render/WaterFx';
 import type { Explosions } from '../render/Explosion';
 import type { GroundFires } from '../render/GroundFire';
 import { flightPoint } from './Aim';
+import { FallingMoon, meteorHead } from '../render/Moonfall';
 
 /** What the spell system lends the moves. */
 export interface ReelKit {
@@ -56,6 +58,12 @@ export const RUBBLE = { reach: 16, speed: 15 } as const;
 /** Wren's Wind Dash: how far (m) in how long (s); the Whirlwind's spin (s) and how far round him it turns shots. */
 export const WIND = { dash: 11, dashTime: 0.35, spin: 2.5, deflect: 3 } as const;
 const WIND_WHITE = 0xe8f6ff;
+/**
+ * Moonfall (DfOUPIOuc6E): the moon (this radius, m) comes down from `high` to `low` over the crosshair in `fall` seconds
+ * while a meteor lands every `every` s inside `radius`; then his thrust splits it, striking everything within `radius`,
+ * and its halves burn out over `after` s.
+ */
+export const MOONFALL = { size: 5, high: 46, low: 13, fall: 2.4, every: 0.16, radius: 7, after: 1.6 } as const;
 
 type Task = (dt: number) => boolean;
 
@@ -616,6 +624,74 @@ export class ReelMoves {
         });
         h.shake(0.3);
         h.audio.spell('rumble');
+        break;
+      }
+      case 'moonfall': {
+        // (DfOUPIOuc6E) A huge red cracked moon comes down over the crosshair, the sky turning blood red, meteors raining
+        // round it in streaks of fire; then he thrusts his sword up at it: a white flash, it cracks into glowing lava
+        // lines and breaks in two, and everything under it is struck. The halves burn out; the night comes back.
+        const at = this.ground(new Vector3(aim.x, aim.y, aim.z), 3);
+        const moon = new FallingMoon(MOONFALL.size);
+        moon.group.position.set(at.x, at.y + MOONFALL.high, at.z);
+        h.scene.add(moon.group);
+        h.bloodMoon(MOONFALL.fall + 0.6);
+        const rain: Array<{ m: Object3D; from: Vector3; to: Vector3; u: number }> = [];
+        let t = 0, n = 0, next = 0.2, broken = false;
+        const gone = () => { moon.dispose(); for (const r of rain) r.m.removeFromParent(); rain.length = 0; this.standing.delete(gone); };
+        this.standing.add(gone);
+        this.tasks.push((dt) => {
+          t += dt;
+          if (!broken) {
+            const u = Math.min(1, t / MOONFALL.fall);
+            moon.group.position.y = at.y + MOONFALL.high + (MOONFALL.low - MOONFALL.high) * u * u;
+            moon.group.rotation.y += dt * 0.25;
+            moon.crack(u * 0.3);
+            // The rain: each meteor on a spiral round the moon's foot, streaking down at a slant in 0.45 s.
+            while (t >= next && next < MOONFALL.fall - 0.3) {
+              const a = n * 2.4, r = MOONFALL.radius * (n === 0 ? 0.1 : 0.25 + 0.65 * ((n * 0.618) % 1));
+              const to = this.ground(new Vector3(at.x + Math.cos(a) * r, at.y, at.z + Math.sin(a) * r), 4);
+              const from = new Vector3(to.x - Math.cos(a) * 6, to.y + 26, to.z - Math.sin(a) * 6);
+              const m = meteorHead();
+              m.position.copy(from);
+              h.scene.add(m);
+              rain.push({ m, from, to, u: 0 });
+              n++; next += MOONFALL.every;
+            }
+            for (let i = rain.length - 1; i >= 0; i--) {
+              const r = rain[i];
+              r.u += dt / 0.45;
+              r.m.position.lerpVectors(r.from, r.to, Math.min(1, r.u));
+              if (r.u < 1) continue;
+              r.m.removeFromParent();
+              rain.splice(i, 1);
+              k.boom(r.to, s.color, 1.6, 0.12);
+              this.hitAt(r.to, 1.8, s.mult * 0.2, 2, new Set());
+              h.dig(r.to.x, r.to.z, 0.5, 0.05);
+            }
+            if (t < MOONFALL.fall) return false;
+            // The thrust: he turns to it and drives his blade up; the flash; it splits.
+            broken = true;
+            c.yaw = Math.atan2(at.z - c.pos.z, at.x - c.pos.x);
+            for (const r of rain) r.m.removeFromParent();
+            rain.length = 0;
+            moon.crack(1);
+            k.boom(moon.group.position, 0xffffff, MOONFALL.size * 1.4, 0);
+            h.fx.sparks(new Vector3(c.pos.x, c.pos.y + 2.2, c.pos.z), UP, 2, 0xffffff, 1.6, 1);
+            for (const e of this.hitAt(at, MOONFALL.radius, s.mult, 8, new Set())) if (e.alive && this.canToss(e)) e.leap(0.8, 2.6);
+            k.quake(at, MOONFALL.radius, 1);
+            h.smash(at.x, at.y + 0.5, at.z, 3, 'skill');
+            h.smoke?.(at, 3, 0xff5a2a, 3);
+            h.shake(1);
+            h.audio.spell('rumble');
+            return false;
+          }
+          const u = (t - MOONFALL.fall) / MOONFALL.after;
+          moon.split(u);
+          if (u < 1) return false;
+          gone();
+          return true;
+        });
+        h.audio.spell('charge');
         break;
       }
       case 'whirlwind': {
