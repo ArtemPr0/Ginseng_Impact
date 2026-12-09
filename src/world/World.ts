@@ -39,6 +39,7 @@ import { buildHalls } from './Backrooms';
 import { buildLuneCastle } from './LuneCastle';
 import { buildPit } from './Pit';
 import { buildAscii } from './AsciiRealm';
+import { buildLeanBranch } from './LeanBranch';
 import { buildStarSea } from './StarSea';
 import { buildGoblinHollow } from './GoblinHollow';
 import { landableIsland } from './Islands';
@@ -936,6 +937,7 @@ export class World {
     buildPit(realmApi);
     // The Glyph Gorge (round 9: Df-HyTeOhox, Df_JH2FhK_G), through the green vortex in the north dead wood.
     this.portals.push(...buildAscii(realmApi));
+    buildLeanBranch(realmApi);
     this.portals.push(...buildStarSea(realmApi));
     this.portals.push(...buildGoblinHollow(realmApi));
     this.interactables.push(...buildLuneCastle(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
