@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GOBLINS, REALMS } from '../data/world';
 import { MODELS } from '../data/models';
-import { GOB_ARRIVAL, GOB_CROWD, GOB_FLOOR, GOB_FOUNTAIN, GOB_HOUSES, GOB_HUT, GOB_MERCHANT, gobPath } from './GoblinHollow';
+import { gobLamps, GOB_WALKS, gobReturn, GOB_GATE, GOB_ARRIVAL, GOB_CROWD, GOB_FLOOR, GOB_FOUNTAIN, GOB_HOUSES, GOB_HUT, GOB_MERCHANT, gobPath } from './GoblinHollow';
 
 const onFloor = (x: number, z: number) => Math.abs(x - GOBLINS.x) <= GOB_FLOOR.hw && Math.abs(z - GOBLINS.z) <= GOB_FLOOR.hd;
 const inHouse = (x: number, z: number) => GOB_HOUSES.some((h) => Math.hypot(h.x - x, h.z - z) < h.r);
@@ -37,5 +37,22 @@ describe('Goblin Hollow (vael.stry, DfaZGEXvxZt): a realm of its own', () => {
     const last = p.at(-1)!;
     expect(Math.hypot(last[0] - GOB_HUT.x, last[1] - GOB_HUT.z)).toBeLessThan(GOB_HUT.r + 3);
     for (const [x, z] of p) { expect(onFloor(x, z)).toBe(true); expect(inHouse(x, z)).toBe(false); }
+  });
+  it('no lantern post stands in a walking goblin\'s lane (the review: two posts on the north lane)', () => {
+    const lamps = gobLamps();
+    expect(lamps.length).toBeGreaterThan(6);
+    const segDist = (px: number, pz: number, [ax, az]: [number, number], [bx, bz]: [number, number]) => {
+      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+      const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+      return Math.hypot(px - ax - t * dx, pz - az - t * dz);
+    };
+    for (const l of lamps) for (const loop of GOB_WALKS) for (let i = 1; i < loop.length; i++) expect(segDist(l.x, l.z, loop[i - 1], loop[i])).toBeGreaterThan(1.2);
+  });
+  it('the way home lands you in front of the island gate, walking out of its face', () => {
+    const r = gobReturn();
+    // (The gate faces +x: you land on its axis, facing away from it.)
+    expect(r.z).toBeCloseTo(GOB_GATE.z, 5);
+    expect(r.x - GOB_GATE.x).toBeGreaterThan(3);
+    expect(r.yaw).toBeCloseTo(0, 5);
   });
 });

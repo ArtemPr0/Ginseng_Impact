@@ -354,9 +354,9 @@ export const ZONE_LIGHT: Record<string, ZoneLight> = {
   pit: { sky: 0x3a44c0, ground: 0x0a0c22, hemi: 0.8, moon: 1.3, fill: 0.9, fillColor: 0xc8d0ff, cameraFill: 1 },
   // The Glyph Gorge: lit evenly and fairly bright, so every surface reads as its own colour of letters (the reel's moss, stone, water).
   ascii: { sky: 0xb8c8d0, ground: 0x2a3a22, hemi: 1.3, moon: 1.2, fill: 1.1, fillColor: 0xe8f0e0, cameraFill: 1 },
-  // The Star Sea: violet from above, the nebula's red from below, a pale fill so faces read against the swirl.
   // Goblin Hollow: violet night, red from the windows and lanterns below, a fill so goblin faces read.
   goblins: { sky: 0x5a3ab8, ground: 0x3a0a14, hemi: 0.9, moon: 1.2, fill: 1.0, fillColor: 0xd8c8ff, cameraFill: 1 },
+  // The Star Sea: violet from above, the nebula's red from below, a pale fill so faces read against the swirl.
   starsea: { sky: 0x6a3ac8, ground: 0x3a0a1a, hemi: 0.85, moon: 1.3, fill: 1.0, fillColor: 0xe4d4ff, cameraFill: 1 },
   // Yung Lune's throne room: violet under its moonsap falls (their glow and the purple braziers light it).
   'lune-castle': { sky: 0x5a2a9a, ground: 0x10061e, hemi: 0.75, moon: 0, fill: 0.8, fillColor: 0xd8b8ff, cameraFill: 1 },

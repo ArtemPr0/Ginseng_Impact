@@ -45,13 +45,13 @@ export const GOB_GATE = { x: 44, z: -122 } as const;
 /** The houses round the square (model, place, footprint radius; scale for the tower), every one facing the square. */
 export const GOB_HOUSES: ReadonlyArray<{ id: string; x: number; z: number; r: number; scale?: number }> = [
   { id: 'purple-house', x: C.x - 22, z: C.z - 14, r: 5 },
-  { id: 'drowned-house', x: C.x - 25, z: C.z + 4, r: 4 },
+  { id: 'drowned-house', x: C.x - 25, z: C.z + 4, r: 6 },
   { id: 'purple-house', x: C.x - 21, z: C.z + 21, r: 5 },
-  { id: 'drowned-house', x: C.x + 23, z: C.z - 15, r: 4 },
+  { id: 'drowned-house', x: C.x + 23, z: C.z - 15, r: 6 },
   { id: 'purple-house', x: C.x + 25, z: C.z + 3, r: 5 },
-  { id: 'tower', x: C.x + 23, z: C.z + 23, r: 6.5, scale: 0.42 },
+  { id: 'tower', x: C.x + 23, z: C.z + 23, r: 7.5, scale: 0.42 },
   { id: 'purple-house', x: C.x - 14, z: C.z - 27, r: 5 },
-  { id: 'drowned-house', x: C.x + 14, z: C.z - 27, r: 4 },
+  { id: 'drowned-house', x: C.x + 14, z: C.z - 27, r: 6 },
 ];
 
 /** The merchant behind his crystal ball at the square's east side (3-6 s). */
@@ -70,7 +70,7 @@ export const GOB_CROWD: ReadonlyArray<{ x: number; z: number; yaw: number }> = [
   { x: C.x - 2, z: C.z + 8, yaw: 3.0 }, { x: C.x + 2.2, z: C.z - 1, yaw: -0.2 }, { x: C.x - 14, z: C.z - 6, yaw: 1.9 },
 ];
 /** The goblins walking the square: each a loop up and back an open lane (clear of the stalls, the crowd, the fountain). */
-const WALKS: Array<Array<[number, number]>> = [
+export const GOB_WALKS: ReadonlyArray<ReadonlyArray<[number, number]>> = [
   [[-12, -19.5], [12, -19.5], [12, -18.5], [-12, -18.5], [-12, -19.5]],
   [[-8, 2], [5, 3], [5, 1.5], [-8, 0.5], [-8, 2]],
 ].map((loop) => loop.map(([x, z]) => [C.x + x, C.z + z] as [number, number]));
@@ -80,6 +80,30 @@ export function gobPath(): Array<[number, number]> {
   const pts: Array<[number, number]> = [];
   for (let z = C.z - SQUARE + 2; z >= GOB_HUT.z + GOB_HUT.r + 1; z -= 3) pts.push([C.x + Math.sin((z - C.z) * 0.12) * 2.5, z]);
   return pts;
+}
+
+/** Dist from (px, pz) to the segment a-b. */
+function segDist(px: number, pz: number, [ax, az]: readonly [number, number], [bx, bz]: readonly [number, number]): number {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+  const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+  return Math.hypot(px - ax - t * dx, pz - az - t * dz);
+}
+
+/** The red lantern posts round the square and down the path: none in a house, none in a walking goblin's lane. */
+export function gobLamps(): Array<{ x: number; z: number }> {
+  const lamps: Array<{ x: number; z: number }> = [];
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2 + 0.26;
+    lamps.push({ x: C.x + Math.cos(a) * (SQUARE - 1.5), z: C.z + Math.sin(a) * (SQUARE - 1.5) });
+  }
+  gobPath().forEach(([px, pz], i) => { if (i % 3 === 1) lamps.push({ x: px + (i % 2 ? 2.4 : -2.4), z: pz }); });
+  return lamps.filter((l) => !GOB_HOUSES.some((hs) => Math.hypot(hs.x - l.x, hs.z - l.z) < hs.r + 1.5)
+    && !GOB_WALKS.some((loop) => loop.some((p, i) => i > 0 && segDist(l.x, l.z, loop[i - 1], p) < 1.5)));
+}
+
+/** Where the way home sets you down: in front of the island gate (it faces +x), walking out of it. */
+export function gobReturn(): { x: number; z: number; yaw: number; cameraYaw: number } {
+  return { x: GOB_GATE.x + 4, z: GOB_GATE.z, yaw: 0, cameraYaw: Math.PI / 2 };
 }
 
 /** Red-lit windows on a house: its materials cloned (not every copy of the model), dark walls, windows glowing red. */
@@ -118,16 +142,8 @@ export function buildGoblinHollow(api: RealmApi): PortalLink[] {
   }
 
   // ===== Lanterns: red, on posts round the square and down the path =====
-  const lamps: Placement[] = [];
-  for (let k = 0; k < 12; k++) {
-    const a = (k / 12) * Math.PI * 2 + 0.26;
-    const lx = C.x + Math.cos(a) * (SQUARE - 1.5), lz = C.z + Math.sin(a) * (SQUARE - 1.5);
-    if (GOB_HOUSES.some((hs) => Math.hypot(hs.x - lx, hs.z - lz) < hs.r + 1.5)) continue;
-    if (Math.abs(lx - C.x) < 4 && lz < C.z) continue; // (the path's mouth)
-    lamps.push({ x: lx, y, z: lz, yaw: 0, scale: 1 });
-  }
+  const lamps: Placement[] = gobLamps().map((l) => ({ x: l.x, y, z: l.z, yaw: 0, scale: 1 }));
   const path = gobPath();
-  path.forEach(([px, pz], i) => { if (i % 3 === 1) lamps.push({ x: px + (i % 2 ? 2.4 : -2.4), y, z: pz, yaw: 0, scale: 1 }); });
   api.flora('lantern-post', lamps);
   for (const l of lamps) api.place({ object: new Group(), footprints: [{ kind: 'cyl', x: l.x, z: l.z, r: 0.2, top: y + 2.5 }] });
 
@@ -138,7 +154,7 @@ export function buildGoblinHollow(api: RealmApi): PortalLink[] {
   for (const g of GOB_CROWD) {
     api.place(modelLandmark('goblin', g.x, g.z, y, { clip: 'idle', yaw: g.yaw, collider: 'manual', footprints: [{ kind: 'cyl', x: g.x, z: g.z, r: 0.35, top: y + 1.1 }] }));
   }
-  WALKS.forEach((loop, i) => api.place(walkerLandmark('goblin', loop, 1.1 + i * 0.15, floorAt)));
+  GOB_WALKS.forEach((loop, i) => api.place(walkerLandmark('goblin', loop.map((p) => [p[0], p[1]] as [number, number]), 1.1 + i * 0.15, floorAt)));
 
   // ===== The merchant's stall (3-6 s): his swirling crystal ball, potion shelves behind him =====
   const M = GOB_MERCHANT;
@@ -151,8 +167,8 @@ export function buildGoblinHollow(api: RealmApi): PortalLink[] {
 
   // ===== The dragon-head fountain (9-12 s): violet water from its jaws into its basin, blue glowing plants round it =====
   const F = GOB_FOUNTAIN, D = DRAGON_FOUNTAIN, k = F.scale;
-  api.place(modelLandmark('dragon-fountain', F.x, F.z, y, { scale: k, yaw: face(Math.PI / 2), collider: 'manual',
-    footprints: [{ kind: 'box', x: F.x, z: F.z, hw: 2.2 * k, hd: 2.2 * k, top: y + 1.2 * k }] }));
+  // (Its baked grid, scaled: solid up its neck and head, as in the Lean Quarter.)
+  api.place(modelLandmark('dragon-fountain', F.x, F.z, y, { scale: k, yaw: face(Math.PI / 2) }));
   if (PRESENT_MODELS.has('dragon-fountain')) {
     api.place(cascade({ x: F.x, z: F.z + D.jaw.z * k, top: y + D.jaw.y * k, height: (D.jaw.y - D.basin.y) * k, width: 0.6, yaw: 0, curve: 0.2, color: new Color(0x9a5aff), foot: false }));
   }
@@ -175,11 +191,13 @@ export function buildGoblinHollow(api: RealmApi): PortalLink[] {
   const maw = glowSprite(0xff2a1a, 7, 0.55);
   maw.position.set(GOB_HUT.x, y + 1.8, GOB_HUT.z + 3.6);
   api.group.add(maw);
+  // The way back: a green-lit gate beside where you arrive (no pine on it).
+  const back = { x: C.x - 9, z: C.z + 38 };
   const trees: Placement[] = [];
   for (let i = 0; i < 160; i++) {
     const x = C.x + (api.rnd() * 2 - 1) * (GOB_FLOOR.hw - 2), z = C.z + (api.rnd() * 2 - 1) * (GOB_FLOOR.hd - 2);
     if (Math.abs(x - C.x) < SQUARE + 8 && Math.abs(z - C.z) < SQUARE + 8) continue;
-    if (Math.hypot(x - GOB_ARRIVAL.x, z - GOB_ARRIVAL.z) < 10) continue;
+    if (Math.hypot(x - GOB_ARRIVAL.x, z - GOB_ARRIVAL.z) < 10 || Math.hypot(x - back.x, z - back.z) < 5) continue;
     if (Math.hypot(x - GOB_HUT.x, z - GOB_HUT.z) < GOB_HUT.r + 6) continue;
     if (path.some(([px, pz]) => Math.hypot(px - x, pz - z) < 6)) continue;
     if (GOB_HOUSES.some((hs) => Math.hypot(hs.x - x, hs.z - z) < hs.r + 3)) continue;
@@ -192,10 +210,9 @@ export function buildGoblinHollow(api: RealmApi): PortalLink[] {
   moon.position.set(C.x + 40, y + 110, C.z - 360);
   api.group.add(moon);
 
-  // ===== The way back: a green-lit gate beside where you arrive =====
-  const back = { x: C.x - 9, z: C.z + 38 };
+  // ===== The way back =====
   api.place(portal(back.x, y + 2.6, back.z, 2.2, { vertical: true, facing: Math.PI / 2, colors: [0x1a3a10, 0x8aff4a] }));
-  links.push({ at: new Vector3(back.x, y + 1, back.z), radius: 1.7, height: 3, to: { x: gx, z: gz + 4, yaw: Math.PI / 2, cameraYaw: Math.PI }, name: 'The Island' });
+  links.push({ at: new Vector3(back.x, y + 1, back.z), radius: 1.7, height: 3, to: gobReturn(), name: 'The Island' });
 
   api.realm(null);
   return links;
