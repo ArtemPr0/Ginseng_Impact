@@ -40,6 +40,14 @@ export function canBreak(size: number, kind: BlowKind): boolean {
 }
 
 /** Seconds before rubble rebuilds: a home, a shop or a door within a minute, the rest in three. */
+/**
+ * The ground a placed building is measured against (more than 3 m over it, it floats and never breaks): a sculpted
+ * realm's ground, else the realm's own floor (its y) when it is in one, else the island's terrain.
+ */
+export function breakGround(realmGround: number | null, realmY: number | undefined, terrain: () => number): number {
+  return realmGround ?? realmY ?? terrain();
+}
+
 export const REBUILD_S = { quick: 60, slow: 180 };
 /** Rebuilding is never seen: the hero is at least this far away and looking elsewhere. */
 export const REBUILD_AWAY = 60;

@@ -269,6 +269,11 @@ export interface RealmDef {
   ownSky?: boolean;
   /** A room (the tavern, the crypt): the island's drifting mist and motes stay outside. */
   indoors?: boolean;
+  /**
+   * Its buildings break like the island's (measured against its floor, y). Off by default: a realm without sculpted
+   * ground often holds itself together with its models (the gorge's cliffs, the hollow's walls).
+   */
+  breakable?: boolean;
 }
 
 /** The galaxy city beyond the portal (DeOemU1BOZF, DeaqHWJBBPw, DeXn5rSPxR8, DeQ-NnpvqF6, Dd0wR9Jh2lH, DdyN2PNyIxb, DdnJDwBMUoj). */
@@ -356,6 +361,7 @@ export const ZONE_LIGHT: Record<string, ZoneLight> = {
   ascii: { sky: 0xb8c8d0, ground: 0x2a3a22, hemi: 1.3, moon: 1.2, fill: 1.1, fillColor: 0xe8f0e0, cameraFill: 1 },
   // Goblin Hollow: violet night, red from the windows and lanterns below, a fill so goblin faces read.
   goblins: { sky: 0x5a3ab8, ground: 0x3a0a14, hemi: 0.9, moon: 1.2, fill: 1.0, fillColor: 0xd8c8ff, cameraFill: 1 },
+  bones: { sky: 0x5a4ac8, ground: 0x4a2412, hemi: 1.05, moon: 1.2, fill: 1.15, fillColor: 0xe0d0ff, cameraFill: 1 },
   // The Star Sea: violet from above, the nebula's red from below, a pale fill so faces read against the swirl.
   starsea: { sky: 0x6a3ac8, ground: 0x3a0a1a, hemi: 0.85, moon: 1.3, fill: 1.0, fillColor: 0xe4d4ff, cameraFill: 1 },
   // Yung Lune's throne room: violet under its moonsap falls (their glow and the purple braziers light it).
@@ -439,7 +445,13 @@ export const STARSEA: RealmDef = { id: 'starsea', name: 'The Star Sea', x: 1000,
  * fountain pouring violet water, and a path through a dark violet wood to a monster-mouth hut. World/GoblinHollow.ts.
  */
 export const GOBLINS: RealmDef = { id: 'goblins', name: 'Goblin Hollow', x: -1000, z: -900, y: 0, radius: 120, fog: { color: 0x140a24, density: 0.012 } };
-export const REALMS: readonly RealmDef[] = [GALAXY, SUNKEN, TREEHOUSE_ROOM, DREAM, GRAVEYARD, VALE, TAVERN_ROOM, CRYPT_ROOM, CASTLE_HALL, LUNE_CASTLE, PIT, HALLS, ASCII, STARSEA, GOBLINS];
+/**
+ * The Bone Quarter (round 10: "Grove Street in another universe", Dgsyfypzjri): a gothic street of palms and torches on
+ * a quay, the gang moon (sunglasses, cigar, gold chain) over the bay, a castle-town of orange windows across the water,
+ * the skeleton crew by their lowrider, goblins at cash and cards, a block party round a hopping lowrider. World/BoneQuarter.ts.
+ */
+export const BONES: RealmDef = { id: 'bones', name: 'The Bone Quarter', x: 1000, z: -1800, y: 0, radius: 200, breakable: true, fog: { color: 0x1c0c34, density: 0.0045 } };
+export const REALMS: readonly RealmDef[] = [GALAXY, SUNKEN, TREEHOUSE_ROOM, DREAM, GRAVEYARD, VALE, TAVERN_ROOM, CRYPT_ROOM, CASTLE_HALL, LUNE_CASTLE, PIT, HALLS, ASCII, STARSEA, GOBLINS, BONES];
 
 /** How far past its radius a realm still holds you once you are in it (a throw, a dash or a blink past the edge must
  *  not switch the whole place off and leave the frame empty fog: the playtest of 2026-11-18, round 4). */
@@ -472,7 +484,7 @@ export function keepInRealm(p: { x: number; z: number }, realm: RealmDef | undef
 export const CLOUD_LEVEL: Record<Zone, number | null> = {
   island: LAYOUT.cloudSea.y, galaxy: -16, vale: -30, graveyard: -30, dream: -40,
   sunken: null, treehouse: null, 'tavern-room': null, 'crypt-room': null, 'castle-hall': null, 'lune-castle': null, halls: null,
-  pit: -26, ascii: null, starsea: -28, goblins: -30,
+  pit: -26, ascii: null, starsea: -28, goblins: -30, bones: -30,
 };
 
 /** A sky as reflected in water and polished ground (SKY_SHARED's horizon, mid, zenith and cloud colours). */
@@ -499,6 +511,7 @@ export const REALM_SKY: Partial<Record<Zone, RealmSky>> = {
   ascii: { horizon: 0x1a2226, mid: 0x0e1418, zenith: 0x05080a, cloud: 0x3a4a50 },
   starsea: { horizon: 0x5a1430, mid: 0x2a0c5a, zenith: 0x07031a, cloud: 0xd8402a },
   goblins: { horizon: 0x3a1a6a, mid: 0x1a0c40, zenith: 0x05031a, cloud: 0x2a1a4a },
+  bones: { horizon: 0x5a2a8a, mid: 0x1c2a7a, zenith: 0x05061e, cloud: 0x5a7ae8 },
 };
 
 /** Portal ends on the island. */

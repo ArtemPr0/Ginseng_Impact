@@ -469,3 +469,22 @@ describe('the fungus walk under a roof (the playtest of 2026-11-22: up through t
     expect(f.level).toBeGreaterThan(1);
   });
 });
+
+describe('the fungus walk and a jump across the map (review N3, round 10)', () => {
+  it('a teleport (a portal, the Rift, a wipe back to the spawn) ends the walk: no wall laid from the old spot to the new', () => {
+    const { w, me } = started(6);
+    run(w, 0.5, none, me, 5);
+    expect(w.walking).toBe(true);
+    const before = w.slices.length;
+    me.x += 900; me.z -= 400; me.y = 0;
+    w.update(1 / 60, none, me, true, flat);
+    expect(w.walking).toBe(false);
+    expect(w.slices.length).toBeLessThanOrEqual(before + 1);
+  });
+
+  it('a dash (a fast step) still carries the walk on', () => {
+    const { w, me } = started(4);
+    for (let i = 0; i < 10; i++) { me.x += 0.6; w.update(1 / 60, none, me, false, flat); }
+    expect(w.walking).toBe(true);
+  });
+});

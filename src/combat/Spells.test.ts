@@ -6,7 +6,7 @@ describe('SPELLS', () => {
   it('every hero has five spells, seven reel moves on page 2 and the new reels on page 3, each with a name, an icon and a colour', () => {
     for (const hero of ['knight', 'archer', 'wizard']) {
       const book = SPELLS[hero];
-      expect(book).toHaveLength(({ knight: 15, archer: 15, wizard: 12 } as Record<string, number>)[hero]);
+      expect(book).toHaveLength(({ knight: 17, archer: 17, wizard: 16 } as Record<string, number>)[hero]);
       for (const s of book) {
         expect(s.name.length).toBeGreaterThan(2);
         expect(s.icon).toMatch(/<(path|circle|polygon|polyline|line|ellipse|rect)/);
@@ -14,7 +14,7 @@ describe('SPELLS', () => {
       }
     }
     const all = Object.values(SPELLS).flat();
-    expect(new Set(all.map((s) => s.id)).size).toBe(42);
+    expect(new Set(all.map((s) => s.id)).size).toBe(50);
   });
 });
 

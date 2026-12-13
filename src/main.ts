@@ -11,7 +11,7 @@ import { SKILLS } from './combat/Skills';
 import { aimPoint, AIM_RANGE, SpellBuffer, spellRange, AimHold, aimShape, holeLift } from './combat/Aim';
 import { AimPreview } from './render/AimPreview';
 import { SPELLS } from './combat/Spells';
-import { BAR, barActs, barKey, chargeMove, LmbGesture, shootsOnTheMove, SpellBar } from './combat/SpellBar';
+import { BAR, BAR_CODES, barActs, barKey, chargeMove, LmbGesture, shootsOnTheMove, SpellBar } from './combat/SpellBar';
 import { LiftGlow } from './render/LiftGlow';
 import { MindBeam } from './render/MindBeam';
 import { Color, DirectionalLight, FogExp2, Frustum, Group, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
@@ -72,7 +72,8 @@ import { Events, type HeroId, type Zone } from './game/Events';
 import { MAX_LEVEL, Progress, xpFor, xpForKill, xpForQuest } from './game/Progress';
 import { Titles } from './game/Hype';
 import { questNode } from './data/quests';
-import { Save, type SaveV1 } from './game/Save';
+import { Save, storageOr, type SaveV1 } from './game/Save';
+import { setHidden } from './world/ZoneShow';
 import { Story } from './game/Story';
 import { WorldState } from './game/WorldState';
 import { glowSprite } from './render/Glow';
@@ -154,7 +155,7 @@ scene.add(bubbles.group);
 // (Twelve ground warnings: a snowstorm lays four, a cup volley three, and two mobs and a boss may wind up at once.)
 const combatFx = new CombatFx({ telegraphs: 12 });
 scene.add(combatFx.group);
-/** Keys 1-7 pick, right click casts (the user's calls of 2026-11-16); a cast while mid-swing waits up to 0.6 s. */
+/** Keys 1-0 pick, right click casts (the user's calls of 2026-11-16); a cast while mid-swing waits up to 0.6 s. */
 const spellBar = new SpellBar();
 const spellBuffer = new SpellBuffer();
 /** Hold right click to aim, let go to cast (playtest 2026-11-17), and what the held spell will do, drawn. */
@@ -219,7 +220,8 @@ function growShrooms(dt: number): void {
   fungus.update(dt, {
     up: can && input.isDown('Space'),
     down: can && input.isDown('KeyC'),
-    letGo: (input.locked && input.justPressed('KeyX')) || (fungus.walking && !wren),
+    // (Down, seized or aboard, she lets go, as on the ice.)
+    letGo: (input.locked && input.justPressed('KeyX')) || (fungus.walking && (!wren || combat.isDown || !!combat.held || !!adventures.riding || CARRIAGE.aboard)),
   }, p, controller.mode === 'ground', (x, z) => world.groundUnder(x, z, p.y), (x, z) => world.roofAt(x, z));
   const src = spellModel('giant-mushroom');
   if (src) fungusWall.setModel(src);
@@ -483,7 +485,7 @@ applyQuality();
 lightBudget.collect(scene);
 
 const progress = new Progress();
-const save = new Save(localStorage);
+const save = new Save(storageOr(() => window.localStorage));
 const bosses: Record<string, { slainAt: number }> = {};
 /** How many of each shop listing are left. A key is `npc:item`. Empty means a full shelf of five. */
 const shopLeft = new Map<string, number>();
@@ -534,6 +536,35 @@ const combat = new CombatSystem({
   smoke: (at, r, color, life) => billow.cloud(at, r, color, { life, puffs: Math.round(8 + r * 5), rise: 1.6 + r * 0.4, spread: 0.6 + r * 0.25, size: 0.5 + r * 0.3 }),
   sprout: (ids) => area.sprout(ids),
   model: (id) => spellModel(id),
+  // Orlan's Rift (round 10): what the tear shows, drawn from the far end, and the step through it (no curtain: he
+  // walks out the other side).
+  peek: (cam, target, hide) => {
+    // (A whole extra render: at most 30 a second for every rift together, and on Low one still view per rift.)
+    const now = performance.now();
+    if (now - lastPeek < 33 || (qualityLevel === 'low' && peeked.has(target))) return;
+    lastPeek = now;
+    peeked.add(target);
+    const gl = renderer.gl, was = hide.visible, prev = gl.getRenderTarget();
+    hide.visible = false;
+    gl.setRenderTarget(target);
+    gl.render(scene, cam);
+    gl.setRenderTarget(prev);
+    hide.visible = was;
+  },
+  blink: (x, y, z, yaw) => {
+    safeStand.set(x, y, z);
+    // (Off any ride, and no portal at the far end fires in the same breath: teleport's rules, without its curtain.)
+    adventures.riding = null;
+    portalCooldown = Math.max(portalCooldown, 1.5);
+    iceSurf.stop();
+    fungus.clear();
+    controller.pos = { x, y: y + 0.05, z };
+    controller.vel = { x: 0, y: 0, z: 0 };
+    controller.mode = 'ground';
+    controller.yaw = yaw;
+    tpc.yaw = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+    for (const c of companions) c.teleport(x, z, world.heightAt(x, z, y));
+  },
   // (Not on the mushroom walk: one ride at a time.)
   surf: () => { if (party.active.id === 'archer' && !fungus.walking) iceSurf.start(controller.pos, controller.yaw, (x, z) => world.groundUnder(x, z, controller.pos.y)); },
   solid: (x, z, r, top) => {
@@ -577,12 +608,17 @@ const cleave = new CleaveSystem({
 });
 onQualityLate(settingsFor(qualityLevel ?? 'high'));
 
+/** When the Rift's view last rendered, and which views have one (SpellHost.peek). */
+let lastPeek = -1e9;
+const peeked = new WeakSet<object>();
 /** Moves the hero (portals, doors, the frog's dream): everything that was chasing stays behind. */
 function teleport(x: number, y: number, z: number, yaw: number, name?: string): void {
   hud.curtain();
   safeStand.set(x, y, z);
   adventures.riding = null;
   iceSurf.stop();
+  // (Wren's mushroom walk ends here too: its next slice would span the whole jump, 2026-12-13 review.)
+  fungus.clear();
   controller.pos = { x, y: y + 0.05, z };
   controller.vel = { x: 0, y: 0, z: 0 };
   controller.mode = 'ground';
@@ -948,7 +984,7 @@ function applySave(s: SaveV1): void {
     const elapsed = (Date.now() - rec.slainAt) / 1000;
     if (elapsed < e.def.respawn) { e.hp = 0; e.brain.kill(); e.deadFor = elapsed; }
   }
-  for (const [id, obj] of chestProps) obj.visible = !openedChests.has(id);
+  for (const [id, obj] of chestProps) setHidden(obj, openedChests.has(id));
   for (const id of s.companions) { const npc = area.npcs.find((n) => n.def.id === id); if (npc) hireNpc(npc.def, true); }
   // (A save from inside the Pit, made before 2026-11-21, opens at the spawn: never in the arena.)
   { const w = worldSpot({ zone: s.zone, x: s.pos.x, y: s.pos.y, z: s.pos.z, yaw: s.yaw }, null, spawnSpot()); teleport(w.x, w.y, w.z, w.yaw); }
@@ -969,7 +1005,7 @@ function chestReady(id: string): boolean {
   openedAt.delete(id);
   openedChests.delete(id);
   const prop = chestProps.get(id);
-  if (prop) prop.visible = true;
+  if (prop) setHidden(prop, false);
   return true;
 }
 /** Opens a chest where its prop stands (`at`: levelSpot may have moved it up to 4 m off the table's spot). */
@@ -990,7 +1026,7 @@ function openChest(c: ChestDef, at: { x: number; y: number; z: number }): void {
     combat.loot.spawn(rollDrops(c.table.map((d) => ({ itemId: d.itemId, chance: d.chance })), c.shards), new Vector3(x, y + 0.6, z));
     hud.announce(c.kind === 'cache' ? 'A cache' : 'A hoard');
   }
-  chestProps.get(c.id)!.visible = false;
+  setHidden(chestProps.get(c.id)!, true);
   events.emit({ kind: 'feat', what: 'chest' });
   save.write(snapshot());
 }
@@ -1392,15 +1428,15 @@ function step(dt: number): void {
       const { dx, dy } = cleave.active ? { dx: 0, dy: 0 } : input.takeMouseDelta();
       if (live) tpc.rotate(dx, dy);
       party.update(dt);
-      // F1-F3 switch hero; 1-7 pick a slot on the bar; right click casts it at the crosshair, left click is the weapon.
+      // F1-F3 switch hero; 1-9 and 0 pick a slot on the bar; right click casts it at the crosshair, left click is the weapon.
       // (Playing together, everyone keeps the hero they picked in the lobby: playtest 2026-11-20.)
       if (live) for (let i = 0; i < ROSTER.length; i++) if (input.justPressed(`F${i + 1}`)) {
         if (mp?.playing) hud.announce('Your hero is locked while playing together (pick in the lobby)', { seconds: 2 });
         else switchTo(i);
       }
-      if (live) for (let k = 1; k <= 7; k++) {
-        // (Shift+1-7: the second page, the reel moves.)
-        if (input.justPressed(`Digit${k}`)) spellBar.select(party.active.id, barKey(`Digit${k}`, input.isDown('ShiftLeft') || input.isDown('ShiftRight'), input.isDown('AltLeft') || input.isDown('AltRight'))!);
+      if (live) for (const code of BAR_CODES) {
+        // (Keys 1-9 and 0; Shift: the second page, the reel moves; Alt: the third.)
+        if (input.justPressed(code)) spellBar.select(party.active.id, barKey(code, input.isDown('ShiftLeft') || input.isDown('ShiftRight'), input.isDown('AltLeft') || input.isDown('AltRight'))!);
       }
       if (live && input.justPressed('KeyV') && !combat.carry.hand) {
         if (!cleave.begin() && !cleave.active) hud.announce(`Cleave is ready in ${Math.ceil(cleave.cooldown.fraction * CLEAVE_COOLDOWN)} s`, { seconds: 1.2 });
@@ -1415,9 +1451,9 @@ function step(dt: number): void {
       combat.barSlot = picked;
       // Right click: a cast (Telekinesis is held instead; so is Sir Aldric's slam while a mob hangs from his fist).
       const holding = combat.carry.hand !== null;
-      const mind = live && input.mouseDown(2) && (!!slot.hold || holding);
+      const mind = live && input.mouseDown(2) && (!!slot?.hold || holding);
       // Hold right click to aim (the preview shows what it will do); let go to cast, Esc to cancel.
-      if (!slot.hold && !holding) {
+      if (!slot?.hold && !holding) {
         const held = aimHold.update(live && input.mouseDown(2), !live || input.justPressed('Escape'), picked);
         if (held.release) spellBuffer.push(held.slot);
       } else aimHold.update(live && input.mouseDown(2), true, picked);
@@ -1442,7 +1478,7 @@ function step(dt: number): void {
       });
       if (combat.spellsCast !== castsBefore) spellBuffer.done();
       updateHeroCrown(dt);
-      liftGlow.update(dt, live && !!slot.hold && !combat.carry.mind ? combat.carry.glowTarget(dt) : null);
+      liftGlow.update(dt, live && !!slot?.hold && !combat.carry.mind ? combat.carry.glowTarget(dt) : null);
       // Telekinesis held: the beam from his hand to the hold.
       const held = combat.carry.holding();
       const cs = controller;
@@ -1467,6 +1503,8 @@ function step(dt: number): void {
       hoardGlints.update(dt);
       // (Not after an error: the world may be half-updated, and a save would keep it broken.)
       if (resumed && !game.faulted) save.tick(dt, snapshot);
+      // (The ending's song owns the music until the after-party: no place's song replaces it.)
+      audio.score.hold(ending.holdsMusic);
       if (live) { const z = placeZone(), d = placeDistrict(z); audio.score.zone(z, d); ambience.zone(d === 'frost' ? 'frost' : z, dt); }
       // (A dash cast on the ice keeps its own speed: scaled by the surf's it would carry him three times as far.)
       controller.speedScale = iceSurf.riding ? (combat.webbed > 0 ? 0 : controller.dashLeft > 0 ? 1 : SURF.speed / CONTROLLER.walkSpeed)
@@ -1778,7 +1816,7 @@ game
       bubbles.group.visible = !!realm?.underwater;
       atmosphere.group.visible = !realm?.indoors;
       // Each world has its own grade (bloom, saturation, lift); the renderer blends toward it.
-      renderer.setLook(cleave.active ? LOOKS.cleave : LOOKS[air?.look ?? realm?.id ?? 'island'] ?? LOOKS.island);
+      renderer.setLook(cleave.active ? LOOKS.cleave : combat.spellLook ? LOOKS[combat.spellLook] : LOOKS[air?.look ?? realm?.id ?? 'island'] ?? LOOKS.island);
       // (Right after a teleport the new sky is there at once: Sky.setPreset.)
       sky.setPreset(SKIES[realm?.id ?? 'island'] ?? SKIES.island);
       // A realm with a sky of its own (the kingdom, the frog's dream) hides the island's moon, stars and aurora; under

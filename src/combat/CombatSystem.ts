@@ -3,7 +3,7 @@ import { MATRIX, followHero, matrixDashes } from './MatrixDash';
 import { onlineIds } from '../net/NetIds';
 import { allyThrowable, armBlow, bossPhase, canGrab, canSeize, SEIZE_INK_AT, seizeInks, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
 import { summonKind } from './summon';
-import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Material, type Object3D } from 'three';
+import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Material, type Object3D, type Camera, type WebGLRenderTarget } from 'three';
 import { CoinStreak, Hype, isOverkill } from '../game/Hype';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Audio } from '../audio/Audio';
@@ -69,7 +69,7 @@ import { blowMult } from './Stance';
 import { StuckArrows, entryPoint } from './StuckArrows';
 import { CarrySystem, type CarryHost } from './CarrySystem';
 import { SpellBook, SPELLS } from './Spells';
-import { spellPress } from './SpellBar';
+import { barState, spellPress } from './SpellBar';
 import { SpellCast } from './SpellCast';
 import { turnBack } from './Deflect';
 import type { BlowKind } from '../world/Breakables';
@@ -251,6 +251,10 @@ export interface CombatDeps {
   onPunch?: (delta: number, seconds: number) => void;
   /** The grade's hit pulse, 0..1 (Renderer.pulse). */
   onPulse?: (strength: number) => void;
+  /** The Rift's view: renders the scene from `cam` into `target` with `hide` hidden (SpellHost.peek). */
+  peek?: (cam: Camera, target: WebGLRenderTarget, hide: Object3D) => void;
+  /** The Rift: the hero steps out at (x, y, z) facing `yaw` (SpellHost.blink). */
+  blink?: (x: number, y: number, z: number, yaw: number) => void;
   /** Random numbers for the crit rolls (Math.random unless a test injects its own). */
   rnd?: () => number;
   /** The companions following the hero: the enemies fight them too (main passes its list). */
@@ -605,6 +609,10 @@ export class CombatSystem {
   private readonly bonesOf = new Map<number, Object3D[]>();
   /** Seconds of Blood Moon left: every blow tears something off. */
   bloodMoon = 0;
+  /** A round-10 spell's world grade and the seconds it has left (Crimson Domain's red, Azure Pull's night blue). */
+  private spellGrade: { look: 'crimson' | 'azure' | 'storm'; left: number } | null = null;
+  /** The world grade a round-10 spell holds now (Renderer LOOKS id), or null. */
+  get spellLook(): 'crimson' | 'azure' | 'storm' | null { return this.spellGrade?.look ?? null; }
   /** A friend's Blood Moon: the sky only (their severing and healing stay theirs). */
   friendsMoon = 0;
   /** Seconds before another "Not ready" may show. */
@@ -703,6 +711,8 @@ export class CombatSystem {
       heal: (at, r, share) => this.groveHeal(at, r, share),
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
       pulse: (strength) => d.onPulse?.(strength),
+      grade: (look, seconds) => { self.spellGrade = { look, left: seconds }; },
+      peek: d.peek, blink: d.blink,
     });
     this.carry = new CarrySystem({
       enemies: () => self.enemies,
@@ -916,6 +926,7 @@ export class CombatSystem {
   private endWard(): void {
     if (this.wardLeft > 0) { this.iframes = 0; this.wardLeft = 0; }
     this.caster.reel.endSelf();
+    this.caster.magic.endSelf();
   }
   /** Keeps the hero out of harm for `seconds` (a flashback playing over a world that runs on: v15 in a session). */
   shelter(seconds: number): void { this.iframes = Math.max(this.iframes, seconds); this.sheltered = Math.max(this.sheltered, seconds); }
@@ -1326,6 +1337,7 @@ export class CombatSystem {
     this.spells.update(dt);
     this.caster.update(dt);
     if (this.bloodMoon > 0) this.bloodMoon = Math.max(0, this.bloodMoon - dt);
+    if (this.spellGrade && (this.spellGrade.left -= dt) <= 0) this.spellGrade = null;
     const slot = input.spell ?? null;
     const press = slot === null ? 'none' : spellPress(SPELLS[me.id]?.[slot]?.id ?? '', this.spells.ready(me.id, slot), this.caster.wallUp(), this.caster.wallLoaded());
     // A press that cannot cast says so (playtest 2026-11-17: a spell cooling or a hero mid-swing just did nothing).
@@ -1766,10 +1778,10 @@ export class CombatSystem {
     this.vfx.update(dt);
     d.hud.setHp(this.hp.get(me.id)!, this.maxOf(me));
     {
-      const book = SPELLS[me.id] ?? [];
       const free = grounded || flying;
-      const cds = [cd.fraction, 0, ...book.map((_, i) => this.spells.fraction(me.id, i))];
-      const ready = [cd.ready && free, this.burstEnergy >= BURST_MAX && canBurst, ...book.map((_, i) => this.spells.ready(me.id, i) && free)];
+      // (Per key, read from what sits on it: page 2 starts at slot 10 since round 10.)
+      const { cds, ready } = barState(me.id, { fraction: cd.fraction, ready: cd.ready && free }, this.burstEnergy >= BURST_MAX && canBurst,
+        (i) => ({ fraction: this.spells.fraction(me.id, i), ready: this.spells.ready(me.id, i) && free }));
       d.hud.setBar(me.id, this.barSlot, cds, ready, this.burstEnergy / BURST_MAX);
     }
     d.hud.setCharge(this.heavyCharge);
@@ -3477,14 +3489,19 @@ export class CombatSystem {
     if (id === 'conduit') target.defDown = { amount: r.defDown, left: r.defDownDuration };
     if (r.aoeRadius > 0) {
       for (const e of this.enemies.slice()) {
-        if (!e.alive || e === target) continue;
+        // (Another player is never splashed here: PvP blows are their game's to take.)
+        if (!e.alive || e === target || e.rival >= 0) continue;
         if (inRadius({ x: target.pos.x, z: target.pos.z }, { x: e.pos.x, z: e.pos.z }, r.aoeRadius + e.def.bodyRadius)) {
           const dx = e.pos.x - target.pos.x;
           const dz = e.pos.z - target.pos.z;
           const l = Math.hypot(dx, dz) || 1;
           const splash = Math.max(1, Math.round(dmg * 0.5));
-          const died = e.takeDamage(splash, { x: dx / l, z: dz / l }, e.def.boss ? 0 : r.knockback);
+          const kb = { x: dx / l, z: dz / l }, strength = e.def.boss ? 0 : r.knockback;
           const p = new Vector3(e.pos.x, e.pos.y + e.def.height * 0.5, e.pos.z);
+          // A guest's splash on the host's mob: reported and felt, resolved by the host (as every other blow).
+          const remote = this.net?.role === 'guest' && e.netId >= 0;
+          if (remote) this.net!.hit(e, splash, kb, strength, null, false, false, p);
+          const died = remote ? (e.predictHit(splash, kb), false) : e.takeDamage(splash, kb, strength);
           this.fx.flash(p, r.color, 1.4);
           this.fx.sparks(p, _w.set(dx / l, 0.4, dz / l), 8, r.color, 6);
           this.showNumber(p, splash, r.color, false, e.id);
@@ -4218,7 +4235,8 @@ export class CombatSystem {
       this.d.onForceSwitch?.(next);
     } else {
       this.d.hud.announce('The fog takes you');
-      for (const m of party.members) this.hp.set(m.id, m.maxHp);
+      // (Their full health: gear and level count, as everywhere else.)
+      for (const m of party.members) this.hp.set(m.id, this.maxOf(m));
       const c = this.d.controller;
       c.pos = { x: this.d.spawn.x, y: this.d.spawn.y, z: this.d.spawn.z };
       c.vel = { x: 0, y: 0, z: 0 };
@@ -4638,6 +4656,7 @@ export class CombatSystem {
       heal: (at, r, share) => self.groveHeal(at, r, share),
       // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
+      // (No peek: a friend's rift shows its swirl here, not a second render of the whole scene.)
       // (Their whirlwind throws back the host's mobs' real shots here: on their screen it turns only the drawn ones.)
       deflect: this.net?.role === 'host' ? (at, r) => turnBack(self.projectiles.filter((p) => !p.ghost), at, r) : undefined,
     });

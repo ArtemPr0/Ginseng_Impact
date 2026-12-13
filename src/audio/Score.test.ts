@@ -305,6 +305,22 @@ describe('Score', () => {
     expect(faderTo(SONGS.lean.gain)!.gain.events.at(-1)!.v).toBe(0);
   });
 
+  it('a held song (the ending) is never replaced by a zone\'s while it holds; let go, the zone\'s comes back (review G2)', () => {
+    const { score } = make();
+    score.zone('island');
+    const islandSong = score.current;
+    score.zone('galaxy', 'court');
+    score.hold(true);
+    score.play('ending');
+    score.zone('island');
+    expect(score.current).toBe('ending');
+    score.zone('galaxy', 'court');
+    expect(score.current).toBe('ending');
+    score.hold(false);
+    score.zone('island');
+    expect(score.current).toBe(islandSong);
+  });
+
   it('the old call path still works: Audio.kingdom() drives the score', () => {
     const { audio, score } = make();
     audio.kingdom(true);

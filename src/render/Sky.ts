@@ -230,6 +230,12 @@ export const SKIES: Record<string, SkyPreset> = {
     horizon: 0x3a1a6a, mid: 0x1a0c40, zenith: 0x05031a, cloudDark: 0x0a0618, cloudLit: 0x5a3aa0, cover: 0.35, swirl: 0.4,
     vortex: 0.3, vortexA: 0x5a2aff, vortexB: 0xb04aff, vortexC: 0xff3a5a, nebula: 0.6, stars: 1.3, moon: 0, eclipse: 0, wonders: 0,
   },
+  // The Bone Quarter (Dgsyfypzjri 0-1 s): purple at the horizon, a deep blue sky of lit blue cloud round the gang moon (its
+  // own mesh), a few stars.
+  bones: {
+    horizon: 0x5a2a8a, mid: 0x1c2a7a, zenith: 0x05061e, cloudDark: 0x0c1440, cloudLit: 0x5a7ae8, cover: 0.55, swirl: 0.5,
+    vortex: 0, vortexA: 0x000000, vortexB: 0x000000, vortexC: 0x000000, nebula: 0.25, stars: 1.1, moon: 0, eclipse: 0, wonders: 0,
+  },
   // The Star Sea (Dfe2AcaPqWM): the whole sky a swirling nebula vortex, violet and burning red, thick with stars.
   starsea: {
     horizon: 0x5a1430, mid: 0x2a0c5a, zenith: 0x07031a, cloudDark: 0x2a0818, cloudLit: 0xd8402a, cover: 0.4, swirl: 0.9,

@@ -1102,6 +1102,8 @@ export class Enemy {
     this.downT = -1;
     this.yeet = null;
     this.held = false;
+    // (Eaten by a black hole before: whole again, and seen.)
+    if (this.swallow >= 0) { this.swallow = -1; this.object.scale.setScalar(this.def.scale ?? 1); this.object.visible = true; }
     this.thrown = null;
     this.tauntT = 0;
     this.object.rotation.x = 0;

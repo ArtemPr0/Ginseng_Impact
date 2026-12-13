@@ -109,6 +109,11 @@ export const FOLK: Folk[] = [
   // ----- The Star Sea (Dfe2AcaPqWM): the goggled wizard behind his potion shelves (he surfs the river between customers) -----
   person('star-wizard', 'Professor Brasseye', 'Who Sells Starlight', 'goggle-wizard', { x: 988, z: -906 }, stand(0),
     ['Potions! Bottled nebula, comet tail, a little moon. Shake before use. Do not shake the moon.', 'Red lens for the near things, violet for the far. I see the far things better.', 'When the shop is quiet I take the board down the river. The shop is quiet a lot.']),
+  // ----- The Bone Quarter (Dgsyfypzjri): the goblin boss at his cash table, a crewman by the boombox on the quay -----
+  person('bones-boss', 'Big Velvet', 'Who Runs the Table', 'goblin-boss', { x: 1009.2, z: -1810 }, stand(Math.PI),
+    ['The moon? Family. He watches the street for me. Both eyes. Behind the shades.', 'Dice, cards, coins. The coins are mine. The dice are mine too. The cards are negotiable.', 'Do not play the knights at cards. They have no faces to read. Neither do I, in these shades.']),
+  person('bones-slim', 'Slim', 'Who Minds the Box', 'skeleton-gangster', { x: 984.7, z: -1781.2 }, stand(0),
+    ['This box plays one song. It has played it since the plague. Still a good song.', 'Bones do not get cold. The tank top is for style.', 'Do not lean on the car. We bounce it. Not you.']),
   person('folk-g-b', 'Thrum', 'Gravedigger', 'skeleton', { x: -2.4, z: -1040 }, stand(0),
     ['Digging my way out of a job.', 'This one is mine. For later. It has a nice view.', 'They all come back, you know. Bad for business.']),
 ];

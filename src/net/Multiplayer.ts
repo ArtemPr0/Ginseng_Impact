@@ -421,6 +421,8 @@ export class Multiplayer {
     if (!n || !this.session) return;
     n.holdingRevive = input.locked && input.reviveHeld;
     n.update(dt);
+    // (The step can end the session: the host gone, kicked, the network down. Nothing more to do for it then.)
+    if (!this.session || this.net !== n) return;
     if (this.session.phase === 'lobby' && !this.hud.lobbyOpen && this.d.combat.net) this.toLobby();
     this.board = input.tabHeld && !!n.matchState;
     if (input.enter && input.locked && !this.hud.chatOpen) this.hud.openChat();

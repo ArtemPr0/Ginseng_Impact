@@ -5,11 +5,12 @@
  * a rune circle where it is aimed. A shot flies from the hero's hand to the aim point and lands there.
  */
 import { FLICK } from '../characters/Flick';
-import { BackSide, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, OctahedronGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
+import { BackSide, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, OctahedronGeometry, SphereGeometry, Vector3, type Object3D, type Camera, type WebGLRenderTarget } from 'three';
 import { ChainFx } from '../render/ChainFx';
 import { SpikeField } from '../render/SpikeField';
 import { WaterFx } from '../render/WaterFx';
 import { EARTH_DUST, ReelMoves } from './ReelMoves';
+import { SmallMagic } from './SmallMagic';
 export { EARTH_DUST };
 import type { ControllerState } from '../player/CharacterController';
 import type { CombatFx } from '../render/CombatFx';
@@ -87,6 +88,12 @@ export interface SpellHost {
   lights?: SpellLights;
   /** Billowing smoke or dust rising from (at), `r` metres across at its base (render/Billow). */
   smoke?: (at: Vector3, r: number, color: number, life: number) => void;
+  /** Round 10's world grades for `seconds`: Crimson Domain's red and black, Azure Pull's night blue, the spear's storm. */
+  grade?(look: 'crimson' | 'azure' | 'storm', seconds: number): void;
+  /** Renders the scene from `cam` into `target` with `hide` hidden (the Rift's view of where it leads). */
+  peek?(cam: Camera, target: WebGLRenderTarget, hide: Object3D): void;
+  /** The Rift: the hero steps out at (x, y, z) facing `yaw`. */
+  blink?(x: number, y: number, z: number, yaw: number): void;
 }
 
 interface Flight { mesh: Object3D; missile: SpellMissile; from: Vector3; to: Vector3; t: number; T: number; arc: number; spell: SpellDef; color: number }
@@ -210,6 +217,8 @@ export class SpellCast {
   private readonly water = new WaterFx();
   /** The second page's moves (Shift+1-7). */
   readonly reel: ReelMoves;
+  /** Round 10's spells (the Small Magic reels: keys 8, 9, 0 and Orlan's Alt+1). */
+  readonly magic: SmallMagic;
   private readonly flights: Flight[] = [];
   private readonly holes: Hole[] = [];
   private readonly holeBursts: HoleBurstFx[] = [];
@@ -248,6 +257,12 @@ export class SpellCast {
       iceBurst: (at, s) => this.iceBurst(at, s),
       shot: (s, from, to, T, arc) => this.fly(s, from, to, T, arc),
       lineTarget: (from, aim) => hookTarget(this.h.enemies.filter((e) => e.alive && !e.held), from, aim),
+    });
+    this.magic = new SmallMagic(h, {
+      blast: (at, r, mult, knock, stop, skip) => this.blast(at, r, mult, knock, stop, skip),
+      boom: (at, color, r, shake) => this.boom(at, color, r, shake),
+      quake: (at, r, shake) => this.quake(at, r, shake),
+      runes: this.runes, explosions: this.explosions, fires: this.fires, water: this.water,
     });
   }
 
@@ -381,7 +396,7 @@ export class SpellCast {
         if (this.wall) h.audio.spell('grind');
         break;
       }
-      default: this.reel.cast(s, hand, aim);
+      default: if (SmallMagic.has(s.id)) this.magic.cast(s, hand, aim); else this.reel.cast(s, hand, aim);
     }
     return s;
   }
@@ -425,6 +440,7 @@ export class SpellCast {
     if (this.slam && (this.slam.t -= dt) <= 0) { const at = this.slam.at; this.slam = null; this.earthsplit(at); }
     if (this.fissure) this.runFissure(dt);
     this.reel.update(dt);
+    this.magic.update(dt);
     // (Through the getters: a field drawing nothing picks up its model once it has loaded.)
     if (this.spikeField) this.spikes.update(dt);
     if (this.iceField) this.ice.update(dt);
@@ -1038,6 +1054,7 @@ export class SpellCast {
     for (const w of this.whirls) { const k = WHIRLS.indexOf(w); if (k >= 0) WHIRLS.splice(k, 1); }
     this.whirls.length = 0;    // (Its standing stones, walls and ramps come down with it: their own clocks stop running here.)
     this.reel.release();
+    this.magic.release();
   }
 
   /** Returns true when the black hole is done. */

@@ -1,4 +1,4 @@
-import { AdditiveBlending, CanvasTexture, Sprite, SpriteMaterial } from 'three';
+import { AdditiveBlending, CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, Sprite, SpriteMaterial } from 'three';
 
 let glowTex: CanvasTexture | undefined;
 /** Radial glow used for every emissive halo. */
@@ -22,4 +22,15 @@ export function glowSprite(color: number, scale: number, opacity = 0.7, fog = fa
   const s = new Sprite(new SpriteMaterial({ map: glowTexture(), color, blending: AdditiveBlending, transparent: true, opacity, depthWrite: false, fog }));
   s.scale.setScalar(scale);
   return s;
+}
+
+/**
+ * A pool of light on a floor whose shader takes no point lights (the cobble and flagstone floors): the glow texture laid
+ * flat, `radius` metres round, added over whatever is under it. Set its position a few centimetres over the floor.
+ */
+export function groundGlow(color: number, radius: number, opacity = 0.35): Mesh {
+  const m = new Mesh(new PlaneGeometry(radius * 2, radius * 2), new MeshBasicMaterial({ map: glowTexture(), color, blending: AdditiveBlending, transparent: true, opacity, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.renderOrder = 1;
+  return m;
 }

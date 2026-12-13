@@ -863,3 +863,16 @@ describe('Cleave on a house', () => {
     expect(e.cutKey).toBeUndefined();
   });
 });
+
+describe('what a building stands on, for whether it can break (review W3, round 10)', () => {
+  it('in a realm with no sculpted ground, the realm\'s own floor (its y), not the island terrain far below at those x, z', async () => {
+    const { breakGround } = await import('./Breakables');
+    // (The Bone Quarter: no sculpt, floor at y 0; the island terrain at x 1000 is the abyss.)
+    expect(breakGround(null, 0, () => -120)).toBe(0);
+  });
+  it('a sculpted realm\'s ground wins, and the island uses its terrain', async () => {
+    const { breakGround } = await import('./Breakables');
+    expect(breakGround(4.5, 0, () => -120)).toBe(4.5);
+    expect(breakGround(null, undefined, () => 2.2)).toBe(2.2);
+  });
+});

@@ -475,3 +475,21 @@ describe('a guest\'s hit on the host\'s boss (the playtest of 2026-11-25: "boss 
     expect(e.hp).toBeGreaterThan(0);
   });
 });
+
+describe('a mob the black hole ate comes back whole (review C5, round 10)', () => {
+  it('respawned, it is no longer swallowed: seen, full size, and its next death is shown', async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    const e = new Enemy(ENEMY_DEFS.beast, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
+    const s0 = e.object.scale.y;
+    e.swallow = 1;
+    e.takeDamage(1e9, { x: 0, z: 0 }, 0);
+    e.swallow = 0;
+    e.object.visible = false;
+    for (let t = 0; t < (ENEMY_DEFS.beast.respawn ?? 30) + 2 && !e.alive; t += 0.1) { e.update(0.1, [{ x: 300, y: 0, z: 300 }]); e.animate(0.1); }
+    expect(e.alive).toBe(true);
+    expect(e.swallow).toBe(-1);
+    e.animate(0.02);
+    expect(e.object.scale.y).toBeCloseTo(s0, 5);
+  });
+});

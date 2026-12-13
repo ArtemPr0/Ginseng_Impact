@@ -54,5 +54,8 @@ describe('Goblin Hollow (vael.stry, DfaZGEXvxZt): a realm of its own', () => {
     expect(r.z).toBeCloseTo(GOB_GATE.z, 5);
     expect(r.x - GOB_GATE.x).toBeGreaterThan(3);
     expect(r.yaw).toBeCloseTo(0, 5);
+    // (Review W4: the camera behind you. Controller yaw 0 walks +x; the camera looks down (-sin, -cos) of its yaw.)
+    expect(-Math.sin(r.cameraYaw)).toBeCloseTo(1, 5);
+    expect(-Math.cos(r.cameraYaw)).toBeCloseTo(0, 5);
   });
 });

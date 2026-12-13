@@ -408,7 +408,9 @@ export function patchNeckTurn(mat: MeshStandardMaterial, o: { pivot: [number, nu
         }`);
   };
   const prevKey = mat.customProgramCacheKey.bind(mat);
-  mat.customProgramCacheKey = () => `${prevKey()}|neckturn`;
+  // (Its numbers are baked into the shader: two necks with different ones are two programs.)
+  const baked = [o.z0, o.z1, o.yMin, o.xCenter, o.xHalf, ...o.pivot].map(f).join(',');
+  mat.customProgramCacheKey = () => `${prevKey()}|neckturn:${baked}`;
   mat.needsUpdate = true;
 }
 

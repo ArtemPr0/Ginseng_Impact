@@ -225,3 +225,44 @@ describe('Save', () => {
     expect(save.tick(SAVE_INTERVAL * 2, snap)).toBe(false);
   });
 });
+
+describe('storageOr (review N4, round 10): the save never takes the game down with blocked storage', () => {
+  it('hands back the browser storage when it can be reached', async () => {
+    const { storageOr } = await import('./Save');
+    const real = { getItem: () => 'x', setItem() {}, removeItem() {} };
+    expect(storageOr(() => real)).toBe(real);
+  });
+
+  it('falls back to a storage in memory when reaching it throws (an itch iframe with cookies blocked)', async () => {
+    const { storageOr, Save } = await import('./Save');
+    const mem = storageOr(() => { throw new DOMException('denied', 'SecurityError'); });
+    mem.setItem('k', 'v');
+    expect(mem.getItem('k')).toBe('v');
+    mem.removeItem('k');
+    expect(mem.getItem('k')).toBeNull();
+    expect(() => new Save(mem).has()).not.toThrow();
+  });
+});
+
+describe('a save that would not load is never written (review G3, round 10)', () => {
+  it('a NaN in the snapshot (a hero flung into NaN) keeps the last good save instead of writing one that will not load', () => {
+    const st = memory();
+    const save = new Save(st);
+    expect(save.write(sample())).toBe(true);
+    const bad = sample();
+    bad.pos = { x: NaN, y: 24, z: -50 };
+    expect(save.write(bad)).toBe(false);
+    expect(save.load()?.pos.x).toBe(1000);
+  });
+
+  it('an hp that went NaN is mended to the hero being alive, the rest of the save kept', () => {
+    const st = memory();
+    const save = new Save(st);
+    const s = sample();
+    s.hp.archer = NaN;
+    expect(save.write(s)).toBe(true);
+    const back = save.load()!;
+    expect(back.hp.knight).toBe(1700);
+    expect(Number.isFinite(back.hp.archer)).toBe(true);
+  });
+});

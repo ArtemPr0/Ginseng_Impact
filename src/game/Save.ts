@@ -49,11 +49,22 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
+/**
+ * The browser's storage, or one in memory when reaching it throws (an itch.io iframe with third-party cookies blocked,
+ * some private windows): the game still runs, it just forgets on reload.
+ */
+export function storageOr(get: () => StorageLike): StorageLike {
+  try { return get(); } catch {
+    const m = new Map<string, string>();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } };
+  }
+}
+
 export const SAVE_KEY = 'ginseng.save.v1';
 /** Seconds between autosaves. */
 export const SAVE_INTERVAL = 60;
 
-const ZONES: Record<Zone, true> = { island: true, galaxy: true, sunken: true, treehouse: true, dream: true, graveyard: true, vale: true, 'tavern-room': true, 'crypt-room': true, 'castle-hall': true, 'lune-castle': true, pit: true, halls: true, ascii: true, starsea: true, goblins: true };
+const ZONES: Record<Zone, true> = { island: true, galaxy: true, sunken: true, treehouse: true, dream: true, graveyard: true, vale: true, 'tavern-room': true, 'crypt-room': true, 'castle-hall': true, 'lune-castle': true, pit: true, halls: true, ascii: true, starsea: true, goblins: true, bones: true };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isStr = (v: unknown): v is string => typeof v === 'string';
@@ -145,8 +156,15 @@ export class Save {
    */
   write(s: SaveV1): boolean {
     if (this.wiped) return false;
+    // (A hero whose health went NaN comes back alive at 1, not the whole save lost over it.)
+    const hp = Object.fromEntries(Object.entries(s.hp).map(([k, v]) => [k, Number.isFinite(v) ? v : 1]));
+    const text = JSON.stringify({ ...s, hp });
+    // Never a save that would not load (a NaN anywhere else turns to null in JSON): the last good one stays.
+    let valid = false;
+    try { valid = migrate(JSON.parse(text)) !== null; } catch { valid = false; }
+    if (!valid) { this.dirty = true; this.lastWrite = this.clock; return false; }
     let ok = true;
-    try { this.storage.setItem(this.key, JSON.stringify(s)); } catch { ok = false; }
+    try { this.storage.setItem(this.key, text); } catch { ok = false; }
     this.dirty = !ok;
     this.lastWrite = this.clock;
     return ok;

@@ -73,6 +73,9 @@ export interface FungusSlice {
   collider: { kind: 'cyl'; x: number; z: number; r: number; top: number; walk?: boolean };
 }
 
+/** Farther than this past the walk's spacing from its last slice in one step: she was taken somewhere, not walking (m). */
+const JUMP = 8;
+
 export class FungusWalk {
   readonly slices: FungusSlice[] = [];
   onAdd?: (c: FungusSlice['collider']) => void;
@@ -126,9 +129,18 @@ export class FungusWalk {
         this.held += dt;
         if (this.held >= FUNGUS.hold && this.fromGround && !this.spent) this.start(me, groundAt);
       } else { this.held = 0; this.spent = false; }
-    } else if (k.letGo || this.left <= 0) this.stop(k.up);
+    } else if (k.letGo || this.left <= 0 || this.jumped(me)) this.stop(k.up);
     else this.walk(dt, k, me, groundAt, roofAt);
     this.age(dt);
+  }
+
+  /**
+   * She is far from the walk's last slice, farther than any step or dash carries her in a frame: taken somewhere (a
+   * portal, the Rift, a wipe back to the spawn). The walk ends there, or it would lay its wall all the way across.
+   */
+  private jumped(me: { x: number; z: number }): boolean {
+    const l = this.last;
+    return l !== null && Math.hypot(me.x - l.x, me.z - l.z) > FUNGUS.spacing + JUMP;
   }
 
   /** Every slice a step older: shrinking past its life, gone after the fade. */

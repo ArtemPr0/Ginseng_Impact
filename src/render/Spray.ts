@@ -16,6 +16,7 @@ const _m = new Matrix4();
 const _q = new Quaternion();
 const _s = new Vector3();
 const _p = new Vector3();
+const UP = new Vector3(0, 1, 0);
 const _c = new Color();
 
 export class Spray {
@@ -70,7 +71,7 @@ export class Spray {
       // Stretched along the fall, like a drop in flight.
       const sp = Math.hypot(d.vx, d.vy, d.vz);
       _s.set(d.size, d.size * (1 + Math.min(2.5, sp * 0.18)), d.size);
-      _q.setFromUnitVectors(_p.set(0, 1, 0), _p.set(d.vx, d.vy, d.vz).normalize());
+      _q.setFromUnitVectors(UP, _p.set(d.vx, d.vy, d.vz).normalize());
       _m.compose(_p.set(d.x, d.y, d.z), _q, _s);
       mesh.setMatrixAt(n, _m);
       mesh.setColorAt(n, _c.set(d.color));

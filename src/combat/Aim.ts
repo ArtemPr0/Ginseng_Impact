@@ -8,7 +8,9 @@ export const LEAP_RANGE = 12;
 
 /** How far from the hero a spell may land (the aim ring clamps to it, so it shows where the spell really lands). */
 export function spellRange(id: string): number {
-  return id === 'earthsplitter' ? LEAP_RANGE : id === 'spike-row' ? 18 : id === 'rubble-wave' ? 16 : id === 'moonfall' ? 20 : AIM_RANGE;
+  return id === 'earthsplitter' ? LEAP_RANGE : id === 'spike-row' ? 18 : id === 'rubble-wave' ? 16 : id === 'moonfall' ? 20
+    // (Round 10, SmallMagic: the Rift's RIFT.reach, Azure Pull's AZURE.speed * life.)
+    : id === 'rift' ? 45 : id === 'azure-pull' ? 18 : AIM_RANGE;
 }
 
 interface P { x: number; y: number; z: number }
@@ -191,6 +193,11 @@ export function aimShape(id: string, radius = 3): AimShape {
     case 'whirlwind': return { kind: 'ring', radius, self: true };
     case 'ice-surf': return { kind: 'none' };
     case 'moonfall': return { kind: 'ring', radius }; // (ReelMoves.MOONFALL.radius)
+    // Round 10 (SmallMagic.ts).
+    case 'crimson-domain': return { kind: 'ring', radius, self: true };
+    case 'hollow': return { kind: 'lane', length: 40, width: 2 * radius }; // (HOLLOW.reach)
+    case 'azure-pull': return { kind: 'lane', length: 18, width: 2 * radius }; // (AZURE.speed * AZURE.life)
+    case 'rift': return { kind: 'marker', radius: 1.2 };
     default: return { kind: 'ring', radius };
   }
 }
