@@ -69,7 +69,7 @@ import { blowMult } from './Stance';
 import { StuckArrows, entryPoint } from './StuckArrows';
 import { CarrySystem, type CarryHost } from './CarrySystem';
 import { SpellBook, SPELLS } from './Spells';
-import { spellPress } from './SpellBar';
+import { barState, spellPress } from './SpellBar';
 import { SpellCast } from './SpellCast';
 import { turnBack } from './Deflect';
 import type { BlowKind } from '../world/Breakables';
@@ -1766,10 +1766,10 @@ export class CombatSystem {
     this.vfx.update(dt);
     d.hud.setHp(this.hp.get(me.id)!, this.maxOf(me));
     {
-      const book = SPELLS[me.id] ?? [];
       const free = grounded || flying;
-      const cds = [cd.fraction, 0, ...book.map((_, i) => this.spells.fraction(me.id, i))];
-      const ready = [cd.ready && free, this.burstEnergy >= BURST_MAX && canBurst, ...book.map((_, i) => this.spells.ready(me.id, i) && free)];
+      // (Per key, read from what sits on it: page 2 starts at slot 10 since round 10.)
+      const { cds, ready } = barState(me.id, { fraction: cd.fraction, ready: cd.ready && free }, this.burstEnergy >= BURST_MAX && canBurst,
+        (i) => ({ fraction: this.spells.fraction(me.id, i), ready: this.spells.ready(me.id, i) && free }));
       d.hud.setBar(me.id, this.barSlot, cds, ready, this.burstEnergy / BURST_MAX);
     }
     d.hud.setCharge(this.heavyCharge);

@@ -5,7 +5,7 @@
  * spell book (Spells.ts). Telekinesis is the one slot that is held (hold right click to lift, let go to hurl).
  */
 import { SKILLS, BURST } from './Skills';
-import { SPELLS } from './Spells';
+import { PAGE1, PAGE2, PAGE3, SPELLS, type SpellId } from './Spells';
 
 export type BarAction = { kind: 'skill' } | { kind: 'burst' } | { kind: 'spell'; slot: number };
 
@@ -19,7 +19,10 @@ export interface BarSlot {
   hold?: boolean;
 }
 
-export const BAR_SIZE = 7;
+/** Keys per page: 1-9 and 0 (round 10: "add more buttons for more spells"; it was 1-7). */
+export const BAR_SIZE = 10;
+/** Pages: plain, Shift, Alt. */
+export const BAR_PAGES = 3;
 
 const SKILL_LOOK: Record<string, { color: number; icon: string }> = {
   knight: { color: 0xff2a3a, icon: '<path d="M4 18 Q12 4 21 8"/><path d="M6 20 Q13 8 21 12"/><path d="M3 21 L7 17"/>' },
@@ -32,26 +35,56 @@ const BURST_LOOK: Record<string, { color: number; icon: string }> = {
   wizard: { color: 0x9a8cff, icon: '<path d="M4 16 Q2 12 6 11 Q6 6 11 7 Q14 3 18 7 Q22 8 20 12 Q22 16 17 16 Z"/><path d="M8 20 H16"/>' },
 };
 
-/** Page 1 is slots 0-6 (keys 1-7), page 2 slots 7-13 (Shift+1-7): the reel moves (Spells.PAGE2); page 3 from 14 (Alt+1-7, PAGE3). */
-function bar(hero: string): BarSlot[] {
+/**
+ * Three pages of ten keys (round 10): page 1 is slots 0-9 (keys 1-0: the skill, the burst, then PAGE1), page 2 slots
+ * 10-19 (Shift: the reel moves, PAGE2), page 3 slots 20-29 (Alt: PAGE3). A key with nothing on it is null. A spell on
+ * no page takes the first free key, so no spell is ever left without one.
+ */
+function bar(hero: string): (BarSlot | null)[] {
   const spells = SPELLS[hero] ?? [];
-  return [
-    { name: SKILLS[hero].name, ...SKILL_LOOK[hero], action: { kind: 'skill' } },
-    { name: BURST[hero].name, ...BURST_LOOK[hero], action: { kind: 'burst' } },
-    ...spells.map((s, i): BarSlot => ({ name: s.name, color: s.color, icon: s.icon, action: { kind: 'spell', slot: i }, ...(s.id === 'telekinesis' ? { hold: true } : {}) })),
-  ];
+  const slots: (BarSlot | null)[] = Array.from({ length: BAR_SIZE * BAR_PAGES }, () => null);
+  slots[0] = { name: SKILLS[hero].name, ...SKILL_LOOK[hero], action: { kind: 'skill' } };
+  slots[1] = { name: BURST[hero].name, ...BURST_LOOK[hero], action: { kind: 'burst' } };
+  const spellSlot = (id: SpellId): BarSlot | null => {
+    const i = spells.findIndex((s) => s.id === id);
+    if (i < 0) return null;
+    const s = spells[i];
+    return { name: s.name, color: s.color, icon: s.icon, action: { kind: 'spell', slot: i }, ...(s.id === 'telekinesis' ? { hold: true } : {}) };
+  };
+  const place = (ids: SpellId[] | undefined, from: number) => (ids ?? []).forEach((id, k) => { slots[from + k] = spellSlot(id); });
+  place(PAGE1[hero], 2);
+  place(PAGE2[hero], BAR_SIZE);
+  place(PAGE3[hero], 2 * BAR_SIZE);
+  const placed = new Set(slots.flatMap((s) => (s?.action.kind === 'spell' ? [s.action.slot] : [])));
+  spells.forEach((_, i) => {
+    if (placed.has(i)) return;
+    const free = slots.findIndex((s, k) => k > 1 && !s);
+    if (free >= 0) slots[free] = spellSlot(spells[i].id);
+  });
+  return slots;
 }
 
-export const BAR: Record<string, BarSlot[]> = { knight: bar('knight'), archer: bar('archer'), wizard: bar('wizard') };
+export const BAR: Record<string, (BarSlot | null)[]> = { knight: bar('knight'), archer: bar('archer'), wizard: bar('wizard') };
 
-/** The slot a number key picks (Digit1-7 → 0-6; with Shift, the second page's 7-13; with Alt, the third's 14-20), or null. */
+/** The slot a number key picks (Digit1-9 → 0-8, Digit0 → 9; with Shift the second page's 10-19; with Alt the third's 20-29), or null. */
 export function barKey(code: string, shift = false, alt = false): number | null {
-  const m = /^Digit([1-7])$/.exec(code);
-  return m ? Number(m[1]) - 1 + (alt ? 2 * BAR_SIZE : shift ? BAR_SIZE : 0) : null;
+  const m = /^Digit([0-9])$/.exec(code);
+  if (!m) return null;
+  const k = m[1] === '0' ? 9 : Number(m[1]) - 1;
+  return k + (alt ? 2 * BAR_SIZE : shift ? BAR_SIZE : 0);
 }
 
-/** Which page of the bar slot `slot` is on (0: keys 1-7, 1: Shift+1-7, 2: Alt+1-7). */
+/** The digit codes of one page's keys, in bar order (Digit1 … Digit9, Digit0). */
+export const BAR_CODES: string[] = Array.from({ length: BAR_SIZE }, (_, k) => `Digit${(k + 1) % 10}`);
+
+/** Which page of the bar slot `slot` is on (0: keys 1-0, 1: Shift+1-0, 2: Alt+1-0). */
 export function barPage(slot: number): number { return Math.floor(slot / BAR_SIZE); }
+
+/** The key printed on a slot: 1-9 and 0, with ⇧ or Alt for the other pages. */
+export function keyLabel(slot: number): string {
+  const page = barPage(slot), k = slot % BAR_SIZE;
+  return `${page === 2 ? 'Alt' : page === 1 ? '⇧' : ''}${(k + 1) % 10}`;
+}
 
 /** The hero F1-F3 switch to (0-2), or null. */
 export function heroKey(code: string): number | null {
@@ -64,10 +97,11 @@ export class SpellBar {
   private readonly picked = new Map<string, number>();
 
   selected(hero: string): number { return this.picked.get(hero) ?? 2; }
+  /** Picks a slot; a key off the bar or with no spell on it changes nothing. */
   select(hero: string, slot: number): void {
-    if (slot >= 0 && slot < (BAR[hero]?.length ?? 0)) this.picked.set(hero, slot);
+    if (slot >= 0 && BAR[hero]?.[slot]) this.picked.set(hero, slot);
   }
-  current(hero: string): BarSlot { return BAR[hero][this.selected(hero)]; }
+  current(hero: string): BarSlot | null { return BAR[hero]?.[this.selected(hero)] ?? null; }
 }
 
 /** Seconds left click must be held before it becomes a charged heavy. */
@@ -130,4 +164,27 @@ export function shootsOnTheMove(hero: string, fungusWalk: boolean): boolean {
 export function barActs(hero: string, buffered: number | null, picked: number): { cast: BarAction | undefined; aim: BarAction | undefined } {
   const bar = BAR[hero];
   return { cast: buffered !== null ? bar?.[buffered]?.action : undefined, aim: bar?.[buffered ?? picked]?.action };
+}
+
+/**
+ * The HUD's cooldown sweep (1 = just used) and readiness for every key of a hero's bar, read from what sits on each key:
+ * the skill, the burst (no sweep: it fills with energy instead), a spell from the book, or nothing.
+ */
+export function barState(
+  hero: string,
+  skill: { fraction: number; ready: boolean },
+  burstReady: boolean,
+  spell: (slot: number) => { fraction: number; ready: boolean },
+): { cds: number[]; ready: boolean[] } {
+  const cds: number[] = [], ready: boolean[] = [];
+  for (const s of BAR[hero] ?? []) {
+    const a = s?.action;
+    const st = !a ? { fraction: 0, ready: false }
+      : a.kind === 'skill' ? skill
+      : a.kind === 'burst' ? { fraction: 0, ready: burstReady }
+      : spell(a.slot);
+    cds.push(st.fraction);
+    ready.push(st.ready);
+  }
+  return { cds, ready };
 }

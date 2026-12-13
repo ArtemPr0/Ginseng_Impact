@@ -248,7 +248,8 @@ body { font-family: var(--font-body); color: var(--moon); }
 
 /* The spell bar (Z X C V), top centre; the boss bar sits just under it. */
 .hud-spells { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); display: flex; gap: 10px; pointer-events: none; }
-.hud-spell { position: relative; width: 58px; height: 58px; border-radius: 12px; display: flex; align-items: center; justify-content: center; overflow: hidden; opacity: 0.72; transition: opacity 120ms, box-shadow 120ms; }
+.hud-spell { position: relative; width: 54px; height: 54px; border-radius: 12px; display: flex; align-items: center; justify-content: center; overflow: hidden; opacity: 0.72; transition: opacity 120ms, box-shadow 120ms; }
+.hud-spell.empty { opacity: 0.32; }
 .hud-spell.ready { opacity: 1; box-shadow: 0 0 10px -2px var(--spell), inset 0 0 8px -4px var(--spell); }
 .hud-spell svg { width: 32px; height: 32px; filter: drop-shadow(0 0 3px var(--spell)); }
 .hud-spell-cd { position: absolute; inset: 0; background: conic-gradient(rgba(6,10,34,0.82) var(--cd, 0deg), transparent 0); pointer-events: none; }

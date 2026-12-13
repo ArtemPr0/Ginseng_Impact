@@ -1,4 +1,4 @@
-import { BAR, BAR_SIZE, barPage } from '../combat/SpellBar';
+import { BAR, BAR_SIZE, barPage, keyLabel } from '../combat/SpellBar';
 import type { CharacterDef } from '../characters/roster';
 import { BABBLE_CPS } from '../audio/Babble';
 import { ELEMENT_COLOR, ROSTER } from '../characters/roster';
@@ -367,12 +367,12 @@ export class Hud {
   }
 
   /**
-   * The spell bar at the top centre (2026-11-16): the active hero's seven slots on keys 1-7, each its code-drawn icon in
+   * The spell bar at the top centre (2026-11-16): the active hero's ten slots on keys 1-0 (seven until round 10), each its code-drawn icon in
    * its colour, the key number, a conic cooldown sweeping off as it comes back; the picked slot (cast with right click)
    * stands out with its name; slot 2, the burst, fills with the energy fighting builds.
    */
   setBar(hero: string, picked: number, cooldowns: number[], ready: boolean[], burst: number): void {
-    // (The page the picked slot is on: keys 1-7, the reel moves on Shift+1-7, the new reels' on Alt+1-7.)
+    // (The page the picked slot is on: keys 1-0, the reel moves on Shift+1-0, the new reels' on Alt+1-0.)
     const page = barPage(picked), off = page * BAR_SIZE;
     const slots = (BAR[hero] ?? []).slice(off, off + BAR_SIZE);
     // (In 6-degree steps: the bar is rebuilt at most ~60 times over a cooldown, never every frame.)
@@ -381,12 +381,14 @@ export class Hud {
     if (!this.changed('spells', `${hero}|${picked}|${deg.join(',')}|${ready.join(',')}|${fill}`)) return;
     this.q('#hud-spells').innerHTML = slots.map((s, j) => {
       const i = j + off;
+      // (A key with nothing on it yet: an empty socket with its number.)
+      if (!s) return `<div class="hud-spell panel empty"><div class="hud-spell-key">${keyLabel(i)}</div></div>`;
       const color = `#${s.color.toString(16).padStart(6, '0')}`;
       const cls = `hud-spell panel${ready[i] ? ' ready' : ''}${i === picked ? ' picked' : ''}`;
       const energy = s.action.kind === 'burst' ? `<div class="hud-spell-fill" style="height:${fill}%"></div>` : '';
       return `<div class="${cls}" style="--spell:${color}" title="${s.name}">${energy}`
         + `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${s.icon}</svg>`
-        + `<div class="hud-spell-cd" style="--cd:${deg[i] ?? 0}deg"></div><div class="hud-spell-key">${page === 2 ? 'Alt' : page ? '⇧' : ''}${j + 1}</div>`
+        + `<div class="hud-spell-cd" style="--cd:${deg[i] ?? 0}deg"></div><div class="hud-spell-key">${keyLabel(i)}</div>`
         + `<div class="hud-spell-name">${s.name}</div></div>`;
     }).join('');
   }

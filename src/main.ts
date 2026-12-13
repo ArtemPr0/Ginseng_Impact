@@ -11,7 +11,7 @@ import { SKILLS } from './combat/Skills';
 import { aimPoint, AIM_RANGE, SpellBuffer, spellRange, AimHold, aimShape, holeLift } from './combat/Aim';
 import { AimPreview } from './render/AimPreview';
 import { SPELLS } from './combat/Spells';
-import { BAR, barActs, barKey, chargeMove, LmbGesture, shootsOnTheMove, SpellBar } from './combat/SpellBar';
+import { BAR, BAR_CODES, barActs, barKey, chargeMove, LmbGesture, shootsOnTheMove, SpellBar } from './combat/SpellBar';
 import { LiftGlow } from './render/LiftGlow';
 import { MindBeam } from './render/MindBeam';
 import { Color, DirectionalLight, FogExp2, Frustum, Group, HemisphereLight, Matrix4, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3 } from 'three';
@@ -1392,15 +1392,15 @@ function step(dt: number): void {
       const { dx, dy } = cleave.active ? { dx: 0, dy: 0 } : input.takeMouseDelta();
       if (live) tpc.rotate(dx, dy);
       party.update(dt);
-      // F1-F3 switch hero; 1-7 pick a slot on the bar; right click casts it at the crosshair, left click is the weapon.
+      // F1-F3 switch hero; 1-9 and 0 pick a slot on the bar; right click casts it at the crosshair, left click is the weapon.
       // (Playing together, everyone keeps the hero they picked in the lobby: playtest 2026-11-20.)
       if (live) for (let i = 0; i < ROSTER.length; i++) if (input.justPressed(`F${i + 1}`)) {
         if (mp?.playing) hud.announce('Your hero is locked while playing together (pick in the lobby)', { seconds: 2 });
         else switchTo(i);
       }
-      if (live) for (let k = 1; k <= 7; k++) {
-        // (Shift+1-7: the second page, the reel moves.)
-        if (input.justPressed(`Digit${k}`)) spellBar.select(party.active.id, barKey(`Digit${k}`, input.isDown('ShiftLeft') || input.isDown('ShiftRight'), input.isDown('AltLeft') || input.isDown('AltRight'))!);
+      if (live) for (const code of BAR_CODES) {
+        // (Keys 1-9 and 0; Shift: the second page, the reel moves; Alt: the third.)
+        if (input.justPressed(code)) spellBar.select(party.active.id, barKey(code, input.isDown('ShiftLeft') || input.isDown('ShiftRight'), input.isDown('AltLeft') || input.isDown('AltRight'))!);
       }
       if (live && input.justPressed('KeyV') && !combat.carry.hand) {
         if (!cleave.begin() && !cleave.active) hud.announce(`Cleave is ready in ${Math.ceil(cleave.cooldown.fraction * CLEAVE_COOLDOWN)} s`, { seconds: 1.2 });
@@ -1415,9 +1415,9 @@ function step(dt: number): void {
       combat.barSlot = picked;
       // Right click: a cast (Telekinesis is held instead; so is Sir Aldric's slam while a mob hangs from his fist).
       const holding = combat.carry.hand !== null;
-      const mind = live && input.mouseDown(2) && (!!slot.hold || holding);
+      const mind = live && input.mouseDown(2) && (!!slot?.hold || holding);
       // Hold right click to aim (the preview shows what it will do); let go to cast, Esc to cancel.
-      if (!slot.hold && !holding) {
+      if (!slot?.hold && !holding) {
         const held = aimHold.update(live && input.mouseDown(2), !live || input.justPressed('Escape'), picked);
         if (held.release) spellBuffer.push(held.slot);
       } else aimHold.update(live && input.mouseDown(2), true, picked);
@@ -1442,7 +1442,7 @@ function step(dt: number): void {
       });
       if (combat.spellsCast !== castsBefore) spellBuffer.done();
       updateHeroCrown(dt);
-      liftGlow.update(dt, live && !!slot.hold && !combat.carry.mind ? combat.carry.glowTarget(dt) : null);
+      liftGlow.update(dt, live && !!slot?.hold && !combat.carry.mind ? combat.carry.glowTarget(dt) : null);
       // Telekinesis held: the beam from his hand to the hold.
       const held = combat.carry.holding();
       const cs = controller;

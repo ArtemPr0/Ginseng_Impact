@@ -141,6 +141,12 @@ for (const hero of Object.keys(THIRD)) SPELLS[hero].push(...THIRD[hero]);
 /** The third page's spells by hero, in bar order (Alt+1-7). */
 export const PAGE3: Record<string, SpellId[]> = Object.fromEntries(Object.entries(THIRD).map(([h, list]) => [h, list.map((s) => s.id)]));
 
+/**
+ * The first page's spells by hero (after the skill and the burst on keys 1-2): the five from 2026-11-16 on keys 3-7, and
+ * from round 10 whatever sits on the new keys 8, 9 and 0. Any spell on no page lands on the first free key (SpellBar).
+ */
+export const PAGE1: Record<string, SpellId[]> = Object.fromEntries(Object.keys(SPELLS).map((h) => [h, SPELLS[h].slice(0, 5).map((s) => s.id)]));
+
 /** Every hero's spell cooldowns; they run on while the hero is benched. */
 export class SpellBook {
   private readonly cds = new Map<string, Cooldown[]>();
