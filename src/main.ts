@@ -69,6 +69,7 @@ import { World } from './world/World';
 import { Adventures } from './game/Adventures';
 import { Ending, type AwakenLook } from './game/Ending';
 import { afterHeroSwitch, afterRestore } from './game/Lifecycle';
+import { addNote, noteEntries } from './game/Notes';
 import { Events, type HeroId, type Zone } from './game/Events';
 import { MAX_LEVEL, Progress, xpFor, xpForKill, xpForQuest } from './game/Progress';
 import { Titles } from './game/Hype';
@@ -882,6 +883,8 @@ const story = new Story({
   playerAt: () => ({ x: controller.pos.x, z: controller.pos.z }),
   hireCost: (id) => area.npcs.find((n) => n.def.id === id)?.def.hire?.cost,
   companions: () => companions.length,
+  // The books' 'journal:<text>' (review G6): kept in the journal (J), under the quests, and in the save.
+  journal: (text) => { if (addNote(worldState.flags, text)) { hud.announce('Noted in the journal (J)', { seconds: 2 }); save.markDirty(); } },
 });
 adventures.story = story;
 /** Where the first open quest points, in this zone (main first, as the journal sorts): the minimap's tick. */
@@ -1173,7 +1176,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyN' && !input.locked && hud.panel === 'none') { startNewGame(); return; }
   const digit = /^Digit([1-9])$/.exec(e.code);
   if (digit && hud.pickChoice(Number(digit[1]))) return;
-  if (e.code === 'KeyJ' && hud.panel === 'none') { openPanel(() => hud.journal(adventures.quests.journal(), MEMORIES.map((m) => ({ id: m.id, title: m.title, hero: heroName(m.hero), gist: m.gist, back: memories.has(m.id) })))); return; }
+  if (e.code === 'KeyJ' && hud.panel === 'none') { openPanel(() => hud.journal([...adventures.quests.journal(), ...noteEntries(worldState.flags)], MEMORIES.map((m) => ({ id: m.id, title: m.title, hero: heroName(m.hero), gist: m.gist, back: memories.has(m.id) })))); return; }
   if (e.code === 'KeyI') {
     if (hud.panel === 'inventory') closePanel();
     else if (hud.panel === 'none') openPanel(() => hud.inventoryPanel());
