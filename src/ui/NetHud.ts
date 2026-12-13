@@ -91,6 +91,7 @@ export class NetHud {
   private readonly v = new Vector3();
   private lastLobby = '';
   private lastPodium = '';
+  private lastBoard = '';
   private nameDraft = '';
   private codeDraft = '';
   private boardOpen = false;
@@ -471,6 +472,10 @@ export class NetHud {
 
   board(head: string[] | null, rows: BoardRow[] = []): void {
     this.boardEl.classList.toggle('on', !!head);
+    // (Called every frame while Tab is held: the table is built again only when what it shows changed; review N6.)
+    const key = head ? JSON.stringify([head, rows]) : '';
+    if (key === this.lastBoard) return;
+    this.lastBoard = key;
     if (!head) return;
     const t = el('table');
     const hr = el('tr');

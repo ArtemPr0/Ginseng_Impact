@@ -115,6 +115,8 @@ export interface EndingHooks {
   before?(start: () => void): void;
   /** The score: 'ending'. */
   play(id: 'ending'): void;
+  /** The after-look laid on the world without the camera's ride (a save from after the ending; review G5). */
+  look?(look: AwakenLook): void;
   /** Every frame of the awakening (t seconds in, and its look). */
   awaken?(t: number, look: AwakenLook, dt: number): void;
   /** The curtain falls: the hero to the hall, the crowd gathers, the fireworks start. */
@@ -172,6 +174,8 @@ export class Ending {
     this.after = true;
     this.played = true;
     if (this.phase === 'idle') this.phase = 'done';
+    // (Long past the awakening: the windows settled, the moon full and warm, the eyes lit, the aurora up.)
+    this.d.look?.(awakenLook(AWAKEN_SECONDS * 4));
   }
 
   /** Starts the ending once. A second 'ended' (a reload of the same moment) does not play it again. */

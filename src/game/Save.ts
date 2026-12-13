@@ -155,7 +155,7 @@ export class Save {
    * refused (full or denied): the save stays dirty, and the next tick past the interval tries again.
    */
   write(s: SaveV1): boolean {
-    if (this.wiped) return false;
+    if (this.wiped || this.held()) return false;
     // (A hero whose health went NaN comes back alive at 1, not the whole save lost over it.)
     const hp = Object.fromEntries(Object.entries(s.hp).map(([k, v]) => [k, Number.isFinite(v) ? v : 1]));
     const text = JSON.stringify({ ...s, hp });
@@ -173,6 +173,14 @@ export class Save {
   clear(): void {
     try { this.storage.removeItem(this.key); } catch { /* nothing to clear */ }
     this.dirty = false;
+  }
+
+  /** While this says so nothing is written (main.ts: after an error the world may be half-updated; review N5). */
+  private held: () => boolean = () => false;
+
+  /** Every write, the immediate ones and the autosave's, is refused while `hold()` is true. */
+  holdWhile(hold: () => boolean): void {
+    this.held = hold;
   }
 
   /** Set by `wipe`: this run's state may never be written again. */

@@ -176,7 +176,12 @@ export class Audio {
           const { start, end } = trimSilence(Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i)));
           return { buf, start: start / buf.sampleRate, end: end / buf.sampleRate };
         })
-        .catch((e: unknown) => { console.warn(`[music] '${slot}' would not play: ${String(e)}`); return null; });
+        .catch((e: unknown) => {
+          console.warn(`[music] '${slot}' would not play: ${String(e)}`);
+          // (Not remembered: a dropped connection would otherwise silence that song for the whole run; review G8.)
+          if (this.songs.get(slot) === p) this.songs.delete(slot);
+          return null;
+        });
       this.songs.set(slot, p);
     }
     return p;

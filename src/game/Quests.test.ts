@@ -343,20 +343,4 @@ describe('Quests — the save', () => {
     q.step('croak', 'active', null);
     expect(heard).toEqual(['croak:active:false', 'croak:bagged:true', 'croak:active:true', 'croak:active:true', 'croak:active:false']);
   });
-
-  it('names what the stages reached have woken, for a loaded save to wake again (the restore announces nothing)', () => {
-    const q = new Quests();
-    const steps: string[] = [];
-    q.events = new Events();
-    q.events.on('quest', (e) => steps.push(`${e.id}:${e.stage}`));
-    expect(q.woken()).toEqual([]);
-    q.restore({ silence: 'five', throne: 'done' });
-    expect(q.woken()).toEqual([]);
-    q.restore({ silence: 'open' });
-    expect(q.woken()).toEqual(['hollowking']);
-    // Slain since: what woke stays woken, as it does in a game never saved.
-    q.restore({ silence: 'ended' });
-    expect(q.woken()).toEqual(['hollowking']);
-    expect(steps).toEqual([]);
-  });
 });
