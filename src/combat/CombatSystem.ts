@@ -3489,14 +3489,19 @@ export class CombatSystem {
     if (id === 'conduit') target.defDown = { amount: r.defDown, left: r.defDownDuration };
     if (r.aoeRadius > 0) {
       for (const e of this.enemies.slice()) {
-        if (!e.alive || e === target) continue;
+        // (Another player is never splashed here: PvP blows are their game's to take.)
+        if (!e.alive || e === target || e.rival >= 0) continue;
         if (inRadius({ x: target.pos.x, z: target.pos.z }, { x: e.pos.x, z: e.pos.z }, r.aoeRadius + e.def.bodyRadius)) {
           const dx = e.pos.x - target.pos.x;
           const dz = e.pos.z - target.pos.z;
           const l = Math.hypot(dx, dz) || 1;
           const splash = Math.max(1, Math.round(dmg * 0.5));
-          const died = e.takeDamage(splash, { x: dx / l, z: dz / l }, e.def.boss ? 0 : r.knockback);
+          const kb = { x: dx / l, z: dz / l }, strength = e.def.boss ? 0 : r.knockback;
           const p = new Vector3(e.pos.x, e.pos.y + e.def.height * 0.5, e.pos.z);
+          // A guest's splash on the host's mob: reported and felt, resolved by the host (as every other blow).
+          const remote = this.net?.role === 'guest' && e.netId >= 0;
+          if (remote) this.net!.hit(e, splash, kb, strength, null, false, false, p);
+          const died = remote ? (e.predictHit(splash, kb), false) : e.takeDamage(splash, kb, strength);
           this.fx.flash(p, r.color, 1.4);
           this.fx.sparks(p, _w.set(dx / l, 0.4, dz / l), 8, r.color, 6);
           this.showNumber(p, splash, r.color, false, e.id);
@@ -4230,7 +4235,8 @@ export class CombatSystem {
       this.d.onForceSwitch?.(next);
     } else {
       this.d.hud.announce('The fog takes you');
-      for (const m of party.members) this.hp.set(m.id, m.maxHp);
+      // (Their full health: gear and level count, as everywhere else.)
+      for (const m of party.members) this.hp.set(m.id, this.maxOf(m));
       const c = this.d.controller;
       c.pos = { x: this.d.spawn.x, y: this.d.spawn.y, z: this.d.spawn.z };
       c.vel = { x: 0, y: 0, z: 0 };

@@ -72,7 +72,8 @@ import { Events, type HeroId, type Zone } from './game/Events';
 import { MAX_LEVEL, Progress, xpFor, xpForKill, xpForQuest } from './game/Progress';
 import { Titles } from './game/Hype';
 import { questNode } from './data/quests';
-import { Save, type SaveV1 } from './game/Save';
+import { Save, storageOr, type SaveV1 } from './game/Save';
+import { setHidden } from './world/ZoneShow';
 import { Story } from './game/Story';
 import { WorldState } from './game/WorldState';
 import { glowSprite } from './render/Glow';
@@ -219,7 +220,8 @@ function growShrooms(dt: number): void {
   fungus.update(dt, {
     up: can && input.isDown('Space'),
     down: can && input.isDown('KeyC'),
-    letGo: (input.locked && input.justPressed('KeyX')) || (fungus.walking && !wren),
+    // (Down, seized or aboard, she lets go, as on the ice.)
+    letGo: (input.locked && input.justPressed('KeyX')) || (fungus.walking && (!wren || combat.isDown || !!combat.held || !!adventures.riding || CARRIAGE.aboard)),
   }, p, controller.mode === 'ground', (x, z) => world.groundUnder(x, z, p.y), (x, z) => world.roofAt(x, z));
   const src = spellModel('giant-mushroom');
   if (src) fungusWall.setModel(src);
@@ -483,7 +485,7 @@ applyQuality();
 lightBudget.collect(scene);
 
 const progress = new Progress();
-const save = new Save(localStorage);
+const save = new Save(storageOr(() => window.localStorage));
 const bosses: Record<string, { slainAt: number }> = {};
 /** How many of each shop listing are left. A key is `npc:item`. Empty means a full shelf of five. */
 const shopLeft = new Map<string, number>();
@@ -971,7 +973,7 @@ function applySave(s: SaveV1): void {
     const elapsed = (Date.now() - rec.slainAt) / 1000;
     if (elapsed < e.def.respawn) { e.hp = 0; e.brain.kill(); e.deadFor = elapsed; }
   }
-  for (const [id, obj] of chestProps) obj.visible = !openedChests.has(id);
+  for (const [id, obj] of chestProps) setHidden(obj, openedChests.has(id));
   for (const id of s.companions) { const npc = area.npcs.find((n) => n.def.id === id); if (npc) hireNpc(npc.def, true); }
   // (A save from inside the Pit, made before 2026-11-21, opens at the spawn: never in the arena.)
   { const w = worldSpot({ zone: s.zone, x: s.pos.x, y: s.pos.y, z: s.pos.z, yaw: s.yaw }, null, spawnSpot()); teleport(w.x, w.y, w.z, w.yaw); }
@@ -992,7 +994,7 @@ function chestReady(id: string): boolean {
   openedAt.delete(id);
   openedChests.delete(id);
   const prop = chestProps.get(id);
-  if (prop) prop.visible = true;
+  if (prop) setHidden(prop, false);
   return true;
 }
 /** Opens a chest where its prop stands (`at`: levelSpot may have moved it up to 4 m off the table's spot). */
@@ -1013,7 +1015,7 @@ function openChest(c: ChestDef, at: { x: number; y: number; z: number }): void {
     combat.loot.spawn(rollDrops(c.table.map((d) => ({ itemId: d.itemId, chance: d.chance })), c.shards), new Vector3(x, y + 0.6, z));
     hud.announce(c.kind === 'cache' ? 'A cache' : 'A hoard');
   }
-  chestProps.get(c.id)!.visible = false;
+  setHidden(chestProps.get(c.id)!, true);
   events.emit({ kind: 'feat', what: 'chest' });
   save.write(snapshot());
 }
@@ -1490,6 +1492,8 @@ function step(dt: number): void {
       hoardGlints.update(dt);
       // (Not after an error: the world may be half-updated, and a save would keep it broken.)
       if (resumed && !game.faulted) save.tick(dt, snapshot);
+      // (The ending's song owns the music until the after-party: no place's song replaces it.)
+      audio.score.hold(ending.holdsMusic);
       if (live) { const z = placeZone(), d = placeDistrict(z); audio.score.zone(z, d); ambience.zone(d === 'frost' ? 'frost' : z, dt); }
       // (A dash cast on the ice keeps its own speed: scaled by the surf's it would carry him three times as far.)
       controller.speedScale = iceSurf.riding ? (combat.webbed > 0 ? 0 : controller.dashLeft > 0 ? 1 : SURF.speed / CONTROLLER.walkSpeed)

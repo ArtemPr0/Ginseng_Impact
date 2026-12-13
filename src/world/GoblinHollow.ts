@@ -103,7 +103,7 @@ export function gobLamps(): Array<{ x: number; z: number }> {
 
 /** Where the way home sets you down: in front of the island gate (it faces +x), walking out of it. */
 export function gobReturn(): { x: number; z: number; yaw: number; cameraYaw: number } {
-  return { x: GOB_GATE.x + 4, z: GOB_GATE.z, yaw: 0, cameraYaw: Math.PI / 2 };
+  return { x: GOB_GATE.x + 4, z: GOB_GATE.z, yaw: 0, cameraYaw: -Math.PI / 2 };
 }
 
 /** Red-lit windows on a house: its materials cloned (not every copy of the model), dark walls, windows glowing red. */

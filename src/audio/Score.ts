@@ -115,6 +115,7 @@ export class Score {
    * quarter of the kingdom shares the Lune Quarter's song today, so `district` is accepted for later.
    */
   zone(zone: Zone | string, district?: string | null): void {
+    if (this.held) return;
     const id = songForPlace(zone, district);
     const place = `${zone}:${id}`;
     if (place === this.lastPlace) return;
@@ -128,6 +129,22 @@ export class Score {
       if (this.audio.hasMusic('kingdom')) { this.quiet(this.fade); return; }
     } else if (from === 'galaxy') this.audio.kingdom(false);
     this.play(id);
+  }
+
+  /** A song that owns the music (the ending's, Ending.holdsMusic): while held, zone() changes nothing. */
+  private held = false;
+
+  /**
+   * Holds the music for a song played over every place (the ending), or lets it go. Taking hold fades the kingdom's
+   * arrival and licensed track if they were up; letting go forgets the last place, so the next zone() brings its song back.
+   */
+  hold(on: boolean): void {
+    if (on === this.held) return;
+    this.held = on;
+    if (on && this.lastZone === 'galaxy') this.audio.kingdom(false);
+    if (on && this.lastZone === 'sunken') this.audio.underwater(false);
+    this.lastZone = null;
+    this.lastPlace = null;
   }
 
   setVolume(v: number): void {

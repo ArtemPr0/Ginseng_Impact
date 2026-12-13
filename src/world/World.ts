@@ -1,4 +1,5 @@
 import { Color, Group, type Mesh, type MeshStandardMaterial, Object3D, Vector3 } from 'three';
+import { zoneShows } from './ZoneShow';
 import { blunt } from '../render/Blunt';
 import { PipeSmoke } from '../render/Smoke';
 import { REALM_SCULPTS } from '../data/sculpts';
@@ -25,7 +26,7 @@ import type { Landmark } from './Landmarks';
 import { type DriftPlace, modelLandmark, type ModelLandmark, riverDrifter, walkerLandmark } from './ModelLandmark';
 import { breakKindOf } from './BreakKinds';
 import { placeSnail, snailSolid } from './SnailShape';
-import { Breakables, type BreakTarget } from './Breakables';
+import { Breakables, type BreakTarget, breakGround } from './Breakables';
 import { Craters } from './Craters';
 import { Npc, NPC_DEFS } from './NPCs';
 import { Rig } from '../characters/Rig';
@@ -835,6 +836,8 @@ export class World {
     flora('boulder', this.scatterRing(rnd, 18, 114, 60, 0.8, 2.6, 3));
     this.grass = new Grass((x, z) => hw(x, z), (x, z) => this.plantable(x, z) && !this.craters.marked(x, z) && frozenAt(x, z) < 0.6 && sandAt(x, z) < 0.3 && deadAt(x, z) < 0.3);
     this.group.add(this.grass.mesh);
+    // (Drawn in the realms whose sculpt grows grass too: update() feeds it there, showZone must not hide it.)
+    this.grass.mesh.userData.alsoIn = Object.entries(REALM_SCULPTS).filter(([, sc]) => sc?.grass).map(([id]) => id);
     const fr = LAYOUT.frozenRect;
     const frozenPick = (count: number, minS: number, maxS: number, dy: number): Placement[] => {
       const out: Placement[] = [];
@@ -1059,10 +1062,8 @@ export class World {
     for (const child of this.group.children) {
       // Point lights belong to the light budget, which keeps them hidden and reads them as sources.
       if (child.userData.budgeted) continue;
-      const realm = child.name.startsWith('realm:') ? child.name.slice(6) : null;
-      // (Things that hid themselves, like a stand-in under its model or Croak in the sack, stay hidden.)
-      if (realm !== null) child.visible = realm === id;
-      else child.visible = id === null && !child.userData.hidden;
+      // (Things that hid themselves, like a stand-in under its model or Croak in the sack, stay hidden: ZoneShow.)
+      child.visible = zoneShows(child, id);
     }
   }
 
@@ -1087,7 +1088,8 @@ export class World {
     const g = l.footprints[0] as GridFootprint;
     const size = Math.max(g.nx * g.cell, g.nz * g.cell, g.top - g.base);
     if (size > 90) return;
-    const ground = this.realmGround.heightAt(g.x, g.z) ?? this.terrain.heightAt(g.x, g.z);
+    const realmY = this.zone ? REALMS.find((r) => r.id === this.zone)?.y : undefined;
+    const ground = breakGround(this.realmGround.heightAt(g.x, g.z), realmY, () => this.terrain.heightAt(g.x, g.z));
     if (g.base - ground > 3) return;
     // Someone lives, trades or sits here, or a door leads in: it stands again within a minute.
     const spots = [...Object.values(ANCHORS), VALE_TAVERN_DOOR, CHAPEL_DOOR];

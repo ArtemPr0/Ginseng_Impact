@@ -555,6 +555,24 @@ describe('co-op over the wire', () => {
     expect(games[1].down()).toBe(true);
   });
 
+  it('leaving the session while in the Pit walks you out of it: the Pit is for matches only (review, round 10)', () => {
+    const { worlds, games, run } = party(1, 'ffa');
+    for (const w of worlds) w.me.zone = 'pit';
+    run(400);
+    games[1].end();
+    expect(worlds[1].me.zone).toBe('island');
+    games[0].end();
+    expect(worlds[0].me.zone).toBe('island');
+  });
+
+  it('ending a session out in the world leaves you where you stand', () => {
+    const { worlds, games } = party(1);
+    worlds[1].me.zone = 'vale';
+    games[1].end();
+    expect(worlds[1].me.zone).toBe('vale');
+    expect(worlds[1].log).not.toContain('leave arena');
+  });
+
   it('ends the session for the guests when the host leaves', () => {
     const { sessions, run, worlds } = party(1);
     sessions[0].leave();
