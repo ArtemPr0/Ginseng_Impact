@@ -125,6 +125,9 @@ export class FileMusic {
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(level, t + Math.max(0.01, fade));
     gain.connect(this.out);
+    // (A take that would not load last time is tried again now: one failed fetch never silences a song for the whole
+    // run. Once per time the song is asked for, never every frame; review G8.)
+    for (const slot of this.takesOf(song)) if (this.cache.get(slot) === null) this.cache.delete(slot);
     const d: Deck = { song, takes: this.takesOf(song), next: 0, gain, at: null, playing: [], releaseAt: null, dead: false };
     this.feed(d, t);
     return d;
@@ -132,7 +135,8 @@ export class FileMusic {
 
   /** A song still fading out that is wanted again comes back up instead of starting over. */
   private revive(song: string, t: number, fade: number, level: number): Deck | null {
-    const i = this.fading.findIndex((d) => d.song === song);
+    // (Not a deck that gave up, none of its takes loading: a fresh one tries them again.)
+    const i = this.fading.findIndex((d) => d.song === song && !d.dead);
     if (i < 0) return null;
     const [d] = this.fading.splice(i, 1);
     d.releaseAt = null;

@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Audio } from './Audio';
 
+// The licensed music is git-ignored (a fresh checkout or worktree has none): a slot without its file still gets a URL
+// here, so the loading tests run anywhere.
+vi.mock('./music', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./music')>();
+  return { ...real, musicUrl: (slot: string) => real.musicUrl(slot) ?? `/assets/music/licensed/${slot}.m4a` };
+});
+
 /** Just enough of Web Audio for the voice lines: params that remember their ramps, sources that remember stop(). */
 interface FakeParam { value: number; ramps: Array<[number, number]>; setValueAtTime(v: number, t: number): void; linearRampToValueAtTime(v: number, t: number): void; exponentialRampToValueAtTime(v: number, t: number): void; setTargetAtTime(v: number, t: number, tau: number): void; cancelScheduledValues(t: number): void }
 interface FakeGain { gain: FakeParam; connect(n: unknown): unknown; disconnect(): void }
@@ -178,6 +185,23 @@ describe('Audio memory (decoded audio is big: a minute of mono is ~11 MB)', () =
     a.unloadTake('island');
     await a.loadTake('island');
     expect(n()).toBe(2);
+  });
+
+  it('a music take whose fetch failed is not given up on: the next ask fetches it again (review G8, round 10)', async () => {
+    let fail = true;
+    vi.stubGlobal('fetch', async (url: string) => {
+      fetched.push(url);
+      return fail && url.endsWith('/island.m4a') ? { ok: false, status: 503 } : { ok: true, arrayBuffer: async () => new ArrayBuffer(4) };
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const a = new Audio();
+    a.unlock();
+    const n = () => fetched.filter((u) => u.endsWith('/island.m4a')).length;
+    expect(await a.loadTake('island')).toBeNull();
+    fail = false;
+    expect(await a.loadTake('island')).not.toBeNull();
+    expect(n()).toBe(2);
+    warn.mockRestore();
   });
 });
 

@@ -136,6 +136,22 @@ describe('FileMusic: a place\'s licensed tracks (the sound overhaul of 2026-11-1
     expect(r.played().map((x) => x.name)).toEqual(['vale-2']);
   });
 
+  it('a take that would not load is tried again the next time its song is wanted, not given up for the run (review G8, round 10)', async () => {
+    const broken = ['dream'];
+    const r = rig({ dream: ['dream'], island: ['island'] }, broken);
+    r.m.play('dream', 1);
+    await r.step(3);
+    expect(r.played()).toEqual([]);
+    // (No fetch every frame while it is down: one try per time the song is asked for.)
+    expect(r.loads.filter((s) => s === 'dream')).toHaveLength(1);
+    broken.length = 0;
+    r.m.play('island', 1);
+    await r.step(1);
+    r.m.play('dream', 1);
+    await r.step(2);
+    expect(r.played().map((x) => x.name)).toEqual(['island', 'dream']);
+  });
+
   it('is idle with nothing wanted once the last fade has ended', async () => {
     const r = rig({ island: ['island'] });
     expect(r.m.idle).toBe(true);
