@@ -40,6 +40,15 @@ export const BONE_STREET = { x0: C.x - 20, x1: C.x + 20, z0: C.z - 75, z1: C.z +
 export const BONE_GROUND = { x0: C.x - 20, x1: C.x + 52, z0: C.z - 75, z1: C.z + 75 } as const;
 /** The bay's surface, a step down from the quay. */
 const BAY = C.y - 1.3;
+/** Stone landings a step under the quay at its edges (top y - 0.48): a swimmer climbs out onto one, then steps up. */
+export const BONE_LANDINGS: ReadonlyArray<{ x: number; z: number; hw: number; hd: number; top: number }> = [
+  ...[-40, 0, 40].map((dz) => ({ x: BONE_GROUND.x0 - 0.8, z: C.z + dz, hw: 0.8, hd: 2, top: C.y - 0.48 })),
+  { x: C.x, z: BONE_GROUND.z0 - 0.8, hw: 3, hd: 0.8, top: C.y - 0.48 },
+  { x: C.x, z: BONE_GROUND.z1 + 0.8, hw: 3, hd: 0.8, top: C.y - 0.48 },
+  { x: BONE_GROUND.x1 + 0.8, z: C.z, hw: 0.8, hd: 3, top: C.y - 0.48 },
+];
+/** The bay: all round the quay out past the realm's edge, so whoever steps or swims off anywhere is in water over a bed, never the void. */
+export const BONE_BAY = { x0: C.x - C.radius - 10, x1: C.x + C.radius + 10, z0: C.z - C.radius - 10, z1: C.z + C.radius + 10, y: BAY } as const;
 /** Where you arrive: the street's south end, looking up it. */
 export const BONE_ARRIVAL = { x: C.x - 2, z: C.z + 62 } as const;
 /** The way back, beside where you arrive. */
@@ -224,13 +233,19 @@ export function buildBoneQuarter(api: RealmApi): PortalLink[] {
   api.group.add(mistLayers(C.x + 10, C.z, 90, 160, y + 0.3, 0x5a26b0, 0.16));
 
   // ===== The bay (0-1 s): dark water a step down from the quay, a stone quay wall, the castle-town across it =====
-  const bay = { x0: C.x - 170, x1: S.x0 };
-  api.place(waterSheet((bay.x0 + bay.x1) / 2 - 40, C.z, bay.x1 - bay.x0 + 80, 380, BAY, [0x0a0a3a, 0x4a3ac8, 0xffb070]));
-  api.water?.(bay.x0, bay.x1, C.z - 170, C.z + 170, BAY);
+  // (Round the whole quay: the street's ends and the back of the houses drop into it too. Under the quay it is hidden.)
+  const bay = BONE_BAY;
+  api.place(waterSheet((bay.x0 + bay.x1) / 2, (bay.z0 + bay.z1) / 2, bay.x1 - bay.x0, bay.z1 - bay.z0, BAY, [0x0a0a3a, 0x4a3ac8, 0xffb070]));
+  api.water?.(bay.x0, bay.x1, bay.z0, bay.z1, BAY);
   // (A bed far under the surface: nobody who swims off sinks into the void.)
-  api.place({ object: new Group(), footprints: [{ kind: 'box', x: (bay.x0 + bay.x1) / 2, z: C.z, hw: (bay.x1 - bay.x0) / 2, hd: 170, top: BAY - 6 }] });
+  api.place({ object: new Group(), footprints: [{ kind: 'box', x: (bay.x0 + bay.x1) / 2, z: (bay.z0 + bay.z1) / 2, hw: (bay.x1 - bay.x0) / 2, hd: (bay.z1 - bay.z0) / 2, top: BAY - 6 }] });
   const wall: Placement[] = [];
-  for (let z = S.z0 + 1.3; z < S.z1; z += 2.5) wall.push({ x: S.x0 - 0.55, y: BAY - 0.15, z, yaw: Math.PI / 2, scale: 1 });
+  // (Broken where a landing comes up to the quay.)
+  for (let z = S.z0 + 1.3; z < S.z1; z += 2.5) if (!BONE_LANDINGS.some((l) => l.x < S.x0 && Math.abs(l.z - z) < l.hd + 1.3)) wall.push({ x: S.x0 - 0.55, y: BAY - 0.15, z, yaw: Math.PI / 2, scale: 1 });
+  for (const l of BONE_LANDINGS) {
+    api.group.add(cobbleFloor(l.x, l.z, l.hw * 2, l.hd * 2, l.top, 0, 0.35));
+    api.place({ object: new Group(), footprints: [{ kind: 'box', x: l.x, z: l.z, hw: l.hw, hd: l.hd, top: l.top }] });
+  }
   api.flora('stone-wall', wall, { shadows: false });
   // (Low enough that the gang moon clears its spires seen from the quay.)
   api.place(modelLandmark('spire-city', C.x - 170, C.z - 30, BAY - 3, { scale: 0.5, yaw: face(0), onLoad: (m) => orangeWindows(m, 2.6) }));

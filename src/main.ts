@@ -539,6 +539,11 @@ const combat = new CombatSystem({
   // Orlan's Rift (round 10): what the tear shows, drawn from the far end, and the step through it (no curtain: he
   // walks out the other side).
   peek: (cam, target, hide) => {
+    // (A whole extra render: at most 30 a second for every rift together, and on Low one still view per rift.)
+    const now = performance.now();
+    if (now - lastPeek < 33 || (qualityLevel === 'low' && peeked.has(target))) return;
+    lastPeek = now;
+    peeked.add(target);
     const gl = renderer.gl, was = hide.visible, prev = gl.getRenderTarget();
     hide.visible = false;
     gl.setRenderTarget(target);
@@ -548,6 +553,9 @@ const combat = new CombatSystem({
   },
   blink: (x, y, z, yaw) => {
     safeStand.set(x, y, z);
+    // (Off any ride, and no portal at the far end fires in the same breath: teleport's rules, without its curtain.)
+    adventures.riding = null;
+    portalCooldown = Math.max(portalCooldown, 1.5);
     iceSurf.stop();
     fungus.clear();
     controller.pos = { x, y: y + 0.05, z };
@@ -600,6 +608,9 @@ const cleave = new CleaveSystem({
 });
 onQualityLate(settingsFor(qualityLevel ?? 'high'));
 
+/** When the Rift's view last rendered, and which views have one (SpellHost.peek). */
+let lastPeek = -1e9;
+const peeked = new WeakSet<object>();
 /** Moves the hero (portals, doors, the frog's dream): everything that was chasing stays behind. */
 function teleport(x: number, y: number, z: number, yaw: number, name?: string): void {
   hud.curtain();

@@ -1088,7 +1088,8 @@ export class World {
     const g = l.footprints[0] as GridFootprint;
     const size = Math.max(g.nx * g.cell, g.nz * g.cell, g.top - g.base);
     if (size > 90) return;
-    const realmY = this.zone ? REALMS.find((r) => r.id === this.zone)?.y : undefined;
+    const realm = this.zone ? REALMS.find((r) => r.id === this.zone) : undefined;
+    const realmY = realm?.breakable ? realm.y : undefined;
     const ground = breakGround(this.realmGround.heightAt(g.x, g.z), realmY, () => this.terrain.heightAt(g.x, g.z));
     if (g.base - ground > 3) return;
     // Someone lives, trades or sits here, or a door leads in: it stands again within a minute.

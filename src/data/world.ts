@@ -269,6 +269,11 @@ export interface RealmDef {
   ownSky?: boolean;
   /** A room (the tavern, the crypt): the island's drifting mist and motes stay outside. */
   indoors?: boolean;
+  /**
+   * Its buildings break like the island's (measured against its floor, y). Off by default: a realm without sculpted
+   * ground often holds itself together with its models (the gorge's cliffs, the hollow's walls).
+   */
+  breakable?: boolean;
 }
 
 /** The galaxy city beyond the portal (DeOemU1BOZF, DeaqHWJBBPw, DeXn5rSPxR8, DeQ-NnpvqF6, Dd0wR9Jh2lH, DdyN2PNyIxb, DdnJDwBMUoj). */
@@ -445,7 +450,7 @@ export const GOBLINS: RealmDef = { id: 'goblins', name: 'Goblin Hollow', x: -100
  * a quay, the gang moon (sunglasses, cigar, gold chain) over the bay, a castle-town of orange windows across the water,
  * the skeleton crew by their lowrider, goblins at cash and cards, a block party round a hopping lowrider. World/BoneQuarter.ts.
  */
-export const BONES: RealmDef = { id: 'bones', name: 'The Bone Quarter', x: 1000, z: -1800, y: 0, radius: 200, fog: { color: 0x1c0c34, density: 0.0045 } };
+export const BONES: RealmDef = { id: 'bones', name: 'The Bone Quarter', x: 1000, z: -1800, y: 0, radius: 200, breakable: true, fog: { color: 0x1c0c34, density: 0.0045 } };
 export const REALMS: readonly RealmDef[] = [GALAXY, SUNKEN, TREEHOUSE_ROOM, DREAM, GRAVEYARD, VALE, TAVERN_ROOM, CRYPT_ROOM, CASTLE_HALL, LUNE_CASTLE, PIT, HALLS, ASCII, STARSEA, GOBLINS, BONES];
 
 /** How far past its radius a realm still holds you once you are in it (a throw, a dash or a blink past the edge must

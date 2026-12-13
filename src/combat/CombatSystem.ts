@@ -4655,7 +4655,8 @@ export class CombatSystem {
       // (Their tree heals this hero too, if near it: each game heals its own.)
       heal: (at, r, share) => self.groveHeal(at, r, share),
       // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
-      sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model, peek: d.peek,
+      sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
+      // (No peek: a friend's rift shows its swirl here, not a second render of the whole scene.)
       // (Their whirlwind throws back the host's mobs' real shots here: on their screen it turns only the drawn ones.)
       deflect: this.net?.role === 'host' ? (at, r) => turnBack(self.projectiles.filter((p) => !p.ghost), at, r) : undefined,
     });

@@ -89,6 +89,8 @@ export class SmallMagic {
     this.lightning.update(dt);
     for (let i = this.tasks.length - 1; i >= 0; i--) {
       const t = this.tasks[i];
+      // (A task can end the caster's turn, which takes tasks out while this walks them.)
+      if (!t) continue;
       if (t(dt)) { this.own.delete(t); this.tasks.splice(this.tasks.indexOf(t), 1); }
     }
   }
@@ -109,6 +111,7 @@ export class SmallMagic {
     this.standing.clear();
     this.own.clear();
     this.tasks.length = 0;
+    this.lightning.group.removeFromParent();
   }
 
   /** Registers `undo` to run once, at the task's end or at release; returns the call that runs it. */
@@ -258,7 +261,8 @@ export class SmallMagic {
   /** One of the domain's cuts: through a mob inside (three in five), else across the air somewhere in the circle. */
   private slash(s: SpellDef, at: Vector3, last: Map<Enemy, number>, t: number, cuts: Slashes, n: number): void {
     const h = this.h, R = DOMAIN.radius;
-    const inside = h.enemies.filter((e) => e.alive && Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= R && Math.abs(e.pos.y - at.y) < 8);
+    // (Never through a wall: what is out of reach of the circle's heart is not inside it.)
+    const inside = h.enemies.filter((e) => e.alive && Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= R && Math.abs(e.pos.y - at.y) < 8 && h.reachable(e, R, at));
     const p = new Vector3();
     if (inside.length && n % 5 < 3) {
       const e = inside[Math.floor(Math.random() * inside.length)];
@@ -473,7 +477,7 @@ export class SmallMagic {
       for (const e of h.enemies) {
         if (lifted.has(e) || !this.liftable(e)) continue;
         const r = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
-        if (r > AZURE.radius || Math.abs(e.pos.y - pos.y) > 5) continue;
+        if (r > AZURE.radius || Math.abs(e.pos.y - pos.y) > 5 || !h.reachable(e, AZURE.radius, pos)) continue;
         e.held = true;
         lifted.set(e, { a: Math.atan2(e.pos.z - pos.z, e.pos.x - pos.x), r, y: e.pos.y });
       }

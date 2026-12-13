@@ -5,7 +5,7 @@ import { FOLK } from '../data/folk';
 import { LOOKS } from '../render/Renderer';
 import { SKIES } from '../render/Sky';
 import {
-  BONE_ARRIVAL, BONE_BACK, BONE_CARDS, BONE_CASH, BONE_CREW, BONE_GATE, BONE_GROUND, BONE_HOUSES, BONE_PARKED, BONE_PARTY, BONE_STREET, boneCrowd,
+  BONE_ARRIVAL, BONE_BACK, BONE_BAY, BONE_CARDS, BONE_LANDINGS, BONE_CASH, BONE_CREW, BONE_GATE, BONE_GROUND, BONE_HOUSES, BONE_PARKED, BONE_PARTY, BONE_STREET, boneCrowd,
   bonePalms, boneReturn, boneTorches, hopAt,
 } from './BoneQuarter';
 
@@ -31,6 +31,32 @@ describe('The Bone Quarter (Dgsyfypzjri, "Grove Street in another universe"): a 
     expect(ZONE_LIGHT.bones).toBeDefined();
     expect(REALM_SKY.bones).toBeDefined();
     expect(CLOUD_LEVEL.bones).not.toBeUndefined();
+  });
+
+  it('its houses can be broken (it opts in); the realms whose walls hold them together do not (code review, round 10)', () => {
+    expect(C.breakable).toBe(true);
+    for (const r of REALMS) if (['ascii', 'starsea', 'goblins'].includes(r.id)) expect(r.breakable, r.id).toBeFalsy();
+  });
+
+  it('no fall into the void anywhere in it: past the quay\'s edges, every way, is the bay, with a bed under it (code review)', () => {
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 32) for (const r of [60, 90, 140, C.radius]) {
+      const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
+      if (onGround(x, z)) continue;
+      expect(x >= BONE_BAY.x0 && x <= BONE_BAY.x1 && z >= BONE_BAY.z0 && z <= BONE_BAY.z1, `${x.toFixed(0)},${z.toFixed(0)} in the bay`).toBe(true);
+    }
+    expect(BONE_BAY.y).toBeLessThan(C.y);
+  });
+
+  it('a swimmer gets out: landings on every side of the quay, low enough to climb onto from the bay and to step up from (code review)', () => {
+    const G = BONE_GROUND;
+    const touches = (l: { x: number; z: number; hw: number; hd: number }, side: string) =>
+      side === 'w' ? Math.abs(l.x + l.hw - G.x0) < 0.01 : side === 'e' ? Math.abs(l.x - l.hw - G.x1) < 0.01 : side === 'n' ? Math.abs(l.z + l.hd - G.z0) < 0.01 : Math.abs(l.z - l.hd - G.z1) < 0.01;
+    for (const side of ['w', 'e', 'n', 's']) expect(BONE_LANDINGS.some((l) => touches(l, side)), side).toBe(true);
+    for (const l of BONE_LANDINGS) {
+      expect(l.top - BONE_BAY.y).toBeLessThanOrEqual(0.9);
+      expect(C.y - l.top).toBeLessThanOrEqual(0.5);
+      expect(Math.min(l.hw, l.hd) * 2).toBeGreaterThanOrEqual(1.2);
+    }
   });
 
   it('the reel\'s new subjects have their models: the gang moon, the lowrider, the boombox, the skeleton crew, the goblin boss', () => {

@@ -222,3 +222,23 @@ describe('their aim previews', () => {
     expect(spellRange('azure-pull')).toBe(AZURE.speed * AZURE.life);
   });
 });
+
+describe('nothing through walls (code review, round 10)', () => {
+  const walled = (e: { pos: Vector3 }) => e.pos.x > 2.5;
+  it('the domain never cuts a mob behind a wall', () => {
+    const open = mob(-2, 3), behind = mob(4, 3);
+    const r = cast('knight', 'crimson-domain', new Vector3(0, 0, 6), [open, behind], DOMAIN.open + DOMAIN.last + 1, {
+      host: { reachable: (e, rr, at) => !walled(e as never) && Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= rr + 0.4 },
+    });
+    expect(hitsOf(r, open)).toBeGreaterThan(0);
+    expect(hitsOf(r, behind)).toBe(0);
+  });
+  it('the azure orb never drags a mob through a wall', () => {
+    const behind = mob(4, 9);
+    let held = false;
+    cast('archer', 'azure-pull', new Vector3(0, 0, 14), [behind], AZURE.life + 0.6, {
+      host: { reachable: (e) => !walled(e as never) }, each: () => { held ||= behind.held; },
+    });
+    expect(held).toBe(false);
+  });
+});
