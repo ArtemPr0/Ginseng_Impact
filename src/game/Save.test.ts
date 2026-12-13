@@ -266,3 +266,19 @@ describe('a save that would not load is never written (review G3, round 10)', ()
     expect(Number.isFinite(back.hp.archer)).toBe(true);
   });
 });
+
+describe('a faulted game never saves (review N5, round 10)', () => {
+  it('every write, the immediate ones too, is refused while the hold says so, and goes through once it lets go', () => {
+    const storage = memory();
+    const save = new Save(storage);
+    let faulted = true;
+    save.holdWhile(() => faulted);
+    expect(save.write(sample())).toBe(false);
+    save.markDirty();
+    expect(save.tick(SAVE_INTERVAL + 1, sample)).toBe(false);
+    expect(save.has()).toBe(false);
+    faulted = false;
+    expect(save.write(sample())).toBe(true);
+    expect(save.has()).toBe(true);
+  });
+});

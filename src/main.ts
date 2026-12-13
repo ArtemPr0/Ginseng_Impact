@@ -486,6 +486,8 @@ lightBudget.collect(scene);
 
 const progress = new Progress();
 const save = new Save(storageOr(() => window.localStorage));
+// (After an error nothing is saved, the immediate writes at chests, zones and quests too: review N5.)
+save.holdWhile(() => game.faulted);
 const bosses: Record<string, { slainAt: number }> = {};
 /** How many of each shop listing are left. A key is `npc:item`. Empty means a full shelf of five. */
 const shopLeft = new Map<string, number>();
