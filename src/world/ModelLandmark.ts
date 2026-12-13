@@ -65,18 +65,23 @@ export function modelLandmark(id: string, x: number, z: number, y: number, opts:
     update(dt, player) {
       if (lm.model) {
         lm.model.update(dt);
-        if (!lm.model.playing) { breathe += dt; lm.model.root.scale.y = 1 + Math.sin(breathe * 0.8) * 0.015; lm.model.root.rotation.z = Math.sin(breathe * 0.5) * 0.01; }
+        // Breathe on top of the pose onLoad left (the drowned houses' lean, a squat scale), never over it.
+        if (!lm.model.playing) { breathe += dt; lm.model.root.scale.y = baseScaleY * (1 + Math.sin(breathe * 0.8) * 0.015); lm.model.root.rotation.z = baseTiltZ + Math.sin(breathe * 0.5) * 0.01; }
       } else placeholder.update(dt);
       opts.update?.(dt, root, lm.model, player);
     },
   };
   let breathe = Math.random() * 10;
+  let baseTiltZ = 0;
+  let baseScaleY = 1;
   void loadModelOrWarn(id, MODELS[id]?.label).then((gltf) => {
     if (!gltf) { placeholder.group.visible = SHOW_PLACEHOLDERS; return; }
     lm.model = new ModelRig(id, gltf);
     root.add(lm.model.root);
     if (opts.clip) lm.model.play(opts.clip);
     opts.onLoad?.(lm.model);
+    baseTiltZ = lm.model.root.rotation.z;
+    baseScaleY = lm.model.root.scale.y;
   });
   return lm;
 }

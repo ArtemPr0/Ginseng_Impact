@@ -1227,10 +1227,13 @@ export class World {
    */
   sprout(ids: string[]): { object: Group; scale: number } | null {
     for (const id of ids) {
+      // (An id not placed in this world, or not loaded yet, has no set: skip it, never assert it is there.)
       const set = this.floraById.get(id);
-      const o = set?.instanceObject?.(0);
-      const p = (set!.group.userData.placements as Placement[])[0];
-      if (!o || !p) continue;
+      if (!set) continue;
+      const p = (set.group.userData.placements as Placement[] | undefined)?.[0];
+      if (!p) continue;
+      const o = set.instanceObject?.(0);
+      if (!o) continue;
       // The model's own offset off its placement (its foot) is kept; the wrapper grows from nothing to 1.
       o.position.x -= p.x; o.position.y -= p.y; o.position.z -= p.z;
       const object = new Group();

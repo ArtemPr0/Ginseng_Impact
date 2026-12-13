@@ -66,24 +66,37 @@ export function starRiver(): Array<[number, number, number]> {
 /** How fast the wizard surfs (m/s), and the pause at the top before each ride. */
 const SURF = { speed: 7, rest: 2 } as const;
 
-/** Where the surfing wizard is at `t` seconds (on the river, heading downstream; back at the top after each ride). */
-export function surferAt(t: number): { x: number; z: number; heading: number } {
+/** The river and its segment lengths, built once (surferAt runs every frame). */
+let surfPath: { r: Array<[number, number, number]>; segs: number[]; total: number } | null = null;
+function surfRiver(): { r: Array<[number, number, number]>; segs: number[]; total: number } {
+  if (surfPath) return surfPath;
   const r = starRiver();
   const segs: number[] = [];
   let total = 0;
   for (let i = 1; i < r.length; i++) { const d = Math.hypot(r[i][0] - r[i - 1][0], r[i][2] - r[i - 1][2]); segs.push(d); total += d; }
+  return (surfPath = { r, segs, total });
+}
+
+/**
+ * Where the surfing wizard is at `t` seconds (on the river, heading downstream; back at the top after each ride).
+ * Pass `out` to fill a scratch instead of allocating (the per-frame caller does).
+ */
+export function surferAt(t: number, out: { x: number; z: number; heading: number } = { x: 0, z: 0, heading: 0 }): { x: number; z: number; heading: number } {
+  const { r, segs, total } = surfRiver();
   const ride = total / SURF.speed + SURF.rest;
   let s = Math.max(0, (t % ride) - SURF.rest) * SURF.speed;
   for (let i = 0; i < segs.length; i++) {
     if (s <= segs[i] || i === segs.length - 1) {
       const k = Math.min(1, s / segs[i]);
       const a = r[i], b = r[i + 1];
-      return { x: a[0] + (b[0] - a[0]) * k, z: a[2] + (b[2] - a[2]) * k, heading: Math.atan2(b[2] - a[2], b[0] - a[0]) };
+      out.x = a[0] + (b[0] - a[0]) * k; out.z = a[2] + (b[2] - a[2]) * k; out.heading = Math.atan2(b[2] - a[2], b[0] - a[0]);
+      return out;
     }
     s -= segs[i];
   }
-  const a = r.at(-2)!, b = r.at(-1)!;
-  return { x: b[0], z: b[2], heading: Math.atan2(b[2] - a[2], b[0] - a[0]) };
+  const a = r[r.length - 2], b = r[r.length - 1];
+  out.x = b[0]; out.z = b[2]; out.heading = Math.atan2(b[2] - a[2], b[0] - a[0]);
+  return out;
 }
 
 /** The rail bridge's sections, from the street's north end on north (centre and deck top of each). */
@@ -142,6 +155,7 @@ export function buildStarSea(api: RealmApi): PortalLink[] {
   // Professor Brasseye at a time; he is behind his shelves the moment a customer comes near).
   {
     let t = 0;
+    const s = { x: 0, z: 0, heading: 0 };
     const body: Footprint = { kind: 'cyl', x: river[0][0], z: river[0][2], r: 0.55, top: y + 1.9 };
     api.moving?.(body);
     // (His board: a round plank door laid flat, the nearest thing the game has to the reel's wooden board.)
@@ -149,7 +163,7 @@ export function buildStarSea(api: RealmApi): PortalLink[] {
     const rider = modelLandmark('goggle-wizard', river[0][0], river[0][2], y, { clip: 'surf', collider: 'none',
       update: (dt, root, model, player) => {
         t += dt;
-        const s = surferAt(t);
+        surferAt(t, s);
         const away = !player || Math.hypot(player.x - STAR_SHOP.x, player.z - STAR_SHOP.z) > 28;
         root.visible = away;
         body.x = s.x; body.z = s.z;
