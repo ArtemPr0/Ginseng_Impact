@@ -61,7 +61,7 @@ import { fireflies } from '../render/Fireflies';
 import { buildRealms, type RealmApi } from './Realms';
 import type { PortalLink } from './Portal';
 import { deadAt, EYE, eyeDistance, frozenAt, pathAt, RIVER, RIVER_LEVEL, riverAt, riverDistance, sandAt, streamAt, Terrain, WORLD } from './Terrain';
-import { mistLayers } from '../render/LeanFx';
+import { mistLayers, tickLeanFx } from '../render/LeanFx';
 import { witchBridgeDeck, woodArch } from './Walkways';
 import { floatingLeaf, lilyPond, mudPool, river } from './Water';
 
@@ -1250,6 +1250,9 @@ export class World {
     const here = realmAt(playerPos.x, playerPos.z, this.here ?? null)?.id ?? null;
     if (here !== this.here) this.showZone(here);
     this.realmGround.update(cameraPos);
+    // The Lean effects' shared clock: its mist and sky vortices are used well beyond the Lean Quarter (the Star Sea,
+    // Goblin Hollow, the Bone Quarter, the Vale), so it ticks wherever you are, not only there.
+    tickLeanFx(dt);
     // Only the place you are in is updated; elsewhere nothing moves until you get there.
     for (const l of this.landmarks) if ((this.zoneOf.get(l) ?? null) === here) l.update?.(dt, playerPos);
     for (const e of this.extras) if ((this.zoneOf.get(e) ?? null) === here) e.update(dt);

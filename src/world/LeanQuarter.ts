@@ -23,7 +23,7 @@ import { CHAPEL_DOOR } from './Interiors';
 import { fountain } from '../render/Fountain';
 import { landableIsland } from './Islands';
 import { glowSprite } from '../render/Glow';
-import { Glints, LEAN, meteors, mistLayers, ringedPlanet, skyVortex, tickLeanFx } from '../render/LeanFx';
+import { Glints, LEAN, meteors, mistLayers, ringedPlanet, skyVortex } from '../render/LeanFx';
 import { clipAbove, patchLitWindows, patchNeckTurn } from '../render/Materials';
 import { gazeStep, type Gaze } from './Gaze';
 import { PALETTE } from '../render/palette';
@@ -124,7 +124,7 @@ export function buildLeanQuarter(api: RealmApi, hooks: LeanQuarterHooks): { inte
   const fx = new Group();
   fx.add(glints.group);
   const updates: Array<(dt: number) => void> = [];
-  api.vfx({ group: fx, update: (dt) => { tickLeanFx(dt); glints.update(dt); for (const u of updates) u(dt); } });
+  api.vfx({ group: fx, update: (dt) => { glints.update(dt); for (const u of updates) u(dt); } });
 
   // ===== Floors and walls =====
   const rect = (r: readonly [number, number, number, number]) => ({ x: (r[0] + r[1]) / 2, z: (r[2] + r[3]) / 2, w: r[1] - r[0], d: r[3] - r[2] });

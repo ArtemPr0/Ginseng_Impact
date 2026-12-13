@@ -7,7 +7,8 @@ vi.hoisted(() => {
   const canvas = () => ({ width: 1, height: 1, style: {}, getContext: () => ctx, addEventListener() {}, toDataURL: () => '' });
   (globalThis as { document?: unknown }).document ??= { createElement: canvas, createElementNS: canvas, body: { appendChild() {} } };
 });
-import { Group } from 'three';
+import { Group, Mesh, ShaderMaterial, Vector3 } from 'three';
+import { mistLayers } from '../render/LeanFx';
 import { World } from './World';
 
 type SproutThis = { floraById: Map<string, unknown> };
@@ -31,5 +32,21 @@ describe('World.sprout', () => {
   it('a set without placements is skipped, not crashed on', () => {
     const set = { instanceObject: () => new Group(), group: Object.assign(new Group(), { userData: {} }) };
     expect(sprout({ floraById: new Map([['pod-tree', set]]) }, ['pod-tree'])).toBeNull();
+  });
+});
+
+describe('World.update', () => {
+  it('ticks the Lean effects clock everywhere (mist and vortices outside the Lean Quarter drift too)', () => {
+    const mist = mistLayers(0, 0, 10, 10, 0, 0xffffff);
+    const uTime = ((mist.children[0] as Mesh).material as ShaderMaterial).uniforms.uTime;
+    const before = uTime.value as number;
+    const stub = {
+      here: null, landmarks: [], extras: [], watchers: [], npcs: [], seatFits: [], zoneOf: new Map(),
+      showZone() {}, realmGround: { update() {} }, clouds: { update() {} }, craters: { update() {} }, grass: { update() {} },
+      breakables: { update() {}, prefetch() {} }, fitSeat() {},
+    };
+    // Out in the open world (no realm): nowhere near the Lean Quarter.
+    (World.prototype.update as (this: unknown, ...a: unknown[]) => void).call(stub, 0.5, new Vector3(0, 0, 0), new Vector3(0, 0, 0), null);
+    expect(uTime.value).toBeCloseTo(before + 0.5, 6);
   });
 });
