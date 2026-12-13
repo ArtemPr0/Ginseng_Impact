@@ -57,4 +57,12 @@ describe('the red-lit rail bridge into the vortex (0-3 s)', () => {
     for (let i = 1; i < b.length; i++) expect(Math.abs(b[i - 1].z - b[i].z - RAIL.length)).toBeLessThan(0.01);
     for (const s of b) expect(s.top).toBeGreaterThanOrEqual(STARSEA.y);
   });
+  it('surferAt reuses a caller scratch and the river (no per-frame arrays)', () => {
+    const out = { x: 0, z: 0, heading: 0 };
+    const a = surferAt(5);
+    expect(surferAt(5, out)).toBe(out);
+    expect(out).toEqual(a);
+    expect(surferAt(9.5, out)).toBe(out);
+    expect(out).toEqual(surferAt(9.5));
+  });
 });

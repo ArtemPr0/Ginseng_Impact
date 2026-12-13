@@ -1,5 +1,6 @@
 import { Bone, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Quaternion, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3, type Material, type Mesh, type Object3D } from 'three';
 import type { Chain } from '../combat/Fabrik';
+import { keepOnDispose } from './dispose';
 
 /**
  * A long Meshy mesh (Big Gerald's tentacle, the Antlered Warden's whip branch; round 2 of the co-op playtest,
@@ -81,6 +82,9 @@ export class TentacleArm {
     this.mesh = new SkinnedMesh(g, material);
     // (It moves far past its bind bounds.)
     this.mesh.frustumCulled = false;
+    // (Its geometry is this arm's own copy, its material the Meshy file's: see disposeObject.)
+    this.mesh.userData.ownGeometry = true;
+    keepOnDispose(material);
     this.object.add(this.mesh);
     this.object.updateMatrixWorld(true);
     this.mesh.bind(new Skeleton(this.bones, inverses));

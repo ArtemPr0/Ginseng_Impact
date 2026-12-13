@@ -167,6 +167,8 @@ function apply(p: Piece, m: Float64Array, rx: number, ry: number, rz: number, jx
 export class DebrisSim {
   readonly pieces: Piece[] = [];
   private checkAt = 0;
+  /** The contact grid kept while nothing moves (every live piece asleep); dropped the moment one wakes, is added or goes. */
+  private restGrid: Map<number, Piece[]> | null = null;
 
   /** Called when a sleeping piece wakes (Breakables takes its rubble collider away then). */
   onWake?: (p: Piece) => void;
@@ -224,6 +226,7 @@ export class DebrisSim {
       (q.born ??= new Set()).add(p);
     }
     this.pieces.push(p);
+    this.restGrid = null;
     this.cap();
     this.sync(p);
     return p;
@@ -231,6 +234,7 @@ export class DebrisSim {
 
   remove(p: Piece): void {
     p.dead = true;
+    this.restGrid = null;
   }
 
   /** Wakes and throws every piece within `radius` of (x, y, z) outward and up, by `strength` m/s at the centre. */
@@ -266,7 +270,7 @@ export class DebrisSim {
 
   wake(p: Piece): void {
     if (p.dead) return;
-    if (!p.awake) { p.awake = true; p.cheap = false; this.onWake?.(p); }
+    if (!p.awake) { p.awake = true; p.cheap = false; this.restGrid = null; this.onWake?.(p); }
     p.still = 0;
     p.grounded = false;
   }
@@ -277,7 +281,11 @@ export class DebrisSim {
     const h = dt / n;
     // Sleeping pieces whose ground went away (a wall under them broke) wake, a few each frame.
     this.checkAt += dt;
-    const grid = this.grid();
+    // All asleep: nothing moved since last frame, so the grid is the one already built (W7: not rebuilt every step).
+    let moving = false;
+    for (const p of this.pieces) if (p.awake && !p.dead) { moving = true; break; }
+    const grid = moving ? this.grid() : (this.restGrid ??= this.grid());
+    if (moving) this.restGrid = null;
     if (this.checkAt > 0.25) {
       this.checkAt = 0;
       for (const p of this.pieces) {
@@ -286,7 +294,9 @@ export class DebrisSim {
       }
       this.cap();
     }
-    for (let s = 0; s < n; s++) {
+    // (A piece the support check just woke drops restGrid: it moves this frame.)
+    if (!moving && this.restGrid === null) moving = true;
+    for (let s = 0; moving && s < n; s++) {
       for (const p of this.pieces) if (p.awake && !p.dead) this.integrate(p, h);
       const g = s === 0 ? grid : this.grid();
       for (const p of this.pieces) if (p.awake && !p.dead && !p.cheap) this.collide(p, g);
@@ -304,6 +314,7 @@ export class DebrisSim {
     }
     if (this.pieces.some((p) => p.dead)) {
       for (let i = this.pieces.length - 1; i >= 0; i--) if (this.pieces[i].dead) this.pieces.splice(i, 1);
+      this.restGrid = null;
     }
   }
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Quaternion, Vector3 } from 'three';
 import { DebrisSim, GRAVITY, MAX_ACTIVE } from './Debris';
 
@@ -6,6 +6,22 @@ const flat = () => 0;
 const run = (sim: DebrisSim, s: number, dt = 1 / 60) => { for (let t = 0; t < s; t += dt) sim.step(dt); };
 
 describe('DebrisSim', () => {
+  it('does not rebuild its contact grid while every piece sleeps', () => {
+    const sim = new DebrisSim(flat);
+    const ps = [sim.add({ x: 0, y: 2, z: 0, r: 0.3 }), sim.add({ x: 3, y: 2, z: 0, r: 0.3 })];
+    run(sim, 4);
+    expect(ps.every((p) => !p.awake)).toBe(true);
+    const grid = vi.spyOn(sim as unknown as { grid: () => unknown }, 'grid');
+    run(sim, 3);
+    expect(grid.mock.calls.length).toBeLessThanOrEqual(1);
+    // Once something moves the grid is rebuilt again.
+    const p = ps[0];
+    sim.wake(p);
+    p.vy = 2;
+    run(sim, 0.1);
+    expect(grid.mock.calls.length).toBeGreaterThan(1);
+  });
+
   it('a dropped piece falls, lands on the ground and comes to rest', () => {
     const sim = new DebrisSim(flat);
     const p = sim.add({ x: 0, y: 5, z: 0, r: 0.3 });

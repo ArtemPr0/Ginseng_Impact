@@ -5,6 +5,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { MODELS, type ModelDef } from '../data/models';
 import type { ClipCut } from '../characters/heroClips';
 import { emotesFor, withoutHead } from './Emotes';
+import { keepOnDispose } from '../render/dispose';
 
 const loader = new GLTFLoader();
 const files = new Map<string, Promise<GLTF | null>>();
@@ -102,7 +103,8 @@ const CALM_CLIP = /sit|stand_up|talk|drink|kneel|bow|lantern|torch/i;
 const PIN_ROOT = /hit_reaction|hit/i;
 const pinned = new WeakSet<AnimationClip>();
 
-const faced = new WeakMap<AnimationClip, number>();
+/** Each source clip's faceForward copies, by `keep` (ids sharing a file share the source, never the copy). */
+const faced = new WeakMap<AnimationClip, Map<number, AnimationClip>>();
 const _q = new Quaternion();
 const _y = new Quaternion();
 const UP = new Vector3(0, 1, 0);
@@ -119,9 +121,15 @@ const _ri = new Quaternion();
  * its parent's frame: reading a "forward" off the bone itself went wrong for a body whose hips lean at rest (the rock
  * troll's tilt 68°: an attack's pitch read as a 114° turn, and the correction swung its chest away from its target).
  */
+function facedClip(src: AnimationClip, keep: number, rest: Map<string, BoneRest>): AnimationClip {
+  let byKeep = faced.get(src);
+  if (!byKeep) faced.set(src, (byKeep = new Map()));
+  let clip = byKeep.get(keep);
+  if (!clip) { clip = src.clone(); faceForward(clip, keep, rest); byKeep.set(keep, clip); }
+  return clip;
+}
+
 function faceForward(clip: AnimationClip, keep: number, rest: Map<string, BoneRest>): void {
-  if (faced.has(clip)) return;
-  faced.set(clip, keep);
   for (const t of clip.tracks) {
     // The hips carry most of the turn; the spine adds its own twist on top.
     if (!/(hips|spine\d?)\.quaternion$/i.test(t.name)) continue;
@@ -359,7 +367,12 @@ export class ModelRig {
       }
       o.frustumCulled = true;
       // (A tint goes on this id's own copy: one file can serve several ids, and a shared material would take them all.)
-      if (opts.cloneMaterials || def.tint !== undefined) mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => m.clone()) : mesh.material.clone();
+      const own = !!opts.cloneMaterials || def.tint !== undefined;
+      if (own) mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => m.clone()) : mesh.material.clone();
+      // (A copy without its own materials wears the file's, as every other copy does: disposeObject leaves those, and
+      // the geometry is always the file's.)
+      keepOnDispose(mesh.geometry);
+      if (!own) keepOnDispose(mesh.material);
       // Meshy textures are unlit and often near-black; a faint cobalt self-light keeps the silhouette readable at night.
       const mats = Array.isArray(mesh.material) ? (mesh.material as MeshStandardMaterial[]) : [mesh.material as MeshStandardMaterial];
       for (const m of mats) {
@@ -419,7 +432,8 @@ export class ModelRig {
       clip.tracks = clip.tracks.filter((t) => nodes.has(t.name.slice(0, t.name.lastIndexOf('.'))));
       if (PIN_ROOT.test(clip.name)) pinRoot(clip);
       // (Only the fighting clips: a sit or a talk keeps its own body turn, or the hips spin away from the legs.)
-      if (def.faceForward !== undefined && !CALM_CLIP.test(clip.name)) faceForward(clip, def.faceForward, rest);
+      // (On this id's own copy: ids sharing a file share its clips, and the others must not take this correction.)
+      if (def.faceForward !== undefined && !CALM_CLIP.test(clip.name)) clip = facedClip(clip, def.faceForward, rest);
       if (!flipped && flip.has(clip.name.toLowerCase())) { clip = mirrorClip(clip, scene, holder); flipped = true; }
       this.actions.set(clip.name.toLowerCase(), this.mixer.clipAction(clip));
     }
@@ -431,6 +445,9 @@ export class ModelRig {
         clip.tracks = clip.tracks.filter((t) => nodes.has(t.name.slice(0, t.name.lastIndexOf('.'))));
         this.actions.set(key, this.mixer.clipAction(clip));
       }
+      // Lookups that missed before these landed (a cheer asked for too early) must look again, not stay missing.
+      this.found.clear();
+      for (const [k, v] of this.cuts) if (v === null) this.cuts.delete(k);
     });
     if (def.armDamp || def.legDamp) {
       // Rest pose of the arms and legs, captured before any clip runs (see ModelDef.armDamp, legDamp).
