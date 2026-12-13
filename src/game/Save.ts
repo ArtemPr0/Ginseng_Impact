@@ -53,7 +53,7 @@ export const SAVE_KEY = 'ginseng.save.v1';
 /** Seconds between autosaves. */
 export const SAVE_INTERVAL = 60;
 
-const ZONES: Record<Zone, true> = { island: true, galaxy: true, sunken: true, treehouse: true, dream: true, graveyard: true, vale: true, 'tavern-room': true, 'crypt-room': true, 'castle-hall': true, 'lune-castle': true, pit: true, halls: true, ascii: true, starsea: true, goblins: true };
+const ZONES: Record<Zone, true> = { island: true, galaxy: true, sunken: true, treehouse: true, dream: true, graveyard: true, vale: true, 'tavern-room': true, 'crypt-room': true, 'castle-hall': true, 'lune-castle': true, pit: true, halls: true, ascii: true, starsea: true, goblins: true, bones: true };
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isStr = (v: unknown): v is string => typeof v === 'string';

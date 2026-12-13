@@ -38,6 +38,8 @@ export const AIR: Record<string, Air> = {
   ascii: { filter: 'lowpass', hz: 700, q: 0.5, gain: 0.05, bed: 'amb-vale', bedGain: 0.8 },
   starsea: { filter: 'lowpass', hz: 900, q: 0.6, gain: 0.05, bed: 'amb-vale', bedGain: 0.7 },
   goblins: { filter: 'lowpass', hz: 1200, q: 0.6, gain: 0.05, bed: 'amb-vale', bedGain: 0.8 },
+  // The Bone Quarter (Dgsyfypzjri): the bay lapping at the quay under the street's noise.
+  bones: { filter: 'lowpass', hz: 1400, q: 0.6, gain: 0.05, bed: 'amb-vale', bedGain: 0.6 },
   'crypt-room': { filter: 'lowpass', hz: 220, q: 0.6, gain: 0.04, tick: { hz: 1500, every: 2.8, gain: 0.03, seconds: 0.09 }, bed: 'amb-cave', bedGain: 0.7 },
 };
 

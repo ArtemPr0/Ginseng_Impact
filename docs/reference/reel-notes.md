@@ -437,7 +437,7 @@ Frames: `docs/reference/frames/r10/<code>-<seconds>.jpg` (every 0.8–1 s, saved
 - 11–13 s: it lets go: the debris is flung out in all directions and the day comes back.
 - 17 s: a second cast with a white manga speed-line flash, then the same pull through a ruin.
 - In game: **Azure Pull**, Wren's (air/water blue): a travelling orb that pulls mobs and breakables in and spits
-  them out. Name changed (no anime names). ❌
+  them out. Name changed (no anime names). ✅ Wren, key 8.
 
 ## Dgsyfypzjri — "Grove Street in another universe" (higgsfield, 10.6 s)
 - 0–1 s: the moon has a face with black sunglasses, a lit cigar (smoke puff) and a gold chain round it, over a
@@ -449,20 +449,25 @@ Frames: `docs/reference/frames/r10/<code>-<seconds>.jpg` (every 0.8–1 s, saved
 - 7–8 s: a goblin boss in gold chains and a purple-orange paisley shirt, purple smoke, skeleton crew behind.
 - 9–10 s: a skeleton in a black jacket and gold chain dances on a lowrider's hood before a crowd.
 - In game: **a new realm, the Bone Quarter**: gothic street of palms and torches by the water, the gang moon in its
-  sky, lowriders, skeleton crew (tank tops, bandanas, chains, boombox), goblins with cash and cards. ❌
+  sky, lowriders, skeleton crew (tank tops, bandanas, chains, boombox), goblins with cash and cards. ✅ Realm `bones`
+  (1000, -1800) through the purple-and-gold gate at (-94, -34): the gang moon (Meshy, tipped to face the street, cigar
+  smoke), a hopping lowrider with a skeleton dancing on the hood before a crowd of nine, two more parked lowriders,
+  the quay crew and boombox, Big Velvet's cash table (goblin boss, NPC) and the green card table, Slim (NPC), palms,
+  torches with warm pools, a drowned church and houses, a backdrop castle-town over the bay. The reel's town is warmer
+  (orange windows everywhere): kept to torch pools and lit windows (cobalt-night rule).
 
 ## Dgnxo3hu1f4 — "Tear a hole in space. Walk through." (Small Magic "the door", 14.5 s)
 - A bolt of white lightning splits the air over a meadow; a tall jagged tear (leaf/eye shape, white electric rim)
   opens, and through it is a different place (a valley, a river, a house far away). The camera walks through and is
   there.
-- In game: **Rift**, Orlan's: tear a rift that shows the aimed spot far ahead; step through to arrive. ❌
+- In game: **Rift**, Orlan's: tear a rift that shows the aimed spot far ahead; step through to arrive. ✅ Orlan, Alt+1.
 
 ## DgiMwGhKfYd — "zeus's spear" (Small Magic, 14.7 s)
 - Hold to charge: a spear of crackling blue-white lightning in the hand, a blue rune disc behind it; throw: the
   spear flies and bursts into a wide spider-web of bolts; the light goes stormy blue.
 - 9–14 s: dashing through the air leaves a rain of bolts striking the ground along the path; a final white strike.
 - In game: **Thunder Spear**, Wren's (sky/storm): hold right click to charge, let go to throw; in flight, the throw
-  also rains bolts along his dash. ❌
+  also rains bolts along his dash. ✅ Wren, key 9.
 
 ## DgbdLRHAOSs — "domain expansion, but it's a wizard game" (Small Magic, 32.5 s)
 - A red orb; the field burns orange, then the world turns red and black (black silhouettes, red sky smoke).
@@ -470,23 +475,23 @@ Frames: `docs/reference/frames/r10/<code>-<seconds>.jpg` (every 0.8–1 s, saved
 - 12 s: back to daylight, the house a heap of rubble. 19 s on: "then the fast one", denser slashes, the ground torn
   into slabs of earth.
 - In game: **Crimson Domain**, Sir Aldric's (red, blades): a rune circle; for four seconds the world is red and
-  black and slashes cut every enemy and breakable inside. ❌
+  black and slashes cut every enemy and breakable inside. ✅ Key 8.
 
 ## DgaeJYgTh5V — "One castle, four spells" (Small Magic, 22 s)
 - Cleave (cut in two) — already in game (V). Explosion: rune circles stack over the tower, then a fireball blast
   fills the screen and leaves the field burning. Singularity: a purple vortex disc round the tower tears it up into
   the sky (our Black Hole). Hollow, the new one: a purple orb with rings charged in the hand, fired: it punches a
   round hole straight through the tower and the top falls.
-- In game: **Explosion** and **Hollow**, Orlan's. ❌
+- In game: **Explosion** and **Hollow**, Orlan's. ✅ Keys 9 and 0.
 
 ## DgW6VFjhHy_ — "Escanor's Cruel Sun ... Zenith" (Small Magic, 37.8 s)
 - The wizard raises his staff; a small sun forms over it and swells into a huge one; a golden rune circle opens on the
   ground under the target; the sun is hurled down; white flash with speed lines, a fire dome, the field left black
   with burning flames and steam.
-- In game: **Zenith**, Orlan's. ❌
+- In game: **Zenith**, Orlan's. ✅ Key 8.
 
 ## DgUujBBOdyv — "Pain's Planetary Devastation ... Gather" (Small Magic, 35 s)
 - A black bead rises before the sun; a white beam joins it to the ground; rocks, turf and a house are pulled up the
   beam and pack round the bead into a ball of rock in a sunburst halo; then it falls, catches fire, and bursts:
   a field of boulders with fires.
-- In game: **Gather**, Sir Aldric's (earth). ❌
+- In game: **Gather**, Sir Aldric's (earth). ✅ Key 9.

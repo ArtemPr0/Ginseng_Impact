@@ -302,6 +302,14 @@ export const MODELS: Record<string, ModelDef> = {
   // Goblin Hollow (vael.stry, DfaZGEXvxZt).
   'goblin-merchant': { file: 'goblin-merchant.glb', height: 1.3, label: 'blue goblin merchant with huge glowing red eyes, a tall crooked blue hat, a patched robe and a pouch of potions, reading futures in a crystal ball (DfaZGEXvxZt)', clips: { ...NPC_CLIPS('idle'), cast: 'mage_soell_cast|spell' } },
   'monster-hut': stat('monster-hut.glb', 11, 'crooked timber goblin house over a giant fanged pink monster mouth for a door, red-lit windows, witch-hat roofs (DfaZGEXvxZt)'),
+  // The Bone Quarter (round 10: higgsfield's "Grove Street in another universe", Dgsyfypzjri).
+  'gang-moon': stat('gang-moon.glb', 80, 'the gang moon: a lilac stone moon in black sunglasses with a lit cigar and a gold rope chain (Dgsyfypzjri)'),
+  // (The file's body runs along its x, the grille and quad headlights at -x: turned so the nose faces +z like every other model.)
+  lowrider: { ...stat('lowrider.glb', 1.4, 'deep green 1960s lowrider with gold pinstripes, chrome wire rims and white walls (Dgsyfypzjri)'), yaw: Math.PI / 2 },
+  boombox: stat('boombox.glb', 0.45, 'chrome 1980s boombox with twin speakers (Dgsyfypzjri)'),
+  // (Rigged with Idle, Walking, Running and Boom_Dance: pose 'dance' finds the boom dance by name.)
+  'skeleton-gangster': { file: 'skeleton-gangster.glb', height: 1.8, label: 'skeleton in a white tank top, baggy blue jeans, a red bandana and gold rope chains (Dgsyfypzjri)', clips: { ...NPC_CLIPS('idle'), idle: 'idle' }, emoteHead: false },
+  'goblin-boss': { file: 'goblin-boss.glb', height: 1.4, label: 'goblin boss in a purple-and-orange paisley shirt, black sunglasses and gold rope chains (Dgsyfypzjri)', clips: { ...NPC_CLIPS('idle'), idle: 'idle' } },
   // The Star Sea (vael.stry, Dfe2AcaPqWM).
   'goggle-wizard': { file: 'goggle-wizard.glb', height: 1.9, label: 'skeleton wizard in steampunk goggles (one red lens, one violet), a crooked blue pointed hat and a red swirl-patterned robe, potion seller and river surfer (Dfe2AcaPqWM)', clips: { ...NPC_CLIPS('idle'), idle: 'idle_03|idle', surf: 'idle_5|idle' } },
   // (The file's hull runs along its x: turned so the bow faces +z like every other model.)

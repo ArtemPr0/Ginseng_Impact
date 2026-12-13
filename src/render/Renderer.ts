@@ -101,6 +101,8 @@ export const LOOKS: Record<string, Look> = {
   goblins: { bloom: 0.8, radius: 0.65, threshold: 0.72, saturation: 1.25, contrast: 1.08, vignette: 0.55, exposure: 1.05, lift: [0.02, 0.0, 0.05] },
   // The Star Sea (Dfe2AcaPqWM): saturated nebula reds and violets, glows that bloom, the edges closing in.
   starsea: { bloom: 0.85, radius: 0.7, threshold: 0.7, saturation: 1.3, contrast: 1.1, vignette: 0.55, exposure: 1.0, lift: [0.02, 0.0, 0.05] },
+  // The Bone Quarter (Dgsyfypzjri): torch-orange and gold on a purple night, saturated, a little warm in the lift.
+  bones: { bloom: 0.9, radius: 0.65, threshold: 0.66, saturation: 1.22, contrast: 1.12, vignette: 0.55, exposure: 1.12, lift: [0.04, 0.012, 0.04] },
   // Round 10's spell grades (combat/SmallMagic): Crimson Domain's world of red and black (DgbdLRHAOSs), Azure Pull's
   // daylight drained to night blue (DgxYfTJySSi), the Thunder Spear's stormy blue flash (DgiMwGhKfYd). They come on fast.
   crimson: { bloom: 0.95, radius: 0.7, threshold: 0.6, saturation: 0.08, contrast: 1.6, vignette: 0.78, exposure: 1.0, lift: [0.05, 0.0, 0.0], tint: [1.9, 0.26, 0.2], rate: 9 },

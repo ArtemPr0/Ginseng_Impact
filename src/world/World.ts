@@ -42,6 +42,7 @@ import { buildAscii } from './AsciiRealm';
 import { buildLeanBranch } from './LeanBranch';
 import { buildStarSea } from './StarSea';
 import { buildGoblinHollow } from './GoblinHollow';
+import { buildBoneQuarter } from './BoneQuarter';
 import { landableIsland } from './Islands';
 import { CARRIAGE } from './Carriage';
 import { buildTreeHouse } from './TreeHouse';
@@ -940,6 +941,8 @@ export class World {
     buildLeanBranch(realmApi);
     this.portals.push(...buildStarSea(realmApi));
     this.portals.push(...buildGoblinHollow(realmApi));
+    // The Bone Quarter (round 10: Dgsyfypzjri), through the purple-and-gold gate on the west coast.
+    this.portals.push(...buildBoneQuarter(realmApi));
     this.interactables.push(...buildLuneCastle(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
     // The crypt bar under the Lune Quarter's snow chapel.
     this.interactables.push(...buildCryptRoom(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
