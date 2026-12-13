@@ -54,6 +54,8 @@ export class Spray {
   }
 
   update(dt: number): void {
+    // Nothing flying, and the meshes already emptied: nothing to upload (review R7).
+    if (this.drops.length === 0 && this.grit.count === 0 && this.glow.count === 0) return;
     let r = 0, g = 0;
     for (let i = this.drops.length - 1; i >= 0; i--) {
       const d = this.drops[i];

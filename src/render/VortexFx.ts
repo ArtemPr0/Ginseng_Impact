@@ -111,6 +111,9 @@ void main() {
 
 const STREAKS = 160;
 
+// The infall's colour ramp and a scratch (review R8: nothing built per frame).
+const HOLE_HOT = new Color(1, 0.9, 1), HOLE_COLD = new Color(0.6, 0.2, 0.9), _hole = new Color();
+
 export class BlackHoleFx {
   readonly group = new Group();
   private readonly discMat: ShaderMaterial;
@@ -124,6 +127,8 @@ export class BlackHoleFx {
   private readonly spos = new Float32Array(STREAKS * 6);
   private readonly scol = new Float32Array(STREAKS * 6);
   private readonly tilt = -Math.PI / 2 + 0.32;
+  /** The shaders whose clock update() sets. */
+  private readonly clocked: ShaderMaterial[];
 
   constructor(color: number, private readonly life: number) {
     const violet = new Color(color);
@@ -166,6 +171,7 @@ export class BlackHoleFx {
     infall.name = 'infall';
     infall.frustumCulled = false;
     this.group.add(core, disc, disc2, ring, jets, infall);
+    this.clocked = [this.discMat, this.disc2Mat, this.ringMat, this.jetMat];
     ring.onBeforeRender = (_r, _s, cam) => { ring.quaternion.copy(cam.quaternion); };
   }
 
@@ -175,18 +181,23 @@ export class BlackHoleFx {
     this.sy[i] = (Math.random() - 0.5) * 0.5;
   }
 
+  /** Streak i's point at radius rr, angle aa, written at spos[o] in the disc's plane ((x, y) tilted about x by cos c, sin s). */
+  private put(i: number, o: number, rr: number, aa: number, c: number, s: number): void {
+    const x = rr * Math.cos(aa), y = rr * Math.sin(aa), z = this.sy[i] * (rr / 5);
+    this.spos[o] = x; this.spos[o + 1] = y * c - z * s; this.spos[o + 2] = y * s + z * c;
+  }
+
   /** The streaks' distances from the core (tests). */
   streakRadii(): number[] { return Array.from(this.sr); }
 
   update(t: number, dt: number, _camera?: Camera): void {
     this.group.scale.setScalar(holeScale(t, this.life));
-    for (const m of [this.discMat, this.disc2Mat, this.ringMat, this.jetMat]) m.uniforms.uT.value = t;
+    for (const m of this.clocked) m.uniforms.uT.value = t;
     this.ringMat.uniforms.uFlash.value = Math.max(0, 1 - t / 0.5);
     // A slow pulse in the disc.
     this.discMat.uniforms.uI.value = 1.05 + Math.sin(t * 5) * 0.12;
     const c = Math.cos(this.tilt), s = Math.sin(this.tilt);
-    const hot = new Color(1, 0.9, 1), cold = new Color(0.6, 0.2, 0.9);
-    const tmp = new Color();
+    const tmp = _hole;
     for (let i = 0; i < STREAKS; i++) {
       const r0 = this.sr[i], a0 = this.sa[i];
       const r = r0 - (1.2 + 7 / r0) * dt;
@@ -195,14 +206,9 @@ export class BlackHoleFx {
       this.sr[i] = r; this.sa[i] = a;
       // From where it was (stretched: a little further back the nearer it is) to where it is.
       const back = Math.min(0.9, 0.12 + 1.4 / r);
-      const put = (o: number, rr: number, aa: number) => {
-        const x = rr * Math.cos(aa), y = rr * Math.sin(aa), z = this.sy[i] * (rr / 5);
-        // The disc's plane: (x, y) tilted about x.
-        this.spos[o] = x; this.spos[o + 1] = y * c - z * s; this.spos[o + 2] = y * s + z * c;
-      };
-      put(i * 6, r + back * 0.4, a - back * 0.35);
-      put(i * 6 + 3, r, a);
-      tmp.copy(cold).lerp(hot, Math.max(0, 1 - (r - 1) / 4));
+      this.put(i, i * 6, r + back * 0.4, a - back * 0.35, c, s);
+      this.put(i, i * 6 + 3, r, a, c, s);
+      tmp.copy(HOLE_COLD).lerp(HOLE_HOT, Math.max(0, 1 - (r - 1) / 4));
       const k = Math.min(1, (9 - r) / 2);
       for (let v = 0; v < 2; v++) { this.scol[i * 6 + v * 3] = tmp.r * k * (v ? 1 : 0.2); this.scol[i * 6 + v * 3 + 1] = tmp.g * k * (v ? 1 : 0.2); this.scol[i * 6 + v * 3 + 2] = tmp.b * k * (v ? 1 : 0.2); }
     }

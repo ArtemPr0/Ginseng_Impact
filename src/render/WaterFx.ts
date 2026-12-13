@@ -21,6 +21,8 @@ export interface RibbonOpts {
 interface Ribbon { pts: Vector3[]; o: Required<RibbonOpts>; t: number }
 
 const _a = new Vector3(), _d = new Vector3(), _n = new Vector3(), _up = new Vector3(0, 1, 0);
+// Per-frame scratch (review R8: no vectors or colours built per segment): this segment's edges, the last one's, a colour.
+const _c = new Color(), _white = new Color(0xffffff), _col = new Color();
 
 export class WaterFx {
   readonly mesh: Mesh;
@@ -29,6 +31,9 @@ export class WaterFx {
   private readonly ribbons: Ribbon[] = [];
   private n = 0;
   private time = 0;
+  /** Vertices uploaded last frame: an empty frame after an empty frame uploads nothing (review R7). */
+  private drawn = -1;
+  private readonly eL = new Vector3(); private readonly eR = new Vector3(); private readonly pL = new Vector3(); private readonly pR = new Vector3();
 
   constructor() {
     const g = new BufferGeometry();
@@ -61,12 +66,11 @@ export class WaterFx {
     this.time += dt;
     for (let i = this.ribbons.length - 1; i >= 0; i--) if ((this.ribbons[i].t += dt) >= this.ribbons[i].o.life) this.ribbons.splice(i, 1);
     this.n = 0;
-    const c = new Color(), white = new Color(0xffffff);
     for (const r of this.ribbons) {
       const life = r.t / r.o.life;
       const reach = r.o.grow > 0 ? Math.min(1, life / r.o.grow) : 1;
       const fade = Math.min(1, (1 - life) * 4) * Math.min(1, r.t * 8);
-      let prevL: Vector3 | null = null, prevR: Vector3 | null = null, prevC = 0;
+      let has = false, prevC = 0;
       for (let s = 0; s <= SEG; s++) {
         const k = (s / SEG) * reach;
         this.at(r, k, _a);
@@ -76,42 +80,46 @@ export class WaterFx {
         const ripple = Math.sin(k * 18 - this.time * 9) * 0.5 + 0.5;
         // Thin at its ends, thicker where a ripple passes.
         const w = r.o.width * Math.sin(Math.PI * Math.min(1, Math.max(0, s / SEG))) ** 0.6 * (0.8 + ripple * 0.35) + 0.02;
-        let L: Vector3, R: Vector3;
+        const L = this.eL, R = this.eR;
         if (r.o.upright) {
           const wob = Math.sin(this.time * 6 + k * 10) * 0.08;
-          L = _a.clone().add(_n.set(-_d.z * wob, 0, _d.x * wob));
-          R = L.clone().addScaledVector(_up, r.o.width * (0.85 + ripple * 0.2));
+          L.copy(_a).add(_n.set(-_d.z * wob, 0, _d.x * wob));
+          R.copy(L).addScaledVector(_up, r.o.width * (0.85 + ripple * 0.2));
         } else {
           _n.crossVectors(_d, _up);
           if (_n.lengthSq() < 1e-6) _n.set(1, 0, 0);
           _n.normalize().multiplyScalar(w / 2);
           const lift = Math.sin(k * 14 - this.time * 7) * 0.08;
-          L = _a.clone().sub(_n); L.y += lift;
-          R = _a.clone().add(_n); R.y += lift;
+          L.copy(_a).sub(_n); L.y += lift;
+          R.copy(_a).add(_n); R.y += lift;
         }
         // Cobalt through cyan to white foam on the ripples' crests.
-        c.set(r.o.color).lerp(white, ripple * ripple * 0.45).multiplyScalar(fade);
-        const ci = c.getHex();
-        if (prevL && prevR && this.n + 6 <= MAX) {
-          this.quad(prevL, prevR, R, L, prevC, ci);
+        _c.set(r.o.color).lerp(_white, ripple * ripple * 0.45).multiplyScalar(fade);
+        const ci = _c.getHex();
+        if (has && this.n + 6 <= MAX) {
+          this.quad(this.pL, this.pR, R, L, prevC, ci);
         }
-        prevL = L; prevR = R; prevC = ci;
+        this.pL.copy(L); this.pR.copy(R); prevC = ci; has = true;
       }
     }
     const g = this.mesh.geometry;
-    g.setDrawRange(0, this.n);
-    g.attributes.position.needsUpdate = true;
-    g.attributes.color.needsUpdate = true;
+    // (Nothing drawn now or last frame: the buffers already hold that; no upload.)
+    if (this.n > 0 || this.drawn !== 0) {
+      g.setDrawRange(0, this.n);
+      g.attributes.position.needsUpdate = true;
+      g.attributes.color.needsUpdate = true;
+    }
+    this.drawn = this.n;
     this.mesh.visible = this.n > 0;
   }
 
   private quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, ca: number, cb: number): void {
-    const v = [a, b, c, a, c, d], cs = [ca, ca, cb, ca, cb, cb];
-    const col = new Color();
     for (let i = 0; i < 6; i++) {
-      this.pos.set([v[i].x, v[i].y, v[i].z], this.n * 3);
-      col.setHex(cs[i]);
-      this.col.set([col.r, col.g, col.b], this.n * 3);
+      const v = i === 0 || i === 3 ? a : i === 1 ? b : i === 2 || i === 4 ? c : d;
+      const o = this.n * 3;
+      this.pos[o] = v.x; this.pos[o + 1] = v.y; this.pos[o + 2] = v.z;
+      _col.setHex(i === 0 || i === 1 || i === 3 ? ca : cb);
+      this.col[o] = _col.r; this.col[o + 1] = _col.g; this.col[o + 2] = _col.b;
       this.n++;
     }
   }
