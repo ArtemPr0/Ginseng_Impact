@@ -267,8 +267,10 @@ export class RemotePlayer {
   }
 
   dispose(): void {
-    // (Gone mid-spell: what their tornado or black hole held is let go, its whirls go with it.)
-    this.caster?.release();
+    // (Gone mid-spell: what their tornado or black hole held is let go, its whirls go with it, and everything their
+    // caster put in the scene comes out: review C7.)
+    this.caster?.dispose();
+    this.caster = null;
     for (const r of this.rigs.values()) { r.root.removeFromParent(); r.trailObject.removeFromParent(); }
     this.ring.removeFromParent();
     this.beam.removeFromParent();

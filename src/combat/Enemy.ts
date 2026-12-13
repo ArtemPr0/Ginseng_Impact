@@ -16,6 +16,7 @@ import { patchDissolve } from '../render/CombatFx';
 import { easeLean, slopeTarget, type Lean } from '../characters/SlopeLean';
 import type { EnemyDef, OrbitModel } from '../data/enemies';
 import { OctopusBody } from './OctopusBody';
+import { disposeObject } from '../render/dispose';
 import { PALETTE } from '../render/palette';
 import type { WorldQuery } from '../player/CharacterController';
 import { type AttackTokens, EnemyBrain, type EnemyState } from './EnemyBrain';
@@ -482,6 +483,19 @@ export class Enemy {
     this.object.parent?.add(group);
   }
 
+  /**
+   * Takes what circles it out of the scene (it is despawned or put away; review C12). Put away, they come back with the
+   * body (animateGems); `free`d, they are gone for good.
+   */
+  dropGems(free: boolean): void {
+    const g = this.gems;
+    if (!g) return;
+    g.group.removeFromParent();
+    if (!free) return;
+    disposeObject(g.group, true);
+    this.gems = null;
+  }
+
   /** Circles them round the body: a slow ring at chest height, bobbing; a thrown one grows back in. */
   private animateGems(dt: number): void {
     const g = this.gems;
@@ -601,6 +615,14 @@ export class Enemy {
     return Math.hypot(p.x - this.spawn.x, p.z - this.spawn.z) <= giveUp && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) <= this.def.brain.aggroRange;
   }
 
+  /** A wind-up cut short (held, thrown, dazed): back to the chase, the pack's token and the warning let go. */
+  private dropWindup(): void {
+    if (this.brain.state !== 'windup') return;
+    this.brain.state = 'chase';
+    this.brain.stateTime = 0;
+    this.tokens?.give(this);
+  }
+
   /** Gives up the chase: back to its spot, healing on the way (portals, leaving its territory, the player dying). */
   disengage(): void {
     if (!this.alive || this.returning) return;
@@ -649,6 +671,8 @@ export class Enemy {
       return null;
     }
     // Held by a hero: it kicks and waits. Thrown: it flies until it lands, then lies stunned a moment.
+    // (Caught mid wind-up, held, thrown or dazed, the blow will not come: its turn and its warning go. Review C9.)
+    if (this.held || this.thrown || st.stun > 0) this.dropWindup();
     if (this.held) return null;
     if (this.thrown) {
       const through = this.through;

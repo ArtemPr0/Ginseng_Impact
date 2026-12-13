@@ -7,7 +7,7 @@ import { SPELLS, PAGE2 } from './Spells';
 function mob(x: number, z: number) {
   return {
     id: Math.random(), alive: true, pos: new Vector3(x, 0, z), def: { height: 1.8, speed: 3, bodyRadius: 0.4 }, held: false, thrown: null as unknown,
-    object: new Group(), leaps: 0, shove() {}, afflict() {}, leap() { this.leaps++; }, dodge() {},
+    object: new Group(), leaps: 0, shove(dx: number, dz: number) { this.pos.x += dx; this.pos.z += dz; }, afflict() {}, leap() { this.leaps++; }, dodge() {},
   };
 }
 type M = ReturnType<typeof mob>;

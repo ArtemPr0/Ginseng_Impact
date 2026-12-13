@@ -12,7 +12,7 @@
  * Sir Aldric's Moonfall (DfOUPIOuc6E): the red moon he calls down and splits with one thrust.
  */
 import { Vector3, type Object3D } from 'three';
-import type { SpellHost } from './SpellCast';
+import type { CasterStamp, SpellHost } from './SpellCast';
 import type { SpellDef } from './Spells';
 import type { Enemy } from './Enemy';
 import type { SpikeField } from '../render/SpikeField';
@@ -40,6 +40,22 @@ export interface ReelKit {
   shot(s: SpellDef, from: Vector3, to: Vector3, T: number, arc: number): void;
   /** The mob nearest the line from `from` toward `aim` (Chain Hook's search). */
   lineTarget(from: Vector3, aim: Vector3): Enemy | null;
+  /** Whom the blows land as now, and to switch it (SpellCast's caster stamps, review C3). */
+  who?(): CasterStamp | null;
+  as?(who: CasterStamp | null): void;
+}
+
+/**
+ * Pulls `e` by (dx, dz) in steps of at most `step` m through its own safe move (Enemy.shove: never into a wall, off a
+ * drop, or out of its ground), stopping at the first step refused (review C11).
+ */
+export function pullBy(e: Pick<Enemy, 'pos' | 'shove'>, dx: number, dz: number, step = 0.4): void {
+  const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / step));
+  for (let i = 0; i < n; i++) {
+    const x = e.pos.x, z = e.pos.z;
+    e.shove(dx / n, dz / n);
+    if (e.pos.x === x && e.pos.z === z) return;
+  }
 }
 
 const FIRE = 0xff6a1a;
@@ -77,6 +93,8 @@ export class ReelMoves {
   private readonly standing = new Set<() => void>();
   /** Tasks that act on the caster's own body (the whirlwind's spin): they end with that hero's turn (endSelf). */
   private readonly own = new Set<Task>();
+  /** Each task's caster (review C3): its blows land as them. */
+  private readonly whoOf = new WeakMap<Task, CasterStamp | null>();
 
   constructor(private readonly h: SpellHost, private readonly k: ReelKit) {}
 
@@ -84,7 +102,32 @@ export class ReelMoves {
   get running(): number { return this.tasks.length; }
 
   update(dt: number): void {
-    for (let i = this.tasks.length - 1; i >= 0; i--) if (this.tasks[i](dt)) { this.own.delete(this.tasks[i]); this.tasks.splice(i, 1); }
+    for (let i = this.tasks.length - 1; i >= 0; i--) {
+      const task = this.tasks[i], who = this.whoOf.get(task) ?? null;
+      this.k.as?.(who);
+      const done = task(dt);
+      this.stampFrom(0, who);
+      if (done) { this.own.delete(task); this.tasks.splice(i, 1); }
+    }
+    this.k.as?.(null);
+  }
+
+  /** Tasks from index `from` on that have no caster yet are `who`'s. */
+  private stampFrom(from: number, who: CasterStamp | null): void {
+    for (let i = from; i < this.tasks.length; i++) if (!this.whoOf.has(this.tasks[i])) this.whoOf.set(this.tasks[i], who);
+  }
+
+  /** A task on the caster's own body: it ends with their turn (endSelf). */
+  private self(task: Task): void {
+    this.tasks.push(task);
+    this.own.add(task);
+  }
+
+  /** Removers standing until `task` takes them down, or at release (whichever first). */
+  private standUntil(removers: Array<() => void>): () => void {
+    const down = () => { if (!this.standing.delete(down)) return; for (const f of removers) f(); };
+    this.standing.add(down);
+    return down;
   }
 
   /** The hero who cast is off the field (switched out, fallen, moved away): what moves their body stops. */
@@ -175,6 +218,12 @@ export class ReelMoves {
   // --- the moves ----------------------------------------------------------------------------------------------------
 
   cast(s: SpellDef, hand: Vector3, aim: Vector3): void {
+    const n = this.tasks.length;
+    this.castNow(s, hand, aim);
+    this.stampFrom(n, this.k.who?.() ?? null);
+  }
+
+  private castNow(s: SpellDef, hand: Vector3, aim: Vector3): void {
     const h = this.h, c = h.controller, k = this.k;
     const me = new Vector3(c.pos.x, c.pos.y, c.pos.z);
     const way = this.heading(aim);
@@ -256,10 +305,11 @@ export class ReelMoves {
           if (h.solid) removers.push(h.solid(p.x, p.z, 0.65, p.y + 3.4));
           h.fx.dust(p, 1.2);
         }
+        const down = this.standUntil(removers);
         let t = 0;
         this.tasks.push((dt) => {
           if ((t += dt) < 0.8) return false;
-          for (const f of removers) f();
+          down();
           k.spikes().drop(tag);
           h.shake(0.4);
           h.audio.spell('rumble');
@@ -297,7 +347,7 @@ export class ReelMoves {
         for (const e of h.enemies.slice()) {
           if (!e.alive) continue;
           const dx = e.pos.x - me.x, dz = e.pos.z - me.z, l = Math.hypot(dx, dz);
-          if (l > s.radius + 0.4 || (l > 0.5 && (dx * way.x + dz * way.z) / l < cos)) continue;
+          if (l > s.radius + 0.4 || (l > 0.5 && (dx * way.x + dz * way.z) / l < cos) || !h.reachable(e, s.radius + 0.4, me)) continue;
           h.hit(e, s.mult, 9, 0.08, new Vector3(e.pos.x, e.pos.y + 0.8, e.pos.z));
         }
         for (let i = 1; i <= 3; i++) k.explosions.burst(this.ground(new Vector3(me.x + way.x * i * 1.5, me.y, me.z + way.z * i * 1.5)), 1.2 + i * 0.4, { hot: DUST, heat: 0 });
@@ -310,7 +360,7 @@ export class ReelMoves {
         // Plates of stone close over him: half damage for six seconds.
         h.armor?.(6);
         let t = 0, puff = 0;
-        this.tasks.push((dt) => {
+        this.self((dt) => {
           t += dt;
           if ((puff -= dt) <= 0) { puff = 0.45; h.fx.dust(_v.set(c.pos.x, c.pos.y + 0.6, c.pos.z), 0.6); h.fx.sparks(_v.set(c.pos.x, c.pos.y + 1.2, c.pos.z), UP, 4, s.color, 2, 1); }
           return t >= 6;
@@ -332,7 +382,7 @@ export class ReelMoves {
         k.explosions.burst(me, 1.8, { hot: FIRE });
         this.k.fires.ignite(me, 1.6, 8, (x, z) => h.heightAt(x, z, me.y + 2));
         let t = 0;
-        this.tasks.push((dt) => {
+        this.self((dt) => {
           t += dt;
           if (c.vel.y < -2) c.vel.y = -2;
           h.fx.sparks(_v.set(c.pos.x, c.pos.y + 0.1, c.pos.z), _v.clone().set(0, -1, 0), 4, FIRE, 6, 0.4);
@@ -403,7 +453,7 @@ export class ReelMoves {
       case 'flame-body': {
         // He bursts into flame for six seconds: what stands by him burns, twice a second.
         let t = 0, tick = 0;
-        this.tasks.push((dt) => {
+        this.self((dt) => {
           t += dt;
           h.fx.sparks(_v.set(c.pos.x, c.pos.y + 1 + Math.random(), c.pos.z), UP, 2, s.color, 2.5, 1);
           if ((tick -= dt) <= 0) {
@@ -450,7 +500,7 @@ export class ReelMoves {
         }
         k.water.ribbon(pts, { width: 2.6, life: SHIELD_S, upright: true, color: s.color });
         if (h.solid) {
-          const removers = pts.map((p) => h.solid!(p.x, p.z, 0.6, p.y + 2.6));
+          const down = this.standUntil(pts.map((p) => h.solid!(p.x, p.z, 0.6, p.y + 2.6)));
           let t = 0;
           this.tasks.push((dt) => {
             t += dt;
@@ -459,7 +509,7 @@ export class ReelMoves {
               if (l < 1.1 && l > 1e-3) e.shove((dx / l) * 3 * dt, (dz / l) * 3 * dt);
             }
             if (t < SHIELD_S) return false;
-            for (const f of removers) f();
+            down();
             return true;
           });
         }
@@ -489,7 +539,7 @@ export class ReelMoves {
           if (!struck && t >= 0.15) { struck = true; h.hit(e, s.mult, 0, 0.08, end.clone()); }
           if (struck && e.alive && !e.def.boss) {
             const dx = c.pos.x - e.pos.x, dz = c.pos.z - e.pos.z, l = Math.hypot(dx, dz);
-            if (l > 2.2) { const k2 = Math.min(1, dt * 9); e.pos.x += dx * k2 * (1 - 2.2 / l); e.pos.z += dz * k2 * (1 - 2.2 / l); }
+            if (l > 2.2) { const k2 = Math.min(1, dt * 9); pullBy(e, dx * k2 * (1 - 2.2 / l), dz * k2 * (1 - 2.2 / l)); }
           }
           return t >= 0.6;
         });
