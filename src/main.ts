@@ -67,7 +67,8 @@ import { Npc } from './world/NPCs';
 import { Terrain } from './world/Terrain';
 import { World } from './world/World';
 import { Adventures } from './game/Adventures';
-import { Ending } from './game/Ending';
+import { Ending, type AwakenLook } from './game/Ending';
+import { afterHeroSwitch, afterRestore } from './game/Lifecycle';
 import { Events, type HeroId, type Zone } from './game/Events';
 import { MAX_LEVEL, Progress, xpFor, xpForKill, xpForQuest } from './game/Progress';
 import { Titles } from './game/Hype';
@@ -445,6 +446,7 @@ function switchTo(i: number): boolean {
   rigs[swap.to].root.visible = rigs[swap.to].trailObject.visible = true;
   hud.setParty(ROSTER, swap.to, down, progress.level);
   combat.onSwitch();
+  afterHeroSwitch({ spellBuffer });
   if (ROSTER[swap.to].id === 'knight') audio.draw();
   else audio.click();
   events.emit({ kind: 'hero', hero: ROSTER[swap.to].id as HeroId });
@@ -990,6 +992,7 @@ function applySave(s: SaveV1): void {
   for (const id of s.companions) { const npc = area.npcs.find((n) => n.def.id === id); if (npc) hireNpc(npc.def, true); }
   // (A save from inside the Pit, made before 2026-11-21, opens at the spawn: never in the arena.)
   { const w = worldSpot({ zone: s.zone, x: s.pos.x, y: s.pos.y, z: s.pos.z, yaw: s.yaw }, null, spawnSpot()); teleport(w.x, w.y, w.z, w.yaw); }
+  afterRestore({ quests: adventures.quests, adventures, ending });
 }
 let resumed = false;
 /** The save comes back on the first click into the game, or when a multiplayer match starts (before it places you). */
@@ -1093,6 +1096,13 @@ let awakenStarted = false;
 /** While the ending lights the sky: 0..1 aurora on top of the place's own. */
 let endingAurora = 0;
 
+/** The Stone Head's eyes, the windows, the moon and the aurora as the ending leaves them (or a save made after it). */
+function endingLook(look: AwakenLook): void {
+  HEAD_LIT.value = look.eyes;
+  WINDOWS.value = look.windows;
+  moonFace.setCrescent(look.crescent, look.warm);
+  endingAurora = look.aurora;
+}
 const ending = new Ending({
   events,
   // ("Who We Are", v15: the homecoming flashback plays first, then the awakening and the concert.)
@@ -1102,11 +1112,9 @@ const ending = new Ending({
     if (!awakenStarted) { awakenStarted = true; awakenFrom.copy(camera.position); }
     camera.position.lerpVectors(awakenFrom, AWAKEN_CAM, look.dolly);
     camera.lookAt(HEAD_EYES.x, HEAD_EYES.y, HEAD_EYES.z);
-    HEAD_LIT.value = look.eyes;
-    WINDOWS.value = look.windows;
-    moonFace.setCrescent(look.crescent, look.warm);
-    endingAurora = look.aurora;
+    endingLook(look);
   },
+  look: (look) => endingLook(look),
   concert: () => concert.start(),
   concertTick: (t, dt) => concert.tick(t, dt),
   bubble: (text) => area.npcs.find((n) => n.def.id === 'cup-gnome')?.bubble(text),

@@ -101,6 +101,20 @@ describe('Ending', () => {
     expect(log).not.toContain('play:ending');
   });
 
+  it('a save from after the ending puts the after-look back on the world (review G5, round 10)', () => {
+    const looks: Array<ReturnType<typeof awakenLook>> = [];
+    const { ending } = rig({ look: (l) => looks.push(l) });
+    ending.restore(false);
+    expect(looks).toEqual([]);
+    ending.restore(true);
+    expect(looks).toHaveLength(1);
+    expect(looks[0].windows).toBeCloseTo(AFTER.windows, 6);
+    expect(looks[0].crescent).toBeCloseTo(AFTER.crescent, 6);
+    expect(looks[0].warm).toBeCloseTo(AFTER.warm, 6);
+    expect(looks[0].eyes).toBe(1);
+    expect(looks[0].aurora).toBe(1);
+  });
+
   it('the song title is the game’s own', () => {
     // (Never a real song's title: the user's rule for anything this game names.)
     expect(SONG.title).toBe('Five Voices Home');
