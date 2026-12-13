@@ -16,7 +16,7 @@ import { PALETTE } from './palette';
  * the trip warp (swirl, ripple, RGB split, hue drift), the hit pulse (a short radial RGB split and a brightness
  * lift on the trip's split path), saturation, a cobalt lift in the shadows, contrast and a cinematic vignette.
  */
-const GRADE_UNIFORMS = 'uniform vec3 uLift; uniform float uVignette; uniform float uContrast; uniform float uSaturation; uniform float uTrip; uniform float uPulse; uniform float uTime;';
+const GRADE_UNIFORMS = 'uniform vec3 uLift; uniform float uVignette; uniform float uContrast; uniform float uSaturation; uniform float uTrip; uniform float uPulse; uniform float uTime; uniform vec3 uTint;';
 const GRADE_GLSL = /* glsl */ `
   {
     vec2 uv = vUv;
@@ -49,6 +49,7 @@ const GRADE_GLSL = /* glsl */ `
     }
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
     col = mix(vec3(lum), col, uSaturation);
+    col *= uTint;
     col += uLift * (1.0 - smoothstep(0.0, 0.35, lum));
     col = (col - 0.5 * 0.18) * uContrast + 0.5 * 0.18;
     float d = distance(vUv, vec2(0.5));
@@ -68,6 +69,10 @@ export interface Look {
   lift: [number, number, number];
   /** How much of the frame is drawn in text glyphs (AsciiPass; the Glyph Gorge). Default 0. */
   ascii?: number;
+  /** A colour the whole frame is multiplied by after saturation (round 10's spell grades). Default white. */
+  tint?: [number, number, number];
+  /** How fast the grade blends toward this look (per second; default 2.5, about a second). */
+  rate?: number;
 }
 
 /** Per-world looks. The island is the reference night (#28): deep cobalt, neon glows that bloom hard. */
@@ -96,6 +101,11 @@ export const LOOKS: Record<string, Look> = {
   goblins: { bloom: 0.8, radius: 0.65, threshold: 0.72, saturation: 1.25, contrast: 1.08, vignette: 0.55, exposure: 1.05, lift: [0.02, 0.0, 0.05] },
   // The Star Sea (Dfe2AcaPqWM): saturated nebula reds and violets, glows that bloom, the edges closing in.
   starsea: { bloom: 0.85, radius: 0.7, threshold: 0.7, saturation: 1.3, contrast: 1.1, vignette: 0.55, exposure: 1.0, lift: [0.02, 0.0, 0.05] },
+  // Round 10's spell grades (combat/SmallMagic): Crimson Domain's world of red and black (DgbdLRHAOSs), Azure Pull's
+  // daylight drained to night blue (DgxYfTJySSi), the Thunder Spear's stormy blue flash (DgiMwGhKfYd). They come on fast.
+  crimson: { bloom: 0.95, radius: 0.7, threshold: 0.6, saturation: 0.08, contrast: 1.6, vignette: 0.78, exposure: 1.0, lift: [0.05, 0.0, 0.0], tint: [1.9, 0.26, 0.2], rate: 9 },
+  azure: { bloom: 0.9, radius: 0.7, threshold: 0.6, saturation: 0.6, contrast: 1.2, vignette: 0.66, exposure: 0.7, lift: [0.0, 0.01, 0.08], tint: [0.38, 0.66, 1.45], rate: 9 },
+  storm: { bloom: 0.85, radius: 0.7, threshold: 0.65, saturation: 0.8, contrast: 1.2, vignette: 0.55, exposure: 0.95, lift: [0.0, 0.01, 0.06], tint: [0.72, 0.86, 1.25], rate: 9 },
   // The Endless Halls: sickly flat light, a little washed, the panels blooming.
   halls: { bloom: 0.4, radius: 0.5, threshold: 0.85, saturation: 0.9, contrast: 1.04, vignette: 0.6, exposure: 0.9, lift: [0.01, 0.014, 0.03] },
   'crypt-room': { bloom: 0.85, radius: 0.7, threshold: 0.68, saturation: 1.15, contrast: 1.14, vignette: 0.68, exposure: 0.98, lift: [0.012, 0.008, 0.02] },
@@ -159,7 +169,7 @@ export class Renderer {
     const output = new OutputPass();
     this.grade = {
       uLift: { value: new Vector3(...this.look.lift) }, uVignette: { value: this.look.vignette }, uContrast: { value: this.look.contrast },
-      uSaturation: { value: this.look.saturation }, uTrip: { value: 0 }, uPulse: { value: 0 }, uTime: { value: 0 },
+      uSaturation: { value: this.look.saturation }, uTrip: { value: 0 }, uPulse: { value: 0 }, uTime: { value: 0 }, uTint: { value: new Vector3(1, 1, 1) },
     };
     Object.assign(output.uniforms, this.grade);
     output.material.fragmentShader = output.material.fragmentShader
@@ -305,7 +315,7 @@ export class Renderer {
   }
 
   private blendLook(dt: number): void {
-    const k = 1 - Math.exp(-dt * 2.5);
+    const k = 1 - Math.exp(-dt * (this.target.rate ?? 2.5));
     const l = this.look;
     const t = this.target;
     l.bloom += (t.bloom - l.bloom) * k;
@@ -316,6 +326,9 @@ export class Renderer {
     l.vignette += (t.vignette - l.vignette) * k;
     l.exposure += (t.exposure - l.exposure) * k;
     for (let i = 0; i < 3; i++) l.lift[i] += (t.lift[i] - l.lift[i]) * k;
+    const tint = (l.tint ??= [1, 1, 1]);
+    for (let i = 0; i < 3; i++) tint[i] += ((t.tint?.[i] ?? 1) - tint[i]) * k;
+    (this.grade.uTint.value as Vector3).set(tint[0], tint[1], tint[2]);
     const was = l.ascii ?? 0;
     l.ascii = was + ((t.ascii ?? 0) - was) * k;
     this.bloom.strength = l.bloom;

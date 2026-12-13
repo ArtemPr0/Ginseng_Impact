@@ -474,7 +474,9 @@ describe('Hud spell bar (1-7, 2026-11-16)', () => {
     for (const k of ['1', '2', '3', '4', '5', '6', '7']) expect(html).toContain(`>${k}<`);
     expect(html).toContain('Earthsplitter');
     expect(html).toContain('Stone Wall');
-    expect(html.match(/<svg/g)?.length).toBe(7);
+    // (Keys 8 and 9 hold round 10's Crimson Domain and Gather; key 0 is an empty socket.)
+    expect(html).toContain('Crimson Domain');
+    expect(html.match(/<svg/g)?.length).toBe(9);
     expect(html).toContain('180deg');
     expect(html).toContain('#ff3a4a');
   });

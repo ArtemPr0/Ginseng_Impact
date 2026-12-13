@@ -154,7 +154,7 @@ scene.add(bubbles.group);
 // (Twelve ground warnings: a snowstorm lays four, a cup volley three, and two mobs and a boss may wind up at once.)
 const combatFx = new CombatFx({ telegraphs: 12 });
 scene.add(combatFx.group);
-/** Keys 1-7 pick, right click casts (the user's calls of 2026-11-16); a cast while mid-swing waits up to 0.6 s. */
+/** Keys 1-0 pick, right click casts (the user's calls of 2026-11-16); a cast while mid-swing waits up to 0.6 s. */
 const spellBar = new SpellBar();
 const spellBuffer = new SpellBuffer();
 /** Hold right click to aim, let go to cast (playtest 2026-11-17), and what the held spell will do, drawn. */
@@ -534,6 +534,27 @@ const combat = new CombatSystem({
   smoke: (at, r, color, life) => billow.cloud(at, r, color, { life, puffs: Math.round(8 + r * 5), rise: 1.6 + r * 0.4, spread: 0.6 + r * 0.25, size: 0.5 + r * 0.3 }),
   sprout: (ids) => area.sprout(ids),
   model: (id) => spellModel(id),
+  // Orlan's Rift (round 10): what the tear shows, drawn from the far end, and the step through it (no curtain: he
+  // walks out the other side).
+  peek: (cam, target, hide) => {
+    const gl = renderer.gl, was = hide.visible, prev = gl.getRenderTarget();
+    hide.visible = false;
+    gl.setRenderTarget(target);
+    gl.render(scene, cam);
+    gl.setRenderTarget(prev);
+    hide.visible = was;
+  },
+  blink: (x, y, z, yaw) => {
+    safeStand.set(x, y, z);
+    iceSurf.stop();
+    fungus.clear();
+    controller.pos = { x, y: y + 0.05, z };
+    controller.vel = { x: 0, y: 0, z: 0 };
+    controller.mode = 'ground';
+    controller.yaw = yaw;
+    tpc.yaw = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+    for (const c of companions) c.teleport(x, z, world.heightAt(x, z, y));
+  },
   // (Not on the mushroom walk: one ride at a time.)
   surf: () => { if (party.active.id === 'archer' && !fungus.walking) iceSurf.start(controller.pos, controller.yaw, (x, z) => world.groundUnder(x, z, controller.pos.y)); },
   solid: (x, z, r, top) => {
@@ -583,6 +604,8 @@ function teleport(x: number, y: number, z: number, yaw: number, name?: string): 
   safeStand.set(x, y, z);
   adventures.riding = null;
   iceSurf.stop();
+  // (Wren's mushroom walk ends here too: its next slice would span the whole jump, 2026-12-13 review.)
+  fungus.clear();
   controller.pos = { x, y: y + 0.05, z };
   controller.vel = { x: 0, y: 0, z: 0 };
   controller.mode = 'ground';
@@ -1778,7 +1801,7 @@ game
       bubbles.group.visible = !!realm?.underwater;
       atmosphere.group.visible = !realm?.indoors;
       // Each world has its own grade (bloom, saturation, lift); the renderer blends toward it.
-      renderer.setLook(cleave.active ? LOOKS.cleave : LOOKS[air?.look ?? realm?.id ?? 'island'] ?? LOOKS.island);
+      renderer.setLook(cleave.active ? LOOKS.cleave : combat.spellLook ? LOOKS[combat.spellLook] : LOOKS[air?.look ?? realm?.id ?? 'island'] ?? LOOKS.island);
       // (Right after a teleport the new sky is there at once: Sky.setPreset.)
       sky.setPreset(SKIES[realm?.id ?? 'island'] ?? SKIES.island);
       // A realm with a sky of its own (the kingdom, the frog's dream) hides the island's moon, stars and aurora; under

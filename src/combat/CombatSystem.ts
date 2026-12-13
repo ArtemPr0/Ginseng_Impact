@@ -3,7 +3,7 @@ import { MATRIX, followHero, matrixDashes } from './MatrixDash';
 import { onlineIds } from '../net/NetIds';
 import { allyThrowable, armBlow, bossPhase, canGrab, canSeize, SEIZE_INK_AT, seizeInks, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
 import { summonKind } from './summon';
-import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Material, type Object3D } from 'three';
+import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Material, type Object3D, type Camera, type WebGLRenderTarget } from 'three';
 import { CoinStreak, Hype, isOverkill } from '../game/Hype';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Audio } from '../audio/Audio';
@@ -251,6 +251,10 @@ export interface CombatDeps {
   onPunch?: (delta: number, seconds: number) => void;
   /** The grade's hit pulse, 0..1 (Renderer.pulse). */
   onPulse?: (strength: number) => void;
+  /** The Rift's view: renders the scene from `cam` into `target` with `hide` hidden (SpellHost.peek). */
+  peek?: (cam: Camera, target: WebGLRenderTarget, hide: Object3D) => void;
+  /** The Rift: the hero steps out at (x, y, z) facing `yaw` (SpellHost.blink). */
+  blink?: (x: number, y: number, z: number, yaw: number) => void;
   /** Random numbers for the crit rolls (Math.random unless a test injects its own). */
   rnd?: () => number;
   /** The companions following the hero: the enemies fight them too (main passes its list). */
@@ -605,6 +609,10 @@ export class CombatSystem {
   private readonly bonesOf = new Map<number, Object3D[]>();
   /** Seconds of Blood Moon left: every blow tears something off. */
   bloodMoon = 0;
+  /** A round-10 spell's world grade and the seconds it has left (Crimson Domain's red, Azure Pull's night blue). */
+  private spellGrade: { look: 'crimson' | 'azure' | 'storm'; left: number } | null = null;
+  /** The world grade a round-10 spell holds now (Renderer LOOKS id), or null. */
+  get spellLook(): 'crimson' | 'azure' | 'storm' | null { return this.spellGrade?.look ?? null; }
   /** A friend's Blood Moon: the sky only (their severing and healing stay theirs). */
   friendsMoon = 0;
   /** Seconds before another "Not ready" may show. */
@@ -703,6 +711,8 @@ export class CombatSystem {
       heal: (at, r, share) => this.groveHeal(at, r, share),
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
       pulse: (strength) => d.onPulse?.(strength),
+      grade: (look, seconds) => { self.spellGrade = { look, left: seconds }; },
+      peek: d.peek, blink: d.blink,
     });
     this.carry = new CarrySystem({
       enemies: () => self.enemies,
@@ -916,6 +926,7 @@ export class CombatSystem {
   private endWard(): void {
     if (this.wardLeft > 0) { this.iframes = 0; this.wardLeft = 0; }
     this.caster.reel.endSelf();
+    this.caster.magic.endSelf();
   }
   /** Keeps the hero out of harm for `seconds` (a flashback playing over a world that runs on: v15 in a session). */
   shelter(seconds: number): void { this.iframes = Math.max(this.iframes, seconds); this.sheltered = Math.max(this.sheltered, seconds); }
@@ -1326,6 +1337,7 @@ export class CombatSystem {
     this.spells.update(dt);
     this.caster.update(dt);
     if (this.bloodMoon > 0) this.bloodMoon = Math.max(0, this.bloodMoon - dt);
+    if (this.spellGrade && (this.spellGrade.left -= dt) <= 0) this.spellGrade = null;
     const slot = input.spell ?? null;
     const press = slot === null ? 'none' : spellPress(SPELLS[me.id]?.[slot]?.id ?? '', this.spells.ready(me.id, slot), this.caster.wallUp(), this.caster.wallLoaded());
     // A press that cannot cast says so (playtest 2026-11-17: a spell cooling or a hero mid-swing just did nothing).
@@ -4637,7 +4649,7 @@ export class CombatSystem {
       // (Their tree heals this hero too, if near it: each game heals its own.)
       heal: (at, r, share) => self.groveHeal(at, r, share),
       // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
-      sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
+      sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model, peek: d.peek,
       // (Their whirlwind throws back the host's mobs' real shots here: on their screen it turns only the drawn ones.)
       deflect: this.net?.role === 'host' ? (at, r) => turnBack(self.projectiles.filter((p) => !p.ghost), at, r) : undefined,
     });

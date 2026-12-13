@@ -15,7 +15,9 @@ export type SpellId =
   | 'fire-jets' | 'fire-wave' | 'fire-ring' | 'fire-column' | 'fire-dash' | 'flame-body' | 'fire-fist'
   | 'ice-ramp' | 'water-shield' | 'ice-shards' | 'water-whip' | 'wave-surf' | 'ice-wall' | 'ice-discs'
   // Page 3 (Alt+1-7, round 9: the new Flowbound reels, earth DfzobEFAvlx, air DfqmKWQt6sl, ice DfwNbybgw7w).
-  | 'standing-stones' | 'rubble-wave' | 'whirlwind' | 'wind-dash' | 'ice-surf' | 'moonfall';
+  | 'standing-stones' | 'rubble-wave' | 'whirlwind' | 'wind-dash' | 'ice-surf' | 'moonfall'
+  // Round 10 (the Small Magic reels; keys 8, 9, 0 and Orlan's Alt+1).
+  | 'crimson-domain' | 'gather' | 'azure-pull' | 'thunder-spear' | 'zenith' | 'explosion' | 'hollow' | 'rift';
 
 export interface SpellDef {
   id: SpellId;
@@ -142,10 +144,42 @@ for (const hero of Object.keys(THIRD)) SPELLS[hero].push(...THIRD[hero]);
 export const PAGE3: Record<string, SpellId[]> = Object.fromEntries(Object.entries(THIRD).map(([h, list]) => [h, list.map((s) => s.id)]));
 
 /**
+ * Round 10 (2026-12-13, the Small Magic reels; SmallMagic.ts makes them happen). Sir Aldric's Crimson Domain
+ * (DgbdLRHAOSs: the world red and black, slashes through everything in the circle) and Gather (DgUujBBOdyv: a bead
+ * that pulls the ground up into a ball of rock and drops it burning); Wren's Azure Pull (DgxYfTJySSi: a blue orb that
+ * drags in what it passes and spits it out) and Thunder Spear (DgiMwGhKfYd); Orlan's Zenith (DgW6VFjhHy_: a sun hurled
+ * down), Explosion and Hollow (DgaeJYgTh5V) and the Rift (Dgnxo3hu1f4: a tear in the air to walk through).
+ * Appended last, so no older spell's slot (its cooldown's index) moves.
+ */
+const TENTH: Record<string, SpellDef[]> = {
+  knight: [
+    sp('crimson-domain', 'Crimson Domain', 32, 0xff1a2a, 0.7, 10, false, '<circle cx="12" cy="12" r="9"/><path d="M5 7 L19 17 M4 15 L20 9 M9 4 L15 20"/>'),
+    sp('gather', 'Gather', 34, 0xffd8a0, 3.6, 7, true, '<circle cx="12" cy="6" r="3"/><path d="M12 9 V21 M3 21 H21"/><circle cx="6" cy="16" r="1.5"/><circle cx="18" cy="15" r="1.5"/><path d="M4 3 L6 5 M20 3 L18 5"/>'),
+  ],
+  archer: [
+    sp('azure-pull', 'Azure Pull', 20, 0x3ac8ff, 0.8, 6, true, '<circle cx="12" cy="12" r="3"/><path d="M12 3 A9 9 0 0 1 21 12"/><path d="M12 21 A9 9 0 0 1 3 12"/><path d="M5 5 L8 8 M19 19 L16 16"/>'),
+    sp('thunder-spear', 'Thunder Spear', 10, 0xbfe4ff, 3.4, 5, true, '<path d="M3 21 L17 7"/><path d="M14 4 L20 4 L20 10"/><path d="M9 3 L7 8 L10 8 L7 13"/>'),
+  ],
+  wizard: [
+    sp('zenith', 'Zenith', 40, 0xffc23a, 4.4, 7, true, '<circle cx="12" cy="7" r="4"/><path d="M12 1 V2 M5 3 L6 4 M19 3 L18 4"/><path d="M12 12 V20"/><ellipse cx="12" cy="21" rx="8" ry="1.5"/>'),
+    sp('explosion', 'Explosion', 26, 0xff5a1a, 4.6, 6.5, true, '<ellipse cx="12" cy="20" rx="8" ry="2"/><ellipse cx="12" cy="14" rx="6" ry="1.5"/><ellipse cx="12" cy="9" rx="4" ry="1"/><path d="M12 2 L13 6 L16 4 L14 7"/>'),
+    sp('hollow', 'Hollow', 14, 0xa64dff, 3, 1.7, true, '<circle cx="7" cy="12" r="3"/><ellipse cx="7" cy="12" rx="5" ry="1.5"/><path d="M12 12 H22"/><rect x="16" y="6" width="4" height="12"/>'),
+    sp('rift', 'Rift', 12, 0xeaf4ff, 0, 0, true, '<path d="M12 2 Q18 12 12 22 Q6 12 12 2 Z"/><path d="M12 6 L13 9 L11 12 L13 15 L12 18"/>'),
+  ],
+};
+for (const hero of Object.keys(TENTH)) SPELLS[hero].push(...TENTH[hero]);
+/** Round 10's spells that go on the third page (Alt); the rest take the first page's new keys 8, 9 and 0. */
+const TENTH_ALT = new Set<SpellId>(['rift']);
+for (const hero of Object.keys(TENTH)) for (const s of TENTH[hero]) if (TENTH_ALT.has(s.id)) (PAGE3[hero] ??= []).push(s.id);
+
+/**
  * The first page's spells by hero (after the skill and the burst on keys 1-2): the five from 2026-11-16 on keys 3-7, and
  * from round 10 whatever sits on the new keys 8, 9 and 0. Any spell on no page lands on the first free key (SpellBar).
  */
-export const PAGE1: Record<string, SpellId[]> = Object.fromEntries(Object.keys(SPELLS).map((h) => [h, SPELLS[h].slice(0, 5).map((s) => s.id)]));
+export const PAGE1: Record<string, SpellId[]> = Object.fromEntries(Object.keys(SPELLS).map((h) => [h, [
+  ...SPELLS[h].slice(0, 5).map((s) => s.id),
+  ...(TENTH[h] ?? []).filter((s) => !TENTH_ALT.has(s.id)).map((s) => s.id),
+]]));
 
 /** Every hero's spell cooldowns; they run on while the hero is benched. */
 export class SpellBook {
