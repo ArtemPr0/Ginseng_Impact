@@ -5,7 +5,7 @@
  * ReelMoves; what they draw is render/SmallMagicFx plus the spell system's own explosions, fires and rune circles.
  */
 import { Color, Vector3 } from 'three';
-import type { SpellHost } from './SpellCast';
+import type { CasterStamp, SpellHost } from './SpellCast';
 import type { SpellDef } from './Spells';
 import type { Enemy } from './Enemy';
 import type { Explosions } from '../render/Explosion';
@@ -25,6 +25,9 @@ export interface MagicKit {
   explosions: Explosions;
   fires: GroundFires;
   water: WaterFx;
+  /** Whom the blows land as now, and to switch it (SpellCast's caster stamps, review C3). */
+  who?(): CasterStamp | null;
+  as?(who: CasterStamp | null): void;
 }
 
 /** Crimson Domain: its circle (m), the orb's rise before it opens (s), how long the world stays red, a cut every `every` s, one blow per mob per `cut` s. */
@@ -75,6 +78,8 @@ export class SmallMagic {
   /** What is in the scene or holding mobs: tidied when its task ends, or all at once at release. */
   private readonly standing = new Set<() => void>();
   readonly lightning = new Lightning(16);
+  /** Each task's caster (review C3): its blows land as them. */
+  private readonly whoOf = new WeakMap<Task, CasterStamp | null>();
 
   constructor(private readonly h: SpellHost, private readonly k: MagicKit) {
     h.scene.add(this.lightning.group);
@@ -91,8 +96,18 @@ export class SmallMagic {
       const t = this.tasks[i];
       // (A task can end the caster's turn, which takes tasks out while this walks them.)
       if (!t) continue;
-      if (t(dt)) { this.own.delete(t); this.tasks.splice(this.tasks.indexOf(t), 1); }
+      const who = this.whoOf.get(t) ?? null;
+      this.k.as?.(who);
+      const done = t(dt);
+      this.stampFrom(0, who);
+      if (done) { this.own.delete(t); this.tasks.splice(this.tasks.indexOf(t), 1); }
     }
+    this.k.as?.(null);
+  }
+
+  /** Tasks from index `from` on that have no caster yet are `who`'s. */
+  private stampFrom(from: number, who: CasterStamp | null): void {
+    for (let i = Math.max(0, from); i < this.tasks.length; i++) if (!this.whoOf.has(this.tasks[i])) this.whoOf.set(this.tasks[i], who);
   }
 
   /** The caster is off the field (switched out, fallen): what is in their hand or on their body stops. */
@@ -178,6 +193,12 @@ export class SmallMagic {
   }
 
   cast(s: SpellDef, hand: Vector3, aim: Vector3): void {
+    const n = this.tasks.length;
+    this.castNow(s, hand, aim);
+    this.stampFrom(n, this.k.who?.() ?? null);
+  }
+
+  private castNow(s: SpellDef, hand: Vector3, aim: Vector3): void {
     switch (s.id) {
       case 'crimson-domain': return this.domain(s);
       case 'gather': return this.gather(s, aim);

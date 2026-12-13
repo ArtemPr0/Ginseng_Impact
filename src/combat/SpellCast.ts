@@ -9,7 +9,7 @@ import { BackSide, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, 
 import { ChainFx } from '../render/ChainFx';
 import { SpikeField } from '../render/SpikeField';
 import { WaterFx } from '../render/WaterFx';
-import { EARTH_DUST, ReelMoves } from './ReelMoves';
+import { EARTH_DUST, ReelMoves, pullBy } from './ReelMoves';
 import { SmallMagic } from './SmallMagic';
 export { EARTH_DUST };
 import type { ControllerState } from '../player/CharacterController';
@@ -40,6 +40,9 @@ export interface SpellLights {
   hold(color: number, intensity: number, distance: number): { pos: Vector3; intensity: number; done: boolean };
 }
 
+/** Who a spell's blows land as (review C3): the casting hero's attack and element, taken at cast time. */
+export interface CasterStamp { atk: number; element: Element }
+
 export interface SpellHost {
   readonly enemies: Enemy[];
   readonly controller: ControllerState;
@@ -47,6 +50,10 @@ export interface SpellHost {
   readonly audio: Audio;
   readonly scene: Object3D;
   element(): Element;
+  /** The hero casting now, as the spell's later blows land (their attack and element now). Without it: the hero on the field. */
+  stamp?(): CasterStamp;
+  /** The blows from here on land as `who` (null: as the hero on the field). */
+  as?(who: CasterStamp | null): void;
   /** A spell's blow on `e` (the hero's attack times `mult`). */
   hit(e: Enemy, mult: number, knockback: number, hitStop: number, at?: Vector3): void;
   reachable(e: Enemy, r: number, at: Vector3): boolean;
@@ -237,6 +244,11 @@ export class SpellCast {
   readonly frozen = new Map<number, number>();
   /** How high over its aim point the next black hole opens (set while it is aimed; Aim.holeLift). */
   holeLift: number = HOLE_LIFT.sky;
+  /** Whom the blows land as right now (review C3), and each lingering piece's caster, taken when it was cast. */
+  private who: CasterStamp | null = null;
+  private readonly stamps = new WeakMap<object, CasterStamp | null>();
+  /** Whoever last lit fires: the shared fires burn as them. */
+  private fireWho: CasterStamp | null = null;
 
   constructor(private readonly h: SpellHost) {
     h.scene.add(this.runes.group);
@@ -244,7 +256,10 @@ export class SpellCast {
     h.scene.add(this.lightning.group);
     h.scene.add(this.chain.mesh);
     h.scene.add(this.water.mesh);
+    const ignite = this.fires.ignite.bind(this.fires);
+    this.fires.ignite = (...a: Parameters<GroundFires['ignite']>) => { this.fireWho = this.who; return ignite(...a); };
     this.reel = new ReelMoves(h, {
+      who: () => this.who, as: (w) => this.as(w),
       blast: (at, r, mult, knock, stop, skip) => this.blast(at, r, mult, knock, stop, skip),
       boom: (at, color, r, shake) => this.boom(at, color, r, shake),
       quake: (at, r, shake) => this.quake(at, r, shake),
@@ -259,6 +274,7 @@ export class SpellCast {
       lineTarget: (from, aim) => hookTarget(this.h.enemies.filter((e) => e.alive && !e.held), from, aim),
     });
     this.magic = new SmallMagic(h, {
+      who: () => this.who, as: (w) => this.as(w),
       blast: (at, r, mult, knock, stop, skip) => this.blast(at, r, mult, knock, stop, skip),
       boom: (at, color, r, shake) => this.boom(at, color, r, shake),
       quake: (at, r, shake) => this.quake(at, r, shake),
@@ -266,8 +282,21 @@ export class SpellCast {
     });
   }
 
+  /** Blows land as `who` from here on (null: the hero on the field). */
+  private as(who: CasterStamp | null): void { this.who = who; this.h.as?.(who); }
+  /** `o` is the current caster's: its later blows land as them. */
+  private mark<T extends object>(o: T): T { this.stamps.set(o, this.who); return o; }
+  /** Blows land as whoever cast `o`. */
+  private asOf(o: object): void { this.as(this.stamps.get(o) ?? null); }
+
   /** Casts `hero`'s spell in `slot` at `aim` (the crosshair's ground point). */
   cast(hero: string, slot: number, aim: Vector3): SpellDef | null {
+    // (What it leaves running lands its blows as the hero casting it now, even after a switch: review C3.)
+    this.as(this.h.stamp?.() ?? null);
+    try { return this.castNow(hero, slot, aim); } finally { this.as(null); }
+  }
+
+  private castNow(hero: string, slot: number, aim: Vector3): SpellDef | null {
     const s = SPELLS[hero]?.[slot];
     if (!s) return null;
     const h = this.h;
@@ -297,7 +326,7 @@ export class SpellCast {
         // (Its end on what was aimed at: a deck or a roof he aims at is where it bursts, not the land under it.)
         const end = new Vector3(c.pos.x + dir.x * len, l <= LEAP_RANGE ? aim.y : c.pos.y, c.pos.z + dir.z * len);
         ground(end, h);
-        this.fissure = { from: new Vector3(c.pos.x, c.pos.y, c.pos.z), end, dir, len, d: 0.8, next: 0.8, hit: new Set() };
+        this.fissure = this.mark({ from: new Vector3(c.pos.x, c.pos.y, c.pos.z), end, dir, len, d: 0.8, next: 0.8, hit: new Set<Enemy>() });
         h.fx.dust(_v.set(c.pos.x + dir.x * 0.8, c.pos.y, c.pos.z + dir.z * 0.8), 1.4);
         h.shake(0.45);
         h.audio.spell('rumble');
@@ -309,7 +338,7 @@ export class SpellCast {
         c.dashLeft = 0.45;
         c.dashSpeedNow = 12 / 0.45;
         c.dashPlant = true;
-        this.charge = { left: 0.45, dir, hit: new Set() };
+        this.charge = this.mark({ left: 0.45, dir, hit: new Set<number>() });
         h.audio.spell('charge');
         h.shake(0.3);
         break;
@@ -331,7 +360,7 @@ export class SpellCast {
         h.scene.add(fx.group);
         const light = h.lights?.hold(s.color, 0, 34);
         light?.pos.copy(fx.group.position);
-        this.holes.push({ at: aim.clone(), cy, eaten: new Set(), t: 0, tick: 0, tearAt: 0.6, fx, light, lifted: new Map(), kept: new Map() });
+        this.holes.push(this.mark({ at: aim.clone(), cy, eaten: new Set(), t: 0, tick: 0, tearAt: 0.6, fx, light, lifted: new Map(), kept: new Map() }));
         // Space tears open: a flash and a ring, dust sucked toward it.
         h.lights?.flash(fx.group.position, 0xe8d8ff, 80, 40, 0.4);
         h.fx.shock(aim, s.color, 9, 0.6);
@@ -351,7 +380,7 @@ export class SpellCast {
         fx.group.scale.setScalar(0.01);
         h.scene.add(fx.group);
         const light = h.lights?.hold(0xff7a28, 0, 20);
-        this.tornados.push({ kind: 'fire', at, dir, t: 0, tick: 0, scorch: 0, tearAt: 0.3, boltAt: 0, fx, light, lifted: new Map() });
+        this.tornados.push(this.mark({ kind: 'fire', at, dir, t: 0, tick: 0, scorch: 0, tearAt: 0.3, boltAt: 0, fx, light, lifted: new Map() }));
         h.audio.spell('wind');
         h.audio.spell('crackle');
         h.audio.bed('tornado', TORNADO_S);
@@ -368,7 +397,7 @@ export class SpellCast {
         const light = h.lights?.hold(0xbfd0ff, 0, 30);
         // The shelf cloud over it, spreading out across the sky.
         this.explosions.cloud(new Vector3(at.x, at.y + 12.5, at.z), 18, 70, STORM_S + 1);
-        this.tornados.push({ kind: 'storm', at, dir: { x: dx / l, z: dz / l }, t: 0, tick: 0, scorch: 0, tearAt: 0.3, boltAt: 0.6, fx, light, lifted: new Map() });
+        this.tornados.push(this.mark({ kind: 'storm', at, dir: { x: dx / l, z: dz / l }, t: 0, tick: 0, scorch: 0, tearAt: 0.3, boltAt: 0.6, fx, light, lifted: new Map() }));
         h.shake(0.3);
         h.audio.spell('wind');
         h.audio.bed('tornado', STORM_S);
@@ -383,7 +412,7 @@ export class SpellCast {
         if (src) {
           // A real wall of stone blocks out of the cracking ground (playtest 2026-11-18: "an actual stone wall
           // instead of spikes"; his other earth moves keep their spikes).
-          this.wall = new StoneWall(src, at, c.yaw, (x, z) => h.heightAt(x, z, at.y + 3), h.solid);
+          this.wall = this.mark(new StoneWall(src, at, c.yaw, (x, z) => h.heightAt(x, z, at.y + 3), h.solid));
           h.scene.add(this.wall.batch.group);
         }
         const side = { x: -Math.sin(c.yaw), z: Math.cos(c.yaw) };
@@ -422,6 +451,7 @@ export class SpellCast {
     this.burnTick -= dt;
     if (this.burnTick <= 0 && this.fires.live) {
       this.burnTick = 0.5;
+      this.as(this.fireWho);
       for (const e of h.enemies) if (e.alive && this.fires.burning(e.pos.x, e.pos.z, 0.9)) (h.burn ?? h.hit)(e, 0.12, 0, 0);
     }
     for (const [id, left] of this.frozen) { if (left - dt <= 0) this.frozen.delete(id); else this.frozen.set(id, left - dt); }
@@ -435,10 +465,10 @@ export class SpellCast {
       f.missile.update(dt, _w.subVectors(f.mesh.position, _w));
       // Embers (a fireball) or a faint glittering wake (an arrow) left behind.
       h.fx.sparks(f.mesh.position, _w.set(0, 0.3, 0), f.spell.id === 'fireball' ? 3 : 1, f.color, 1.2, 1.0);
-      if (k >= 1) { f.mesh.removeFromParent(); f.missile.dispose(); this.flights.splice(i, 1); this.land(f.spell, f.to); }
+      if (k >= 1) { f.mesh.removeFromParent(); f.missile.dispose(); this.flights.splice(i, 1); this.asOf(f); this.land(f.spell, f.to); }
     }
     if (this.slam && (this.slam.t -= dt) <= 0) { const at = this.slam.at; this.slam = null; this.earthsplit(at); }
-    if (this.fissure) this.runFissure(dt);
+    if (this.fissure) { this.asOf(this.fissure); this.runFissure(dt); }
     this.reel.update(dt);
     this.magic.update(dt);
     // (Through the getters: a field drawing nothing picks up its model once it has loaded.)
@@ -446,10 +476,11 @@ export class SpellCast {
     if (this.iceField) this.ice.update(dt);
     if (this.stoneField) this.stones.update(dt);
     this.water.update(dt);
-    if (this.charge) this.charging(dt);
-    for (let i = this.holes.length - 1; i >= 0; i--) if (this.hole(this.holes[i], dt)) this.holes.splice(i, 1);
+    if (this.charge) { this.asOf(this.charge); this.charging(dt); }
+    for (let i = this.holes.length - 1; i >= 0; i--) { this.asOf(this.holes[i]); if (this.hole(this.holes[i], dt)) this.holes.splice(i, 1); }
     for (let i = this.holeBursts.length - 1; i >= 0; i--) if (this.holeBursts[i].update(dt)) this.holeBursts.splice(i, 1);
-    for (let i = this.tornados.length - 1; i >= 0; i--) if (this.tornado(this.tornados[i], dt)) this.tornados.splice(i, 1);
+    for (let i = this.tornados.length - 1; i >= 0; i--) { this.asOf(this.tornados[i]); if (this.tornado(this.tornados[i], dt)) this.tornados.splice(i, 1); }
+    this.as(null);
     // What swims (the Sunken City's fish) swirls round this caster's open funnels: its entries, rewritten each step.
     for (const w of this.whirls) { const k = WHIRLS.indexOf(w); if (k >= 0) WHIRLS.splice(k, 1); }
     this.whirls.length = 0;
@@ -491,7 +522,7 @@ export class SpellCast {
     const mesh = missile.object;
     mesh.position.copy(from);
     this.h.scene.add(mesh);
-    this.flights.push({ mesh, missile, from: from.clone(), to: to.clone(), t: 0, T, arc, spell: s, color: s.color });
+    this.flights.push(this.mark({ mesh, missile, from: from.clone(), to: to.clone(), t: 0, T, arc, spell: s, color: s.color }));
   }
 
   /** The spiky rocks (one instanced draw; the Meshy rock spire, or the sea pinnacle until it is made). */
@@ -779,7 +810,7 @@ export class SpellCast {
     // A crimson speed wake streaming off him, knees to shoulders (released when the rush ends, it fades out).
     h.fx.trail(CHARGE_TRAIL, _v.set(c.pos.x, c.pos.y + 0.35, c.pos.z), _w.set(c.pos.x, c.pos.y + 1.55, c.pos.z), s.color, ch.left > 0);
     for (const e of h.enemies.slice()) {
-      if (!e.alive || ch.hit.has(e.id) || Math.hypot(e.pos.x - ax, e.pos.z - az) > s.radius + e.def.bodyRadius * (e.def.scale ?? 1)) continue;
+      if (!e.alive || ch.hit.has(e.id) || !h.reachable(e, s.radius, _v.set(ax, c.pos.y, az))) continue;
       ch.hit.add(e.id);
       h.hit(e, s.mult, 9, 0.08);
       if (!e.def.boss && !e.def.flying && e.def.speed > 0) e.leap(0.6, 1.4);
@@ -802,8 +833,9 @@ export class SpellCast {
       const dx = c.pos.x - best.pos.x, dz = c.pos.z - best.pos.z, d = Math.hypot(dx, dz) || 1;
       const big = (best.def.scale ?? 1) * best.def.height >= 3;
       if (!big) {
+        // (Through its own safe move: never through a wall, up onto a roof or off a drop; review C11.)
         const nx = c.pos.x - (dx / d) * 1.6, nz = c.pos.z - (dz / d) * 1.6;
-        best.pos.x = nx; best.pos.z = nz; best.pos.y = h.heightAt(nx, nz, c.pos.y + 1);
+        pullBy(best, nx - best.pos.x, nz - best.pos.z);
         best.leap(0.35, 0.8);
       }
       best.afflict('stun', 1.2);
@@ -861,7 +893,7 @@ export class SpellCast {
     for (const e of h.enemies.slice()) {
       if (!e.alive) continue;
       const dx = e.pos.x - c.pos.x, dz = e.pos.z - c.pos.z, d = Math.hypot(dx, dz);
-      if (d > s.radius || d < 0.01 || (dx * fx + dz * fz) / d < Math.cos(GALE_HALF)) continue;
+      if (d > s.radius || d < 0.01 || (dx * fx + dz * fz) / d < Math.cos(GALE_HALF) || !h.reachable(e, s.radius, _v.set(c.pos.x, c.pos.y, c.pos.z))) continue;
       h.hit(e, s.mult, 10, 0.05);
       if (!e.def.boss && !e.def.flying && e.def.speed > 0) e.leap(0.8, 2.4);
     }
@@ -988,12 +1020,14 @@ export class SpellCast {
   private walls(dt: number): void {
     const h = this.h;
     if (this.wall) {
+      this.asOf(this.wall);
       this.wall.update(dt);
       if (this.wall.t > STAND) this.dropWall();
     }
     const s = SPELLS.knight[4];
     for (let i = this.rubble.length - 1; i >= 0; i--) {
       const w = this.rubble[i];
+      this.asOf(w);
       w.update(dt);
       // A thrown wall in the air stops on the first mob in its way; struck, it shatters.
       if (w.flying) {
@@ -1015,6 +1049,7 @@ export class SpellCast {
       }
       if (w.finished) { w.dispose(this.wallSim()); this.rubble.splice(i, 1); }
     }
+    this.as(null);
   }
 
   /** A mob reaches the black hole's core: killed, and its body shrinks away into it. */
@@ -1052,9 +1087,38 @@ export class SpellCast {
     this.holes.length = 0;
     this.tornados.length = 0;
     for (const w of this.whirls) { const k = WHIRLS.indexOf(w); if (k >= 0) WHIRLS.splice(k, 1); }
-    this.whirls.length = 0;    // (Its standing stones, walls and ramps come down with it: their own clocks stop running here.)
+    this.whirls.length = 0;
+    // (A burst still spreading goes too, its dark dome with it: nothing updates it after this. Review C7.)
+    for (const b of this.holeBursts) b.dispose();
+    this.holeBursts.length = 0;
+    // (Its wall, the rubble, the shots in flight, the trees and the ice shards go too: review C6.)
+    const sim = this.wallSim();
+    if (this.wall) { this.spikeField?.drop('wall'); this.wall.dispose(sim); this.wall = null; }
+    for (const w of this.rubble) w.dispose(sim);
+    this.rubble.length = 0;
+    for (const f of this.flights) { f.mesh.removeFromParent(); f.missile.dispose(); }
+    this.flights.length = 0;
+    for (const p of this.plants) { p.obj.removeFromParent(); p.remove?.(); }
+    this.plants.length = 0;
+    this.groves.length = 0;
+    for (const sh of this.shards) { sh.sim.remove(sh.p); sh.mesh.removeFromParent(); }
+    this.shards.length = 0;
+    this.rooted.length = 0;
+    this.fissure = null;
+    this.charge = null;
+    this.slam = null;
+    // (Its standing stones, walls and ramps come down with it: their own clocks stop running here.)
     this.reel.release();
     this.magic.release();
+  }
+
+  /** Gone for good (a friend's replay caster when they leave): released, and everything it put in the scene taken out. */
+  dispose(): void {
+    this.release();
+    this.runes.group.removeFromParent();
+    this.lightning.group.removeFromParent();
+    for (const f of [this.explosions, this.fires, this.chain, this.water]) { f.mesh.removeFromParent(); f.dispose(); }
+    for (const f of [this.spikeField, this.iceField, this.stoneField]) { f?.mesh?.removeFromParent(); f?.dispose(); }
   }
 
   /** Returns true when the black hole is done. */
@@ -1196,7 +1260,7 @@ export class SpellCast {
       e.held = false;
       const dx = e.pos.x - cx, dz = e.pos.z - cz, l = Math.hypot(dx, dz) || 1;
       e.thrown = { vx: (dx / l) * 9, vy: 4, vz: (dz / l) * 9, spin: (Math.random() < 0.5 ? -1 : 1) * 7, angle: 0 };
-      e.onThrownLand = (x, speed) => { x.onThrownLand = undefined; if (x.alive) h.hit(x, s.mult * (1 + speed / 8), 4, 0.06); };
+      e.onThrownLand = this.landsAs((x, speed) => { x.onThrownLand = undefined; if (x.alive) h.hit(x, s.mult * (1 + speed / 8), 4, 0.06); });
     }
     o.lifted.clear();
     h.smash(cx, o.at.y + 1, cz, 4, 'spell');
@@ -1302,13 +1366,19 @@ export class SpellCast {
     return true;
   }
 
+  /** `f`, run later (a thrown body landing), lands its blows as the hero casting now. */
+  private landsAs<A extends unknown[]>(f: (...a: A) => void): (...a: A) => void {
+    const who = this.who;
+    return (...a: A) => { const was = this.who; this.as(who); try { f(...a); } finally { this.as(was); } };
+  }
+
   /** Out of a tornado's funnel: flung off along its spin, hurt by the landing. */
   private fling(o: Tornado, e: Enemy, a: number, s: SpellDef): void {
     o.lifted.delete(e);
     e.held = false;
     e.thrown = { vx: -Math.sin(a) * 10 + Math.cos(a) * 3, vy: 3, vz: Math.cos(a) * 10 + Math.sin(a) * 3, spin: 7, angle: 0 };
     const h = this.h;
-    e.onThrownLand = (x, speed) => { x.onThrownLand = undefined; if (x.alive) h.hit(x, s.mult * (1 + speed / 8), 4, 0.06); };
+    e.onThrownLand = this.landsAs((x, speed) => { x.onThrownLand = undefined; if (x.alive) h.hit(x, s.mult * (1 + speed / 8), 4, 0.06); });
   }
 
   private overgrow(s: SpellDef, at: Vector3): void {

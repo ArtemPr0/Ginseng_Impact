@@ -70,7 +70,7 @@ import { StuckArrows, entryPoint } from './StuckArrows';
 import { CarrySystem, type CarryHost } from './CarrySystem';
 import { SpellBook, SPELLS } from './Spells';
 import { barState, spellPress } from './SpellBar';
-import { SpellCast } from './SpellCast';
+import { SpellCast, type CasterStamp } from './SpellCast';
 import { turnBack } from './Deflect';
 import type { BlowKind } from '../world/Breakables';
 import { CONTROLLER, fallDown, rolling, startLeap, startLunge } from '../player/CharacterController';
@@ -688,10 +688,13 @@ export class CombatSystem {
     const self = this;
     this.caster = new SpellCast({
       enemies: this.enemies, controller: d.controller, fx: this.fx, audio: d.audio, scene: d.scene,
-      element: () => self.elementOf(self.active),
-      hit: (e, mult, knockback, hitStop, at) => self.hitEnemy(e, self.atkOf(self.active), mult, self.elementOf(self.active), knockback, hitStop, { blow: 'skill', heavy: true, at }),
+      // (A spell still running after a switch lands as the hero who cast it: review C3.)
+      stamp: () => ({ atk: self.atkOf(self.active), element: self.elementOf(self.active) }),
+      as: (who) => { self.spellWho = who; },
+      element: () => self.spellElement(),
+      hit: (e, mult, knockback, hitStop, at) => self.hitEnemy(e, self.spellAtk(), mult, self.spellElement(), knockback, hitStop, { blow: 'skill', heavy: true, at }),
       // Fires burn as damage over time: no kick, no combo, no heavy-hit feel.
-      burn: (e, mult) => self.hitEnemy(e, self.atkOf(self.active), mult, null, 0, 0, { energy: false, dot: true }),
+      burn: (e, mult) => self.hitEnemy(e, self.spellAtk(), mult, null, 0, 0, { energy: false, dot: true }),
       reachable: (e, r, at) => self.reachable(e, r, at),
       smash: (x, y, z, r, kind) => self.smash(x, y, z, r, kind),
       tear: (x, z, r, n) => d.tear?.(x, z, r, n) ?? 0,
@@ -756,6 +759,11 @@ export class CombatSystem {
     this.built = true;
     this.statics = this.nextNetId;
   }
+
+  /** Whom the spell blows land as now (SpellHost.as): the caster's stamp, or null for the hero on the field. */
+  private spellWho: CasterStamp | null = null;
+  private spellAtk(): number { return this.spellWho?.atk ?? this.atkOf(this.active); }
+  private spellElement(): Element { return this.spellWho?.element ?? this.elementOf(this.active); }
 
   /** A hero's move timings and blade windows (built on first use for anyone not in the party at the start). */
   private timesOf(id: string): MoveTimes {
@@ -3926,6 +3934,10 @@ export class CombatSystem {
     this.d.scene.remove(e.object);
     disposeObject(e.object, true);
     this.d.hud.removeEnemyBar(e.id);
+    // (Its arrows, its bone list and its circling gems go with it: review C8, C12.)
+    this.stuck.clear(e.id);
+    this.bonesOf.delete(e.id);
+    e.dropGems(true);
     const i = this.enemies.indexOf(e);
     if (i >= 0) this.enemies.splice(i, 1);
     this.lastState.delete(e.id);
@@ -4592,7 +4604,7 @@ export class CombatSystem {
   stashMobs(): void {
     if (this.stash) return;
     this.stash = this.enemies.filter((e) => e.rival < 0);
-    for (const e of this.stash) { this.d.scene.remove(e.object); this.d.hud.removeEnemyBar(e.id); }
+    for (const e of this.stash) { this.d.scene.remove(e.object); e.dropGems(false); this.d.hud.removeEnemyBar(e.id); }
     const keep = this.enemies.filter((e) => e.rival >= 0);
     this.enemies.length = 0;
     this.enemies.push(...keep);

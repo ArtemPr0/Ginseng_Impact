@@ -8,7 +8,7 @@ import { bloodSky, friendMoon } from './CombatSystem';
 function mob(x: number, z: number, o: Record<string, unknown> = {}) {
   return {
     id: Math.random(), alive: true, swallow: -1, pos: new Vector3(x, 0, z), def: { height: 1.8, speed: 3, bodyRadius: 0.4 }, held: false, thrown: null as unknown,
-    object: new Group(), shove() {}, afflict() {}, leap() {}, ...o,
+    object: new Group(), shove(dx: number, dz: number) { (this as { pos: Vector3 }).pos.x += dx; (this as { pos: Vector3 }).pos.z += dz; }, afflict() {}, leap() {}, ...o,
   };
 }
 
