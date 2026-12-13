@@ -149,23 +149,6 @@ export class Quests {
     return voicesHeld(this.snapshot());
   }
 
-  /**
-   * The dormant enemies the quests have woken: the `wakes` of every stage each quest has reached (the Hollow King from
-   * silence 'open' on). A step announces its own; after `restore`, which announces nothing, the game wakes these.
-   */
-  woken(): string[] {
-    const out: string[] = [];
-    for (const id of QUEST_ORDER) {
-      const node = questNode(id);
-      if (!node) continue;
-      for (const s of node.order.slice(0, node.order.indexOf(this.stage(id)) + 1)) {
-        const kind = node.stages[s].wakes;
-        if (kind && !out.includes(kind)) out.push(kind);
-      }
-    }
-    return out;
-  }
-
   /** Every quest's stage, in the graph's order (the save; the graph's own functions read this). */
   snapshot(): Record<string, string> {
     const out: Record<string, string> = {};

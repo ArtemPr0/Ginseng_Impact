@@ -17,8 +17,8 @@
  *    through `triggersFor` again: that is how chains settle (three bosses slain before Corvin asks: asked, then worthy).
  *  - The steps no talk or trigger takes are the game's own, validated like any other: croak active→bagged ('bag-croak')
  *    and bagged→returned (the sack put down by his father; anywhere else: bagged→active, Croak climbs out), trip
- *    none→done (waking from the dream), bride walking→done (she reaches the shore). Entering silence 'open' wakes the
- *    Hollow King (`wakes`); silence 'ended' starts the Ending.
+ *    none→done (waking from the dream), bride walking→done (she reaches the shore). Silence 'open' sends the hero to the
+ *    Hollow King (he sits awake on his shore from the start); silence 'ended' starts the Ending.
  *
  * Where this departs from a book header, on purpose:
  *  - silence told→five waits for the five voices (FIVE_VOICES: the stage each voice is earned at), not for every
@@ -64,8 +64,6 @@ export interface StageDef {
   terminal?: boolean;
   /** Entering this stage also needs these quests at least at these stages (canStep checks them when given the stages). */
   requires?: Array<[QuestId, string]>;
-  /** An ENEMY_DEFS kind that lies dormant until this stage is reached; the game wakes it then. */
-  wakes?: string;
 }
 
 /**
@@ -173,7 +171,7 @@ export const QUEST_GRAPH: Record<QuestId, QuestNode> = {
       none: { objective: 'The Stone Head on the north shore has been waiting for someone to ask.', marker: AT.head },
       told: { objective: 'Win back your nine memories from the bosses who hold them. The kings know where.', marker: AT.king },
       five: { objective: 'All nine memories are back. Take them to the Stone Head on the north shore.', marker: AT.head },
-      open: { objective: 'The Hollow King is awake on the shore east of the Stone Head. End him.', marker: AT.hollowKing, wakes: 'hollowking' },
+      open: { objective: 'The Hollow King is awake on the shore east of the Stone Head. End him.', marker: AT.hollowKing },
       ended: { objective: 'The kingdom has its voices back. It has not stopped talking since.', terminal: true },
     },
     triggers: [

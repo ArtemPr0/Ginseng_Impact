@@ -707,7 +707,6 @@ describe('Story: the Five Voices end to end', () => {
     expect(t.quests.stage('silence')).toBe('five');
     take(t, 'stone-head', 'quest:silence:open');
     expect(t.quests.stage('silence')).toBe('open');
-    expect(t.quests.woken()).toEqual(['hollowking']);
     t.events.emit(bossKill('hollowking'));
     expect(t.quests.stage('silence')).toBe('ended');
     expect(t.purse.paid).toBe(PAID);

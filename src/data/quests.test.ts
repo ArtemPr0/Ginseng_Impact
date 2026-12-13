@@ -221,7 +221,8 @@ describe('quest graph: shape', () => {
       }
       for (const [s, def] of Object.entries(q.stages)) {
         for (const [rq, rs] of def.requires ?? []) if (stageIndex(rq, rs) < 0) problems.push(`${q.id}.${s} requires ${rq}.${rs}, not a stage`);
-        if (def.wakes !== undefined && !isEnemy(def.wakes)) problems.push(`${q.id}.${s} wakes '${def.wakes}', not an enemy kind`);
+        // (Review G7, round 10: nothing ever read `wakes`; the Hollow King sits awake on his shore from the start.)
+        if ('wakes' in def) problems.push(`${q.id}.${s} still names a dormant enemy ('wakes'), which nothing wakes`);
       }
     }
     expect(problems, problems.join('\n')).toEqual([]);
