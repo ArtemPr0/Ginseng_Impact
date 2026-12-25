@@ -81,4 +81,23 @@ describe('AimPreview: a lane of fixed length (round 11)', () => {
     expect(red('worldbreak', 6, true)).toBeCloseTo(red('worldbreak', 6, false), 6);
     expect(red('hollow', 1.7, true)).toBeLessThan(red('hollow', 1.7, false) * 0.6);
   });
+  it('and its long sides lie on the ground between their ends: over a rise in the middle, not through it', () => {
+    // A bank 3 m high across the lane from 20 m to 30 m out; level ground at both ends of every side.
+    const bank = (_x: number, z: number) => (z > 20 && z < 30 ? 3 : 0);
+    const top = (id: string, r: number) => {
+      const p = new AimPreview(bank);
+      p.show(view(id, { shape: aimShape(id, r), to: new Vector3(0, 0, 5) }), 0.016);
+      const pos = (p.group.children[0] as unknown as { geometry: { attributes: { position: { array: Float32Array } } } }).geometry.attributes.position.array;
+      // (Its sides only, out at the lane's half width: not the arrows that run up its middle.)
+      let y = 0;
+      for (let i = 0; i < p.count * 3; i += 3) if (Math.abs(pos[i]) > r - 0.5) y = Math.max(y, pos[i + 1]);
+      expect(p.count).toBeLessThan(2000);
+      return y;
+    };
+    expect(top('convergence', 4)).toBeGreaterThan(2.9);
+    // (An older lane is drawn as it was: one straight strip a side.)
+    const p = new AimPreview(() => 0);
+    p.show(view('hollow', { shape: aimShape('hollow', 1.7), to: new Vector3(0, 0, 38) }), 0.016);
+    expect(p.count).toBe(3 * 6 + 4 * 12);
+  });
 });

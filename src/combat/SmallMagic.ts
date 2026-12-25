@@ -88,7 +88,10 @@ const PANE = { ahead: 1.2, height: 1.4, side: 1.7, up: 1.45, down: 1.1 } as cons
 const CRACK = { every: 0.028, min: 0.16, more: 0.2 } as const;
 /** Pebbles that hop off the ground while he builds, and the chunks of rubble the blast throws (Rocks, one draw). */
 const PEBBLES = 14, RUBBLE = 26;
-/** The front's blow reaches this far round each step (m), and breaks this far low and high. */
+/**
+ * The front (m): its blow reaches `hit` to either side of the lane's middle (half WORLDBREAK.width); each step breaks
+ * `low` round a point 1.5 m up and `high` round one 5 m up, and tears blocks loose within `tear`.
+ */
 const FRONT = { hit: 6, low: 5.5, high: 4.5, tear: 5 } as const;
 
 /**
@@ -1225,14 +1228,16 @@ export class SmallMagic {
       if (g <= level + 2) level = g;
       q.y = level;
       // Every mob the front has come to, the nearest first, each once: in the lane (ahead of where he stood, inside
-      // its width, short of its end) and within the blow's reach of this step.
+      // its width, short of its end), and within the blow's reach (half the lane's width) of the lane's middle abreast
+      // of it. So the lane struck is the lane shown, its corners too, and each blow still goes by `reachable`.
       const got: Array<{ e: Enemy; along: number }> = [];
       for (const e of h.enemies) {
         if (!e.alive || once.has(e)) continue;
         const dx = e.pos.x - o.x, dz = e.pos.z - o.z, along = dx * way.x + dz * way.z;
         const body = (e.def.bodyRadius ?? 0.4) * (e.def.scale ?? 1);
         if (along < -body || along > Math.min(dist + W.step, W.length + body) || Math.abs(dx * right.x + dz * right.z) > W.width / 2 + body) continue;
-        if (h.reachable(e, FRONT.hit, q)) got.push({ e, along });
+        const abreast = Math.max(0, Math.min(W.length, along));
+        if (h.reachable(e, FRONT.hit, _v.set(o.x + way.x * abreast, q.y, o.z + way.z * abreast))) got.push({ e, along });
       }
       got.sort((a, b) => a.along - b.along);
       for (const { e } of got) {

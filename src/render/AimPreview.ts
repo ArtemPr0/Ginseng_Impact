@@ -100,8 +100,16 @@ export class AimPreview {
         const len = shape.full ? shape.length : Math.min(shape.length, Math.hypot(to.x - from.x, to.z - from.z) || shape.length);
         const w = shape.width / 2, px = -dir.z, pz = dir.x;
         const at = (a: number, s: number): [number, number] => [from.x + dir.x * a + px * s, from.z + dir.z * a + pz * s];
-        this.line([at(0, -w), at(len, -w)], from.y, 0.12);
-        this.line([at(0, w), at(len, w)], from.y, 0.12);
+        // (A lane run whole is long, 60 m for one: its sides are laid on the ground every 2 m, over what rises between
+        // their ends. The lanes that end at the crosshair keep their one straight strip a side.)
+        const side = (s: number): Array<[number, number]> => {
+          if (!shape.full) return [at(0, s), at(len, s)];
+          const n = Math.max(1, Math.ceil(len / 2)), pts: Array<[number, number]> = [];
+          for (let i = 0; i <= n; i++) pts.push(at((len * i) / n, s));
+          return pts;
+        };
+        this.line(side(-w), from.y, 0.12);
+        this.line(side(w), from.y, 0.12);
         this.line([at(len, -w), at(len, w)], from.y, 0.12);
         for (let k = 0; k < 4; k++) {
           const a = ((this.t * 6 + k * (len / 4)) % Math.max(len, 0.1));

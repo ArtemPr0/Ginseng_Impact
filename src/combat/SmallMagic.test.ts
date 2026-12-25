@@ -299,6 +299,13 @@ describe('Sir Aldric: Worldbreaker (DhEHHzEOGeE, DhGN75ANhdA, DhI91CLu9oh)', () 
     expect(hitsOf(r, edge)).toBe(1);
     for (const e of [beside, behind, atHisBack, past]) expect(hitsOf(r, e)).toBe(0);
   });
+  it('the whole lane the preview shows, its four corners too: 26 m by 12 m from his feet', () => {
+    const corners = [mob(6.2, 0.1), mob(-6.2, 0.1), mob(6.2, W.length - 0.1), mob(-6.2, W.length - 0.1)];
+    const justOut = [mob(6.6, 0.3), mob(-6.6, W.length - 0.3)];
+    const r = cast('knight', 'worldbreak', AIM, [...corners, ...justOut], RUN + 0.5);
+    for (const e of corners) expect(hitsOf(r, e)).toBe(1);
+    for (const e of justOut) expect(hitsOf(r, e)).toBe(0);
+  });
   it('the lane runs the way he aimed, his body turned to it', () => {
     const on = mob(7, 7), off = mob(0, 10);
     const r = cast('knight', 'worldbreak', new Vector3(10, 0, 10), [on, off], RUN + 0.5);
