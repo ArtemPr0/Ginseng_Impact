@@ -99,6 +99,8 @@ function fakeRenderer(pass: PlainMaskPass) {
     getClearColor(c: Color) { return c.copy(r.clearColor); },
     getClearAlpha() { return r.clearAlpha; },
     setClearColor(c: Color | number, a = 1) { r.clearColor.set(c as number); r.clearAlpha = a; },
+    // (The last thing the scene drew may have left colour writes off: a clear would then clear nothing.)
+    state: { buffers: { color: { setMask(on: boolean) { log.push(`colour writes ${on}`); } } } },
     clear(color?: boolean, depth?: boolean, stencil?: boolean) { log.push(`clear ${r.target === pass.target ? 'mask' : 'other'} ${r.clearColor.getHex()} ${r.clearAlpha} ${color} ${depth} ${stencil}`); },
     render(scene: Scene, camera: Camera) {
       expect(r.shadowMap.needsUpdate).toBe(false);
@@ -181,7 +183,7 @@ describe('PlainMaskPass: costs nothing until a plain body is in view', () => {
     readableDepth(read);
     pass.render(gl, new WebGLRenderTarget(1600, 900), read);
     // Cleared to "all glyphs" once, colour only (it has no depth of its own).
-    expect(log).toEqual(['clear mask 0 0 true false false']);
+    expect(log).toEqual(['colour writes true', 'clear mask 0 0 true false false']);
     expect(drawn.map((d) => d.root)).toEqual([body, other]);
     for (const d of drawn) {
       expect(d.camera).toBe(camera);
@@ -221,7 +223,7 @@ describe('PlainMaskPass: costs nothing until a plain body is in view', () => {
     const { gl, drawn, log } = fakeRenderer(pass);
     pass.render(gl, new WebGLRenderTarget(8, 8), new WebGLRenderTarget(8, 8));
     expect(drawn).toHaveLength(0);
-    expect(log).toHaveLength(1);
+    expect(log.filter((l) => l.startsWith('clear mask'))).toHaveLength(1);
   });
 
   it('half the frame\'s resolution, a quarter on Low', () => {

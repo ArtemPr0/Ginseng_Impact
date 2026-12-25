@@ -253,6 +253,8 @@ export class PlainMaskPass extends Pass {
     shadows.autoUpdate = false;
     renderer.setRenderTarget(this.target);
     renderer.setClearColor(0x000000, 0);
+    // (The last thing the scene drew may have left colour writes off; the clear would then clear nothing.)
+    renderer.state.buffers.color.setMask(true);
     renderer.clear(true, false, false);
     if (camera && depth) {
       renderer.autoClear = false;
