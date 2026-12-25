@@ -1,6 +1,6 @@
 //#include lib.js
 // The Cobalt Reverie trailer (Z-Axis Awards, 2026-11-18): reel-style slow push-ins over the island, then gameplay.
-// The game runs on a virtual 30 fps clock (requestAnimationFrame's timestamp and performance.now), one captured frame
+// The game runs on a virtual 60 fps clock (requestAnimationFrame's timestamp and performance.now), one captured frame
 // per tick, each streamed as a 1920x1080 JPEG to scripts/video/receiver.mjs on :4190 (<shot>/<n>.jpg). Headless renders
 // slowly; the video is smooth regardless. `window.__only = ['g1-limbs']` records just those shots. `window.__vertical`
 // records the reel natively at 1080x1920 (the playtest of 2026-11-18, round 4: "full 9:16, framed on the action", not a
@@ -190,6 +190,15 @@ const SHOTS = [
   ((v) => ({ ...v, setup: async () => { G.area.hooks.shoot = () => {}; await v.setup(); } }))(
     vista('s4-village', 3.6, [-64, 6], [-62, 8, 8], [-65.6, 7.5, 4.4], [-94, 15, -12], [-94, 17, -12])),
   vista('s5-lune', 3.6, [1000, 14], [1000, 33, 26], [1000, 31.5, 14], [1000, 30, -26], [1000, 31, -26], 5000),
+  // Round 11: the places added since the first trailer (December 2026), none of them in any earlier cut.
+  // The Bone Quarter: the moon in sunglasses over the lowrider and its crowd.
+  vista('s7-bones', 4.2, [1010, -1836], [1016, 1.3, -1844], [1010, 1.25, -1842.5], [1000, 7.5, -1840], [1000, 6, -1840], 4500),
+  // The Glyph Gorge: the falls, the hut's fire and the river, all drawn as text.
+  vista('s8-gorge', 4.2, [-1004, 2985], [-1001, 3.5, 2984], [-1000.5, 3.2, 2972], [-1000, 6.5, 2934], [-1000, 7.5, 2934], 4500),
+  // The Star Sea: galleons and towers under the red nebula, the rail bridge running out.
+  vista('s9-starsea', 4.2, [994, -836], [996, 4, -836], [997, 4.6, -846], [1004, 7, -910], [1004, 8, -910], 4500),
+  // Goblin Hollow: the dragon fountain under the violet moon.
+  vista('s10-goblins', 4.2, [-1006, -872], [-1011, 2.4, -870], [-1008.5, 2.6, -874], [-996, 3, -900], [-996, 3.6, -900], 4500),
   {
     // Sir Aldric in the graveyard (playtest 2026-11-29): he faces two skeletons, takes a sip, cuts one down into a heap
     // of bones, turns and cuts down the next. The camera stays on his side: neither skeleton turns its back to us.

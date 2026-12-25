@@ -10,6 +10,10 @@ SHOTS=${*:-s1-vortex s2-falls s3-cathedral s4-village s5-lune g1-limbs g2-earth 
 for s in $SHOTS; do
   case $s in
     s5-lune|g2-*|g6-*) at=1000,-8 ;;
+    s7-*) at=1010,-1836 ;;
+    s8-*) at=-1004,2985 ;;
+    s9-*) at=994,-836 ;;
+    s10-*) at=-1006,-872 ;;
     g13-*) at=-1000.5,22 ;;
     g1-*) at=0,-112 ;;
     g3-*) at=-66,4 ;;
@@ -19,7 +23,7 @@ for s in $SHOTS; do
     g10-*) at=1030,941 ;;
     g11-*) at=938,928 ;;
     g12-*) at=86,-93 ;;
-    n1-*) at='-2,50&mpbots=2&mode=coop' ;;
+    n1-*) at='-2,50&mpbots=3&mode=coop' ;;
     n2-*) at=-1005,-110 ;;
     n4-*|n6-*) at=-1000,2600 ;;
     n7-*) at=962,-19 ;;
