@@ -91,10 +91,10 @@ CLIPS = {
     S('n2-gerald', 4.6, 2.6, card('b1', 'He seizes you...', '...winds an arm round you and throws you')),
     still('octopus', 4.4, card('b2', 'Step 1: the body', 'Meshy, from a text prompt', 'a crowned deep-sea octopus king')),
     still('gerald-tentacle', 4.4, card('b3', 'Step 2: ONE tentacle', 'also Meshy, copied 8 times round him')),
-    S('n2-coil', 4.6, 1.0, card('b4', 'Step 3: bones in code', 'the arm coils round the hero', 'inverse kinematics, twelve bones an arm')),
-    S('n2-gerald', 4.0, 5.2, card('b5', 'Problem: grabs through walls', None, 'fix: a line-of-sight check before every grab')),
+    S('n2-coil', 4.4, 2.6, card('b4', 'Step 3: bones in code', 'the arm coils round the hero', 'inverse kinematics, twelve bones an arm')),
+    S('n2-gerald', 4.0, 0.2, card('b5', 'Problem: grabs through walls', None, 'fix: a line-of-sight check before every grab')),
     S('n2-gerald', 4.6, 3.0, card('b6', 'Hit the arm 3 times', 'and he drops your friend'), 0.3, 'slow'),
-    S('n2-coil', 4.0, 3.6, card('b7', 'Then he inks', 'out of his siphon, never inside him')),
+    S('n2-gerald', 4.0, 6.0, card('b7', 'Then he inks', 'out of his siphon, never inside him')),
     OUTRO,
   ]),
   'bip-03-online-coop': ('lean-2', 30, [
@@ -103,7 +103,7 @@ CLIPS = {
     S('n1-coop', 4.4, 2.4, card('c2', 'Everyone sees the same world', 'bosses, loot, broken walls')),
     S('g1-limbs', 4.6, 1.4, card('c3', 'Fight side by side', 'skeletons fall into heaps of bones')),
     S('n2-gerald', 4.4, 2.8, card('c4', 'A boss grabs your friend?', 'hit the arm to free them')),
-    S('n5-bones', 5.0, 4.4, card('c5', 'One shared loot pile', 'first to grab it keeps it')),
+    S('n5-bones', 4.4, 2.2, card('c5', 'One shared loot pile', 'first to grab it keeps it')),
     S('n3-memory', 4.6, 11.0, card('c6', 'Win back lost memories', 'the whole squad watches them'), 0.3, 'bars'),
     S('g3-castle', 4.6, 3.2, card('c7', 'Or tear the world apart', 'PvP in four arenas too')),
     OUTRO,
@@ -114,19 +114,20 @@ CLIPS = {
     S('g1-limbs', 4.4, 2.4, card('d2', 'Watch again, slower', None, 'no gore: bones burst in a gold puff'), 0.3, 'slow'),
     S('g1-limbs', 3.4, 4.2, card('d3', 'He turns to the next', 'a heap of bones each')),
     S('g17-moonfall', 5.4, 0.8, card('d4', 'Or drop a moon on the graveyard', "Sir Aldric's Moonfall")),
-    S('n5-bones', 6.0, 0.6, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne')),
-    S('n5-bones', 3.8, 6.2, card('d6', 'One hit and he breaks', 'and drops his crown')),
+    S('n5-bones', 4.4, 0.2, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne')),
+    S('n5-bones', 2.6, 4.4, card('d6', 'One hit and he breaks', 'and drops his crown')),
     S('g9-spider', 4.4, 1.2, card('d7', 'Stranger things walk the snow', 'the Spider Chapel')),
     OUTRO,
   ]),
   'bip-05-mushroom-walk': ('dream', 10, [
     S('s5-lune', 3.6, 0.0, card('e0', 'How I built', 'a mushroom you can ride', "Wren's power in Cobalt Reverie")),
     S('n7-fungus', 4.6, 0.4, card('e1', 'Hold Space', 'a mushroom grows under him')),
-    S('n7-fungus', 4.6, 3.4, card('e2', 'Run to steer it', 'the stalk follows his path')),
-    S('g6-mushrooms', 4.4, 0.6, card('e3', 'It took four versions', 'playtests kept sending it back')),
+    S('g6-mushrooms', 4.6, 1.4, card('e2', 'Run to steer it', 'the stalk follows his path')),
+    S('g9-spider', 4.0, 0.6, card('e3', 'Wren: bow, ice and fungus', 'his mushroom took four versions')),
     S('g6-mushrooms', 4.6, 0.6, card('e4', 'Now: one big mushroom', 'small ones round its stem'), 0.3, 'slow'),
-    S('n7-fungus', 4.6, 7.0, card('e5', 'Problem: the stem lagged the cap', None, 'fix: new slices drawn in full at once')),
-    S('n7-fungus', 4.0, 10.0, card('e6', 'Then ride it anywhere', 'over walls, over the plaza')),
+    # (The take passes behind towers at 6 s and at 8 s in portrait: these two parts keep to its clear stretches.)
+    S('n7-fungus', 3.8, 1.4, card('e5', 'Problem: the stem lagged the cap', None, 'fix: new slices drawn in full at once')),
+    S('n7-fungus', 4.0, 9.2, card('e6', 'Then ride it anywhere', 'over walls, over the plaza')),
     S('s4-village', 3.6, 0.0, card('e7', 'Every note came from playtests', "mine, my brother's, our friends'")),
     OUTRO,
   ]),
@@ -193,7 +194,7 @@ CLIPS = {
     S('s1-vortex', 4.4, 0.4, card('j0', 'Three heroes woke up', 'with no memory', 'Cobalt Reverie · "Who We Were"')),
     S('s2-falls', 3.6, 0.0, card('j1', 'A Stone Head tells them', 'the bosses stole their past')),
     S('n2-gerald', 4.4, 2.6, card('j2', 'Nine memories', 'each guarded by a boss')),
-    S('n5-bones', 4.4, 3.6, card('j3', 'Beat one...', None, 'and the squad sees a flashback')),
+    S('n5-bones', 4.4, 4.4, card('j3', 'Beat one...', None, 'and the squad sees a flashback')),
     S('n3-memory', 4.6, 0.6, card('j4', "Sir Aldric's throne", 'Wren and the Frog King', 'Orlan who painted the moon'), 0.3, 'bars'),
     S('n3-memory', 4.6, 11.0, None, 0.3, 'bars'),
     S('s7-bones', 4.0, 0.2, card('j5', f'{PLACES} places', 'each with its own sky')),
@@ -207,14 +208,29 @@ def length(segs):
     return sum(g[1] for g in segs) - sum((g[4] or 0.04) for g in segs[:-1])
 
 
-# A Build in Public video must be at least 40 s: a clip that comes out shorter has every part held a little longer.
+# A Build in Public video must be at least 40 s: a clip that comes out shorter has its parts held a little longer,
+# a tenth of a second at a time, each only as far as its take runs (a still can be held as long as wanted).
 BIP_MIN = 41.5
-for name, (mus, mst, segs) in CLIPS.items():
-    short = BIP_MIN - length(segs)
-    if short > 0:
-        each = round(short / (len(segs) - 1) + 0.05, 1)
-        for g in segs[:-1]: g[1] = round(g[1] + each, 1)
 
+
+def room(g, raw):
+    """Seconds a part can still grow by without running past the end of its take (from its start)."""
+    shot, dur, start, flags = g[0], g[1], g[2], g[5:]
+    if shot.endswith(('.png', '.jpg')): return 3.0
+    slow = raw / f'{shot}-slow'
+    d, per = (slow, 120) if 'slow' in flags and slow.is_dir() else (raw / shot, 60)
+    if not d.is_dir(): return 0.6
+    have = len(list(d.glob('*.jpg'))) / per
+    # (A slow part plays its take at half speed: a second of video is half a second of the take.)
+    return (have - start - 0.06) * (2 if per == 120 else 1) - dur
+
+
+for name, (mus, mst, segs) in CLIPS.items():
+    for _ in range(200):
+        if length(segs) >= BIP_MIN: break
+        can = [g for g in segs[:-1] if room(g, WORK / 'raw-v') >= 0.1]
+        if not can: print(f'  {name}: {length(segs):.1f} s and no part can be held longer'); break
+        for g in can: g[1] = round(g[1] + 0.1, 1)
 
 
 def fit(name, segs, raw):
