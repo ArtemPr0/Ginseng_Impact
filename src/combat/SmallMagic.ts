@@ -17,10 +17,11 @@ import type { GroundFires } from '../render/GroundFire';
 import type { RuneCircles } from '../render/RuneCircle';
 import type { WaterFx } from '../render/WaterFx';
 import type { Piece } from '../world/Debris';
-import type { ShatterLevels } from '../render/ShatterPass';
+import type { ShatterCue, ShatterLevels } from '../render/ShatterPass';
 import { spellCut, spellTiming } from '../characters/heroClips';
+import { rolling } from '../player/CharacterController';
 import { Lightning } from '../render/Lightning';
-import { GlowOrb, RiftFx, Rocks, Slabs, Slashes, beamOf, disposeGroup, domeOf, spearOf } from '../render/SmallMagicFx';
+import { GlowOrb, RiftFx, Rocks, Scars, Slabs, Slashes, beamOf, disposeGroup, domeOf, spearOf } from '../render/SmallMagicFx';
 
 /** What the spell system lends these spells. */
 export interface MagicKit {
@@ -149,6 +150,94 @@ export function worldbreakScreen(t: number): ShatterLevels & { done: boolean } {
   };
 }
 
+// --- Convergence's pieces ---------------------------------------------------------------------------------------------
+
+/** The two orbs: their colours, how far to his sides they start and at what height, how high over him they meet, the turns they make round each other. */
+const ORBS = { red: 0xff3048, blue: 0x3a8cff, side: 0.75, chest: 1.45, over: 2.9, turns: 2.25, size: 0.3 } as const;
+/**
+ * The sphere: drawn `size` m round (its glow reaches the spell's radius), riding `lift` m over the ground, starting
+ * `ahead` m before him; the ground under it may rise `climb` and fall `fall` metres for each metre it runs (a wall or
+ * a house in its way is broken through, not climbed; off a cliff it swoops down, it does not drop).
+ */
+const SPHERE = { size: 2.4, lift: 1.5, ahead: 2.5, climb: 1.2, fall: 2.5 } as const;
+/** The stones the sphere throws up (Rocks, one draw): one a step, a handful at its end. */
+const SPHERE_STONES = 30;
+/** The screen is itself again this long after the sphere is let go (s). */
+const FIRE_TAIL = 0.5;
+/** The flash as it is let go, and the tinge of the point in the dark: a pale violet. */
+const FIRE_TINT = 0xd9b3ff;
+
+/**
+ * The screen `t` seconds after Convergence is cast: nothing until the beat of black (CONVERGENCE.black to .fire: the
+ * picture gone but for the core's point and a streak), then a flash and speed lines as the sphere is let go, over
+ * FIRE_TAIL. `done`: the cue is let go.
+ */
+export function convergenceScreen(t: number): ShatterLevels & { done: boolean } {
+  const C = CONVERGENCE, after = t - C.fire;
+  const over = after >= FIRE_TAIL - 1e-9;
+  if (t < C.black || over) return { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, done: over };
+  if (after < 0) return { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: clamp01((t - C.black) / 0.05), done: false };
+  return { crack: 0, shard: 0, wedge: 0, lines: clamp01(1 - after / 0.3), flash: Math.exp(-after * 8), black: 0, done: false };
+}
+
+// --- loose stones -----------------------------------------------------------------------------------------------------
+
+type HeightAt = (x: number, z: number, y: number) => number;
+
+/** The ground under (x, z) for a loose piece at `y` whose last ground was `was`: never the top of something still standing over it. */
+function groundUnder(heightAt: HeightAt, x: number, z: number, y: number, was: number): number {
+  const g = heightAt(x, z, y + 0.5);
+  return g > y + 1.2 ? was : g;
+}
+
+interface Stone { p: Vector3; v: Vector3; axis: Vector3; angle: number; turn: number; size: number; lies: boolean; rest: boolean; ground: number }
+
+/** Stones thrown by a spell, all in one Rocks draw: each flies, turns and lands, to lie there or to be gone. */
+class Stones {
+  private readonly list: Array<Stone | null>;
+
+  constructor(private readonly rocks: Rocks, private readonly heightAt: HeightAt) {
+    this.list = new Array(rocks.count).fill(null);
+  }
+
+  /** Stone `i` is thrown from `at` at `v`; `lies`: it stays where it lands (else it is gone when it does). */
+  toss(i: number, at: Vector3, v: Vector3, size: number, lies: boolean): void {
+    this.list[i] = {
+      p: at.clone(), v, axis: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
+      angle: Math.random() * 6, turn: 3 + Math.random() * 7, size, lies, rest: false, ground: at.y,
+    };
+  }
+
+  /** A step of their flight; each is drawn `shrink` (0..1) of its size. */
+  update(dt: number, shrink: number): void {
+    for (let i = 0; i < this.list.length; i++) {
+      const st = this.list[i];
+      if (!st) continue;
+      if (!st.rest) {
+        st.v.y -= 9.81 * dt;
+        st.p.addScaledVector(st.v, dt);
+        st.angle += st.turn * dt;
+        st.ground = groundUnder(this.heightAt, st.p.x, st.p.z, st.p.y, st.ground);
+        if (st.v.y < 0 && st.p.y <= st.ground + st.size * 0.3) {
+          if (!st.lies) { this.list[i] = null; this.rocks.place(i, _v.set(0, -1e4, 0), UP, 0); continue; }
+          st.p.y = st.ground + st.size * 0.3;
+          st.rest = true;
+        }
+      }
+      this.rocks.place(i, st.p, _v.copy(st.axis).multiplyScalar(st.angle), st.size * shrink);
+    }
+  }
+
+  /** What lies is set back on the ground (a crater dug under it since takes it down too). */
+  seat(): void {
+    for (const st of this.list) {
+      if (!st?.rest) continue;
+      st.ground = groundUnder(this.heightAt, st.p.x, st.p.z, st.p.y, st.ground);
+      st.p.y = st.ground + st.size * 0.3;
+    }
+  }
+}
+
 /** How far (x, y, z) is from the segment a-b. */
 function segDist(x: number, y: number, z: number, a: Vector3, b: Vector3): number {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
@@ -246,11 +335,11 @@ export class SmallMagic {
     return e.alive && !e.def.boss && !e.def.flying && e.def.speed > 0 && !e.held && !e.thrown && !e.def.prop && this.mine(e);
   }
 
-  /** Hits each mob within `r` of `at` not in `once` (adding it), for `mult`, thrown `knock`; returns them. */
-  private hitAt(at: Vector3, r: number, mult: number, knock: number, once: Set<Enemy>): Enemy[] {
+  /** Hits each mob within `r` of `at` not in `once` (adding it), for `mult`, thrown `knock`; returns them. `only`: of those it allows. */
+  private hitAt(at: Vector3, r: number, mult: number, knock: number, once: Set<Enemy>, only?: (e: Enemy) => boolean): Enemy[] {
     const out: Enemy[] = [];
     for (const e of this.h.enemies.slice()) {
-      if (!e.alive || once.has(e) || !this.h.reachable(e, r, at)) continue;
+      if (!e.alive || once.has(e) || (only && !only(e)) || !this.h.reachable(e, r, at)) continue;
       once.add(e);
       this.h.hit(e, mult, knock, 0.06, new Vector3(e.pos.x, e.pos.y + 0.8, e.pos.z));
       out.push(e);
@@ -303,6 +392,7 @@ export class SmallMagic {
       case 'hollow': return this.hollow(s, aim);
       case 'rift': return this.rift(aim);
       case 'worldbreak': return this.worldbreak(s, aim);
+      case 'convergence': return this.convergence(s, aim);
     }
   }
 
@@ -1011,35 +1101,10 @@ export class SmallMagic {
     };
 
     // The stones: pebbles that hop while he builds (gone when they land), then the rubble the blast throws (it lies).
-    interface Stone { p: Vector3; v: Vector3; axis: Vector3; angle: number; turn: number; size: number; lies: boolean; rest: boolean; ground: number }
-    const stones: Array<Stone | null> = new Array(PEBBLES + RUBBLE).fill(null);
+    const heightAt: HeightAt = (x, z, y) => h.heightAt(x, z, y);
+    const stones = new Stones(rocks, heightAt);
+    const under = (x: number, z: number, y: number, was: number): number => groundUnder(heightAt, x, z, y, was);
     let pebble = 0, chunk = 0;
-    const throwStone = (i: number, at: Vector3, v: Vector3, size: number, lies: boolean): void => {
-      stones[i] = { p: at.clone(), v, axis: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), angle: Math.random() * 6, turn: 3 + Math.random() * 7, size, lies, rest: false, ground: at.y };
-    };
-    /** The ground under (x, z) for a piece at `y` whose last ground was `was`: never the top of something still standing over it. */
-    const under = (x: number, z: number, y: number, was: number): number => {
-      const g = h.heightAt(x, z, y + 0.5);
-      return g > y + 1.2 ? was : g;
-    };
-    const moveStones = (dt: number, shrink: number): void => {
-      for (let i = 0; i < stones.length; i++) {
-        const st = stones[i];
-        if (!st) continue;
-        if (!st.rest) {
-          st.v.y -= 9.81 * dt;
-          st.p.addScaledVector(st.v, dt);
-          st.angle += st.turn * dt;
-          st.ground = under(st.p.x, st.p.z, st.p.y, st.ground);
-          if (st.v.y < 0 && st.p.y <= st.ground + st.size * 0.3) {
-            if (!st.lies) { stones[i] = null; rocks.place(i, _v.set(0, -1e4, 0), UP, 0); continue; }
-            st.p.y = st.ground + st.size * 0.3;
-            st.rest = true;
-          }
-        }
-        rocks.place(i, st.p, _v.copy(st.axis).multiplyScalar(st.angle), st.size * shrink);
-      }
-    };
 
     // The plates of turf down the lane: where each will tilt up, how far, and when.
     interface Plate { hinge: Vector3; along: number; yaw: number; tilt: number; aim: number; roll: number; w: number; t: number; d: number; from: number; p: Vector3; v: Vector3 | null; spin: number; rest: boolean; ground: number }
@@ -1087,12 +1152,16 @@ export class SmallMagic {
 
     h.audio.spell('charge');
     h.audio.spell('moon');
-    let t = 0, crackAt = 0, pebbleAt = 0.15, raised = false, lined = false, held = 0;
+    // (A roll still running out as he casts is not one that calls it off: only one begun after.)
+    let t = 0, crackAt = 0, pebbleAt = 0.15, raised = false, lined = false, held = 0, wasRolling = rolling(c);
     const build: Task = (dt) => {
       t += dt;
-      // Off the spot (a dodge, a blow that threw him), or rolling even where a wall stops the roll short: it is called
-      // off, nothing broken. (A dodge frees him from the cast without ending his turn, so nothing else would tell.)
-      if (c.dashLeft > 0 || Math.hypot(c.pos.x - o.x, c.pos.z - o.z) > W.leash) { done(); return true; }
+      // Off the spot (a dodge, a blow that threw him), or a fresh dodge roll even where a wall stops it short of the
+      // leash: it is called off, nothing broken. (A dodge frees him from the cast without ending his turn, so nothing
+      // else would tell. A friend's dash state is not kept on this screen: their cast is judged by the leash alone.)
+      const roll = !h.moveOnly && rolling(c);
+      if ((roll && !wasRolling) || Math.hypot(c.pos.x - o.x, c.pos.z - o.z) > W.leash) { done(); return true; }
+      wasRolling = roll;
       if (!h.moveOnly) c.yaw = yaw;
       const u = Math.min(1, t / W.build);
       hands(t);
@@ -1109,7 +1178,7 @@ export class SmallMagic {
         pebbleAt += 0.07;
         const along = 0.8 + Math.random() * 11, lat = (Math.random() - 0.5) * 9;
         const p = this.ground(new Vector3(o.x + way.x * along + right.x * lat, o.y, o.z + way.z * along + right.z * lat), 1.5);
-        if (Math.abs(p.y - o.y) < 3) throwStone(pebble++ % PEBBLES, p, new Vector3((Math.random() - 0.5) * 1.2, 2.4 + Math.random() * 1.6 + 2.2 * u, (Math.random() - 0.5) * 1.2), 0.1 + Math.random() * 0.14, false);
+        if (Math.abs(p.y - o.y) < 3) stones.toss(pebble++ % PEBBLES, p, new Vector3((Math.random() - 0.5) * 1.2, 2.4 + Math.random() * 1.6 + 2.2 * u, (Math.random() - 0.5) * 1.2), 0.1 + Math.random() * 0.14, false);
       }
       if (!raised && t >= W.slabsAt) {
         raised = true;
@@ -1117,7 +1186,7 @@ export class SmallMagic {
         h.tear?.(o.x + way.x * W.length * 0.3, o.z + way.z * W.length * 0.3, FRONT.tear, 4);
       }
       movePlates(t, dt, 1);
-      moveStones(dt, 1);
+      stones.update(dt, 1);
       // The ground's shake, held at a level that rises as he builds (the camera's drains 1.4 a second).
       held = Math.max(0, held - 1.4 * dt);
       const want = 0.1 + 0.2 * u;
@@ -1183,7 +1252,7 @@ export class SmallMagic {
       // Rubble: thrown up and on, to lie where it lands.
       for (let n = 0; n < 3 && chunk < RUBBLE; n++, chunk++) {
         const lat = (Math.random() - 0.5) * (W.width - 3), out = 3 + Math.random() * 6;
-        throwStone(PEBBLES + chunk, new Vector3(q.x + right.x * lat, q.y + 0.3, q.z + right.z * lat),
+        stones.toss(PEBBLES + chunk, new Vector3(q.x + right.x * lat, q.y + 0.3, q.z + right.z * lat),
           new Vector3(way.x * out + right.x * (Math.random() - 0.5) * 6, 6 + Math.random() * 5, way.z * out + right.z * (Math.random() - 0.5) * 6), 0.45 + Math.random() * 0.65, true);
       }
     };
@@ -1206,12 +1275,12 @@ export class SmallMagic {
       // What lies about is set back on the ground now and then (a crater dug under it late takes it down too).
       if ((seatAt -= dt) <= 0) {
         seatAt = 0.3;
-        for (const st of stones) if (st?.rest) { st.ground = under(st.p.x, st.p.z, st.p.y, st.ground); st.p.y = st.ground + st.size * 0.3; }
+        stones.seat();
         for (const pl of plates) if (pl?.rest) { pl.ground = under(pl.p.x, pl.p.z, pl.p.y, pl.ground); pl.p.y = pl.ground + lie(pl); }
       }
       const shrink = clamp01(W.rest + 1 - wt);
       movePlates(W.build + wt, dt, shrink);
-      moveStones(dt, shrink);
+      stones.update(dt, shrink);
       // (The cracks in the air go out with the blow: once they have, their mesh is not kept for the rubble's eight seconds.)
       if (cracking) { cracks.update(dt); if (wt > 0.5) { cracking = false; cracks.dispose(); } }
       if (cue && !cue.done) { hands(W.build + wt); screen(W.build + wt); }
@@ -1226,5 +1295,245 @@ export class SmallMagic {
 
     this.tasks.push(build);
     this.own.set(build, done);
+  }
+
+  /**
+   * (DhDfL5aPBKW, DhGU7qWOhUU) A red orb, a ribbon of light winding off it, on his left; a blue one comes to his right,
+   * and the two spiral in over his head, lightning leaping between them, the world gone dim and violet. They become one
+   * white-violet core that throws bolts into the ground; for a beat everything is black but that point; then a great
+   * violet sphere is let go along the way he aimed. It hugs the ground for sixty metres, breaking and striking what it
+   * meets, throwing up stones, ploughing a trench and leaving a scar of light in it, and bursts at its end.
+   *
+   * He is not held: he may walk while he charges it, and it leaves from where he stands then, on the heading he cast it
+   * on. The charge is his own (his turn ending takes the orbs, the violet and the black away); the sphere is not.
+   */
+  private convergence(s: SpellDef, aim: Vector3): void {
+    const h = this.h, c = h.controller, C = CONVERGENCE;
+    const way = this.heading(aim);
+    c.yaw = Math.atan2(way.z, way.x);
+    const right = { x: -way.z, z: way.x };
+    const red = new GlowOrb('convergence-red', ORBS.red, { core: 0xffe0e0, rings: 2, shell: 0.55 });
+    const blue = new GlowOrb('convergence-blue', ORBS.blue, { core: 0xe0f0ff, rings: 2, shell: 0.55 });
+    const core = new GlowOrb('convergence-core', s.color, { core: 0xffffff, rings: 3, shell: 0.6, halo: 0.25 });
+    h.scene.add(red.group);
+    const light = h.lights?.hold(s.color, 5, 14);
+    const cue = h.shatter?.();
+    if (cue) cue.tint = FIRE_TINT;
+    const tidy = this.keep(() => { red.dispose(); blue.dispose(); core.dispose(); if (light) light.done = true; });
+    const quiet = this.keep(() => { if (cue) cue.done = true; });
+    h.grade?.('violet', 2.6);
+    h.audio.spell('charge');
+
+    /** Where the two turn about and the core hangs: over him, rising as they close. */
+    const mid = new Vector3();
+    const at = [new Vector3(), new Vector3()];
+    const trails: Vector3[][] = [[], []];
+    /** A purple bolt from the core into the ground somewhere round him. */
+    const earth = (): void => {
+      const a = Math.random() * Math.PI * 2, r = 1.6 + Math.random() * 3;
+      this.lightning.strike(mid, this.ground(new Vector3(c.pos.x + Math.cos(a) * r, c.pos.y, c.pos.z + Math.sin(a) * r), 1.5), s.color, 0.28);
+    };
+    let t = 0, arc = C.blue, bolt = C.merge + 0.13, mark = 0, joined = false, merged = false, dark = false;
+    const charge: Task = (dt) => {
+      t += dt;
+      // The two orbs: at his sides at chest height, then round each other, closing and climbing, faster as they near.
+      const u = clamp01((t - C.blue) / (C.merge - C.blue)), e = smooth(u);
+      mid.set(c.pos.x, c.pos.y + ORBS.chest + (ORBS.over - ORBS.chest) * e, c.pos.z);
+      if (!merged) {
+        const r = ORBS.side * (1 - e) + 0.04, a = ORBS.turns * Math.PI * 2 * u * u;
+        const ox = (-right.x * Math.cos(a) + way.x * Math.sin(a)) * r, oz = (-right.z * Math.cos(a) + way.z * Math.sin(a)) * r;
+        // (Alone, the red one winds a small ring of its own: the ribbon it trails is a swirl.)
+        const wind = t < C.blue ? 0.14 : 0.05;
+        at[0].set(mid.x + ox + way.x * Math.cos(t * 16) * wind, mid.y + Math.sin(t * 16) * wind, mid.z + oz + way.z * Math.cos(t * 16) * wind);
+        at[1].set(mid.x - ox, mid.y - Math.sin(t * 16) * wind, mid.z - oz);
+        red.group.position.copy(at[0]);
+        red.group.scale.setScalar(ORBS.size * (t < C.blue ? 0.4 + 0.6 * (t / C.blue) : 1) * (1 + 0.08 * Math.sin(t * 30)));
+        red.update(dt);
+        if (!joined && t >= C.blue) {
+          joined = true;
+          h.scene.add(blue.group);
+          h.fx.flash(at[1], ORBS.blue, 1.6);
+          // (The drone under the spiral, to the beat of black.)
+          h.audio.bed('hole', C.black - C.blue);
+        }
+        if (joined) {
+          blue.group.position.copy(at[1]);
+          blue.group.scale.setScalar(ORBS.size * Math.min(1, (t - C.blue) / 0.12 + 0.2) * (1 + 0.08 * Math.sin(t * 30 + 2)));
+          blue.update(dt);
+          // Lightning between them.
+          while (arc <= t && arc < C.merge) { arc += 0.08; this.lightning.strike(at[0], at[1], 0xead8ff, 0.1); }
+        }
+        if ((mark -= dt) <= 0) {
+          mark = 0.06;
+          [ORBS.red, ORBS.blue].forEach((color, i) => {
+            if (i === 1 && !joined) return;
+            trails[i].push(at[i].clone());
+            if (trails[i].length > 8) trails[i].shift();
+            this.k.water.ribbon(trails[i], { width: 0.16, life: 0.36, color });
+          });
+        }
+        if (light) { light.pos.copy(mid); light.intensity = 5 + 9 * e; }
+      }
+      if (!merged && t >= C.merge) {
+        // One: a white-violet core over his head, its bolts in the ground round him.
+        merged = true;
+        red.dispose(); blue.dispose();
+        h.scene.add(core.group);
+        h.fx.flash(mid, 0xffffff, 3);
+        h.fx.sparks(mid, UP, 30, s.color, 7, 1);
+        for (let i = 0; i < 4; i++) earth();
+        h.pulse?.(0.5);
+        h.audio.spell('zap');
+      }
+      if (merged) {
+        const k = clamp01((t - C.merge) / (C.black - C.merge)), out = clamp01((t - C.black) / (C.fire - C.black));
+        // It swells, then in the black it shrinks to a point and its light goes out.
+        core.group.position.copy(mid);
+        core.group.scale.setScalar((0.36 + 0.2 * k) * (1 + 0.1 * Math.sin(t * 34)) * (1 - smooth(out)) + 0.02);
+        core.update(dt);
+        if (light) { light.pos.copy(mid); light.intensity = 18 * (1 - smooth(out)); }
+        while (bolt <= t && bolt < C.black) { bolt += 0.13; earth(); }
+        if (!dark && t >= C.black) { dark = true; h.audio.spell('vortex'); }
+      }
+      if (cue && !cue.done) {
+        const sc = convergenceScreen(t);
+        cue.crack = sc.crack; cue.shard = sc.shard; cue.wedge = sc.wedge; cue.lines = sc.lines; cue.flash = sc.flash; cue.black = sc.black;
+        cue.a.copy(mid); cue.b.copy(mid);
+      }
+      if (t < C.fire) return false;
+      tidy();
+      this.convergenceFly(s, way, cue, quiet);
+      return true;
+    };
+    this.tasks.push(charge);
+    // (His turn ending: the orbs go, the world gets its colour back at once, the screen its picture.)
+    this.own.set(charge, () => { tidy(); quiet(); h.grade?.('violet', 0); });
+  }
+
+  /** The sphere let go: from where he stands now, along `way`, to CONVERGENCE.reach; then its scar's glow and fade. */
+  private convergenceFly(s: SpellDef, way: { x: number; z: number }, cue: ShatterCue | undefined, quiet: () => void): void {
+    const h = this.h, c = h.controller, k = this.k, C = CONVERGENCE;
+    const right = { x: -way.z, z: way.x }, yaw = Math.atan2(way.z, way.x);
+    const from = new Vector3(c.pos.x, c.pos.y, c.pos.z);
+    const heightAt: HeightAt = (x, z, y) => h.heightAt(x, z, y);
+    const sphere = new GlowOrb('convergence-sphere', s.color, { core: 0xe2c2ff, rings: 3, shell: 0.55, halo: 0.2 });
+    const scars = new Scars('convergence-scars', s.color, Math.round(C.reach / C.step) + 2, C.glow, C.fade);
+    const rocks = new Rocks('convergence-rocks', SPHERE_STONES);
+    const stones = new Stones(rocks, heightAt);
+    h.scene.add(sphere.group, scars.mesh, rocks.mesh);
+    const light = h.lights?.hold(s.color, 22, 30);
+    const gone = this.keep(() => { sphere.dispose(); scars.dispose(); rocks.dispose(); if (light) light.done = true; });
+    const once = new Set<Enemy>();
+    const digs: Array<{ x: number; z: number; r: number; d: number }> = [];
+    const trail: Vector3[] = [];
+    /** Not behind where he stood when it was let go. */
+    const ahead = (e: Enemy) => (e.pos.x - from.x) * way.x + (e.pos.z - from.z) * way.z >= -(e.def.bodyRadius ?? 0.4) * (e.def.scale ?? 1);
+    const pos = new Vector3(from.x + way.x * SPHERE.ahead, 0, from.z + way.z * SPHERE.ahead);
+    let ground = heightAt(pos.x, pos.z, from.y + 1.5);
+    pos.y = ground + SPHERE.lift;
+    sphere.group.position.copy(pos);
+    sphere.group.scale.setScalar(SPHERE.size);
+    let d: number = SPHERE.ahead, next: number = C.step, ft = 0, stone = 0, mark = 0, seatAt = 0, ended = -1, n = 0;
+    h.fx.flash(pos, 0xffffff, 6);
+    h.lights?.flash(_v.set(pos.x, pos.y + 1, pos.z), FIRE_TINT, 70, 40, 0.4);
+    h.pulse?.(0.7);
+    h.shake(0.8);
+    h.audio.spell('whoomph');
+    h.audio.spell('rumble');
+
+    const step = (dist: number): void => {
+      const q = new Vector3(from.x + way.x * dist, 0, from.z + way.z * dist);
+      // (Its own level, step to step: what stands in its way is broken through, not climbed.)
+      const g = heightAt(q.x, q.z, ground + 1.5);
+      q.y = g > ground + SPHERE.climb * C.step ? ground : g;
+      // (Cut back at its start: nothing breaks behind him.)
+      const reach = Math.min(C.radius, dist);
+      h.smash(q.x, q.y + 1.6, q.z, reach, 'skill');
+      h.smash(q.x, q.y + 4.6, q.z, reach * 0.8, 'skill');
+      for (const e of this.hitAt(q, C.radius, s.mult, 8, once, ahead)) {
+        h.fx.flash(_v.set(e.pos.x, e.pos.y + 1, e.pos.z), s.color, 2);
+        // Thrown aside out of its way (never a boss).
+        const flank = (e.pos.x - from.x) * right.x + (e.pos.z - from.z) * right.z >= 0 ? 1 : -1;
+        fling(e, way.x * 5 + right.x * flank * (5 + Math.random() * 3), 8 + Math.random() * 3, way.z * 5 + right.z * flank * (5 + Math.random() * 3));
+      }
+      h.tear?.(q.x, q.z, reach, 5);
+      // A stone thrown up out of the furrow, a bolt into the ground beside it.
+      const side = n++ % 2 ? 1 : -1, off = 1.5 + Math.random() * 2.5;
+      stones.toss(stone++ % SPHERE_STONES, new Vector3(q.x + right.x * side * off, q.y + 0.3, q.z + right.z * side * off),
+        new Vector3(way.x * (2 + Math.random() * 4) + right.x * side * (2 + Math.random() * 5), 7 + Math.random() * 5, way.z * (2 + Math.random() * 4) + right.z * side * (2 + Math.random() * 5)), 0.4 + Math.random() * 0.6, true);
+      this.lightning.strike(pos, this.ground(new Vector3(q.x - right.x * side * (2 + Math.random() * 3), q.y, q.z - right.z * side * (2 + Math.random() * 3)), 2), s.color, 0.26);
+      h.fx.dust(q, 1.8);
+      if (n % 6 === 0) h.audio.spell('zap');
+      // The trench, a step behind it (the breaking goes first: a crater is refused beside what still stands), cut back
+      // at its start so that even a crater's raised rim stops short of his feet. And the scar that glows in it.
+      digs.push({ x: q.x, z: q.z, r: Math.min(C.dig, (dist - 0.3) / 1.5), d: dist });
+      // (Twice the step long: laid a step apart, their faded ends add up to one even line.)
+      scars.add(q, yaw, C.step * 2, 2.2);
+    };
+
+    this.tasks.push((dt) => {
+      ft += dt;
+      if (ended < 0) {
+        const was = d;
+        d = Math.min(C.reach, d + C.speed * dt);
+        while (next <= d + 1e-9 && next <= C.reach + 1e-9) { step(next); next += C.step; }
+        pos.x = from.x + way.x * d;
+        pos.z = from.z + way.z * d;
+        // It hugs the ground: up a slope and down one, at the same height over it.
+        const g = heightAt(pos.x, pos.z, ground + 1.5), run = d - was;
+        ground = Math.max(ground - SPHERE.fall * run, Math.min(ground + SPHERE.climb * run, g));
+        pos.y = ground + SPHERE.lift;
+        sphere.group.position.copy(pos);
+        sphere.group.scale.setScalar(SPHERE.size * (1 + 0.05 * Math.sin(ft * 26)));
+        sphere.update(dt);
+        if (light) light.pos.copy(pos);
+        h.fx.sparks(pos, UP, 3, s.color, 6, 1);
+        // Its wake: a band of violet light low over the furrow behind it.
+        if ((mark -= dt) <= 0) {
+          mark = 0.05;
+          trail.push(new Vector3(pos.x, ground + 0.5, pos.z));
+          if (trail.length > 7) trail.shift();
+          k.water.ribbon(trail, { width: 2.6, life: 0.45, color: s.color });
+        }
+        if (d >= C.reach) {
+          // Its end: it bursts.
+          ended = ft;
+          const end = new Vector3(pos.x, ground, pos.z);
+          sphere.dispose();
+          if (light) light.done = true;
+          k.boom(end, s.color, 3.6, 0.9);
+          for (const e of k.blast(end, 7, s.mult, 10, 0.12, once)) {
+            const dx = e.pos.x - end.x, dz = e.pos.z - end.z, l = Math.hypot(dx, dz) || 1;
+            fling(e, (dx / l) * 7, 9, (dz / l) * 7);
+          }
+          for (let i = 0; i < 6; i++) {
+            const a = (i / 6) * Math.PI * 2 + Math.random();
+            stones.toss(stone++ % SPHERE_STONES, new Vector3(end.x, end.y + 0.4, end.z), new Vector3(Math.cos(a) * (4 + Math.random() * 4), 8 + Math.random() * 5, Math.sin(a) * (4 + Math.random() * 4)), 0.5 + Math.random() * 0.6, true);
+          }
+          h.smoke?.(end, 4, 0x4a2a7a, 5);
+          h.pulse?.(0.6);
+          h.audio.spell('whoomph');
+        }
+      }
+      // One crater a tick at most, and never where it has only just come.
+      if (digs.length && (ended >= 0 || d >= digs[0].d + C.step)) {
+        const g = digs.shift()!;
+        h.dig(g.x, g.z, g.r, C.depth, 'burnt');
+      }
+      if ((seatAt -= dt) <= 0) { seatAt = 0.3; stones.seat(); }
+      // The scars glow on after it, then fade; its stones go with them.
+      scars.update(dt, heightAt);
+      stones.update(dt, ended < 0 ? 1 : clamp01(ended + C.glow + C.fade - ft));
+      if (cue && !cue.done) {
+        const sc = convergenceScreen(C.fire + ft);
+        cue.crack = sc.crack; cue.shard = sc.shard; cue.wedge = sc.wedge; cue.lines = sc.lines; cue.flash = sc.flash; cue.black = sc.black;
+        cue.a.copy(pos); cue.b.copy(pos);
+        if (sc.done) cue.done = true;
+      }
+      if (ended < 0 || scars.live > 0) return false;
+      gone();
+      quiet();
+      return true;
+    });
   }
 }

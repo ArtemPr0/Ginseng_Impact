@@ -328,7 +328,8 @@ varying float vGlow;
 void main() {
   // A gash of light: hot along its middle, a soft glow out to its edge, dying away toward both ends.
   vec2 d = (vUv - 0.5) * 2.0;
-  float along = 1.0 - smoothstep(0.5, 1.0, abs(d.x));
+  // (Its length falls away from its middle to its ends so that scars laid half a length apart add up to one even line.)
+  float along = 1.0 - smoothstep(0.0, 1.0, abs(d.x));
   float across = 1.0 - abs(d.y);
   float core = smoothstep(0.7, 1.0, across);
   vec3 c = mix(uColor, vec3(1.25, 1.05, 1.45), core);
@@ -337,8 +338,8 @@ void main() {
 
 /** How long a new scar keeps being set back on the ground (s): the trench under it is dug a step or two after it. */
 const SCAR_SEAT = 1;
-/** How far over the ground a scar lies (m): clear of it, under a hero's feet. */
-const SCAR_LIFT = 0.06;
+/** How far over the ground a scar lies (m): clear of a trench floor that curves up to either side of it, under a hero's knees. */
+const SCAR_LIFT = 0.18;
 
 /**
  * The glowing gash Convergence leaves along the ground (the twin-orb reels): flat planes of light added over what is

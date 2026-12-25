@@ -113,7 +113,7 @@ describe('Scars: the glowing gash a spell leaves on the ground (Convergence)', (
     scars.mesh.getMatrixAt(0, m);
     m.decompose(p, q, s);
     expect(p.x).toBeCloseTo(3, 5); expect(p.z).toBeCloseTo(5, 5);
-    expect(p.y).toBeGreaterThan(0.02); expect(p.y).toBeLessThan(0.15);
+    expect(p.y).toBeGreaterThan(0.02); expect(p.y).toBeLessThan(0.3);
     // Flat: its normal is straight up. Its length (4 m) runs along its heading, +z.
     scars.mesh.geometry.computeBoundingBox();
     expect(scars.mesh.geometry.boundingBox!.max.y - scars.mesh.geometry.boundingBox!.min.y).toBeLessThan(1e-6);
