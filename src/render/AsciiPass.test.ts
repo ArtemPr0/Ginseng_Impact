@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Texture } from 'three';
-import { ASCII_RAMP, AsciiPass, cellNoise, cellPlain, glyphAtlas, matrixState, outlineMask, rampIndex, tearOffset } from './AsciiPass';
+import { ASCII_RAMP, AsciiPass, cellNoise, cellPlain, glyphAtlas, matrixState, outlineMask, rampIndex, tearOffset, PLAIN_LIFT, plainLift } from './AsciiPass';
 
 describe('the glyph ramp', () => {
   it('dark is a space, the brightest the densest glyph, and the ramp only gets denser', () => {
@@ -83,7 +83,14 @@ describe('plain cells (PlainMask; Dg-6zsGzvl-: people in full colour in the text
     expect(f).toContain('uniform sampler2D tMask;');
     // The mask is read at the cell's middle (where the glyph's colour is read), once per cell.
     expect(f).toContain('texture2D(tMask, c).r');
-    expect(f).toContain('gl_FragColor = vec4(mix(orig, ascii, uMix * (1.0 - step(n + 0.004, a))), 1.0);');
+    expect(f).toContain('float plain = step(n + 0.004, a);');
+    expect(f).toContain('vec3 lit = min(orig * uPlainLift, vec3(1.0));');
+    expect(f).toContain('gl_FragColor = vec4(mix(orig, mix(ascii, lit, plain), uMix), 1.0);');
+    // (A plain body is lifted: the night scene's own pixels are dim beside the brightened glyphs; the reel's people are bright.)
+    expect(pass.uniforms.uPlainLift.value).toBe(PLAIN_LIFT);
+    expect(plainLift(0.2)).toBeCloseTo(0.2 * PLAIN_LIFT);
+    expect(plainLift(0.9)).toBe(1);
+    expect(PLAIN_LIFT).toBeGreaterThan(1.5);
     expect(f).toContain('* 0.99');
     expect(f).toContain('uv.x += tear(uv.y);');
     expect(f).toContain('ascii = mix(ascii, green, uGreen);');

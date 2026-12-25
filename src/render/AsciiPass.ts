@@ -56,6 +56,11 @@ export function outlineMask(cell: number, own: number): number {
   return own > 0.004 ? (cell > 0.004 ? cell : own) : 0;
 }
 
+/** How much a plain body's own pixels are lifted (a night frame is dim beside the brightened glyphs). Mirrors the shader. */
+export const PLAIN_LIFT = 2.2;
+/** A plain pixel's channel as shown. Mirrors the shader. */
+export function plainLift(v: number): number { return Math.min(1, v * PLAIN_LIFT); }
+
 const SHADER = {
   uniforms: {
     tDiffuse: { value: null as Texture | null },
@@ -63,6 +68,7 @@ const SHADER = {
     tMask: { value: null as Texture | null },
     uMaskOn: { value: 0 },
     uMaskEdge: { value: 0 },
+    uPlainLift: { value: PLAIN_LIFT },
     uRes: { value: new Vector2(1, 1) },
     uCell: { value: 8 },
     uCount: { value: ASCII_RAMP.length },
@@ -79,7 +85,7 @@ const SHADER = {
     uniform sampler2D tGlyphs;
     uniform sampler2D tMask;
     uniform vec2 uRes;
-    uniform float uCell, uCount, uMix, uGreen, uTear, uTime, uMaskOn, uMaskEdge;
+    uniform float uCell, uCount, uMix, uGreen, uTear, uTime, uMaskOn, uMaskEdge, uPlainLift;
     varying vec2 vUv;
     float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
     float tear(float v) {
@@ -127,7 +133,11 @@ const SHADER = {
         }
       }
       float n = h(cell.x + cell.y * 6.0231) * 0.99;
-      gl_FragColor = vec4(mix(orig, ascii, uMix * (1.0 - step(n + 0.004, a))), 1.0);
+      float plain = step(n + 0.004, a);
+      // (A plain body is lifted, PLAIN_LIFT: at night the scene's own pixels are dim beside the glyphs, which the
+      // shader brightens; the reel's people stand out bright and in full colour.)
+      vec3 lit = min(orig * uPlainLift, vec3(1.0));
+      gl_FragColor = vec4(mix(orig, mix(ascii, lit, plain), uMix), 1.0);
     }`,
 };
 
