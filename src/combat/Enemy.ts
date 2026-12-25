@@ -1693,9 +1693,9 @@ export class Enemy {
     this.oneShot = null;
     if (st === 'windup' || st === 'attack') return;
     const v = this.groundSpeed;
-    // (A slow walker's creep is still a walk: a typo shambles at 0.7 m/s, and at half that alight. Never under 0.1:
-    // a body that cannot walk at all stands.)
-    if (v < Math.max(0.1, Math.min(0.35, this.def.speed * 0.3))) {
+    // (A slow walker's creep is still a walk: a typo shambles at 0.7 m/s, and at half that alight; never under 0.1.
+    // A body that cannot walk at all keeps the full 0.35: knocked along, it stands, never a walk on the spot.)
+    if (v < (this.def.speed > 0 ? Math.max(0.1, Math.min(0.35, this.def.speed * 0.3)) : 0.35)) {
       // Calm at home: the relaxed idle; facing the player: the combat stance.
       if (!(st === 'idle' && !this.returning && m.has('idle_02') && m.play('idle_02'))) m.play('idle');
       return;

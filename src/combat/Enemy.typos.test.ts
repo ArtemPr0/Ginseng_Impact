@@ -266,4 +266,12 @@ describe('a shambler\'s gait (a typo walks at 0.7 m/s, and slower still alight o
     // (One that cannot walk at all never walks on the spot.)
     expect(creeping(ENEMY_DEFS['grave-witch'], 0)[0]).toBe('idle');
   });
+
+  it('a mob that cannot walk keeps the old threshold too: knocked along at 0.2 m/s it stands, never a walk on the spot (review 7)', () => {
+    for (const kind of ['grave-witch', 'sea-barrel', 'hollowking'] as const) {
+      expect(ENEMY_DEFS[kind].speed, kind).toBe(0);
+      expect(creeping(ENEMY_DEFS[kind], 0.2)[0], kind).toBe('idle');
+      expect(creeping(ENEMY_DEFS[kind], 0.3)[0], kind).toBe('idle');
+    }
+  });
 });
