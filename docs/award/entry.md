@@ -1,125 +1,173 @@
 # Cobalt Reverie: the Z-Axis Awards entry (Gaming track)
 
-The text of every field of the entry on meshy.ai, kept here so it is never again only in the draft. Numbers come from
-the code (see "Facts" at the end) and must be recomputed before each update of the draft. Rules read on 2026-12-25:
-entries can be edited until 24 January 2027 23:59 UTC; no third-party franchises, characters or brands anywhere in the
-entry; every tool used must be declared.
+The text of every field of the draft entry on meshy.ai, read back from the form on 2026-12-25 after the last save, so
+it is never again only in the draft. Numbers come from the code (see "Facts" at the end) and must be recomputed before
+each update of the draft. Rules read on 2026-12-25: entries can be edited until 24 January 2027 23:59 UTC; no
+third-party franchises, characters or brands anywhere in the entry; every tool used must be declared.
 
-Everything below describes the build that is live on itch (17.2). The typos (the Glyph Gorge's zombies) are written
-and tested but stay switched off until their three Meshy bodies exist, so the entry does not mention them yet: the
-sentences to add when they ship are in "When the typos ship" at the end.
+It describes the build that is live on itch (17.3, with the typos).
 
-## Title
-Cobalt Reverie
+## Step 1: About the project
+- Title: Cobalt Reverie
+- Category: Games
+- Country: GB
+- Cover: the island cover ("A silent kingdom beyond the fog / COBALT REVERIE"), unchanged since November.
 
-## One line
-A glowing cobalt night you never get bored walking through: an action RPG for one to four players, in the browser,
-where every building breaks and every model was made with Meshy.
+## Step 2: Project details
 
-## Play
+### Video
+Empty until the trailer is on YouTube (the form takes a YouTube or Bilibili link).
+File: `~/Movies/Cobalt Reverie trailer/cobalt-reverie-trailer.mp4`.
+
+### Images (18 of 20)
+`~/Movies/Cobalt Reverie trailer/gallery/`, 01 to 18: Worldbreaker, Convergence, Big Gerald, the Bone Quarter, the
+black hole over the castle, the Star Sea, the Glyph Gorge, the Crimson Domain, Moonfall, co-op (four heroes), the
+island, the Lune Quarter, Gather, Goblin Hollow, the Sunken City, the ice snail, the typo wave, the typos infecting.
+(The form shows them in the order its uploads finished, not this one.)
+
+### What it is (`zaxis-overview`, 612 / 4000)
+Cobalt Reverie is a free action RPG for up to 4 players online that runs in any desktop browser (itch.io, no install). It is set in a glowing cobalt night kingdom of floating islands, rainbow eye vortexes, a drowned city and moonlit castles, built from 220+ Meshy-generated 3D models. Three heroes have lost their memories, and nine bosses guard them. Everything breaks: tear a house out of the ground with telekinesis and throw it through a castle, or get grabbed by a giant octopus and thrown through a church. One gorge is drawn entirely in letters, and its zombies, the typos, overwrite travellers into text.
+
+### The idea (`zaxis-concept`, 3960 / 4000)
+I wanted to walk inside the dreamlike AI art I kept scrolling past at night: deep navy skies, neon waterfalls pouring off floating rocks, giant glowing mushrooms, eye vortexes in the ground. Those images are beautiful but frozen. Cobalt Reverie is my answer: what if that aesthetic were a real place, at real scale, that you and your friends could explore, fight in and break apart?
+
+The story: "Who We Were". Three heroes wake in a silent kingdom with no memory of who they are. A great Stone Head tells them their memories are held by the bosses of this world. Each hero has three memories, nine in all, and each one is guarded by a boss. Win one back and the whole squad watches it as an in-game flashback: Sir Aldric on a throne he once owned, Wren as a tadpole beside the Frog King, Orlan painting a face on the moon. Bosses and NPCs drop hints along the way ("I'd swear I've sat on that throne..."). The ending is a homecoming. Aldric takes back his throne, the Frog King greets Wren as his lost son, and Orlan remembers that he made this world and that the Stone Head was his first creation, left behind to wake him.
+
+Play together. Up to 4 friends join with a 5-letter room code: co-op through the whole story, with one shared loot pile, reviving downed friends, and the room surviving if the host leaves. There is also PvP (free-for-all and 2v2) in four arenas.
+
+The world. Each district owns one mood, one sky and one palette:
+• The Island Heart: a flagstone road between glowing mushrooms to a candle-lit bridge over an eye-shaped vortex.
+• The Lune Quarter: a violet night city of gold-grilled skeletons, diamond-toothed dragons and a castle you can walk inside.
+• The Sunken City: a drowned street under a rippling water ceiling, ruled by Big Gerald, an octopus who stole the church bell.
+• The Dragon's Vale, Frost March, the Alley of Graves, the Frog King's dream, and the Endless Halls: a looping cobalt maze where corridors fold back on themselves.
+• New in v16: the Glyph Gorge, a world drawn in glowing text characters; the Star Sea, galleons on a river of stars under a red nebula; Goblin Hollow, a goblin market under a purple moon and a hut that is a monster's open mouth.
+
+Bosses that play differently. Big Gerald seizes you with one of eight tentacles, swings you round and throws you through buildings; hit the arm and he drops your friend. The Antlered Warden makes trees burst up under you and whips branches along the ground. Sir Bonesworth rises from his throne and tells you "You're gonna have to take it from me."
+
+Three heroes. Sir Aldric (greatsword and earth: fissures, spike rows, a stone wall he kicks at enemies, a grab to swing a monster as a weapon, Moonfall: a red moon he splits with one thrust, and Worldbreaker: a punch that cracks the air like glass and flattens a village). Orlan (fire and astral magic: fire tornadoes, starfall, a black hole that swallows buildings and blasts them back out, and Convergence: a red orb and a blue one that merge and carve a road through everything). Wren (bow, ice and fungus: he grows a giant mushroom under his feet and rides its stalk over rooftops, whips water, spins up whirlwinds and surfs a ribbon of ice). 52 spells over three bars, V to freeze time and slice along a line you draw, hold-to-aim with a live trajectory, and telekinesis that lifts whole houses.
+
+Design rules I set:
+• Real-world scale (6 m houses, a 55 m cathedral, a 9 m cyclops), so the dream feels like a place.
+• Never boring for more than 10 seconds: something new every 40-50 m at walking pace.
+• Honest destruction: only what is hit breaks, rubble lands and can be walked on.
+• No gore: limbs pop off in a gold puff and monsters keep fighting. A one-legged skeleton hops, a legless one crawls.
+• A cinematic look, not retro: bloom on glows, a colour grade per district, warm light only in small points.
+• Every build was rebuilt from playtests with my brother and friends, online, until it felt right.
+
+### How you made it (`zaxis-workflow`, 2984 / 4000)
+Timeline: first commit 14 Oct 2026. Since then: 520+ commits and public builds on itch.io after every playtest, up to v17.3 (25 Dec 2026).
+
+1. Mood board to map. I broke night-fantasy reference images into subjects and moods, and gave each mood its own district.
+
+2. Meshy for every 3D asset. Image-to-3D from a frame cropped onto a plain background for creatures, castles and props; Text-to-3D where no clean frame existed. I reviewed every draft before texturing and threw away broken ones (melted hands, fused legs). Heroes were generated in A-pose so they could be rigged.
+
+3. Rigging and animation. Humanoids went through Meshy's biped auto-rig and animation presets (walk, run, slashes, casts, archery, sipping, sitting, dying). All Meshy bipeds share one skeleton, so a preset added once is cut to a small clip file any body can play: one set of zombie moves drives a horde of forty and their victims. Creatures that can't take a biped rig got procedural motion. Big Gerald's tentacles and the Warden's whip branches are single Meshy models that I had skinned in code onto 12-bone chains and driven by inverse kinematics (FABRIK), so they can reach, wrap, lift and throw.
+
+4. Engine. A custom TypeScript + Three.js engine: bloom and per-district grading, water and vortex shaders, enemy AI, 52 spells, telekinesis, destruction, cinematic flashbacks, and peer-to-peer online play (WebRTC; the host runs the monsters, and if the host leaves, a friend takes over the room under the same code). I directed it, and Claude Code (an AI coding agent) wrote the code under my direction, with 2,500+ automated tests.
+
+What went wrong and how it was fixed:
+• Torn skin on rigged monsters. A stretch survey plays every clip and lists triangles stretched past 4x, then tools cut them and smooth jumpy skin weights. Every mob is under ~5% stretched surface.
+• Walking through things. Collision grids are baked from each Meshy mesh with vertical ray picks, so you collide with the real shape of a castle or a snail shell, not a box.
+• Destruction. Meshy meshes are sliced into chunks with a support graph, so a hit knocks out only what it touches and only unsupported pieces fall.
+• Online desyncs. My first co-op playtest found 24 things one player saw and the other didn't (a boss only on one screen, loot that stayed after a friend took it). Every one became a test and a fix, checked with real two-browser sessions.
+• Performance. 220+ models in one browser world needed LOD, culling, a light budget, lazy loading and a quality setting that adapts to slow laptops.
+• Headless verification. Every change is checked by a bot that loads the game in Chrome, plays the change, takes contact sheets, and audits floating, buried or overlapping objects.
+
+Then: endless playtest rounds. A typical round was 10-30 notes from me, my brother or a friend ("boss HP flickers when I'm near two bosses", "the camera dives into my head on slopes"), turned into tests, fixes, a new build and another round.
+
+### What AI made possible (`zaxis-aiInTheWork`, 2593 / 4000)
+Every 3D asset in the world was generated with Meshy: 220+ GLB models, including the heroes, every monster and boss, every NPC, castles, houses, cathedrals, bridges, statues, trees, mushrooms, crystals, cups and coins, and the modular walls of the Endless Halls. Nothing was hand-modelled.
+
+What Meshy did:
+• Image-to-3D from reference images: dragons with diamond teeth, a crowned stone head, a moon-shell snail, the Spider Chapel, gold-grilled skeletons, the Fish King, the Frog King.
+• Text-to-3D for subjects with no clean frame, prompted as complete bodies in A-pose (both hands, both feet, the back) so they could be rigged. Big Gerald's body and his tentacle, and the Warden's whip branch, were made this way.
+• Texturing (image-guided to keep a design consistent), and Remesh to web-ready triangle counts.
+• Biped auto-rig and animation presets for the heroes, NPCs and humanoid mobs.
+
+Where the AI assets become gameplay, not just decoration:
+• Destruction runs on the real mesh. The engine slices each Meshy building into chunks, so when you throw a knight through a house, the hole is in the exact model you see.
+• Collision comes from the mesh. You can run up the moon-snail's shell or stand on a broken tower because the walkable surface is baked from the generated geometry.
+• Meshy models as living limbs. One Meshy tentacle, copied 8 times and given bones in code, becomes Big Gerald's arms. Each one reaches for a player, lifts, swings and throws them, and players can hit an arm to free a friend.
+• One model, many places. The same pillared hall is a blue moon throne room on the island and a violet one in the Lune Quarter; the same skeleton is a throne keeper, a crawling cripple and a pile of bones.
+
+Why it matters: I'm one person. A world of this size (17 places, three playable heroes, 23 bosses, dozens of animated monsters and NPCs) would take a team of 3D artists years. With Meshy, a new subject went from a reference frame to an animated model standing in the game in under an hour. When a playtest said "this boss needs tentacles that grab you", the answer was a day, not months.
+
+Other AI, declared in full on the Tools step: Claude Code wrote the engine code under my direction and ran the automated tests and headless checks. Music and sound effects are CC0/CC-BY recordings (no AI audio, no commercial music). Voices are macOS text-to-speech processed with ffmpeg.
+
+What still took a human: choosing every subject, the story, the world layout, real-world sizes, the look of each district, the combat feel, and hundreds of playtest calls about what felt wrong.
+
+### Anything else (`zaxis-creatorsNote`, 1410 / 4000)
+How to play: open the itch.io link in Chrome, Edge or Firefox on a desktop or laptop. WASD to move, mouse to look, Space to jump (hold Space with Wren to grow his mushroom), left click to attack, hold right click to aim a spell and release to cast, 1-0 for spells (Shift or Alt with a number for the second and third bars), V to freeze time and cut, G to grab, F to interact and enter buildings, F1-F3 to switch heroes, hold Q to revive a friend. A Quality setting in the menu (Esc) helps on older laptops.
+
+Play with friends: on the title screen choose Play With Friends, Host a Room and send the 5-letter code or link. Up to 4 players, co-op or PvP.
+
+Things to try in the first five minutes:
+• With Orlan, hold right click on the black hole spell, aim at a house, release: it gets swallowed and blasted back out.
+• With Wren, hold Space and run: a giant mushroom grows under him and its stalk follows his path over the rooftops.
+• With Sir Aldric, press G on a skeleton, swing him into his friends, then throw him through a house.
+• Press F at the island castle's door, walk to the throne and ask Sir Bonesworth for it.
+
+Credits: game direction, story and design by me (Artem Prokhorov). Engine code written with Claude Code. All 3D models generated with Meshy. Music: 19 CC0/CC-BY tracks (HoliznaCC0, Tsorthan Grove, RandomMind, Cethiel and others); sound effects: CC0 (Kenney and Freesound CC0 recordings).
+
+### Link to the experience
 https://artempr0.itch.io/cobalt-reverie (free, runs in a desktop browser, nothing to install)
 
-## Video
-The trailer on YouTube: (link once uploaded). File: `~/Movies/Cobalt Reverie trailer/cobalt-reverie-trailer.mp4`.
+## Step 3: Tools
 
-## 1. The work
-Cobalt Reverie is a finished, playable action RPG that runs in a browser tab. Three heroes (Sir Aldric the knight,
-Wren the archer, Orlan the wizard) wake with no memory on an island under a cobalt night sky, and win back nine lost
-memories from the bosses that hold them. There are 23 bosses across 17 places: the island, a drowned city, a kingdom
-of violet light, a dream, an endless maze of halls, a gorge where the whole world is drawn in text, a sea of stars,
-a goblin village and a harbour under a moon in sunglasses.
+- Special award ticked: "Meshy · Best Use of Meshy". Manus and PixVerse are not ticked.
+- Meshy features pressed: 3D model, Texture, Rig, Animation, Meshy Agent.
+- Other tools pressed: Claude Code. Nothing else.
+- Two consent boxes, both **unticked and the user's to decide**: Meshy may post about the work on the user's behalf;
+  also publish the work on the user's Community profile.
 
-The heroes share 52 spells on a ten-key bar, and the world answers them. A black hole pulls a castle apart stone by
-stone. A house can be lifted and thrown into the next one. A punch cracks the air like glass and leaves a village in
-a trench. Every building is a real 3D model that breaks where it is hit.
+### Meshy pairs (10): the asset in Meshy, the same asset in the game
+Files: `~/Movies/Cobalt Reverie trailer/meshy-pairs/` (numbered 1 to 9 there: its 1, 2, 3, 4 are the form's 4, 5, 6, 7 and its 7, 8, 9 the form's 8, 9, 10). The form crops each image to 16:9, so a
+taller one is padded first with its own corner colour.
 
-It plays alone or online with up to four friends by a five-letter room code, with a co-op story and four PvP arenas.
+| Pair | In Meshy | In the game |
+|---|---|---|
+| 1-3 | unchanged since November | |
+| 4 | Big Gerald's body, as generated | Big Gerald in the Sunken City |
+| 5 | the one tentacle | the tentacle in play |
+| 6 | Sir Bonesworth's skeleton | on his throne |
+| 7 | the Endless Halls' wall pieces | the Halls |
+| 8 | the striped typo in the Meshy workspace, rigged | the typo wave on the church street |
+| 9 | Meshy Agent's three concepts and bodies | the two pilgrims running into the yard |
+| 10 | the typo playing an animation preset in Meshy | the bite: red letter tiles round the pilgrim |
 
-## 2. How it is played
-Open the link and click. WASD moves, the mouse aims, the left button swings the weapon, and keys 1 to 0 pick a spell
-that the right button aims and casts. Space jumps and then flies. F1 to F3 switch hero.
+### Workflow (`zaxis-workflow-meshy`, 1987 / 2000)
+Meshy made every 3D asset in the game: 220+ models, nothing hand-modelled. In Cobalt Reverie the Meshy meshes are not just scenery. They are the gameplay.
 
-A new player meets the Stone Head by the first road, who sends them after the nine memories. From there the island is
-open: every 40 or 50 metres there is something new, a landmark, a creature, a waterfall, a door to another realm.
-Friends join by a room code and see the same world: the same bosses, the same broken walls, the same loot.
+Meshy models as gameplay:
+• Big Gerald (pairs 4-5): the body is Text-to-3D; ONE Meshy tentacle, copied 8 times, gets a 12-bone chain in code and inverse kinematics, so each arm reaches for a player, grabs, swings and throws them through buildings. Hit the arm 3 times and it drops your friend.
+• Destruction on the real mesh: every Meshy building is sliced into chunks, so a knight thrown through a house leaves the hole in the exact model you see.
+• Collision from the mesh: you run up the snail's shell or stand on a broken tower because the walkable surface is baked from Meshy's geometry.
+• Sir Bonesworth (pair 6): one rigged Meshy skeleton is a throne keeper who rises and fights, a hopping one-legged mob, and a heap of bones when he breaks.
+• The Endless Halls (pair 7): a few modular Meshy wall, door and light pieces build an endless seeded maze, the same on every player's screen.
+• The typos (pairs 8-10): Meshy Agent drew three concepts and built the bodies. One striped zombie's animation presets are cut into small clip files that every Meshy biped borrows, so one body and eight moves make a horde of forty and the pilgrims they overwrite into text.
 
-## 3. How it was made
-One person made it between October and December 2026, working with an AI coding assistant, in short rounds. Each
-round began from reference video and frames of a mood or a mechanic, and ended with the new place or power playable,
-tested and published.
+My loop per subject (under an hour from frame to game): crop a reference onto a plain background, Image-to-3D (or Text-to-3D in A-pose when no clean frame exists), review drafts and drop broken ones before texturing, texture, Remesh to ~30k triangles, biped auto-rig and animation presets for humanoids. Then: real-world size, collision baked, chunks for destruction.
 
-A round goes: frame the subject on plain ground; make the model in Meshy; texture and remesh it for the web; rig and
-animate it in Meshy if it is a character; import it at its real size (a house is 6 m, the cathedral 55 m); bake its
-collision from the mesh; place it; then play the result and fix what is wrong. Playing is the test: a headless
-browser drives the real game and screenshots are compared with the reference.
+Problems I fixed on top: torn skin on rigs (find triangles stretched past 4x, cut them, smooth weights), limbs fused to bodies, per-district retints of one model (the same hall is a blue throne room and a violet one).
 
-The game is 72,000 lines of TypeScript on Three.js, with 2,500 automated tests. Music and sound are CC0 and CC BY
-recordings (19 tracks, 387 effects), each credited in the project's licence list.
+Left: the raw Meshy output, as generated. Right: the same model in the game.
 
-## 4. Where AI and 3D were used
-Every model in the game was generated with Meshy: 226 of them, from pebbles to a 55 m cathedral, including all three
-heroes, 51 kinds of enemy and 23 bosses. Nothing is hand-modelled and nothing comes from an asset store.
+## Step 4: Build in Public (optional)
+Up to 10 posts, paid through PayPal only. Nothing is posted yet. The ten vertical clips (each over 40 seconds, with
+captions) are in `~/Movies/Cobalt Reverie trailer/build in public/`, and their post texts in
+`docs/award/post-captions.md` (a copy, `POST CAPTIONS.txt`, sits beside the clips). Every post carries #ZAxisAwards,
+the Meshy tag for its platform, the paid-partnership label or #ad, and the game link, and stays public and unedited
+until 31 January 2027. The user posts them, connects the platforms and PayPal on Meshy's "My works" page, and pastes
+the links into this step.
 
-Meshy is also part of how the game plays, not only how it looks:
-- Buildings break because their Meshy meshes are sliced at run time where a blow lands. Collision is baked from the
-  same mesh, so the hole you see is the hole you walk through.
-- Every character is a Meshy biped rig, and all Meshy bipeds share one skeleton. An animation added once in Meshy is
-  cut to a small clip file and played by any body, so 51 kinds of enemy share a handful of clip files.
-- The octopus boss is one Meshy body and one Meshy tentacle copied eight times, with bones added in code so each arm
-  can reach, wrap a player, lift and throw.
-- In the Glyph Gorge the finished frame is redrawn as letters: every Meshy cliff, hut and church there is read as
-  text, the brighter the surface the denser the glyph, and spells fired there are written too.
-
-The code was written with an AI coding assistant (Claude Code): the engine, the spells, the destruction, online play
-and the tools that import, optimise and repair Meshy models (cutting stretched triangles, smoothing skin weights).
-
-## Tools declared
-- Meshy: Image to 3D, Text to 3D, AI texturing, remesh, auto-rigging, the animation library, and its image tool for
-  concept images.
-- Claude Code (Anthropic): programming assistant for all game and tool code.
-- Three.js, TypeScript, Vite, Vitest; glTF-Transform and meshoptimizer for model optimisation; PeerJS for online play.
-- ffmpeg for cutting the videos. Music and sound effects: CC0 and CC BY recordings, each credited.
-
-## Best Use of Meshy: the workflow
-1. A reference frame cropped to one subject on plain ground (clutter becomes geometry).
-2. Meshy Image to 3D with texture; for a subject seen only from one side, a full-body A-pose concept image first.
-3. Review the draft before paying for texture; drop broken ones.
-4. Characters: Meshy auto-rig, then presets from its animation library (walk, run, attack, hit, death).
-5. Remesh to a web budget (about 3,500 triangles for flora, 8,000 for a horde body, 30,000 to 40,000 for a landmark).
-6. Into the engine at real size; collision baked from the mesh; then played and fixed.
-From a prompt to a working, breakable, collidable game asset takes under an hour.
-
-## Meshy pairs (the asset in Meshy, the same asset in the game)
-1. Big Gerald, the octopus king: the body.
-2. Big Gerald's tentacle: one model, eight arms.
-3. Sir Bonesworth on his throne.
-4. The Endless Halls: a few wall pieces, an endless maze.
-5. A village house: lifted, thrown, broken where it is hit.
-6. The moon in sunglasses over the Bone Quarter.
-
-Files: `~/Movies/Cobalt Reverie trailer/meshy-pairs/` (`N-name-meshy.jpg` is the raw model on a studio backdrop,
-`N-name-game.jpg` the same asset in play).
-
-## Build in Public
-Ten vertical clips, each over 40 seconds, with captions. Their post texts are in
-`~/Movies/Cobalt Reverie trailer/build in public/POST CAPTIONS.txt`. Every post carries #ZAxisAwards, the Meshy tag
-for its platform, the paid-partnership label or #ad, and the game link, and stays public and unedited until
-31 January 2027.
+## What only the user can do
+1. Upload the trailer to YouTube (public) and paste its link into the Video field of step 2.
+2. Decide the two consent boxes on step 3.
+3. Post the Build in Public clips and paste their links (optional).
+4. Press Submit. The entry stays editable until 24 January 2027.
 
 ## Facts (recompute before updating the draft)
-From `SPELLS`, `MODELS`, `REALMS` and `ENEMY_DEFS` on 2026-12-25: 52 spells (18 + 17 + 17), plus a skill and a burst
-per hero and Cleave; 226 model files in the registry; 16 realms and the island; 51 enemy kinds, 23 of them bosses;
-72,700 lines of TypeScript outside tests; 2,531 tests in 234 files; 19 music tracks; 387 sound files.
-
-## When the typos ship (17.3, after their Meshy bodies)
-Add to "1. The work", after the spells paragraph: "In the Glyph Gorge, zombies called typos pull down travellers who
-are still in full colour and overwrite them into text."
-
-Replace the Glyph Gorge bullet of "4." with: "In the Glyph Gorge the frame is redrawn as text, except for bodies
-masked out of it. Meshy-made people stay in full colour until a typo bites them, and are then overwritten into
-letters from the bite outward. One set of zombie animations, added once in Meshy, drives every typo and every
-victim."
-
-Workflow step 4 gains: "for the typos: shamble, lunge, crouched bite, fall, lie, get up". Pair 7: "The typo: one
-striped body, a horde of forty." Then re-cut the videos (`scripts/video/cuts.py` switches to the typo cuts by itself
-once the takes g22-typo-wave and g23-infect are recorded).
+From `SPELLS`, `MODELS`, `REALMS` and `ENEMY_DEFS` on 2026-12-25 (main at 17.3): 52 spells (18 + 17 + 17), plus a
+skill and a burst per hero and Cleave; 245 registry entries over 226 model files (so "220+ models"); 16 realms and the
+island (17 places); 51 enemy kinds (the five typo kinds among them), 23 of them bosses; 523 commits on main; 2,531
+tests in 234 files; 19 music tracks.

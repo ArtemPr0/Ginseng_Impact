@@ -10,6 +10,7 @@ A shot is a frame folder under `raw` (NNNNN.jpg at 60 fps, from scripts/video/re
 (.png/.jpg: held for its seconds under a slow push-in). `start` is in the shot's own game seconds. Flags:
   "bars"  a letterbox (a flashback);
   "dim"   the picture at half brightness, for a card of words to stand on (the title, the end card);
+  "lift"  the mid-tones raised (a world drawn as letters on black cells is dark however bright its letters are);
   "slow"  real slow motion: the frames of <shot>-slow (recorded with SLOW=1 at half the game step), so every video
           frame is a new frame; the normal take is used (at normal speed) where no slow take exists.
 A card is a PNG in `cards` (trailer-cards.js), laid over its shot. The sound is the music with the game's own sound
@@ -76,6 +77,7 @@ def cut(spec: dict, name: str) -> None:
             else: fit = f'crop=iw:iw*{H}/{W}:0:(ih-iw*{H}/{W})/2,scale={W}:{H}:flags=lanczos,'
         bars = ',drawbox=x=0:y=0:w=iw:h=ih*0.1:color=black:t=fill,drawbox=x=0:y=ih*0.9:w=iw:h=ih*0.1:color=black:t=fill' if 'bars' in fl else ''
         if 'dim' in fl: bars += ',lutrgb=r=val*0.45:g=val*0.45:b=val*0.52'
+        if 'lift' in fl: bars += ',eq=gamma=1.5:saturation=1.12'
         chains.append(f'{head},{fit}fps={FPS},format=yuv420p,setsar=1{bars}[v{i}]')
     # Dissolves between shots (xfade offsets are on the joined timeline).
     cur, t, starts = 'v0', segs[0][1], [0.0]

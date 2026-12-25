@@ -91,6 +91,7 @@ const verticalize = (s) => {
   cam.position.set(x + (cam.position.x - x) * k, y + (cam.position.y - y) * k + (v.lift ?? 0), z + (cam.position.z - z) * k);
   cam.lookAt(x, y + (v.lift ?? 0) * 0.3, z);
 };
+const FOV0 = cam.fov;
 const ease = (t) => t * t * (3 - 2 * t);
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const gy = (x, z) => G.world.heightAt(x, z, 200);
@@ -114,7 +115,9 @@ async function shoot(s) {
   try {
     pins = []; hide = [];
     EXPO = (window.__expo ?? 1) * (s.expo ?? 1);
-    CELL = s.cell ?? 0;
+    // (A draft is half the size with no supersampling: its glyph cells are a quarter of the take's device pixels.)
+    CELL = (s.cell ?? 0) * (DRAFT ? 0.25 : 1);
+    if (!VERT) { cam.fov = s.fov ?? FOV0; cam.updateProjectionMatrix(); }
     await s.setup?.();
     mute = [];
     G.scene.traverse((o) => { if (isBubble(o)) mute.push(o); });
@@ -517,40 +520,61 @@ const SHOTS = [
     events: [[0.5, () => G.spellBuffer.push(C.barSlot)], [1.0, () => log.push({ g25cast: C.casting?.spellId ?? null })]],
   },
   {
-    // Round 11, "The typo wave" (DhGcxAGzOlX): the third wave pours down the church street at Orlan, and he burns it.
-    name: 'g22-typo-wave', dur: 14, expo: 3.0, cell: 12,
+    // Round 11, "The typo wave" (DhGcxAGzOlX): the third wave pours down the church street at Sir Aldric, his blade
+    // sets alight the ones it hits, and the fire passes from typo to typo. (Orlan's fire spells were tried first: one
+    // cast filled the frame with a single yellow haze for the rest of the take, the horde gone behind it.)
+    name: 'g22-typo-wave', dur: 14, expo: 3.0, cell: 12, fov: 36, vert: { fov: 50 },
     setup: async () => {
-      await hero_(2);
+      await hero_(0);
       await tp(-1000, 3030, undefined, -1000, 3047);
       face(-1000, 3047);
       const typos = () => C.enemies.filter((e) => e.def.kind.startsWith('typo') && e.alive && e.summoned);
+      window.__typos = typos;
       G.typoWave.knock();
       // The first two waves are cut down as they come; the take begins with the third filling the street.
       await waitFor(() => { const w = G.typoWave.wave; if (w.wave < 2) for (const e of typos()) e.takeDamage(1e6, { x: 0, z: 0 }, 0); return w.wave >= 2 && w.phase === 'wave'; }, 90000, 100);
       await waitFor(() => typos().length >= 22, 40000, 100);
-      await vsleep(2500);
+      await vsleep(300);
       log.push({ wave: G.typoWave.wave.wave, alive: typos().length });
     },
-    cam: (k) => { const e = ease(k); cam.position.set(-1000.6, 7.5 - e * 1.5, 3021 + e * 2); cam.lookAt(-1000, 0.8, 3038 - e * 2); },
+    // (He cannot fall under it: the take is the horde and the fire, not his health bar.)
+    cam: (k) => { const e = ease(k); C.iframes = 5; cam.position.set(-1000.8, 6.2 - e * 1.2, 3022 + e * 1.5); cam.lookAt(-1000, 1.0, 3037 - e * 1.5); },
     events: [
-      [1.5, () => C.caster.cast('wizard', 6, new THREE_V(-1000, gy(-1000, 3037), 3037))],
-      [5.0, () => C.caster.cast('wizard', 7, new THREE_V(-1000, gy(-1000, 3036), 3036))],
-      [8.5, () => C.caster.cast('wizard', 12, new THREE_V(-1000, gy(-1000, 3037), 3037))],
-      [13.5, () => log.push({ left: C.enemies.filter((e) => e.def.kind.startsWith('typo') && e.alive && e.summoned).length })],
+      ...[3.2, 4.1, 5.0, 5.9, 6.8, 7.7, 8.6, 9.5, 10.4, 11.3, 12.2, 13.1].map((t) => [t, async () => {
+        const h = hero(), near = window.__typos().sort((p, q) => dist2(p.pos, h) - dist2(q.pos, h))[0];
+        if (near) face(near.pos.x, near.pos.z);
+        mouseDown(0); await frames(2); mouseUp(0);
+      }]),
+      [13.5, () => log.push({ left: window.__typos().length, alight: window.__typos().filter((e) => e.status?.aura === 'blood' || e.aura === 'blood').length })],
     ],
   },
   {
     // Round 11, "Typos infect" (Dg-6zsGzvl-): full-colour pilgrims run into the yard by the dark pond, the typos pull
     // them down, red letters spill, and they are overwritten into text and get up as typos.
-    name: 'g23-infect', dur: 21, expo: 3.0, cell: 12,
+    name: 'g23-infect', dur: 21, expo: 3.0, cell: 12, fov: 40, vert: { fov: 52 },
     setup: async () => {
       await hero_(0);
       await tp(-1002, 3028, undefined, -1014, 3040);
       await vsleep(1500);
       log.push({ infect: G.typoInfect.start() });
     },
-    // (Over the pond, as the reel: the black water in the foreground, the yard's south bank five metres off.)
-    cam: (k, t) => { const e = ease(Math.min(1, t / 10)); cam.position.set(-1012 - e * 1.2, 3.2 - e * 1.2, 3034.5 + e * 2.7); cam.lookAt(-1013.8, 0.7, 3042.2); },
+    // (Over the pond, as the reel: the black water in the foreground, the yard's south bank six metres off. A long
+    // lens, or the people are specks: it follows the two in from the left, then closes on where they fall. Upright
+    // there is room for one: the one tackled.)
+    cam: (k, t) => {
+      const e = ease(Math.min(1, t / 14)), v = (G.typoInfect.state?.()?.victims ?? []).filter((q) => q.x !== null);
+      const to = v.length ? [v.reduce((a, q) => a + q.x, 0) / v.length, v.reduce((a, q) => a + q.z, 0) / v.length] : [-1013.75, 3042];
+      const L = (window.__g23 ??= { x: to[0], z: to[1], t });
+      const f = 1 - Math.exp(-Math.max(0, t - L.t) * 4); L.x += (to[0] - L.x) * f; L.z += (to[1] - L.z) * f; L.t = t;
+      cam.position.set(-1013.2 - e * 0.4, 2.4 - e * 0.5, 3034.6 + e * 0.8); cam.lookAt(L.x, 0.9, L.z);
+    },
+    vcam: (k, t) => {
+      const e = ease(Math.min(1, t / 14)), a = G.typoInfect.state?.()?.victims?.[0];
+      const to = a && a.x !== null ? [a.x, a.z] : [-1016.5, 3042.5];
+      const L = (window.__g23 ??= { x: to[0], z: to[1], t });
+      const f = 1 - Math.exp(-Math.max(0, t - L.t) * 4); L.x += (to[0] - L.x) * f; L.z += (to[1] - L.z) * f; L.t = t;
+      cam.position.set(-1015.6 - e * 0.3, 2.4 - e * 0.4, 3036.2 + e * 0.6); cam.lookAt(L.x, 0.9, L.z);
+    },
     events: [[8, () => log.push({ infectAt8: G.typoInfect.state?.()?.victims?.map((v) => [v.phase, +v.k.toFixed(2)]) })], [20, () => log.push({ infectEnd: G.typoInfect.state?.()?.phase })]],
   },
   {
@@ -792,7 +816,9 @@ const SHOTS = [
       const yaw = Math.atan2(fz, fx);
       // Wren on the hero's right, Orlan on the left (from the camera), a step back: a squad shot.
       // (Four of them: until 2026-12-25 the third friend was set down inside the second, and "up to four friends" showed three.)
-      (G.mp.bots ?? []).forEach((b, i) => { const off = [-1.55, 1.55, 3.1][i] ?? 4.6; b.w.hold(P.x - fz * off - fx * 0.6 * Math.abs(off) / 1.55, P.z + fx * off - fz * 0.6 * Math.abs(off) / 1.55, yaw); });
+      // (Upright, a row of four does not fit the frame: two beside him and one behind his shoulder.)
+      const spots = VERT ? [[-1.0, 0.35], [1.0, 0.35], [0.5, 1.5]] : [[-1.55, 0.6], [1.55, 0.6], [3.1, 1.2]];
+      (G.mp.bots ?? []).forEach((b, i) => { const [off, back] = spots[i] ?? [4.6, 1.8]; b.w.hold(P.x - fz * off - fx * back, P.z + fx * off - fz * back, yaw); });
       let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
       if (PL) {
         const k1 = new PL(0xdde6ff, 70, 14, 1.3); k1.position.set(P.x + fx * 4 - fz * 3, hero().y + 3.5, P.z + fz * 4 + fx * 3); G.scene.add(k1);
@@ -818,7 +844,8 @@ const SHOTS = [
       // (A wider lens takes in the fourth friend: further back, a boulder stood in front of the camera.)
       if (!VERT) { cam.fov = 62; cam.updateProjectionMatrix(); }
       cam.position.set(d.x + d.fx * dist - d.fz * 0.35, h.y + 1.5 - e * 0.1, d.z + d.fz * dist + d.fx * 0.35);
-      cam.lookAt(d.x - d.fx * 0.3 - d.fz * 0.6, h.y + 1.05, d.z - d.fz * 0.3 + d.fx * 0.6);
+      const side = VERT ? 0 : 0.6;
+      cam.lookAt(d.x - d.fx * 0.3 - d.fz * side, h.y + 1.05, d.z - d.fz * 0.3 + d.fx * side);
     },
     vert: { fov: 62 },
     events: [
