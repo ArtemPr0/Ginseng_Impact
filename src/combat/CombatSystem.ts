@@ -11,7 +11,7 @@ import { CombatSfx, hitMaterial } from '../audio/CombatSfx';
 import type { CharacterDef } from '../characters/roster';
 import type { Game } from '../core/Game';
 import { frogSpots, frogStep } from './PitFrogs';
-import { ENEMY_DEFS, ENEMY_SPAWNS, ORBIT_SHOT, type BossAttackKind, type EnemyDef, type EnemyKind, type ThrowLook } from '../data/enemies';
+import { ENEMY_DEFS, ENEMY_SPAWNS, modelOf, ORBIT_SHOT, type BossAttackKind, type EnemyDef, type EnemyKind, type ThrowLook } from '../data/enemies';
 import type { ClipName } from '../data/models';
 import { voiceUrl } from '../data/voices';
 import type { Events, HeroId } from '../game/Events';
@@ -35,7 +35,7 @@ import { BossRoster, MAX_BOSS_BARS } from './BossRoster';
 import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type Mark } from './Enemy';
 import { AttackTokens } from './EnemyBrain';
 import {
-  BODY_REACH, BREATH_HALF, coneReach, CONTACT_REACH, GLARE_RADIUS, GRAB_HALF, HANDOFF, landing, landingWarn, MELEE_HALF, meleeReach, PUNCH_HALF, ROAR_REACH,
+  BODY_REACH, BREATH_HALF, CLUTCH, coneReach, CONTACT_REACH, GLARE_RADIUS, GRAB_HALF, HANDOFF, landing, landingWarn, lifts, MELEE_HALF, meleeReach, PUNCH_HALF, ROAR_REACH,
   ERUPT_RADIUS, GROVE_RADIUS, INK_HALF, LASH_HALF, ROOTS_RADIUS, SHOT_RADIUS, slamRadius, TENTACLE_RADIUS, WHIRL_REACH, SNOW_PATCHES, SNOW_RADIUS, SWEEP_HALF, WARN_COLOR, warnCount, WEBDROP_RADIUS, warnSpec,
   type WarnShape, type WarnSpec,
 } from './Warnings';
@@ -74,6 +74,7 @@ import { SpellCast, type CasterStamp } from './SpellCast';
 import { turnBack } from './Deflect';
 import type { BlowKind } from '../world/Breakables';
 import { CONTROLLER, fallDown, rolling, startLeap, startLunge } from '../player/CharacterController';
+import { isTypo } from './Typos';
 
 interface Projectile {
   pos: Vector3; vel: Vector3; life: number; owner: 'player' | 'enemy';
@@ -302,6 +303,17 @@ export interface CombatDeps {
 
 /** Orlan's smoke: a cloud that lingers where he blew it, the puffs that make it, and his attack when he blew it. */
 interface SmokeCloud { pos: Vector3; r: number; left: number; life: number; tick: number; atk: number; puffs: Array<{ s: Sprite; to: Vector3; from: Vector3; spin: number; size: number; delay: number }> }
+
+/**
+ * `?typos` in the address: the typos are spawned although their files are not made yet, as the glowing marker that
+ * stands in for a missing model (a headless check of the wave before the Meshy bodies exist; like `?ascii`).
+ */
+const TYPOS_UNMADE = typeof location !== 'undefined' && /[?&]typos\b/.test(location.search);
+
+/** True when a mob of this kind can be spawned: its body's file is there, or it has a body that is not a model. An enemy without its model would be an invisible attacker, so it is never spawned. */
+export function hasBody(def: EnemyDef, present: ReadonlySet<string> = PRESENT_MODELS, unmade = TYPOS_UNMADE): boolean {
+  return present.has(modelOf(def)) || !!def.body || (unmade && isTypo(def.kind));
+}
 
 /** The Frog God's reflections: his body, a breath of his strength, gone at a touch. */
 const MIRROR_DEF: EnemyDef = {
@@ -744,7 +756,7 @@ export class CombatSystem {
     this.loot = new LootField(d.scene, (x, z, y) => d.world.heightAt(x, z, y), dressLoot);
     for (const s of ENEMY_SPAWNS) {
       // An enemy without its model would be an invisible attacker: it waits until the file exists.
-      if (!PRESENT_MODELS.has(s.kind) && !ENEMY_DEFS[s.kind].body) continue;
+      if (!hasBody(ENEMY_DEFS[s.kind])) continue;
       const at = s.exact ? { x: s.x, z: s.z } : this.freeSpot(s.x, s.z);
       this.spawnEnemy(ENEMY_DEFS[s.kind], at.x, at.z, false, { yaw: s.yaw, patrol: s.patrol, sitY: s.sitY });
     }
@@ -2508,7 +2520,7 @@ export class CombatSystem {
         this.summoned.set(e.id, list);
         const kind = summonKind(e.def.kind);
         // (Full house: the caster fights on instead of standing there.)
-        if (list.length >= SUMMON_CAP || !PRESENT_MODELS.has(kind)) { for (const sp of [-0.14, 0, 0.14]) this.enemyBolt(e, sp, 18, 0.8); this.d.audio.cast(); break; }
+        if (list.length >= SUMMON_CAP || !hasBody(ENEMY_DEFS[kind])) { for (const sp of [-0.14, 0, 0.14]) this.enemyBolt(e, sp, 18, 0.8); this.d.audio.cast(); break; }
         this.fx.flash(_v.copy(at).add(_w.set(0, 3, 0)), color, 5);
         for (let i = 0; i < Math.min(2, SUMMON_CAP - list.length); i++) {
           const a = Math.random() * Math.PI * 2;
@@ -2861,6 +2873,15 @@ export class CombatSystem {
         // The hero is lifted and thrown (the hold below); a companion in its hands only takes the squeeze.
         const range = coneReach(e.def, 'grab', e.currentAttack?.range ?? 3.4);
         const inside = (x: number, z: number): boolean => inCone(e.pos, e.yaw, { x, z }, range, GRAB_HALF);
+        if (!lifts(e.def)) {
+          // A body the hero's own size (a typo) cannot lift them: it has lunged (Warnings.lungePush) and clutches at
+          // whoever it reached; its hands hold the hero back a moment.
+          this.fx.arc(_v.set(e.pos.x, e.pos.y + e.def.height * sc * 0.6, e.pos.z), e.yaw, 0, range, color, GRAB_HALF);
+          // (Not one who rolled through it: read before the blow, which gives its own moment of cover.)
+          const held = inside(c.pos.x, c.pos.z) && this.iframes <= 0;
+          if (this.strike(e, CLUTCH.mult, inside) > 0 && held) this.mire(CLUTCH.hold);
+          break;
+        }
         if (canGrab({ grabbed: !!this.grab, downed: !!this.downed, sheltered: this.sheltered > 0 }) && inside(c.pos.x, c.pos.z) && this.seen(e, c.pos)) {
           this.grab = { e, t: 0 };
           this.damagePlayer(e.def.atk * 0.4, e.def.element, e.def.kind);

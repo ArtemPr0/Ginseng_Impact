@@ -1,0 +1,193 @@
+import { Color } from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { ENEMY_DEFS, type EnemyDef } from '../data/enemies';
+import { PALETTE } from '../render/palette';
+import { Enemy } from './Enemy';
+import { BURN_LOOK, BURN_SLOW, runnerOf, STREET, viaStreet } from './Typos';
+
+/** Anything not given: a callable, endlessly nested no-op (a body's rig). */
+const deep: any = new Proxy(function () {}, { get: (_t, k) => (k === Symbol.toPrimitive ? () => 0 : deep), apply: () => deep });
+const world = { heightAt: () => 0 } as never;
+/** (A proxy body loads no model: the rules alone.) */
+const bare = (def: EnemyDef): EnemyDef => ({ ...def, body: 'proxy' });
+const BLOOD = { element: 'blood' as const, gauge: 6 };
+
+/** A typo with a stand-in rig: one material as ModelRig and useModel leave it (its own glow as the base). */
+function rigged(def: EnemyDef = ENEMY_DEFS.typo) {
+  const e = new Enemy(bare(def), { x: 0, z: 0 }, world);
+  const mat = { color: new Color(0xd8d0c0), emissive: new Color(0xffffff), emissiveIntensity: 0.55, userData: { baseEmissive: 0xffffff, baseIntensity: 0.55 } as Record<string, unknown> };
+  const update = vi.fn();
+  const model = new Proxy({ materials: [mat], hasClips: true, update, height: 1.75 }, { get: (t, k) => (k in t ? (t as any)[k] : deep) });
+  e.model = model as never;
+  return { e, mat, update };
+}
+
+describe('a burning typo staggers on', () => {
+  it('at a little over half its pace while the blood aura is on it', () => {
+    const e = new Enemy(bare(ENEMY_DEFS.typo), { x: 0, z: 0 }, world);
+    expect(e.pace).toBe(1);
+    e.aura = { ...BLOOD };
+    expect(e.pace).toBeCloseTo(BURN_SLOW, 6);
+    e.aura = { element: 'lunar', gauge: 6 };
+    expect(e.pace).toBe(1);
+  });
+
+  it('nothing that is not flammable is slowed by the aura', () => {
+    const e = new Enemy(bare(ENEMY_DEFS.dokkaebi), { x: 0, z: 0 }, world);
+    e.aura = { ...BLOOD };
+    expect(e.pace).toBe(1);
+  });
+});
+
+describe('how a burning typo looks (every screen: the aura comes with the host\'s snapshots)', () => {
+  it('glows orange and flickers, its colours going to char; out, it is itself again', () => {
+    const { e, mat } = rigged();
+    const own = mat.color.getHex();
+    e.animate(1 / 60);
+    expect(mat.emissive.getHex()).toBe(0xffffff);
+    expect(mat.emissiveIntensity).toBe(0.55);
+    e.aura = { ...BLOOD };
+    const seen = new Set<number>();
+    for (let i = 0; i < 90; i++) {
+      e.animate(1 / 60);
+      expect(mat.emissive.getHex()).toBe(BURN_LOOK.color);
+      expect(mat.emissiveIntensity).toBeGreaterThan(BURN_LOOK.intensity * 0.6);
+      expect(mat.emissiveIntensity).toBeLessThan(BURN_LOOK.intensity * 1.25);
+      seen.add(Math.round(mat.emissiveIntensity * 100));
+    }
+    expect(seen.size).toBeGreaterThan(10);
+    // A second and a half alight: well on its way to char, never all the way.
+    const lum = (c: Color) => c.r + c.g + c.b;
+    expect(lum(mat.color)).toBeLessThan(lum(new Color(own)) * 0.75);
+    expect(mat.color.getHex()).not.toBe(BURN_LOOK.char);
+    e.aura = null;
+    e.animate(1 / 60);
+    expect(mat.emissive.getHex()).toBe(0xffffff);
+    expect(mat.emissiveIntensity).toBe(0.55);
+    expect(mat.color.getHex()).toBe(own);
+  });
+
+  it('a tinted shirt chars from its own colour and comes back to it', () => {
+    const { e, mat } = rigged(ENEMY_DEFS['typo-teal']);
+    mat.color.setHex(ENEMY_DEFS['typo-teal'].tint!);
+    e.aura = { ...BLOOD };
+    for (let i = 0; i < 60; i++) e.animate(1 / 60);
+    expect(mat.color.getHex()).not.toBe(ENEMY_DEFS['typo-teal'].tint);
+    e.aura = null;
+    e.animate(1 / 60);
+    expect(mat.color.getHex()).toBe(ENEMY_DEFS['typo-teal'].tint);
+  });
+
+  it('a hit still blinks white through the fire', () => {
+    const { e, mat } = rigged();
+    e.aura = { ...BLOOD };
+    e.animate(1 / 60);
+    e.takeDamage(1, { x: 1, z: 0 }, 0);
+    e.animate(1 / 60);
+    expect(mat.emissive.getHex()).toBe(new Color(PALETTE.moon).getHex());
+    for (let i = 0; i < 12; i++) e.animate(1 / 60);
+    expect(mat.emissive.getHex()).toBe(BURN_LOOK.color);
+  });
+
+  it('it falls burnt: the body stays charred and glowing though the aura has run out', () => {
+    const { e, mat } = rigged();
+    const own = mat.color.getHex();
+    e.aura = { ...BLOOD };
+    for (let i = 0; i < 60; i++) e.animate(1 / 60);
+    e.takeDamage(1e6, { x: 1, z: 0 }, 0);
+    e.aura = null;
+    // (Past the killing blow's white blink.)
+    for (let i = 0; i < 12; i++) e.animate(1 / 60);
+    expect(e.alive).toBe(false);
+    expect(mat.emissive.getHex()).toBe(BURN_LOOK.color);
+    expect(mat.color.getHex()).not.toBe(own);
+  });
+
+  it('nothing that is not flammable changes under the blood aura', () => {
+    const { e, mat } = rigged(ENEMY_DEFS.dokkaebi);
+    const own = mat.color.getHex();
+    e.aura = { ...BLOOD };
+    for (let i = 0; i < 30; i++) e.animate(1 / 60);
+    expect(mat.emissive.getHex()).toBe(0xffffff);
+    expect(mat.color.getHex()).toBe(own);
+  });
+});
+
+describe('a typo in the church street goes along it and out by the gate', () => {
+  const W = STREET.x - STREET.half;
+  /** A runner (to get there within the test) hunting someone at `to` from `from`: where it went. */
+  const chase = (from: { x: number; z: number }, to: { x: number; z: number }, routed: boolean, seconds = 14) => {
+    const e = new Enemy(bare(runnerOf(ENEMY_DEFS.typo)), { x: from.x, z: from.z }, world);
+    e.brain.p.aggroRange = 120;
+    if (routed) e.route = viaStreet;
+    const path = [{ x: e.pos.x, z: e.pos.z }];
+    const mark = [{ x: to.x, y: 0, z: to.z }];
+    for (let t = 0; t < seconds; t += 1 / 30) { e.update(1 / 30, mark); path.push({ x: e.pos.x, z: e.pos.z }); }
+    return { e, path };
+  };
+  const through = (path: Array<{ x: number; z: number }>): boolean => {
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i];
+      if ((a.x - W) * (b.x - W) < 0 && a.z > STREET.z0 && a.z < STREET.z1) return true;
+    }
+    return false;
+  };
+
+  it('with no way given it walks straight at the railing', () => {
+    expect(through(chase({ x: -1000, z: 3035 }, { x: -1020, z: 3035 }, false).path)).toBe(true);
+  });
+
+  it('with the street\'s way it rounds the last panel and reaches them', () => {
+    const { e, path } = chase({ x: -1000, z: 3035 }, { x: -1020, z: 3035 }, true);
+    expect(through(path)).toBe(false);
+    expect(Math.max(...path.map((p) => p.z))).toBeGreaterThan(STREET.z1);
+    expect(Math.hypot(e.pos.x + 1020, e.pos.z - 3035)).toBeLessThan(3);
+  });
+
+  it('it faces the way it walks, not the one it is after through the bars', () => {
+    const e = new Enemy(bare(runnerOf(ENEMY_DEFS.typo)), { x: -1000, z: 3035 }, world);
+    e.brain.p.aggroRange = 120;
+    e.route = viaStreet;
+    for (let i = 0; i < 30; i++) e.update(1 / 30, [{ x: -1020, y: 0, z: 3035 }]);
+    // (South-west to the gate, sin > 0: not due west at the railing.)
+    expect(Math.sin(e.yaw)).toBeGreaterThan(0.6);
+  });
+
+  it('a clear way is walked as ever', () => {
+    const { e, path } = chase({ x: -1030, z: 3010 }, { x: -1040, z: 3030 }, true, 8);
+    expect(through(path)).toBe(false);
+    expect(Math.hypot(e.pos.x + 1040, e.pos.z - 3030)).toBeLessThan(3);
+  });
+});
+
+describe('a horde body off its turn owes its clip the time', () => {
+  it('held frames move no bones; the next turn pays them, so the clip keeps its time', () => {
+    const { e, update } = rigged();
+    e.animate(1 / 60);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0][0]).toBeCloseTo(1 / 60, 6);
+    e.animate(1 / 60, false, true);
+    e.animate(1 / 60, false, true);
+    expect(update).toHaveBeenCalledTimes(1);
+    e.animate(1 / 60);
+    expect(update).toHaveBeenCalledTimes(2);
+    expect(update.mock.calls[1][0]).toBeCloseTo(3 / 60, 6);
+    e.animate(1 / 60);
+    expect(update.mock.calls[2][0]).toBeCloseTo(1 / 60, 6);
+  });
+
+  it('what it owes is at its pace (a burning one is slow in its clip too)', () => {
+    const { e, update } = rigged();
+    e.aura = { ...BLOOD };
+    e.animate(1 / 60, false, true);
+    e.animate(1 / 60);
+    expect(update.mock.calls[0][0]).toBeCloseTo((2 / 60) * BURN_SLOW, 6);
+  });
+
+  it('the dead are never held (the fall plays out whole)', () => {
+    const { e, update } = rigged();
+    e.takeDamage(1e6, { x: 1, z: 0 }, 0);
+    e.animate(1 / 60, false, true);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+});
