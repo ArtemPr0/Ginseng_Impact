@@ -301,16 +301,29 @@ const SHOTS = [
     setup: async () => {
       await hero_(0);
       const p0 = hero();
-      const b = G.area.breakables.entries.filter((x) => x.state === 'intact' && !x.target.tree && x.target.size >= 4 && x.target.size <= 11)
-        .sort((a, c) => Math.hypot(a.x - p0.x, a.z - p0.z) - Math.hypot(c.x - p0.x, c.z - p0.z))[0];
-      const d = Math.hypot(b.x - p0.x, b.z - p0.z) || 1, ux = (p0.x - b.x) / d, uz = (p0.z - b.z) / d;
-      const from = { x: b.x + ux * 13, z: b.z + uz * 13 };
-      await tp(from.x, from.z, undefined, b.x, b.z);
-      window.__gat = { b, from, ux, uz, y: gy(from.x, from.z) };
+      const every = G.area.breakables.entries.filter((x) => x.state === 'intact');
+      const all = every.filter((x) => !x.target.tree && x.target.size >= 4 && x.target.size <= 11);
+      const near = all.slice().sort((a, c) => Math.hypot(a.x - p0.x, a.z - p0.z) - Math.hypot(c.x - p0.x, c.z - p0.z)).slice(0, 6);
+      // He stands 13 m before a house on open ground, with nothing (a house, a tree) between them or round the camera
+      // behind him: the first cut of this shot looked at its house from behind another one and a row of pines.
+      let best = null;
+      for (const b of near) for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2, ux = Math.cos(a), uz = Math.sin(a), from = { x: b.x - ux * 13, z: b.z - uz * 13 };
+        if (all.some((o) => Math.hypot(o.x - from.x, o.z - from.z) < o.target.size * 0.5 + 6.5)) continue;
+        const inWay = every.filter((o) => { if (o === b) return false; const dx = o.x - from.x, dz = o.z - from.z, along = dx * ux + dz * uz; return along > -10 && along < 12 && Math.abs(dx * uz - dz * ux) < 6.5; }).length;
+        const score = -inWay * 3 - Math.abs(gy(from.x, from.z) - gy(b.x, b.z)) * 0.3;
+        if (!best || score > best.score) best = { b, from, ux, uz, inWay, score };
+      }
+      window.__gat = { ...best, y: gy(best.from.x, best.from.z) };
+      await tp(best.from.x, best.from.z, undefined, best.b.x, best.b.z);
+      face(best.b.x, best.b.z);
       G.renderer.gl.toneMappingExposure = 1.5;
       await vsleep(900);
+      log.push({ gather: { inWay: best.inWay, at: [best.from.x, best.from.z].map((v) => +v.toFixed(1)), house: [best.b.x, best.b.z].map((v) => +v.toFixed(1)) } });
     },
-    cam: (k) => { const g = window.__gat, e = ease(k); cam.position.set(g.from.x + g.ux * (7 + e * 2) - g.uz * 7, g.y + 5 + e, g.from.z + g.uz * (7 + e * 2) + g.ux * 7); cam.lookAt(g.b.x, g.y + 8 - e * 3, g.b.z); },
+    // Behind his right shoulder: he and the house in frame, the ground rising over it and coming down.
+    // (It holds its place and only tilts: drawn back and up, a roof behind him came into the right of the frame.)
+    cam: (k) => { const g = window.__gat, e = ease(k); cam.position.set(g.from.x - g.ux * 6.5 - g.uz * 2.8, g.y + 3.2, g.from.z - g.uz * 6.5 + g.ux * 2.8); cam.lookAt(g.b.x, g.y + 9.5 - e * 4.5, g.b.z); },
     events: [[0.4, () => { const g = window.__gat; C.caster.cast('knight', 16, new THREE_V(g.b.x, gy(g.b.x, g.b.z), g.b.z)); }]],
   },
   {
@@ -408,6 +421,50 @@ const SHOTS = [
       cam.lookAt(c.from.x + c.ux * (12 + e * 22), c.y + 3.2 - e * 4, c.from.z + c.uz * (12 + e * 22));
     },
     events: [[0.5, () => G.spellBuffer.push(C.barSlot)], [1.0, () => log.push({ convergence: C.casting?.spellId ?? null })]],
+  },
+  {
+    // Round 11, the Glyph Gorge as it is made: the church street drawn plainly, then the frame is rewritten into text
+    // and Orlan walks on down it, his fire drawn in letters too. (In the game the place is always text: the plain
+    // beginning is held for this shot only, to show what is under the letters.)
+    name: 'g24-glyphs', dur: 10,
+    setup: async () => {
+      await hero_(2);
+      await tp(-1000, 3024, undefined, -1000, 3047);
+      face(-1000, 3047);
+      const R = G.renderer, set0 = R.setLook.bind(R);
+      window.__plain = true;
+      // (Plain, the gorge is graded for text and reads dark: lifted for these two seconds.)
+      R.setLook = (l) => set0(window.__plain ? { ...l, ascii: 0, exposure: l.exposure * 1.7 } : l);
+      await vsleep(2500);
+    },
+    cam: (k) => { const h = hero(), e = ease(k); cam.position.set(h.x - 1.7 - e * 0.5, h.y + 2.4 + e * 0.4, h.z - 4.8 - e * 0.6); cam.lookAt(h.x + 0.3, h.y + 1.5, h.z + 8); },
+    events: [
+      [1.8, () => { window.__plain = false; }],
+      // (He stops short of his own fire: walking on, the second blast filled the whole frame.)
+      [3.4, () => keyDown('KeyW')], [5.0, () => keyUp('KeyW')],
+      [5.3, () => { const h = hero(); C.caster.cast('wizard', 0, new THREE_V(h.x + 0.5, gy(h.x, h.z + 13) + 1.2, h.z + 13)); }],
+      [7.5, () => { const h = hero(); C.caster.cast('wizard', 0, new THREE_V(h.x - 2.5, gy(h.x, h.z + 11) + 1.2, h.z + 11)); }],
+      [9.8, () => log.push({ g24: [hero().x, hero().z].map((v) => +v.toFixed(1)), ascii: +(G.renderer.look?.ascii ?? -1).toFixed(2) })],
+    ],
+  },
+  {
+    // Round 11: Convergence fired down the church street of the Glyph Gorge, the orbs, the blackout and the scarred
+    // trail all drawn in letters. (The realm is sealed: nothing breaks and nothing is dug here.)
+    name: 'g25-glyph-spell', dur: 9,
+    setup: async () => {
+      await hero_(2);
+      await tp(-1000, 3041, undefined, -1000, 2990);
+      face(-1000, 2990);
+      keyDown('ShiftLeft'); await press('Digit8', 60); keyUp('ShiftLeft');
+      await vsleep(1500);
+      log.push({ g25: { slot: C.barSlot } });
+    },
+    cam: (k, t) => {
+      const h = hero(), e = ease(Math.min(1, Math.max(0, (t - 2.6) / 3.5)));
+      cam.position.set(h.x + 2.0 + e * 3, h.y + 2.8 + e * 6, h.z + 5.5 + e * 3);
+      cam.lookAt(h.x - 0.4, h.y + 2.6 - e * 2.5, h.z - 10 - e * 16);
+    },
+    events: [[0.5, () => G.spellBuffer.push(C.barSlot)], [1.0, () => log.push({ g25cast: C.casting?.spellId ?? null })]],
   },
   {
     // Round 11, "The typo wave" (DhGcxAGzOlX): the third wave pours down the church street at Orlan, and he burns it.

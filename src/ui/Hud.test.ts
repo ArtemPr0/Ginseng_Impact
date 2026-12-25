@@ -463,7 +463,7 @@ describe('Hud dialogue', () => {
   });
 });
 
-describe('Hud spell bar (1-7, 2026-11-16)', () => {
+describe('Hud spell bar (2026-11-16; ten keys since round 10)', () => {
   const cds = (n = 0) => [n, n, n, n, n, n, n];
   const ok = (r = true) => [r, r, r, r, r, r, r];
   it('draws seven slots with their number keys, code-drawn icons in the slot colour, and conic cooldowns', () => {

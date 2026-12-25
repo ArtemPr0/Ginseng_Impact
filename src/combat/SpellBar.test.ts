@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AIM_WALK, BAR, BAR_SIZE, barActs, barPage, barState, keyLabel, chargeMove, shootsOnTheMove, barKey, heroKey, LmbGesture, SpellBar, spellPress } from './SpellBar';
 import { SPELLS } from './Spells';
 
-describe('BAR (the user calls of 2026-11-16: keys 1-7 pick, right click casts)', () => {
+describe('BAR (the user calls of 2026-11-16: keys pick, right click casts; ten keys since round 10)', () => {
   it('every hero has seven slots in the order the user approved', () => {
     expect(BAR.knight.slice(0, 7).map((s) => s!.name)).toEqual(['Crimson Cleave', 'Moonsap Cyclone', 'Earthsplitter', 'Wrecking Charge', 'Chain Hook', 'Blood Moon', 'Stone Wall']);
     expect(BAR.archer.slice(0, 7).map((s) => s!.name)).toEqual(['Moon Volley', 'Trip Volley', 'Moonbomb Arrow', 'Frost Arrow', 'Storm Arrow', 'Gale Shot', 'Storm Tornado']);

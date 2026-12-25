@@ -58,7 +58,10 @@ ws.onmessage = (m) => {
   else if (d.method) onEvent(d.method, d.params);
 };
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-await send('Runtime.enable');
+// A page whose renderer has died (out of memory, say) keeps its place in the list and answers nothing: say so and stop,
+// rather than wait on it for ever.
+const alive = await Promise.race([send('Runtime.enable'), new Promise((ok) => setTimeout(() => ok(null), 15000))]);
+if (!alive) { console.log(JSON.stringify({ err: `the page does not answer (a dead renderer?): close it (:${port}/json/close/${page.id}) and open a new one` })); process.exit(3); }
 await send('Log.enable');
 await send('Runtime.addBinding', { name: '__cdpShot' });
 since = Date.now() - 5;
