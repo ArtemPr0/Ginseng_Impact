@@ -1,4 +1,4 @@
-# Build in Public: the ten posts (round 11 cuts)
+# Build in Public: the ten posts (cut in December 2026)
 
 Post each clip from your own account (Instagram, TikTok, YouTube Shorts, X or Facebook), then paste the post's link
 into the entry's Build in Public step. Rules read on 2026-12-25:
