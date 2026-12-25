@@ -318,6 +318,57 @@ describe('the typo wave with friends', () => {
     expect(s.paid).toEqual([]);
   });
 
+  it('a host who is not in the Gorge gets none of a wave a guest knocked for: no banner, no sound (review 5)', () => {
+    /** The host far off, a friend in the realm who knocks. */
+    const away = (life: number) => {
+      const s = setup({ coop: true, life });
+      s.players[0].x = OUT.x; s.players[0].z = OUT.z;
+      s.players.push({ ...IN, down: false });
+      s.ev.worldEvent('challenge');
+      expect(s.ev.wave.active).toBe(true);
+      return s;
+    };
+    // Won by the friend: the warning, three waves and the win, all told to the session, none of it on this screen.
+    const won = away(0.5);
+    won.step(400);
+    expect(won.sent.filter(([st]) => st === 'wave').length).toBeGreaterThanOrEqual(3);
+    expect(won.sent.at(-1)![0]).toBe('won');
+    expect(won.said).toEqual([]);
+    expect(won.sounds).toEqual([]);
+    expect(won.paid).toEqual([]);
+    // Lost by the friend (down, alone in there): the same.
+    const lost = away(1e9);
+    lost.step(WARNING + 4);
+    lost.players[1].down = true;
+    lost.step(0.2);
+    expect(lost.ev.wave.active).toBe(false);
+    expect(lost.sent.at(-1)![0]).toBe('failed');
+    expect(lost.said).toEqual([]);
+    expect(lost.sounds).toEqual([]);
+  });
+
+  it('a host in the Gorge hears and reads a wave a guest knocked for; alone, walking out of it still says it is lost', () => {
+    const s = setup({ coop: true, life: 1e9 });
+    s.players.push({ ...IN, down: false });
+    s.ev.worldEvent('challenge');
+    expect(s.sounds).toEqual(['knock']);
+    expect(s.said.length).toBe(1);
+    s.step(WARNING + 1);
+    expect(s.sounds).toEqual(['knock', 'wave']);
+    expect(s.said.at(-1)).toMatch(/wave 1 of 3/i);
+    s.players[0].down = true; s.players[1].down = true;
+    s.step(0.2);
+    expect(s.sounds.at(-1)).toBe('lost');
+    expect(s.said.at(-1)).toMatch(/go back under the church/i);
+    // (Alone the wave is this hero's own: the portal out of the realm ends it, and they are told so where they come out.)
+    const alone = setup();
+    alone.ev.knock(); alone.step(WARNING + 2);
+    alone.players[0].x = OUT.x; alone.players[0].z = OUT.z;
+    alone.step(0.2);
+    expect(alone.sounds.at(-1)).toBe('lost');
+    expect(alone.said.at(-1)).toMatch(/go back under the church/i);
+  });
+
   it('everyone in the realm down is a wipe: lost', () => {
     const s = setup({ coop: true });
     s.players.push({ ...IN, down: false });
