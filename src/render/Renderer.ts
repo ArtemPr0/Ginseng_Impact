@@ -383,6 +383,11 @@ export class Renderer {
     this.plain.setScale(PLAIN_SCALE[level]);
   }
 
+  /** Plain bodies cut out by their own outline (true) instead of by whole glyph cells (false, the default): AsciiPass.setOutline. */
+  setPlainOutline(on: boolean): void {
+    this.ascii.setOutline(on);
+  }
+
   render(scene: Scene, camera: Camera): void {
     this.renderPass.scene = scene;
     this.renderPass.camera = camera;

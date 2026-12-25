@@ -47,12 +47,22 @@ export function cellPlain(a: number, n: number): number {
   return a < n + 0.004 ? 0 : 1;
 }
 
+/**
+ * The outline option (setOutline): the mask a pixel goes by when only the body's own pixels may stay plain. `cell` is
+ * the mask at its cell's middle, `own` the mask at the pixel itself: off the body it is never plain; on it, it goes by
+ * its cell (the cell still turns as one), or by itself where the cell's middle is off the body (the rim). Mirrors the shader.
+ */
+export function outlineMask(cell: number, own: number): number {
+  return own > 0.004 ? (cell > 0.004 ? cell : own) : 0;
+}
+
 const SHADER = {
   uniforms: {
     tDiffuse: { value: null as Texture | null },
     tGlyphs: { value: null as Texture | null },
     tMask: { value: null as Texture | null },
     uMaskOn: { value: 0 },
+    uMaskEdge: { value: 0 },
     uRes: { value: new Vector2(1, 1) },
     uCell: { value: 8 },
     uCount: { value: ASCII_RAMP.length },
@@ -69,7 +79,7 @@ const SHADER = {
     uniform sampler2D tGlyphs;
     uniform sampler2D tMask;
     uniform vec2 uRes;
-    uniform float uCell, uCount, uMix, uGreen, uTear, uTime, uMaskOn;
+    uniform float uCell, uCount, uMix, uGreen, uTear, uTime, uMaskOn, uMaskEdge;
     varying vec2 vUv;
     float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
     float tear(float v) {
@@ -108,7 +118,14 @@ const SHADER = {
       // A plain body (PlainMask, Dg-6zsGzvl-): its cells stay as the scene drew them, each turning to its glyph at its
       // own moment. The mask is read once per cell, at its middle; no mask is all glyphs.
       float a = 0.0;
-      if (uMaskOn > 0.5) a = texture2D(tMask, c).r;
+      if (uMaskOn > 0.5) {
+        a = texture2D(tMask, c).r;
+        // (The outline option: only the body's own pixels, so its edge is its own and not its cells'.)
+        if (uMaskEdge > 0.5) {
+          float own = texture2D(tMask, uv).r;
+          a = own > 0.004 ? (a > 0.004 ? a : own) : 0.0;
+        }
+      }
       float n = h(cell.x + cell.y * 6.0231) * 0.99;
       gl_FragColor = vec4(mix(orig, ascii, uMix * (1.0 - step(n + 0.004, a))), 1.0);
     }`,
@@ -158,6 +175,15 @@ export class AsciiPass extends ShaderPass {
   setMask(mask: Texture | null): void {
     this.uniforms.tMask.value = mask;
     this.uniforms.uMaskOn.value = mask ? 1 : 0;
+  }
+
+  /**
+   * How a plain body is cut out of the text. Off (the default): whole glyph cells, so its edge is a staircase of
+   * cells with a little plain background in them. On: only the body's own pixels (one more read of the mask per
+   * pixel while a mask is on); cells still turn to glyphs one whole cell at a time.
+   */
+  setOutline(on: boolean): void {
+    this.uniforms.uMaskEdge.value = on ? 1 : 0;
   }
 
   setSize(width: number, height: number): void {

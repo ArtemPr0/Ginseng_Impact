@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Texture } from 'three';
-import { ASCII_RAMP, AsciiPass, cellNoise, cellPlain, glyphAtlas, matrixState, rampIndex, tearOffset } from './AsciiPass';
+import { ASCII_RAMP, AsciiPass, cellNoise, cellPlain, glyphAtlas, matrixState, outlineMask, rampIndex, tearOffset } from './AsciiPass';
 
 describe('the glyph ramp', () => {
   it('dark is a space, the brightest the densest glyph, and the ramp only gets denser', () => {
@@ -102,6 +102,26 @@ describe('plain cells (PlainMask; Dg-6zsGzvl-: people in full colour in the text
     expect(pass.enabled).toBe(false);
     pass.set(1, 0, 0, 0, 8);
     expect(pass.enabled).toBe(true);
+  });
+
+  it('the outline option: only the body\'s own pixels stay plain, the cell still turning as one', () => {
+    // Off the body: never plain, whatever the cell's middle says (no block of plain background round the body).
+    expect(outlineMask(1, 0)).toBe(0);
+    expect(outlineMask(0.6, 0.003)).toBe(0);
+    // On the body in a cell whose middle is on it too: the cell's own amount, so the whole cell turns together.
+    expect(outlineMask(0.4, 0.9)).toBe(0.4);
+    expect(outlineMask(0.4, 0.1)).toBe(0.4);
+    // On the body at its rim, the cell's middle off it: the pixel's own amount (the rim is not eaten by its cell).
+    expect(outlineMask(0, 0.8)).toBe(0.8);
+    const pass = new AsciiPass();
+    const f = pass.material.fragmentShader;
+    expect(pass.uniforms.uMaskEdge.value).toBe(0);
+    expect(f).toContain('a = own > 0.004 ? (a > 0.004 ? a : own) : 0.0;');
+    expect(f).toContain('texture2D(tMask, uv).r');
+    pass.setOutline(true);
+    expect(pass.uniforms.uMaskEdge.value).toBe(1);
+    pass.setOutline(false);
+    expect(pass.uniforms.uMaskEdge.value).toBe(0);
   });
 
   it('glyphAtlas: one strip for everything that draws glyphs (none without a page to draw it on)', () => {
