@@ -124,6 +124,45 @@ describe('Enemy.script pins a mob for a scene', () => {
     expect(e.thrown).not.toBeNull();
   });
 
+  it('a crouch or a lie (dy): the body it draws sinks to it, eased, and comes back up; its place in the world stays on the ground', () => {
+    const e = beast();
+    const frame = () => { e.update(1 / 60, NEAR); e.animate(1 / 60); };
+    e.script = { x: 6, z: -4, yaw: 0, clip: 'bite', dy: -0.45 };
+    frame();
+    // (On its way down, not there at a jump.)
+    expect(e.object.position.y).toBeLessThan(0);
+    expect(e.object.position.y).toBeGreaterThan(-0.2);
+    for (let i = 0; i < 120; i++) frame();
+    expect(e.object.position.y).toBeCloseTo(-0.45, 6);
+    expect(e.pos.y).toBe(0);
+    expect([e.object.position.x, e.object.position.z]).toEqual([6, -4]);
+    // On to a clip with none: up again, eased.
+    e.script = { x: 6, z: -4, yaw: 0, clip: 'grab' };
+    frame();
+    expect(e.object.position.y).toBeGreaterThan(-0.45);
+    expect(e.object.position.y).toBeLessThan(-0.2);
+    for (let i = 0; i < 120; i++) frame();
+    expect(e.object.position.y).toBe(0);
+    // Let go mid-crouch, it stands up out of it; carried off, it is not sunk in the hand that has it.
+    e.script = { x: 6, z: -4, yaw: 0, clip: 'bite', dy: -0.45 };
+    for (let i = 0; i < 120; i++) frame();
+    e.script = null;
+    for (let i = 0; i < 120; i++) e.animate(1 / 60);
+    expect(e.object.position.y).toBe(e.pos.y);
+    e.script = { x: 6, z: -4, yaw: 0, clip: 'bite', dy: -0.45 };
+    e.held = true;
+    for (let i = 0; i < 120; i++) e.animate(1 / 60);
+    expect(e.object.position.y).toBe(e.pos.y);
+  });
+
+  it('a crouch on high ground is measured from that ground', () => {
+    const e = beast();
+    e.script = { x: 120, z: 0, yaw: 0, clip: 'bite', dy: -0.45 };
+    for (let i = 0; i < 120; i++) { e.update(1 / 60, NEAR); e.animate(1 / 60); }
+    expect(e.pos.y).toBe(2.5);
+    expect(e.object.position.y).toBeCloseTo(2.05, 6);
+  });
+
   it('cleared: its own mind again, from where the scene left it', () => {
     const e = beast();
     e.script = { x: 6, z: 0, yaw: 0, clip: 'bite' };
