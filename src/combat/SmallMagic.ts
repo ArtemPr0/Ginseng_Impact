@@ -60,11 +60,12 @@ export const RIFT = { reach: 45, open: 0.35, life: 7, width: 2.4, height: 4.4, a
  */
 export const WORLDBREAK = { build: 1.66, length: 26, width: 12, wave: 60, step: 3, slabsAt: 0.9, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8 } as const;
 /**
- * Convergence: the blue orb joins the red at `blue` s, they are one at `merge`, the world goes black from `black` to
+ * Convergence: the blue orb joins the red at `blue` s, the world's colours turn violet at `dusk`, the two are one at
+ * `merge`, the world goes black from `black` to
  * `fire`; then the sphere (`radius` m) runs `reach` m along the ground at `speed` m/s, breaking and digging (`dig` m
  * round, `depth` deep) every `step` m. Its scars glow `glow` s and fade over `fade`.
  */
-export const CONVERGENCE = { blue: 0.25, merge: 1.25, black: 1.6, fire: 1.9, speed: 34, reach: 60, radius: 4, step: 2.5, dig: 4, depth: 1.6, glow: 6, fade: 1.5 } as const;
+export const CONVERGENCE = { blue: 0.25, dusk: 0.8, merge: 1.25, black: 1.6, fire: 1.9, speed: 34, reach: 60, radius: 4, step: 2.5, dig: 4, depth: 1.6, glow: 6, fade: 1.5 } as const;
 
 const IDS = new Set(['crimson-domain', 'gather', 'azure-pull', 'thunder-spear', 'zenith', 'explosion', 'hollow', 'rift', 'worldbreak', 'convergence']);
 
@@ -156,7 +157,7 @@ export function worldbreakScreen(t: number): ShatterLevels & { done: boolean } {
 // --- Convergence's pieces ---------------------------------------------------------------------------------------------
 
 /** The two orbs: their colours, how far to his sides they start and at what height, how high over him they meet, the turns they make round each other. */
-const ORBS = { red: 0xff3048, blue: 0x3a8cff, side: 0.75, chest: 1.45, over: 2.9, turns: 2.25, size: 0.3 } as const;
+const ORBS = { red: 0xff2030, blue: 0x2a7cff, side: 0.85, chest: 1.45, over: 2.9, turns: 2.25, size: 0.4 } as const;
 /**
  * The sphere: drawn `size` m round (its glow reaches the spell's radius), riding `lift` m over the ground, starting
  * `ahead` m before him; the ground under it may rise `climb` and fall `fall` metres for each metre it runs (a wall or
@@ -1317,8 +1318,9 @@ export class SmallMagic {
     const way = this.heading(aim);
     c.yaw = Math.atan2(way.z, way.x);
     const right = { x: -way.z, z: way.x };
-    const red = new GlowOrb('convergence-red', ORBS.red, { core: 0xffe0e0, rings: 2, shell: 0.55 });
-    const blue = new GlowOrb('convergence-blue', ORBS.blue, { core: 0xe0f0ff, rings: 2, shell: 0.55 });
+    // (Their cores are their own colour, not white: bloom turned a white-hearted red orb pink.)
+    const red = new GlowOrb('convergence-red', ORBS.red, { core: 0xff5a48, rings: 2, shell: 0.55 });
+    const blue = new GlowOrb('convergence-blue', ORBS.blue, { core: 0x58a8ff, rings: 2, shell: 0.55 });
     const core = new GlowOrb('convergence-core', s.color, { core: 0xffffff, rings: 3, shell: 0.6, halo: 0.25 });
     h.scene.add(red.group);
     const light = h.lights?.hold(s.color, 5, 14);
@@ -1326,7 +1328,6 @@ export class SmallMagic {
     if (cue) cue.tint = FIRE_TINT;
     const tidy = this.keep(() => { red.dispose(); blue.dispose(); core.dispose(); if (light) light.done = true; });
     const quiet = this.keep(() => { if (cue) cue.done = true; });
-    h.grade?.('violet', 2.6);
     h.audio.spell('charge');
 
     /** Where the two turn about and the core hangs: over him, rising as they close. */
@@ -1338,9 +1339,12 @@ export class SmallMagic {
       const a = Math.random() * Math.PI * 2, r = 1.6 + Math.random() * 3;
       this.lightning.strike(mid, this.ground(new Vector3(c.pos.x + Math.cos(a) * r, c.pos.y, c.pos.z + Math.sin(a) * r), 1.5), s.color, 0.28);
     };
-    let t = 0, arc = C.blue, bolt = C.merge + 0.13, mark = 0, joined = false, merged = false, dark = false;
+    let t = 0, arc = C.blue, bolt = C.merge + 0.13, mark = 0, joined = false, merged = false, dark = false, dusk = false;
     const charge: Task = (dt) => {
       t += dt;
+      // (The world keeps its own colours while the red orb and the blue one appear, so each reads as its colour; the
+      // violet comes as they close: played 2026-12-25, under the grade from the start both washed to pink.)
+      if (!dusk && t >= C.dusk) { dusk = true; h.grade?.('violet', 2.6 - C.dusk); }
       // The two orbs: at his sides at chest height, then round each other, closing and climbing, faster as they near.
       const u = clamp01((t - C.blue) / (C.merge - C.blue)), e = smooth(u);
       mid.set(c.pos.x, c.pos.y + ORBS.chest + (ORBS.over - ORBS.chest) * e, c.pos.z);

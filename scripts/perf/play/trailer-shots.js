@@ -106,7 +106,9 @@ async function shoot(s) {
     G.scene.traverse((o) => { if (isBubble(o)) mute.push(o); });
     muting = !s.bubbles;
     if (s.bubbles) mute = [];
-    const t0 = V;
+    // (The shot's clock starts with its first frame. It used to start before the wait for loading assets, which runs
+    // on while virtual time does: a take began a second or two into its own timeline, its early events all at once.)
+    let t0 = V;
     const T = () => (V - t0) / 1000;
     G.tpc.update = () => { const k = Math.min(1, T() / s.dur); looked = null; (VERT && s.vcam ? s.vcam : s.cam)(k, T()); verticalize(s); };
     const ev = [...(s.events ?? [])].sort((a, b) => a[0] - b[0]);
@@ -114,6 +116,7 @@ async function shoot(s) {
     const still = await settled();
     if (still) log.push({ shot: s.name, stillLoading: still });
     log.push({ at: s.name, hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)), cam: cam.position.toArray().map((v) => +v.toFixed(1)), foe: foe && [foe.def.kind, +foe.pos.x.toFixed(1), +foe.pos.y.toFixed(1), +foe.pos.z.toFixed(1)] });
+    t0 = V;
     rec = s.name + (window.__suffix ?? ''); n = 0; lost = 0; STEP = DT * (window.__speed ?? s.speed ?? 1);
     while (T() < s.dur) {
       while (ev.length && ev[0][0] <= T()) { const [, fn] = ev.shift(); try { await fn(); } catch (err) { log.push({ shot: s.name, err: String(err) }); } }
@@ -340,27 +343,44 @@ const SHOTS = [
     events: [[0.4, () => C.caster.cast('knight', 14, new THREE_V(GRAVE.x + 8, gy(GRAVE.x + 8, GRAVE.z), GRAVE.z))]],
   },
   {
-    // Round 11, Sir Aldric's Worldbreaker (DhI91CLu9oh): both fists crack the air, the cathedral ahead tilts in shards
-    // under a starry wedge, and a white-gold blast leaves it rubble. Cast as a player does: key 0, right mouse.
+    // Round 11, Sir Aldric's Worldbreaker (DhGN75ANhdA, the village): both fists crack the air, the houses ahead tilt in
+    // shards under a starry wedge, and a white-gold blast leaves them rubble in a trench. Cast through the game's own
+    // path: key 0, then the release of the right mouse (the spell buffer's push), so he plays his cut and is rooted.
     name: 'g20-worldbreak', dur: 8.5,
     setup: async () => {
       await hero_(0);
-      await tp(34, -17, undefined, 68, -17);
-      face(68, -17);
+      const p0 = hero();
+      const all = G.area.breakables.entries.filter((x) => x.state === 'intact' && !x.target.tree && x.target.size >= 4 && x.target.size <= 11);
+      const near = all.slice().sort((a, c) => Math.hypot(a.x - p0.x, a.z - p0.z) - Math.hypot(c.x - p0.x, c.z - p0.z)).slice(0, 5);
+      // He stands 10 m before a house, on the side from which his 26 m lane takes in the most houses behind it.
+      let best = null;
+      for (const b of near) for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2, ux = Math.cos(a), uz = Math.sin(a), from = { x: b.x - ux * 10, z: b.z - uz * 10 };
+        if (all.some((o) => Math.hypot(o.x - from.x, o.z - from.z) < o.target.size * 0.5 + 6.5)) continue;
+        const n = all.filter((o) => { const dx = o.x - from.x, dz = o.z - from.z, along = dx * ux + dz * uz; return along > 4 && along < 27 && Math.abs(dx * uz - dz * ux) < 7; }).length;
+        const flat = Math.abs(gy(from.x, from.z) - gy(b.x, b.z));
+        if (!best || n - flat * 0.3 > best.score) best = { b, from, ux, uz, n, score: n - flat * 0.3 };
+      }
+      window.__wb = { ...best, y: gy(best.from.x, best.from.z) };
+      await tp(best.from.x, best.from.z, undefined, best.b.x, best.b.z);
+      face(best.b.x, best.b.z);
       await press('Digit0', 60);
-      G.renderer.gl.toneMappingExposure = 1.5;
+      G.renderer.gl.toneMappingExposure = 1.7;
       await vsleep(1200);
-      log.push({ worldbreakAt: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)), slot: C.barSlot });
+      log.push({ worldbreak: { houses: best.n, at: [best.from.x, window.__wb.y, best.from.z].map((v) => +v.toFixed(1)), slot: C.barSlot } });
     },
-    cam: (k, t) => { const h = hero(), e = ease(Math.min(1, t / 3)); cam.position.set(h.x - 6.5 - e * 1.5, h.y + 2.6 + e * 0.8, h.z + 2.2); cam.lookAt(h.x + 12, h.y + 5 - e, h.z); },
-    events: [
-      [0.4, () => mouseDown(2)], [0.65, () => mouseUp(2)],
-      [1.0, () => log.push({ worldbreak: { casting: !!C.casting, tasks: C.caster?.magic?.tasks?.length } })],
-    ],
+    // Behind his right shoulder, looking over him at the houses.
+    cam: (k, t) => {
+      const w = window.__wb, e = ease(Math.min(1, t / 3.2));
+      cam.position.set(w.from.x - w.ux * (5.5 + e) - w.uz * 2.4, w.y + 2.8 + e * 0.8, w.from.z - w.uz * (5.5 + e) + w.ux * 2.4);
+      cam.lookAt(w.from.x + w.ux * 12, w.y + 4.5 - e * 1.5, w.from.z + w.uz * 12);
+    },
+    events: [[0.5, () => G.spellBuffer.push(C.barSlot)], [1.2, () => log.push({ worldbreakCast: C.casting?.spellId ?? null })]],
   },
   {
     // Round 11, Orlan's Convergence (DhDfL5aPBKW, DhGU7qWOhUU): a red orb and a blue one spiral into a violet sphere,
-    // the screen goes black for a beat, and the sphere tears a glowing trench through the village. Shift+8, right mouse.
+    // the screen goes black for a beat, and the sphere tears a glowing trench through the village. Shift+8, then the
+    // right mouse's release.
     name: 'g21-convergence', dur: 9.5,
     setup: async () => {
       await hero_(2);
@@ -382,14 +402,49 @@ const SHOTS = [
       log.push({ convergence: { houses: best.n, slot: C.barSlot } });
     },
     cam: (k, t) => {
-      const c = window.__cv, e = ease(Math.min(1, Math.max(0, (t - 2.4) / 3)));
-      cam.position.set(c.from.x - c.ux * (6 - e * 2) - c.uz * 2.2, c.y + 3 + e * 4.5, c.from.z - c.uz * (6 - e * 2) + c.ux * 2.2);
-      cam.lookAt(c.from.x + c.ux * (12 + e * 14), c.y + 3.2 - e * 2, c.from.z + c.uz * (12 + e * 14));
+      // Behind his shoulder while the orbs close; once the sphere is away, up and along its trench.
+      const c = window.__cv, e = ease(Math.min(1, Math.max(0, (t - 2.6) / 3.5)));
+      cam.position.set(c.from.x - c.ux * (6 - e * 12) - c.uz * (2.2 + e * 5), c.y + 3 + e * 9, c.from.z - c.uz * (6 - e * 12) + c.ux * (2.2 + e * 5));
+      cam.lookAt(c.from.x + c.ux * (12 + e * 22), c.y + 3.2 - e * 4, c.from.z + c.uz * (12 + e * 22));
     },
+    events: [[0.5, () => G.spellBuffer.push(C.barSlot)], [1.0, () => log.push({ convergence: C.casting?.spellId ?? null })]],
+  },
+  {
+    // Round 11, "The typo wave" (DhGcxAGzOlX): the third wave pours down the church street at Orlan, and he burns it.
+    name: 'g22-typo-wave', dur: 14,
+    setup: async () => {
+      await hero_(2);
+      await tp(-1000, 3030, undefined, -1000, 3047);
+      face(-1000, 3047);
+      const typos = () => C.enemies.filter((e) => e.def.kind.startsWith('typo') && e.alive && e.summoned);
+      G.typoWave.knock();
+      // The first two waves are cut down as they come; the take begins with the third filling the street.
+      await waitFor(() => { const w = G.typoWave.wave; if (w.wave < 2) for (const e of typos()) e.takeDamage(1e6, { x: 0, z: 0 }, 0); return w.wave >= 2 && w.phase === 'wave'; }, 90000, 100);
+      await waitFor(() => typos().length >= 22, 40000, 100);
+      await vsleep(2500);
+      log.push({ wave: G.typoWave.wave.wave, alive: typos().length });
+    },
+    cam: (k) => { const e = ease(k); cam.position.set(-1000.6, 7.5 - e * 1.5, 3021 + e * 2); cam.lookAt(-1000, 0.8, 3038 - e * 2); },
     events: [
-      [0.4, () => mouseDown(2)], [0.65, () => mouseUp(2)],
-      [1.0, () => log.push({ convergenceCast: { casting: !!C.casting, tasks: C.caster?.magic?.tasks?.length } })],
+      [1.5, () => C.caster.cast('wizard', 6, new THREE_V(-1000, gy(-1000, 3037), 3037))],
+      [5.0, () => C.caster.cast('wizard', 7, new THREE_V(-1000, gy(-1000, 3036), 3036))],
+      [8.5, () => C.caster.cast('wizard', 12, new THREE_V(-1000, gy(-1000, 3037), 3037))],
+      [13.5, () => log.push({ left: C.enemies.filter((e) => e.def.kind.startsWith('typo') && e.alive && e.summoned).length })],
     ],
+  },
+  {
+    // Round 11, "Typos infect" (Dg-6zsGzvl-): full-colour pilgrims run into the yard by the dark pond, the typos pull
+    // them down, red letters spill, and they are overwritten into text and get up as typos.
+    name: 'g23-infect', dur: 21,
+    setup: async () => {
+      await hero_(0);
+      await tp(-1002, 3028, undefined, -1014, 3040);
+      await vsleep(1500);
+      log.push({ infect: G.typoInfect.start() });
+    },
+    // (Over the pond, as the reel: the black water in the foreground, the yard's south bank five metres off.)
+    cam: (k, t) => { const e = ease(Math.min(1, t / 10)); cam.position.set(-1012 - e * 1.2, 3.2 - e * 1.2, 3034.5 + e * 2.7); cam.lookAt(-1013.8, 0.7, 3042.2); },
+    events: [[8, () => log.push({ infectAt8: G.typoInfect.state?.()?.victims?.map((v) => [v.phase, +v.k.toFixed(2)]) })], [20, () => log.push({ infectEnd: G.typoInfect.state?.()?.phase })]],
   },
   {
     // Orlan opens a black hole in a castle and it tears the castle apart block by block: the whole castle in frame, the

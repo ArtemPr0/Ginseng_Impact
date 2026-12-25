@@ -12,6 +12,8 @@ for s in $SHOTS; do
     s5-lune|g2-*|g6-*|g14-*) at=1000,-8 ;;
     s7-*) at=1010,-1836 ;;
     s8-*) at=-1004,2985 ;;
+    g22-*) at=-1000,3030 ;;
+    g23-*) at=-1002,3028 ;;
     s9-*) at=994,-836 ;;
     s10-*) at=-1006,-872 ;;
     g13-*) at=-1000.5,22 ;;
@@ -19,8 +21,7 @@ for s in $SHOTS; do
     g3-*) at=-66,4 ;;
     g8-*|g16-*) at=-2,-3 ;;
     g9-*) at=990,80 ;;
-    g4-house|g15-*|g21-*) at=-30,62 ;;
-    g20-*) at=34,-17 ;;
+    g4-house|g15-*|g20-*|g21-*) at=-30,62 ;;
     g10-*) at=1030,941 ;;
     g11-*) at=938,928 ;;
     g12-*) at=86,-93 ;;
@@ -38,5 +39,5 @@ for s in $SHOTS; do
   # DRAFT=1: half-size frames at 30 fps with no supersampling, to look at a shot before the real take.
   if [ -n "${DRAFT:-}" ]; then cap=''; view=960x540x1; [ -n "${VERTICAL:-}" ] && view=540x960x1; fi
   { echo '//#include lib.js'; echo "window.__only = ['$s'];"; [ -n "${VERTICAL:-}" ] && echo "window.__vertical = true;"; [ -n "${DRAFT:-}" ] && echo "window.__draft = true;"; [ -n "$suf" ] && echo "window.__speed = 0.5; window.__suffix = '$suf';"; tail -n +2 scripts/perf/play/trailer-shots.js; } > scripts/perf/play/_trailer-test.js
-  echo "$s$suf: $(VIEW=$view node scripts/perf/run.mjs "http://127.0.0.1:${PORT:-4173}/?at=$at$cap&quality=high" 8 scripts/perf/play/_trailer-test.js 2>&1 | tr -d '\n ' | head -c 300)"
+  echo "$s$suf: $(VIEW=$view node scripts/perf/run.mjs "http://127.0.0.1:${PORT:-4173}/?at=$at$cap&quality=high" 8 scripts/perf/play/_trailer-test.js 2>&1 | tr -d '\n ' | head -c ${LOGC:-300})"
 done

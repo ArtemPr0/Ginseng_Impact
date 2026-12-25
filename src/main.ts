@@ -1973,6 +1973,8 @@ declare global {
       adventures: Adventures; pressF: () => void; interactTarget: typeof interactTarget;
       /** The typo wave's driver (headless checks knock on the church door and read its state). */
       typoWave: TypoWaveEvent;
+      aimHold: AimHold;
+      spellBuffer: SpellBuffer;
       /** The "Typos infect" scene's driver: start() forces one now, state() and t read it (headless checks). */
       typoInfect: TypoInfectScene;
       /** The party's bodies (bones, held props), in roster order. */
@@ -1991,7 +1993,7 @@ declare global {
     };
   }
 }
-window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, typoWave, typoInfect, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, memories, flashbacks, memoryStage, winMemory, cleave, iceSurf, mp: mp! };
+window.__ginseng = { aimHold, spellBuffer, models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, typoWave, typoInfect, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, memories, flashbacks, memoryStage, winMemory, cleave, iceSurf, mp: mp! };
 
 /** Where the crosshair meets the ground, at most AIM_RANGE metres off (`far`: it was clamped to that edge). */
 function spellAim(range = AIM_RANGE): { at: Vector3; far: boolean } {

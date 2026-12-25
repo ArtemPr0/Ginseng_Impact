@@ -99,7 +99,7 @@ describe('round 11: the quake reels and the twin-orb reels, appended after round
     expect([w.name, w.cooldown, w.color, w.mult, w.radius, w.aimed]).toEqual(['Worldbreaker', 50, 0xfff0c8, 4.2, 6, true]);
     expect([c.name, c.cooldown, c.color, c.mult, c.radius, c.aimed]).toEqual(['Convergence', 55, 0xb45cff, 5, 4, true]);
     expect(WORLDBREAK).toEqual({ build: 1.66, length: 26, width: 12, wave: 60, step: 3, slabsAt: 0.9, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8 });
-    expect(CONVERGENCE).toEqual({ blue: 0.25, merge: 1.25, black: 1.6, fire: 1.9, speed: 34, reach: 60, radius: 4, step: 2.5, dig: 4, depth: 1.6, glow: 6, fade: 1.5 });
+    expect(CONVERGENCE).toEqual({ blue: 0.25, dusk: 0.8, merge: 1.25, black: 1.6, fire: 1.9, speed: 34, reach: 60, radius: 4, step: 2.5, dig: 4, depth: 1.6, glow: 6, fade: 1.5 });
   });
   it("Worldbreaker's blade ribbon is drawn as the fist comes down, not while it is raised; the older slams keep theirs", async () => {
     const { spellMove } = await import('./CombatSystem');
@@ -586,7 +586,11 @@ describe('Orlan: Convergence (DhDfL5aPBKW, DhGU7qWOhUU)', () => {
     expect(one.every((a) => a.core && !a.red && !a.blue && !a.sphere)).toBe(true);
     const away = at.filter((a) => a.t >= C.fire);
     expect(away.every((a) => a.sphere && !a.core)).toBe(true);
-    expect(r.asked.grades[0]).toEqual(['violet', 2.6]);
+    // (Played 2026-12-25: under the violet grade both orbs washed to pink. The world keeps its own colours while the red
+    // orb and the blue one appear; the violet comes as they close, at `dusk`.)
+    expect(C.dusk).toBeGreaterThan(C.blue + 0.4);
+    expect(C.dusk).toBeLessThan(C.merge);
+    expect(r.asked.grades[0]).toEqual(['violet', 2.6 - C.dusk]);
     expect(r.log).toContain('bed');
   });
   it('the beat of black: the screen is dark only from 1.6 s to 1.9 s, and in the world the core shrinks to a point', () => {
@@ -711,10 +715,16 @@ describe('Orlan: Convergence (DhDfL5aPBKW, DhGU7qWOhUU)', () => {
     expect(hitsOf(r, off)).toBe(0);
     expect(r.asked.smash.every((b) => Math.abs(b.x - 8) < 0.01)).toBe(true);
   });
+  it('the world keeps its colours while the two orbs appear: no violet before `dusk`', () => {
+    const r = cast('wizard', 'convergence', AIM, [], C.dusk - 0.1);
+    expect(r.asked.grades).toHaveLength(0);
+    const later = cast('wizard', 'convergence', AIM, [], C.dusk + 0.15);
+    expect(later.asked.grades).toEqual([['violet', 2.6 - C.dusk]]);
+  });
   it('his turn ending before it is let go takes the orbs away, gives the world its colour back and the screen its picture; nothing is fired', () => {
     const a = mob(0, 10);
     const r = cast('wizard', 'convergence', AIM, [a], END + 0.5, { each: (t, _h, _s, sc) => { if (t >= 1.7 && t < 1.75) sc.magic.endSelf(); } });
-    expect(r.asked.grades).toEqual([['violet', 2.6], ['violet', 0]]);
+    expect(r.asked.grades).toEqual([['violet', 2.6 - C.dusk], ['violet', 0]]);
     expect(r.hits).toHaveLength(0);
     expect(r.asked.smash).toHaveLength(0);
     expect(named(r.scene, 'convergence')).toHaveLength(0);
@@ -725,7 +735,7 @@ describe('Orlan: Convergence (DhDfL5aPBKW, DhGU7qWOhUU)', () => {
     const far = mob(0, 50);
     const r = cast('wizard', 'convergence', AIM, [far], END + 0.4, { each: (t, _h, _s, sc) => { if (t >= C.fire + 0.2 && t < C.fire + 0.25) sc.magic.endSelf(); } });
     expect(hitsOf(r, far)).toBe(1);
-    expect(r.asked.grades).toEqual([['violet', 2.6]]);
+    expect(r.asked.grades).toEqual([['violet', 2.6 - C.dusk]]);
   });
   it("a friend's cast replayed here shows the orbs and the sphere, strikes nothing and leaves this screen alone", () => {
     const a = mob(0, 10);
