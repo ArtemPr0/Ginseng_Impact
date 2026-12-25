@@ -2,7 +2,8 @@ import { Color } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { ENEMY_DEFS, type EnemyDef } from '../data/enemies';
 import { PALETTE } from '../render/palette';
-import { Enemy } from './Enemy';
+import { Enemy, TOKEN_HOLD } from './Enemy';
+import { AttackTokens } from './EnemyBrain';
 import { BURN_LOOK, BURN_SLOW, runnerOf, STREET, viaStreet } from './Typos';
 
 /** Anything not given: a callable, endlessly nested no-op (a body's rig). */
@@ -160,6 +161,50 @@ describe('a typo in the church street goes along it and out by the gate', () => 
   });
 });
 
+describe('a typo a step from the hero through the railing still walks round it (review 2)', () => {
+  const W = STREET.x - STREET.half;
+  /** Mid-run of the west railing: the hero 0.6 m outside it, a runner 0.6 m inside (1.2 m apart, well inside its bite). */
+  const hero = { x: W - 0.6, y: 0, z: 3040 };
+  const HOLD = ENEMY_DEFS.typo.brain.attackRange + TOKEN_HOLD;
+  /**
+   * The hunt until it has `arrived` on the hero's side (or 10 s are up): whether it got there, whether it stepped
+   * through the railing on the way, and the steps it spent winding up or striking with the railing between them.
+   * (This world has no railing to stop a body: the way it takes is all that keeps it out of one.)
+   */
+  const hunt = (tokens: AttackTokens<Enemy> | null, arrived: (e: Enemy, d: number) => boolean) => {
+    const e = new Enemy(bare(runnerOf(ENEMY_DEFS.typo)), { x: W + 0.6, z: 3040 }, world);
+    e.brain.p.aggroRange = 120;
+    e.route = viaStreet;
+    e.tokens = tokens;
+    let through = false, struckAcross = 0, there = false, d = 0;
+    for (let t = 0; t < 10 && !there; t += 1 / 30) {
+      const was = { x: e.pos.x, z: e.pos.z };
+      e.update(1 / 30, [hero]);
+      if ((was.x - W) * (e.pos.x - W) < 0 && was.z > STREET.z0 && was.z < STREET.z1) through = true;
+      if (e.pos.x > W && (e.state === 'windup' || e.state === 'attack')) struckAcross++;
+      d = Math.hypot(e.pos.x - hero.x, e.pos.z - hero.z);
+      there = e.pos.x < W && arrived(e, d);
+    }
+    return { through, struckAcross, there, d };
+  };
+
+  it('it winds up nothing through the bars: out by the gate, round the last panel, and at them on their side', () => {
+    const { through, struckAcross, there, d } = hunt(null, (e) => e.state === 'windup');
+    expect(struckAcross).toBe(0);
+    expect(through).toBe(false);
+    expect(there).toBe(true);
+    // (Its longest reach, the grab.)
+    expect(d).toBeLessThanOrEqual(2.6);
+  });
+
+  it('one waiting its turn (no token) comes round too: to its place just out of reach on their side, never backing off from the gate', () => {
+    // (No token ever free: the pack's two are striking.)
+    const { through, there } = hunt(new AttackTokens<Enemy>(0), (_e, d) => d < HOLD + 0.6);
+    expect(through).toBe(false);
+    expect(there).toBe(true);
+  });
+});
+
 describe('a horde body off its turn owes its clip the time', () => {
   it('held frames move no bones; the next turn pays them, so the clip keeps its time', () => {
     const { e, update } = rigged();
@@ -220,5 +265,13 @@ describe('a shambler\'s gait (a typo walks at 0.7 m/s, and slower still alight o
     expect(creeping(ENEMY_DEFS.dokkaebi, 0.5)[0]).toBe('walk');
     // (One that cannot walk at all never walks on the spot.)
     expect(creeping(ENEMY_DEFS['grave-witch'], 0)[0]).toBe('idle');
+  });
+
+  it('a mob that cannot walk keeps the old threshold too: knocked along at 0.2 m/s it stands, never a walk on the spot (review 7)', () => {
+    for (const kind of ['grave-witch', 'sea-barrel', 'hollowking'] as const) {
+      expect(ENEMY_DEFS[kind].speed, kind).toBe(0);
+      expect(creeping(ENEMY_DEFS[kind], 0.2)[0], kind).toBe('idle');
+      expect(creeping(ENEMY_DEFS[kind], 0.3)[0], kind).toBe('idle');
+    }
   });
 });

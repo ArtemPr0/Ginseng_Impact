@@ -94,14 +94,25 @@ export class TypoWaveEvent {
     this.begin();
   }
 
+  /**
+   * True while this screen's hero is in the wave's realm: its banners and its sounds are for there (a guest's knock
+   * can run it while the host is elsewhere).
+   */
+  private here(): boolean {
+    const me = this.d.players()[0];
+    return !!me && inRealm(me);
+  }
+
   private begin(): boolean {
     const d = this.d;
     if (d.versus() || !this.canRun() || !this.wave.start()) return false;
     this.count = 0;
     this.told = '';
     d.combat.beginWave({ x: ASCII.x, z: ASCII.z, r: ASCII.radius });
-    d.sound?.('knock');
-    d.hud.announce('Something stirs behind the church door', { seconds: 3 });
+    if (this.here()) {
+      d.sound?.('knock');
+      d.hud.announce('Something stirs behind the church door', { seconds: 3 });
+    }
     d.send('warn');
     return true;
   }
@@ -121,8 +132,10 @@ export class TypoWaveEvent {
     if (news === 'failed') { this.lost(); return; }
     if (news === 'won') { this.won(); return; }
     if (news === 'wave') {
-      d.sound?.('wave');
-      d.hud.announce(`The typos · wave ${w.wave + 1} of ${WAVES.length}`);
+      if (this.here()) {
+        d.sound?.('wave');
+        d.hud.announce(`The typos · wave ${w.wave + 1} of ${WAVES.length}`);
+      }
       this.tell(0, true);
     }
     if (w.phase !== 'wave' && w.phase !== 'rest') return;
@@ -168,8 +181,8 @@ export class TypoWaveEvent {
   private reward(): void {
     const d = this.d;
     const me = d.players()[0];
-    d.sound?.('won');
     if (!me || !inRealm(me)) return;
+    d.sound?.('won');
     d.hud.announce('The typos burn');
     d.combat.fireRing(me.x, me.z, RING.r, RING.count);
     d.pay(REWARD.coins);
@@ -190,6 +203,9 @@ export class TypoWaveEvent {
   private sayLost(): void {
     const d = this.d;
     d.send('failed');
+    // (With friends, a host away from the realm hears nothing of it, as a guest there does not. Alone the wave was
+    // this hero's own, and walking out of the realm is what lost it: they are told where they come out.)
+    if (d.coop() && !this.here()) return;
     d.sound?.('lost');
     d.hud.announce('The typos go back under the church', { seconds: 2.5 });
   }

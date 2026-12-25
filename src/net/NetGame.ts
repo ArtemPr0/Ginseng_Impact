@@ -186,7 +186,7 @@ export class NetGame implements CombatNet {
   private followHost = false;
   /** Host: the latest world event of each kind, and whose (a late joiner is told them). */
   private boatsAt = -Infinity;
-  private readonly wevs = new Map<string, { st: string; at?: number[]; zone?: string | null; by: number }>();
+  private readonly wevs = new Map<string, { st: string; at?: number[]; zone?: string | null; by: number; k?: string }>();
 
   constructor(readonly s: Session, readonly w: NetWorld) {
     this.role = s.role;
@@ -263,7 +263,9 @@ export class NetGame implements CombatNet {
     this.w.arena(null, []);
     this.w.freeze(false);
     this.w.matchChanged(null);
-    if (this.role === 'host') { this.w.setCoopScale(() => 1); this.s.send({ t: 'scale', n: 1 }); }
+    // (A guest's too: the scale the host gave it stayed after the session, and every mob risen later alone had co-op health.)
+    this.w.setCoopScale(() => 1);
+    if (this.role === 'host') this.s.send({ t: 'scale', n: 1 });
     // (Out of the Pit on the way out: alone it is a sealed arena with no door, a soft-lock.)
     if (ARENA_ONLY_ZONES.has(this.w.pose().zone)) this.w.leaveArena();
   }
@@ -566,6 +568,19 @@ export class NetGame implements CombatNet {
     // (Sir Bonesworth broken once has lost his crown for good: a late joiner hears that, never the fight. Review of v15.5.)
     if (m.k === 'keeper' && (m.st === 'beaten' || m.st === 'lost' || this.wevs.get('keeper')?.st === 'lost')) { this.wevs.set('keeper', { st: 'lost', at: undefined, zone: m.zone, by }); return; }
     if ((m.k === 'lune' || m.k === 'keeper') && m.st !== 'up') { this.wevs.delete(m.k); return; }
+    // The infect scene is its start and what became of each biter since: a late joiner rebuilds it from all of them, in
+    // that order (the last word alone, a 'down', is nothing to a screen with no scene). Each biter's word is kept
+    // beside the start under a key of its own (`k`: the event's), the thanks for a save never (none for a rescue they
+    // missed), and a new start or the end forgets them: an old scene is never replayed.
+    if (m.k === 'typo-infect') {
+      if (m.st === 'saved') return;
+      if (m.st === 'down' || m.st === 'provoked') {
+        const i: unknown = Array.isArray(m.at) ? m.at[0] : undefined;
+        if (this.wevs.get(m.k)?.st === 'start' && (i === 0 || i === 1 || i === 2)) this.wevs.set(`${m.k}/${i}`, { k: m.k, st: m.st, at: m.at, zone: m.zone, by });
+        return;
+      }
+      for (let i = 0; i < 3; i++) this.wevs.delete(`${m.k}/${i}`);
+    }
     // (A memory won before someone joined reaches them quietly: a late joiner never sits through old flashbacks. v15)
     this.wevs.set(m.k, { st: m.k.startsWith('mem-') ? 'had' : m.st, at: m.at, zone: m.zone, by });
   }
@@ -962,7 +977,7 @@ export class NetGame implements CombatNet {
     this.s.sendTo(slot, { t: 'board', l: this.w.boardOut(), ask: 1 });
     // (A late joiner learns which houses are down: what blocks them is what blocks everyone.)
     if (this.role === 'host') for (const k of this.w.brokenKeys()) this.s.sendTo(slot, { t: 'bstate', k, st: 'rubble' });
-    if (this.role === 'host') for (const [k, e] of this.wevs) if (e.by !== slot) this.s.sendTo(slot, { t: 'wev', k, st: e.st, at: e.at, zone: e.zone, by: e.by });
+    if (this.role === 'host') for (const [k, e] of this.wevs) if (e.by !== slot) this.s.sendTo(slot, { t: 'wev', k: e.k ?? k, st: e.st, at: e.at, zone: e.zone, by: e.by });
     if (this.role === 'host' && this.s.phase === 'playing') {
       // (Back from a refresh: still in the match as they were, put back at a spawn if alive. Review 2026-11-22.)
       if (this.versus && this.match && again && this.match.s.p[slot]) {

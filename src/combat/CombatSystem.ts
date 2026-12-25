@@ -2588,8 +2588,7 @@ export class CombatSystem {
         for (let i = 0; i < Math.min(2, SUMMON_CAP - list.length); i++) {
           const a = Math.random() * Math.PI * 2;
           const spot = this.freeSpot(e.pos.x + Math.cos(a) * 4, e.pos.z + Math.sin(a) * 4);
-          const m = this.spawnEnemy(ENEMY_DEFS[kind], spot.x, spot.z, true);
-          m.summoned = true;
+          const m = this.spawnEnemy(ENEMY_DEFS[kind], spot.x, spot.z, true, {}, true);
           m.brain.state = 'chase';
           list.push(m);
         }
@@ -2882,8 +2881,7 @@ export class CombatSystem {
         this.summoned.set(e.id, list);
         for (let i = 0; i < 3 - list.length; i++) {
           const a = Math.random() * Math.PI * 2;
-          const m = this.spawnEnemy(MIRROR_DEF, t.x + Math.cos(a) * 11, t.z + Math.sin(a) * 11, true);
-          m.summoned = true;
+          const m = this.spawnEnemy(MIRROR_DEF, t.x + Math.cos(a) * 11, t.z + Math.sin(a) * 11, true, {}, true);
           m.brain.state = 'chase';
           list.push(m);
           this.fx.sparks(_v.set(m.pos.x, m.pos.y + 3, m.pos.z), UP, 20, 0xff5ad6, 6, 1.0);
@@ -3520,7 +3518,8 @@ export class CombatSystem {
   private onEnemyDeath(e: Enemy, at: Vector3, o: { remote?: boolean; loot?: boolean } = {}): void {
     if (this.net?.role === 'host') this.net.killed(e, this.blowBy);
     // Burning as it fell (Typos.burning): a small fire where it lies, on every screen (it lights what walks into it).
-    if (burning(e)) this.caster.fires.ignite(new Vector3(e.pos.x, e.pos.y, e.pos.z), EMBERS.r, EMBERS.count, (x, z) => this.d.world.heightAt(x, z, e.pos.y + 2), EMBERS.life);
+    // (A guest's is drawn only: the death runs on every screen, and each one's own fire would burn a mob once a player.)
+    if (burning(e)) this.caster.fires.ignite(new Vector3(e.pos.x, e.pos.y, e.pos.z), EMBERS.r, EMBERS.count, (x, z) => this.d.world.heightAt(x, z, e.pos.y + 2), EMBERS.life, this.net?.role === 'guest');
     // (The host's world doesn't freeze for a friend's kill far away.)
     const mine = !o.remote && this.blowBy === (this.net?.slot ?? 0);
     // The killing blow lands a beat harder; kills close together are named (Hype.kill).
@@ -4879,7 +4878,8 @@ export class CombatSystem {
       const sx = this.screen.x, sy = this.screen.y;
       const inView = this.screen.z < 1 && Math.abs(sx) < 1.1 && Math.abs(sy) < 1.1;
       // One of a horde far off or out of view moves its bones every second or third frame, each on a turn of its own
-      // (Typos.animStride): two dozen skinned bodies are not all posed on the same frame.
+      // (Typos.animStride): two dozen skinned bodies are not all posed on the same frame. (`inView` is one point over
+      // its head: right by the camera that says little, and animStride takes its distance first.)
       const turn = e.def.horde && e.alive ? animStride(dist, inView) : 1;
       e.animate(dt, !e.aggro && dist > 110, turn > 1 && (this.frames + e.id) % turn !== 0);
       if (!e.alive) continue;

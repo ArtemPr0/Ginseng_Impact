@@ -209,9 +209,16 @@ describe('a horde\'s bones move less often far off and out of view', () => {
     expect(animStride(45, true)).toBe(3);
     expect(animStride(200, true)).toBe(3);
   });
-  it('every third out of view, however near', () => {
-    expect(animStride(3, false)).toBe(3);
+  it('every third out of view, from 10 m off', () => {
+    expect(animStride(10, false)).toBe(3);
+    expect(animStride(20, false)).toBe(3);
     expect(animStride(60, false)).toBe(3);
+  });
+  it('right by the camera every frame, in view or not: the one point over its head can be off the screen with its body on it (review 8)', () => {
+    expect(animStride(0.5, false)).toBe(1);
+    expect(animStride(3, false)).toBe(1);
+    expect(animStride(9.9, false)).toBe(1);
+    expect(animStride(9.9, true)).toBe(1);
   });
 });
 

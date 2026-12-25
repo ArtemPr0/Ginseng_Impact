@@ -688,6 +688,29 @@ describe('co-op', () => {
     for (const b of g.bodies) expect(b.disposed).toBe(true);
   });
 
+  it('a late joiner replayed the start and then each biter lost since has the scene as it stands (review 6)', () => {
+    const clock = { now: 800 };
+    const g = setup({ guest: true, clock });
+    for (const id of [7, 8, 9]) g.mobs.push({ alive: true, hp: 240, netId: id, yaw: 0, script: null, def: ENEMY_DEFS.typo, x: 0, z: 0, hunt: 0, gone: false, pos: { x: 1, z: 2 } });
+    // (As the host keeps them for whoever comes late, NetGame.keepWev: the start, then each biter's word; never the thanks.)
+    g.scene.worldEvent('start', [clock.now - (CATCH_S + 3), 7, 8, 9]);
+    g.scene.worldEvent('down', [1, CATCH_S + 1]);
+    g.scene.worldEvent('provoked', [2, CATCH_S + 1.5]);
+    g.step(0.25, 0.25);
+    const st = g.scene.state()!;
+    expect(st.inputs.map((i) => [i.kind, i.biter, i.t])).toEqual([['biterDown', 1, CATCH_S + 1], ['biterProvoked', 2, CATCH_S + 1.5]]);
+    // B's two holders are out and he is free, on this screen too (saved, once the text has gone back out of him);
+    // A's biter still has him.
+    expect(st.biters.map((b) => b.out)).toEqual([null, 'down', 'provoked']);
+    expect(st.victims.map((v) => v.phase)).toEqual(['bitten', 'freed']);
+    expect(g.mobs.map((m) => !!m.script)).toEqual([true, false, false]);
+    g.step(3, 0.25);
+    expect(g.scene.state()!.victims.map((v) => v.fate)).toEqual(['open', 'saved']);
+    // (No coins for what was done before they came: the save's word is the host's, said once, to those there.)
+    for (let i = 0; i < 200 && g.scene.running; i++) g.step(0.25, 0.25);
+    expect(g.paid).toEqual([]);
+  });
+
   it('a guest is thanked once for each pilgrim, however often the word comes, with the coins the host counted', () => {
     const clock = { now: 800 };
     const g = setup({ guest: true, clock });

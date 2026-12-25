@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { CombatSystem, hasBody } from './CombatSystem';
 import { ENEMY_DEFS, TYPO_KINDS, type EnemyDef } from '../data/enemies';
 import { GRAVEYARD } from '../data/world';
-import { runnerOf, viaStreet } from './Typos';
+import { GroundFires } from '../render/GroundFire';
+import { EMBERS, runnerOf, viaStreet } from './Typos';
 import { CLUTCH, lifts, lungePush, warnSpec, WARN_COLOR } from './Warnings';
 
 /** Anything not given: a callable, endlessly nested no-op (the fx, the hud, the audio). */
@@ -226,6 +227,29 @@ describe('what lights a typo', () => {
   });
 });
 
+describe('the embers a burning typo leaves, in co-op (review 3)', () => {
+  /** A burning typo falls on a screen in session `net` (null: alone): that screen's fires, flared up. */
+  const lie = (net: unknown) => {
+    const fires = new GroundFires(40);
+    const s = self({ net, blowBy: 0, caster: { fires }, summoned: new Map(), d: { world: { heightAt: () => 0 }, controller: { pos: { x: 0, y: 0, z: 0 } }, game: { hitStop: 0 }, hud: deep, audio: deep }, feel: { pulse: 0 } });
+    const lit = fake(4, 7, { aura: BLOOD(), netId: 9 });
+    lit.summoned = true;
+    proto.onEnemyDeath.call(s, lit, { x: 4, y: 1, z: 7 }, { remote: true });
+    for (let i = 0; i < 6; i++) fires.update(0.1);
+    return fires;
+  };
+
+  it('they burn once, not once a player: the host\'s (and a lone player\'s) light what walks in, a guest\'s are only drawn', () => {
+    // (The death runs on the host and, by netKilled, on every guest; each screen's fires burn through its own burnBy,
+    // and a guest's tick is a blow sent to the host: SpellCast asks the fires what stands in them, GroundFires.burning.)
+    const alone = lie(null), host = lie(self({ role: 'host' })), guest = lie(self({ role: 'guest' }));
+    for (const f of [alone, host, guest]) expect(f.live).toBe(EMBERS.count);
+    expect(alone.burning(4, 7, 0.9)).toBe(true);
+    expect(host.burning(4, 7, 0.9)).toBe(true);
+    expect(guest.burning(4, 7, 0.9)).toBe(false);
+  });
+});
+
 // ---- drawing a horde ----
 
 describe('a horde on screen: bars only for the wounded, bones on their turn', () => {
@@ -284,9 +308,17 @@ describe('a horde on screen: bars only for the wounded, bones on their turn', ()
     expect(held(far).filter((h) => !h).length).toBe(4);
   });
 
-  it('out of view every third, however near; and each on a turn of its own, not all on one frame', () => {
+  it('one right by the camera moves its bones every frame though the point over its head is off the screen (review 8)', () => {
     const { make } = screen(false);
-    const a = fake(5, 0), b = fake(6, 0), c = fake(7, 0);
+    const close = fake(3, 0), behind = fake(0, -8);
+    const s = make([close, behind]);
+    for (let i = 0; i < 9; i++) frame(s);
+    for (const e of [close, behind]) expect(held(e).some(Boolean)).toBe(false);
+  });
+
+  it('out of view every third, from 10 m off; and each on a turn of its own, not all on one frame', () => {
+    const { make } = screen(false);
+    const a = fake(15, 0), b = fake(16, 0), c = fake(17, 0);
     const s = make([a, b, c]);
     for (let i = 0; i < 9; i++) frame(s);
     for (const e of [a, b, c]) expect(held(e).filter((h) => !h).length).toBe(3);
@@ -349,6 +381,28 @@ describe('a mob that comes while the game runs', () => {
     const b = spawner();
     proto.spawnEnemy.call(b.s, bare(ENEMY_DEFS.typo), 0, 0, true);
     expect(b.told()).toBe(false);
+  });
+
+  it('a boss\'s summons and the Frog God\'s reflections are told to the guests as called up too (review 4)', () => {
+    // (spawnEnemy tells the guests of the mob as it makes it: what the flag is then is what they hear.)
+    const told: boolean[] = [];
+    const made: Array<{ summoned: boolean }> = [];
+    const spawnEnemy = vi.fn((_def: unknown, x: number, z: number, _noRespawn?: boolean, _home?: unknown, summoned = false) => {
+      const e = { ...fake(x, z), summoned };
+      told.push(e.summoned);
+      made.push(e);
+      return e;
+    });
+    const s = self({
+      spawnEnemy, summoned: new Map(), enemies: [] as unknown[], delayed: [] as unknown[], freeSpot: (x: number, z: number) => ({ x, z }),
+      aimOf: () => ({ x: 5, y: 0, z: 0, vx: 0, vz: 0 }), d: { controller: { pos: { x: 5, y: 0, z: 0 } }, audio: deep, world: { heightAt: () => 0 } },
+    });
+    proto.bossAction.call(s, { ...fake(0, 0, { boss: true }), def: ENEMY_DEFS.necromancer }, 'summon');
+    expect(spawnEnemy).toHaveBeenCalledTimes(2);
+    proto.bossAction.call(s, { ...fake(0, 0, { boss: true }), def: ENEMY_DEFS['dmt-entity'] }, 'mirror');
+    expect(spawnEnemy.mock.calls.length).toBeGreaterThan(2);
+    expect(told.every(Boolean)).toBe(true);
+    expect(made.every((m) => m.summoned)).toBe(true);
   });
 
   it('called up (a wave\'s typo): on open ground, hunting at once from far off, no loot, never back; none without its body', () => {

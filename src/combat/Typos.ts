@@ -134,12 +134,17 @@ export function viaStreet<T extends Pt>(from: Pt, to: T): T | Pt {
 
 // ---- drawing a horde ----
 
+/** Within this many metres a horde body moves its bones every frame, in view or not. */
+export const STRIDE_NEAR = 10;
+
 /**
  * How often one of a horde moves its bones: every frame within 25 m, every second to 45 m, every third beyond or
  * whenever it is out of view. The frames it sits out are owed to its clip (Enemy.animDebt) and paid on its turn, so
- * the clip keeps its time.
+ * the clip keeps its time. Within STRIDE_NEAR it is every frame whatever `inFront` says: that is one point over its
+ * head, which can be off the screen while the body right by the camera fills it.
  */
 export function animStride(dist: number, inFront: boolean): 1 | 2 | 3 {
+  if (dist < STRIDE_NEAR) return 1;
   if (!inFront) return 3;
   return dist < 25 ? 1 : dist < 45 ? 2 : 3;
 }

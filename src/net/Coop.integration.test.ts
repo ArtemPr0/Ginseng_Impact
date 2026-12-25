@@ -383,7 +383,7 @@ describe('co-op over the wire', () => {
       expect(joinLate(hub, games, 'L2').late.wevs).toEqual(['0 typos won ascii']);
     });
 
-    it('typos infect: the start reaches a guest whole (the host\'s clock and the three biters\' ids), a biter lost with its time; a late joiner hears only the last word', () => {
+    it('typos infect: the start reaches a guest whole (the host\'s clock and the three biters\' ids), a biter lost with its time; a late joiner hears the start and each biter lost since (review 6)', () => {
       const { worlds, games, run, hub } = party(1);
       games[0].worldEvent('typo-infect', 'start', [1234.5678, 700, 701, 702], 'ascii');
       run(400);
@@ -394,13 +394,31 @@ describe('co-op over the wire', () => {
       games[0].worldEvent('typo-infect', 'down', [1, 7.53], 'ascii');
       run(400);
       expect(worlds[1].wevs.at(-1)).toBe('0 typo-infect down 1,7.53 ascii');
-      // After a biter was lost: only that word, which a screen with no scene makes nothing of (it sees the typos, not the pilgrims).
-      expect(joinLate(hub, games, 'L2').late.wevs).toEqual(['0 typo-infect down 1,7.53 ascii']);
+      // After a biter was lost: the start still, then that word, so the scene is rebuilt as it stands (the last word
+      // alone, a 'down', was nothing to a screen with no scene: the pilgrims were never seen).
+      expect(joinLate(hub, games, 'L2').late.wevs).toEqual(['0 typo-infect start 1234.57,700,701,702 ascii', '0 typo-infect down 1,7.53 ascii']);
+    });
+
+    it('typos infect: what became of every biter is kept beside the start, never the thanks for a save; the next scene forgets the last one\'s (review 6)', () => {
+      const { games, run, hub } = party(1);
+      games[0].worldEvent('typo-infect', 'start', [1234.5678, 700, 701, 702], 'ascii');
+      games[0].worldEvent('typo-infect', 'down', [1, 7.53], 'ascii');
+      games[0].worldEvent('typo-infect', 'provoked', [0, 8.1], 'ascii');
+      games[0].worldEvent('typo-infect', 'saved', [0, 0], 'ascii');
+      run(400);
+      expect(joinLate(hub, games, 'L1').late.wevs).toEqual([
+        '0 typo-infect start 1234.57,700,701,702 ascii', '0 typo-infect down 1,7.53 ascii', '0 typo-infect provoked 0,8.1 ascii',
+      ]);
+      games[0].worldEvent('typo-infect', 'end', undefined, 'ascii');
+      games[0].worldEvent('typo-infect', 'start', [1300, 710, 711, 712], 'ascii');
+      run(400);
+      expect(joinLate(hub, games, 'L2').late.wevs).toEqual(['0 typo-infect start 1300,710,711,712 ascii']);
     });
 
     it('typos infect, over: the end is what a late joiner hears, never a start long past nor the thanks for a save they missed', () => {
       const { worlds, games, run, hub } = party(1);
       games[0].worldEvent('typo-infect', 'start', [88.1, 700, 701, 702], 'ascii');
+      games[0].worldEvent('typo-infect', 'down', [1, 6.2], 'ascii');
       games[0].worldEvent('typo-infect', 'saved', [1, 0], 'ascii');
       games[0].worldEvent('typo-infect', 'end', undefined, 'ascii');
       run(400);
@@ -475,6 +493,17 @@ describe('co-op over the wire', () => {
     const { worlds } = party(1);
     expect(worlds[0].scale).toBeCloseTo(1.6);
     expect(worlds[1].scale).toBeCloseTo(1.6);
+  });
+
+  it('a guest who leaves the session has solo mobs again: the scale the host gave it goes with the session', () => {
+    const { worlds, games } = party(1);
+    expect(worlds[1].scale).toBeCloseTo(1.6);
+    // (Multiplayer.teardown: the guest's NetGame ends, then combat.net is cleared; every mob risen after is a solo mob.)
+    games[1].end();
+    expect(worlds[1].scale).toBe(1);
+    // The host's own way out still does it, as before.
+    games[0].end();
+    expect(worlds[0].scale).toBe(1);
   });
 
   it('shows everyone where everyone is (20 Hz poses)', () => {

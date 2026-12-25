@@ -63,6 +63,8 @@ export interface FireTongue {
   /** Height shown now (flare up, flicker, die down). */
   shown: number;
   age: number; life: number; seed: number;
+  /** Drawn only: it burns nothing (`burning` passes it over). */
+  cold?: boolean;
 }
 
 export class GroundFires {
@@ -103,15 +105,18 @@ export class GroundFires {
   get live(): number { return this.fires.length; }
   list(): readonly FireTongue[] { return this.fires; }
 
-  /** `count` fires scattered within `r` of `at`, each on the ground there (`groundAt`). */
-  ignite(at: Vector3, r: number, count: number, groundAt: (x: number, z: number) => number, life: [number, number] = [8, 15]): void {
+  /**
+   * `count` fires scattered within `r` of `at`, each on the ground there (`groundAt`). `cold`: drawn only (a guest's
+   * copy of a fire that burns on the host).
+   */
+  ignite(at: Vector3, r: number, count: number, groundAt: (x: number, z: number) => number, life: [number, number] = [8, 15], cold = false): void {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r;
       const x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d;
       if (this.fires.length >= this.cap) this.fires.shift();
       this.fires.push({
         x, y: groundAt(x, z), z, size: 1.1 + Math.random() * 1.6, shown: 0,
-        age: 0, life: life[0] + Math.random() * (life[1] - life[0]), seed: Math.random(),
+        age: 0, life: life[0] + Math.random() * (life[1] - life[0]), seed: Math.random(), cold,
       });
     }
     this.write();
@@ -134,7 +139,7 @@ export class GroundFires {
 
   /** True when a fire burns within `r` of (x, z). */
   burning(x: number, z: number, r: number): boolean {
-    for (const f of this.fires) if (f.shown > 0.2 && Math.hypot(f.x - x, f.z - z) <= r) return true;
+    for (const f of this.fires) if (!f.cold && f.shown > 0.2 && Math.hypot(f.x - x, f.z - z) <= r) return true;
     return false;
   }
 
