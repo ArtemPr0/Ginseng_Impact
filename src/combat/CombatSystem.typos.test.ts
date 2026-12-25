@@ -375,6 +375,28 @@ describe('a mob that comes while the game runs', () => {
     expect(b.told()).toBe(false);
   });
 
+  it('a boss\'s summons and the Frog God\'s reflections are told to the guests as called up too (review 4)', () => {
+    // (spawnEnemy tells the guests of the mob as it makes it: what the flag is then is what they hear.)
+    const told: boolean[] = [];
+    const made: Array<{ summoned: boolean }> = [];
+    const spawnEnemy = vi.fn((_def: unknown, x: number, z: number, _noRespawn?: boolean, _home?: unknown, summoned = false) => {
+      const e = { ...fake(x, z), summoned };
+      told.push(e.summoned);
+      made.push(e);
+      return e;
+    });
+    const s = self({
+      spawnEnemy, summoned: new Map(), enemies: [] as unknown[], delayed: [] as unknown[], freeSpot: (x: number, z: number) => ({ x, z }),
+      aimOf: () => ({ x: 5, y: 0, z: 0, vx: 0, vz: 0 }), d: { controller: { pos: { x: 5, y: 0, z: 0 } }, audio: deep, world: { heightAt: () => 0 } },
+    });
+    proto.bossAction.call(s, { ...fake(0, 0, { boss: true }), def: ENEMY_DEFS.necromancer }, 'summon');
+    expect(spawnEnemy).toHaveBeenCalledTimes(2);
+    proto.bossAction.call(s, { ...fake(0, 0, { boss: true }), def: ENEMY_DEFS['dmt-entity'] }, 'mirror');
+    expect(spawnEnemy.mock.calls.length).toBeGreaterThan(2);
+    expect(told.every(Boolean)).toBe(true);
+    expect(made.every((m) => m.summoned)).toBe(true);
+  });
+
   it('called up (a wave\'s typo): on open ground, hunting at once from far off, no loot, never back; none without its body', () => {
     const made: unknown[] = [];
     const spawnEnemy = vi.fn((def: unknown, x: number, z: number, noRespawn: boolean, _home: unknown, summoned: boolean) => { const e = { ...fake(x, z), def, noRespawn, summoned }; made.push(e); return e; });

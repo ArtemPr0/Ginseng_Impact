@@ -2588,8 +2588,7 @@ export class CombatSystem {
         for (let i = 0; i < Math.min(2, SUMMON_CAP - list.length); i++) {
           const a = Math.random() * Math.PI * 2;
           const spot = this.freeSpot(e.pos.x + Math.cos(a) * 4, e.pos.z + Math.sin(a) * 4);
-          const m = this.spawnEnemy(ENEMY_DEFS[kind], spot.x, spot.z, true);
-          m.summoned = true;
+          const m = this.spawnEnemy(ENEMY_DEFS[kind], spot.x, spot.z, true, {}, true);
           m.brain.state = 'chase';
           list.push(m);
         }
@@ -2882,8 +2881,7 @@ export class CombatSystem {
         this.summoned.set(e.id, list);
         for (let i = 0; i < 3 - list.length; i++) {
           const a = Math.random() * Math.PI * 2;
-          const m = this.spawnEnemy(MIRROR_DEF, t.x + Math.cos(a) * 11, t.z + Math.sin(a) * 11, true);
-          m.summoned = true;
+          const m = this.spawnEnemy(MIRROR_DEF, t.x + Math.cos(a) * 11, t.z + Math.sin(a) * 11, true, {}, true);
           m.brain.state = 'chase';
           list.push(m);
           this.fx.sparks(_v.set(m.pos.x, m.pos.y + 3, m.pos.z), UP, 20, 0xff5ad6, 6, 1.0);
