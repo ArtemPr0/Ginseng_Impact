@@ -30,7 +30,7 @@ import type { Sky } from '../render/Sky';
 import type { Hud } from '../ui/Hud';
 import { glowSprite } from '../render/Glow';
 import { bossFirstSight, DOWN_HOLD, downHold, groveMend, CastCharge, fightHere, ComboTracker, Cooldown, CRIT_CHANCE, computeDamage, cutWindow, HIT_ENERGY, HitStreak, inCone, inRadius, LockOn, patchHeight, pierceStop, RIDE_UP, rideBase, rollHit } from './Combat';
-import { ELEMENT_COLOR, REACTIONS, applyElement, type Element, type ReactionId } from './Elements';
+import { AURA_DURATION, ELEMENT_COLOR, REACTIONS, applyElement, type Element, type ReactionId } from './Elements';
 import { BossRoster, MAX_BOSS_BARS } from './BossRoster';
 import { dissolveEdge, Enemy, hpShare, litWood, separate, type EnemyHome, type Mark } from './Enemy';
 import { AttackTokens } from './EnemyBrain';
@@ -74,7 +74,7 @@ import { SpellCast, type CasterStamp } from './SpellCast';
 import { turnBack } from './Deflect';
 import type { BlowKind } from '../world/Breakables';
 import { CONTROLLER, fallDown, rolling, startLeap, startLunge } from '../player/CharacterController';
-import { isTypo } from './Typos';
+import { animStride, BURN_LOOK, burning, burnTick, EMBERS, isTypo, runnerOf, spawnGate, spreadTargets, viaStreet, type SpawnGate } from './Typos';
 
 interface Projectile {
   pos: Vector3; vel: Vector3; life: number; owner: 'player' | 'enemy';
@@ -327,6 +327,10 @@ const STAGGER_SHARE = 0.08;
 const STAGGER_EVERY = 14;
 /** How many summoned mobs one caster keeps at a time. */
 const SUMMON_CAP = 4;
+/** How many of the Alley of Graves' dead stand at once. */
+const GRAVE_CAP = 6;
+/** A capped runtime spawner's mobs (alive, or dead and not yet burnt away) and its gate (Typos.spawnGate). */
+interface Pack { list: Enemy[]; gate: SpawnGate }
 /** Seconds the Warden's grove trees stand before they sink away. */
 const GROVE_STAND = 6;
 /** Big Gerald's floor arms: how long each stands out of the ground (m). */
@@ -706,7 +710,7 @@ export class CombatSystem {
       element: () => self.spellElement(),
       hit: (e, mult, knockback, hitStop, at) => self.hitEnemy(e, self.spellAtk(), mult, self.spellElement(), knockback, hitStop, { blow: 'skill', heavy: true, at }),
       // Fires burn as damage over time: no kick, no combo, no heavy-hit feel.
-      burn: (e, mult) => self.hitEnemy(e, self.spellAtk(), mult, null, 0, 0, { energy: false, dot: true }),
+      burn: (e, mult) => self.burnBy(e, mult),
       reachable: (e, r, at) => self.reachable(e, r, at),
       smash: (x, y, z, r, kind) => self.smash(x, y, z, r, kind),
       tear: (x, z, r, n) => d.tear?.(x, z, r, n) ?? 0,
@@ -772,6 +776,42 @@ export class CombatSystem {
     this.statics = this.nextNetId;
   }
 
+  /**
+   * A spell's fire on `e` (SpellHost.burn: its burning ground, every half second): damage over time, and on what can
+   * burn (EnemyDef.flammable) the blood aura with it, which sets it alight (Typos.burning). A guest's tick reaches the
+   * host with its element, as every blow does.
+   */
+  private burnBy(e: Enemy, mult: number): void {
+    this.hitEnemy(e, this.spellAtk(), mult, e.def.flammable ? 'blood' : null, 0, 0, { energy: false, dot: true });
+  }
+
+  /** Each burning mob's seconds toward its next tick, by enemy id. */
+  private readonly burns = new Map<number, number>();
+
+  /**
+   * Mobs alight (Typos.burning: a flammable body under the blood aura), on the host: every BURN_TICK each loses a share
+   * of its full health (it walks on, slowed: Enemy.pace) and lights up to two neighbours within reach. One that dies of
+   * it is the fire's kill: no knock, no freeze of the fight. Guests see all of it in the snapshots (the aura, the health).
+   */
+  private updateBurning(dt: number): void {
+    if (this.net?.role === 'guest') return;
+    let lit: Enemy[] | null = null;
+    let fell: Enemy[] | null = null;
+    for (const e of this.enemies) {
+      if (!e.def.flammable) continue;
+      if (!e.alive || !burning(e)) { this.burns.delete(e.id); continue; }
+      const t = burnTick(this.burns.get(e.id) ?? 0, dt, e.def.maxHp * e.hpScale);
+      this.burns.set(e.id, t.acc);
+      if (t.ticks <= 0) continue;
+      for (const n of spreadTargets(e, this.enemies)) (lit ??= []).push(n);
+      this.fx.sparks(_v.set(e.pos.x, e.pos.y + e.def.height * 0.6, e.pos.z), UP, 3, BURN_LOOK.color, 2.5, 0.6);
+      if (e.takeDamage(t.damage, { x: 0, z: 0 }, 0)) (fell ??= []).push(e);
+    }
+    if (lit) for (const n of lit) if (n.alive) n.aura = { element: 'blood', gauge: AURA_DURATION };
+    // (After the walk: a death can take other mobs out of the list.)
+    if (fell) for (const e of fell) { this.burns.delete(e.id); this.onEnemyDeath(e, new Vector3(e.pos.x, e.pos.y + e.def.height * 0.5, e.pos.z), { remote: true }); }
+  }
+
   /** Whom the spell blows land as now (SpellHost.as): the caster's stamp, or null for the hero on the field. */
   private spellWho: CasterStamp | null = null;
   private spellAtk(): number { return this.spellWho?.atk ?? this.atkOf(this.active); }
@@ -823,6 +863,11 @@ export class CombatSystem {
     // Whatever the bosses called up goes back where it came from.
     for (const list of this.summoned.values()) for (const m of list) if (this.enemies.includes(m)) this.despawn(m);
     this.summoned.clear();
+    // The typo wave ends once nobody is left in its realm: the hero through a portal or back at the spawn, and no
+    // friend still there.
+    const g = this.waveGround;
+    const inside = (p: { x: number; z: number }): boolean => !!g && Math.hypot(p.x - g.x, p.z - g.z) < g.r;
+    if (g && !inside(this.d.controller.pos) && !friends.some((a) => inside(a.pos))) this.cancelWave();
   }
 
   /** By reference, not index: a hit can wipe the party, and the wipe clears projectiles under the loop's feet. */
@@ -867,13 +912,21 @@ export class CombatSystem {
     if (p) this.releaseTrail(p);
   }
 
-  private spawnEnemy(def: EnemyDef, x: number, z: number, noRespawn = false, home: Partial<EnemyHome> = {}): Enemy {
+  /** Co-op: every mob's life for the players in the party (setCoopScale); 1 alone. A mob that comes later gets it too. */
+  private coopScale: (boss: boolean) => number = () => 1;
+
+  private spawnEnemy(def: EnemyDef, x: number, z: number, noRespawn = false, home: Partial<EnemyHome> = {}, summoned = false): Enemy {
     const e = new Enemy(def, { ...home, x, z }, this.d.world);
     if (def.orbit && ORBIT_SHOT[def.orbit.model] === 'prop') preloadProp(def.orbit.model);
     if (def.throws) preloadProp(def.throws.model);
-    e.hpScale = this.plus;
-    e.hp = def.maxHp * this.plus;
+    // (The co-op scale too: a skeleton risen or a typo called up mid-game had a solo mob's health among scaled ones.)
+    e.hpScale = this.plus * this.coopScale(!!def.boss);
+    e.hp = def.maxHp * e.hpScale;
     e.noRespawn = noRespawn;
+    // (Before the guests are told of it, below: the spawn message says whether it was called up.)
+    e.summoned = summoned;
+    // The typos know their way round the church street's railings (Typos.viaStreet).
+    if (isTypo(def.kind)) e.route = viaStreet;
     // A melee mob takes turns with its pack (two striking at once); a boss or a mob that keeps its distance needs no token.
     if (!def.boss && !((def.brain.preferredRange ?? 0) > 0)) e.tokens = this.tokens;
     e.onDissolve = () => { this.stuck.clear(e.id); this.dissolveBurst(e); };
@@ -1122,6 +1175,7 @@ export class CombatSystem {
     // Whom the enemies fight this step: the hero, then every companion still standing.
     this.gatherMarks();
     this.updateGraveRising(dt);
+    this.updateBurning(dt);
     this.ink.update(dt);
     this.updateWhirls(dt);
     this.updateFrogs(dt);
@@ -3456,6 +3510,8 @@ export class CombatSystem {
 
   private onEnemyDeath(e: Enemy, at: Vector3, o: { remote?: boolean; loot?: boolean } = {}): void {
     if (this.net?.role === 'host') this.net.killed(e, this.blowBy);
+    // Burning as it fell (Typos.burning): a small fire where it lies, on every screen (it lights what walks into it).
+    if (burning(e)) this.caster.fires.ignite(new Vector3(e.pos.x, e.pos.y, e.pos.z), EMBERS.r, EMBERS.count, (x, z) => this.d.world.heightAt(x, z, e.pos.y + 2), EMBERS.life);
     // (The host's world doesn't freeze for a friend's kill far away.)
     const mine = !o.remote && this.blowBy === (this.net?.slot ?? 0);
     // The killing blow lands a beat harder; kills close together are named (Hype.kill).
@@ -3884,44 +3940,138 @@ export class CombatSystem {
     }
   }
 
-  /** Skeletons risen in the Alley of Graves (alive or a heap), and the time to the next. */
-  private readonly risen: Enemy[] = [];
-  private riseIn = 3;
+  /**
+   * The capped spawners that run while the game does, each a pack and its gate (Typos.spawnGate): the Alley of Graves'
+   * risen dead (alive or a heap; the first after 3 s) and the typo wave (game/TypoWaveEvent drives it).
+   */
+  private readonly packs: { graves: Pack; wave: Pack } = { graves: { list: [], gate: { wait: 3 } }, wave: { list: [], gate: { wait: 0 } } };
 
   /**
-   * The Alley of Graves keeps its dead restless: while you walk it, every 6-10 s a skeleton climbs out of the ground at
-   * the foot of the graves near you (up to six standing at once), in a spray of earth and a green glow. Heaps are
-   * cleared away; leaving the alley lays the rest back down.
+   * One step of a pack. Its dead that have burnt away are cleared; with nobody `present` the rest are taken away too
+   * and its wait starts again at `rest`. Then one more comes when its gate lets it (fewer than `cap` alive, `every`
+   * seconds since the last): `make` makes it (null: nothing is to come now; a null from it: none could be made, and
+   * the gate tries again in its time).
+   */
+  private packStep(p: Pack, dt: number, present: boolean, cap: number, every: () => number, rest: number, make: (() => Enemy | null) | null): Enemy | null {
+    for (let i = p.list.length - 1; i >= 0; i--) {
+      const e = p.list[i];
+      // (A heap lies its while, then burns away: gone once it has.)
+      if (!this.enemies.includes(e)) p.list.splice(i, 1);
+      else if ((!e.alive && !e.object.visible) || !present) { this.despawn(e); p.list.splice(i, 1); }
+    }
+    if (!present) { p.gate.wait = rest; return null; }
+    if (!make) return null;
+    let alive = 0;
+    for (const e of p.list) if (e.alive) alive++;
+    if (!spawnGate(p.gate, dt, alive, cap, every)) return null;
+    const e = make();
+    if (e) p.list.push(e);
+    return e;
+  }
+
+  /**
+   * The Alley of Graves keeps its dead restless: while anyone walks it (the hero, a companion, a friend in co-op),
+   * every 6-10 s a skeleton climbs out of the ground at the foot of the graves near one of them (up to six standing at
+   * once), in a spray of earth and a green glow. Heaps are cleared away; the alley left empty lays the rest back down.
    */
   private updateGraveRising(dt: number): void {
     // (The host raises the dead for everyone.)
     if (this.net?.role === 'guest') return;
-    const c = this.d.controller;
     const R = GRAVEYARD;
-    const inAlley = Math.abs(c.pos.x - R.x) < 25 && c.pos.z < R.z + 82 && c.pos.z > R.z - 44;
-    for (let i = this.risen.length - 1; i >= 0; i--) {
-      const e = this.risen[i];
-      // (A heap lies its while, then burns away: gone once it has.)
-      if (!this.enemies.includes(e)) this.risen.splice(i, 1);
-      else if ((!e.alive && !e.object.visible) || !inAlley) { this.despawn(e); this.risen.splice(i, 1); }
+    const inAlley = (m: { x: number; z: number }): boolean => Math.abs(m.x - R.x) < 25 && m.z < R.z + 82 && m.z > R.z - 44;
+    let walkers = 0;
+    for (const m of this.marks) if (inAlley(m)) walkers++;
+    this.packStep(this.packs.graves, dt, walkers > 0, GRAVE_CAP, () => 6 + Math.random() * 4, 3, () => {
+      // By one of those walking it: ahead of them more often than behind, at the foot of the graves' wall on either side.
+      let k = Math.floor(Math.random() * walkers);
+      const who = this.marks.find((m) => inAlley(m) && k-- === 0) ?? this.marks[0];
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const z = Math.max(R.z - 40, Math.min(R.z + 78, who.z + (Math.random() < 0.7 ? -1 : 1) * (7 + Math.random() * 9)));
+      const x = R.x + side * 2.3;
+      const e = this.spawnEnemy(ENEMY_DEFS['grave-skeleton'], x, z, true, { yaw: side > 0 ? Math.PI : 0 });
+      // (Risen to hunt you down the whole alley.)
+      e.brain.p.aggroRange = 30;
+      e.riseFromGrave(2.2);
+      const at = new Vector3(x, R.y + 0.15, z);
+      this.fx.dust(at, 2.2);
+      this.fx.dust(at, 1.2);
+      this.fx.flash(at.clone().setY(R.y + 0.6), PALETTE.witch, 2.4);
+      return e;
+    });
+  }
+
+  /** The typo wave's ground while one runs (the realm it holds); null when none does. */
+  private waveGround: { x: number; z: number; r: number } | null = null;
+  /** Told when the wave is cancelled from here: nobody left in its realm (resetAggro), a PvP match (stashMobs). */
+  onWaveCancel: (() => void) | null = null;
+
+  /** A typo wave starts on `ground` (game/TypoWaveEvent): its pack empty, its gate open. */
+  beginWave(ground: { x: number; z: number; r: number }): void {
+    const p = this.packs.wave;
+    p.list.length = 0;
+    p.gate.wait = 0;
+    this.waveGround = ground;
+  }
+
+  /**
+   * One step of the wave's pack (the graves' own code: packStep): at most `cap` alive, one every `every()` seconds;
+   * `make` calls the next one up (callUp), or is null when the wave has no more to send just now. Host only: a guest's
+   * come over the wire.
+   */
+  waveStep(dt: number, cap: number, every: () => number, make: (() => Enemy | null) | null): Enemy | null {
+    if (this.net?.role === 'guest') return null;
+    return this.packStep(this.packs.wave, dt, true, cap, every, 0, make);
+  }
+
+  /** How many of the wave's pack still stand. */
+  get waveAlive(): number {
+    let n = 0;
+    for (const e of this.packs.wave.list) if (e.alive) n++;
+    return n;
+  }
+
+  /** The wave is won: its pack is let go (its dead burn away where they lie, as any mob that never comes back does). */
+  endWave(): void {
+    this.packs.wave.list.length = 0;
+    this.waveGround = null;
+  }
+
+  /** The wave is over unwon: every one of its pack is taken out of the world, and its driver is told (onWaveCancel). */
+  cancelWave(): void {
+    const p = this.packs.wave;
+    if (!this.waveGround && !p.list.length) return;
+    this.waveGround = null;
+    for (const e of p.list.splice(0)) if (this.enemies.includes(e)) this.despawn(e);
+    p.gate.wait = 0;
+    this.onWaveCancel?.();
+  }
+
+  /**
+   * A mob the game calls up while it runs (a wave's typo): on open ground by (x, z), after whoever is within `hunt`
+   * metres at once, dropping nothing, never coming back. Null while its body's file is not there (a mob without its
+   * model is never spawned).
+   */
+  callUp(def: EnemyDef, x: number, z: number, hunt: number): Enemy | null {
+    if (!hasBody(def)) return null;
+    const at = this.freeSpot(x, z);
+    const e = this.spawnEnemy(def, at.x, at.z, true, {}, true);
+    e.brain.p.aggroRange = hunt;
+    e.brain.state = 'chase';
+    return e;
+  }
+
+  /** A ring of fire `r` metres round (x, z): `count` tongues on the ground there (the wave's end), burning `life` seconds. */
+  fireRing(x: number, z: number, r: number, count: number, life: [number, number] = [5, 9]): void {
+    const y = this.d.controller.pos.y;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      this.caster.fires.ignite(new Vector3(x + Math.cos(a) * r, y, z + Math.sin(a) * r), 0.35, 1, (px, pz) => this.d.world.heightAt(px, pz, y + 2), life);
     }
-    if (!inAlley) { this.riseIn = 3; return; }
-    this.riseIn -= dt;
-    if (this.riseIn > 0 || this.risen.filter((e) => e.alive).length >= 6) return;
-    this.riseIn = 6 + Math.random() * 4;
-    // Ahead of you more often than behind, at the foot of the graves' wall on either side of the alley.
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const z = Math.max(R.z - 40, Math.min(R.z + 78, c.pos.z + (Math.random() < 0.7 ? -1 : 1) * (7 + Math.random() * 9)));
-    const x = R.x + side * 2.3;
-    const e = this.spawnEnemy(ENEMY_DEFS['grave-skeleton'], x, z, true, { yaw: side > 0 ? Math.PI : 0 });
-    // (Risen to hunt you down the whole alley.)
-    e.brain.p.aggroRange = 30;
-    e.riseFromGrave(2.2);
-    const at = new Vector3(x, R.y + 0.15, z);
-    this.fx.dust(at, 2.2);
-    this.fx.dust(at, 1.2);
-    this.fx.flash(at.clone().setY(R.y + 0.6), PALETTE.witch, 2.4);
-    this.risen.push(e);
+  }
+
+  /** Host: the living mobs the world did not start with (the risen dead, a wave's typos): a late joiner is told of each. */
+  runtimeMobs(): Enemy[] {
+    return this.enemies.filter((e) => e.netId >= this.statics && e.rival < 0 && e.alive);
   }
 
   /** New Game+: mobs have this much more life, and every blow they land is this much harder. */
@@ -3963,6 +4113,8 @@ export class CombatSystem {
     if (i >= 0) this.enemies.splice(i, 1);
     this.lastState.delete(e.id);
     this.contact.delete(e.id);
+    this.burns.delete(e.id);
+    this.hordeBars.delete(e.id);
     this.tokens.give(e);
     const warned = this.windups.get(e.id);
     if (warned) { for (const w of warned) this.fx.endTelegraph(w.id); this.windups.delete(e.id); }
@@ -4349,10 +4501,11 @@ export class CombatSystem {
   }
 
   /** Guest: one of the host's dynamic spawns (summons, grave risers), with the host's id. */
-  netSpawn(id: number, kind: string, x: number, z: number, yaw: number, summoned: boolean): Enemy | null {
+  /** (`runner`: the host's copy of the kind's def, Typos.runnerOf: made the same here, so its bar measures against it.) */
+  netSpawn(id: number, kind: string, x: number, z: number, yaw: number, summoned: boolean, runner = false): Enemy | null {
     const def = ENEMY_DEFS[kind as EnemyKind];
     if (!def || this.enemyByNet(id)) return null;
-    const e = this.spawnEnemy(def, x, z, true, { yaw });
+    const e = this.spawnEnemy(runner ? runnerOf(def) : def, x, z, true, { yaw }, summoned);
     e.netId = id;
     e.summoned = summoned;
     return e;
@@ -4360,6 +4513,7 @@ export class CombatSystem {
 
   /** Host: every mob's life for `players` in the party (Scaling.coopHpScale); health keeps its share. */
   setCoopScale(scale: (boss: boolean) => number): void {
+    this.coopScale = scale;
     for (const e of this.enemies) {
       if (e.rival >= 0) continue;
       const k = scale(!!e.def.boss) * this.plus;
@@ -4624,6 +4778,8 @@ export class CombatSystem {
   /** PvP: every mob put away (out of the scene and the fights) until restoreMobs. */
   stashMobs(): void {
     if (this.stash) return;
+    // (No typo wave in a match: cancelled first, so none of its pack is put away to come back with the rest.)
+    this.cancelWave();
     this.stash = this.enemies.filter((e) => e.rival < 0);
     for (const e of this.stash) { this.d.scene.remove(e.object); e.dropGems(false); this.d.hud.removeEnemyBar(e.id); }
     const keep = this.enemies.filter((e) => e.rival >= 0);
@@ -4695,20 +4851,37 @@ export class CombatSystem {
     });
   }
 
+  /** Drawn frames so far (a horde's bodies take turns by it), and the horde mobs that have a bar on the page now. */
+  private frames = 0;
+  private readonly hordeBars = new Set<number>();
+
   /** Per-frame: enemy animation and HUD projection. */
   render(dt: number): void {
     const cam = this.d.camera;
     this.gore.update(dt);
+    this.frames++;
     for (const e of this.enemies) {
-      e.animate(dt, !e.aggro && Math.hypot(e.pos.x - cam.position.x, e.pos.z - cam.position.z) > 110);
-      if (!e.alive) continue;
       const sc = e.def.scale ?? 1;
       const dist = Math.hypot(e.pos.x - cam.position.x, e.pos.z - cam.position.z);
       this.screen.set(e.pos.x, e.pos.y + e.def.height * sc + 0.4, e.pos.z).project(cam);
-      // (A boss shows its tag over it only while it has a bar on the card: in this screen's fight.)
-      const shown = e.def.boss ? this.bossBars.includes(e) : (e.aggro || hpShare(e) < 1);
-      const visible = this.screen.z < 1 && Math.abs(this.screen.x) < 1.1 && Math.abs(this.screen.y) < 1.1 && dist < (e.def.boss ? 120 : 60) && shown;
-      this.d.hud.enemyBar(e.id, e.def.name, (this.screen.x + 1) / 2 * window.innerWidth, (1 - this.screen.y) / 2 * window.innerHeight, hpShare(e), e.aura ? ELEMENT_COLOR[e.aura.element] : null, visible, e.aura ? e.aura.element : null, !!e.def.boss);
+      const sx = this.screen.x, sy = this.screen.y;
+      const inView = this.screen.z < 1 && Math.abs(sx) < 1.1 && Math.abs(sy) < 1.1;
+      // One of a horde far off or out of view moves its bones every second or third frame, each on a turn of its own
+      // (Typos.animStride): two dozen skinned bodies are not all posed on the same frame.
+      const turn = e.def.horde && e.alive ? animStride(dist, inView) : 1;
+      e.animate(dt, !e.aggro && dist > 110, turn > 1 && (this.frames + e.id) % turn !== 0);
+      if (!e.alive) continue;
+      // (A boss shows its tag over it only while it has a bar on the card: in this screen's fight. One of a horde
+      // shows its bar only once it is wounded.)
+      const shown = e.def.boss ? this.bossBars.includes(e) : e.def.horde ? hpShare(e) < 1 : (e.aggro || hpShare(e) < 1);
+      const visible = inView && dist < (e.def.boss ? 120 : 60) && shown;
+      if (e.def.horde) {
+        // With nothing to show no bar is made for it, and the one it had goes: a crowd at full health writes nothing
+        // to the page (every other mob's bar is written each frame it hunts you).
+        if (!visible) { if (this.hordeBars.delete(e.id)) this.d.hud.removeEnemyBar(e.id); continue; }
+        this.hordeBars.add(e.id);
+      }
+      this.d.hud.enemyBar(e.id, e.def.name, (sx + 1) / 2 * window.innerWidth, (1 - sy) / 2 * window.innerHeight, hpShare(e), e.aura ? ELEMENT_COLOR[e.aura.element] : null, visible, e.aura ? e.aura.element : null, !!e.def.boss);
     }
     // The blade's ribbon, fed every drawn frame from where the hand put the blade this frame, while the cut is live.
     const blade = this.bladeColor();

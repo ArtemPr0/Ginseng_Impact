@@ -37,7 +37,9 @@ export const MATCH_EVERY = 250;
 export const MOB_RANGE = 130;
 /** A mob that hasn't changed is still sent this often (the 'u' channel loses some). */
 const MOB_REFRESH = 1000;
-const MOBS_PER_MSG = 70;
+/** The most mobs one `mobs` message carries (the rest wait their turn: MobTurns). A typo wave's co-op cap keeps the
+ *  whole Glyph Gorge within one (game/TypoWave TYPO_CAP.coop). */
+export const MOBS_PER_MSG = 70;
 export const REVIVE_HOLD = 3;
 /** The revive key: held next to a downed friend (Q: F is every door, talk and chest nearby; the playtest of 2026-11-21). */
 export const REVIVE_KEY = 'KeyQ';
@@ -114,7 +116,9 @@ export interface NetWorld {
   enemyByNet(id: number): Enemy | undefined;
   netHit(e: Enemy, dmg: number, kb: { x: number; z: number }, strength: number, element: Element | null, heavy: boolean, crit: boolean, by: number, at: Pt): void;
   netKilled(e: Enemy, near: boolean, by: number): void;
-  netSpawn(id: number, kind: string, x: number, z: number, yaw: number, summoned: boolean): void;
+  netSpawn(id: number, kind: string, x: number, z: number, yaw: number, summoned: boolean, runner?: boolean): void;
+  /** Host: the living mobs the world did not start with (the risen dead, a wave's typos). */
+  runtimeMobs?(): Enemy[];
   despawn(e: Enemy): void;
   sever(e: Enemy, part: string): void;
   setCoopScale(scale: (boss: boolean) => number): void;
@@ -238,6 +242,8 @@ export class NetGame implements CombatNet {
       this.match = null;
       this.w.arena(null, []);
       if (this.role === 'host') this.rescale();
+      // (Mobs risen before the game began, the host playing alone: nobody was there to hear of them.)
+      if (this.role === 'host') this.tellSpawns();
       // Nobody stays in the Pit for an adventure (the playtest of 2026-11-21: co-op after PvP kept everyone there,
       // and a guest who refreshed came back into the arena): the host walks out to where it last stood, the others
       // come to the host.
@@ -413,7 +419,18 @@ export class NetGame implements CombatNet {
   }
 
   spawned(e: Enemy): void {
-    this.s.send({ t: 'spawn', id: e.netId, kind: e.def.kind, at: [r2(e.pos.x), r2(e.pos.y), r2(e.pos.z)], yaw: r2(e.yaw), summoned: e.summoned ? 1 : 0 });
+    this.s.send(spawnMsg(e));
+  }
+
+  /**
+   * Host: every mob that came after the world began and still lives (the risen dead, a wave's typos), told again where
+   * it is now: to `slot` (a late joiner, who never heard its spawn and so never drew it), or to everyone.
+   */
+  private tellSpawns(slot?: number): void {
+    for (const e of this.w.runtimeMobs?.() ?? []) {
+      if (e.netId < 0) continue;
+      if (slot === undefined) this.s.send(spawnMsg(e)); else this.s.sendTo(slot, spawnMsg(e));
+    }
   }
 
   despawned(e: Enemy): void {
@@ -671,7 +688,7 @@ export class NetGame implements CombatNet {
       }
       case 'spawn':
         if (this.role === 'host' || from !== 0) return;
-        this.w.netSpawn(m.id, m.kind, m.at[0], m.at[2], m.yaw, !!m.summoned);
+        this.w.netSpawn(m.id, m.kind, m.at[0], m.at[2], m.yaw, !!m.summoned, !!m.run);
         break;
       case 'despawn': {
         if (this.role === 'host' || from !== 0) return;
@@ -957,7 +974,8 @@ export class NetGame implements CombatNet {
         this.shareMatch();
       }
       else if (this.versus && this.match) { this.match.join(slot, m?.team ?? 0); this.place(slot, 1); this.shareMatch(); }
-      else this.rescale();
+      // (Co-op: the mobs that came since the world began, then the scale their health is measured against.)
+      else { this.tellSpawns(slot); this.rescale(); }
     }
   }
 
@@ -1014,6 +1032,11 @@ function lostMask(lost: Set<string> | Iterable<string>): number {
   const parts = ['head', 'leftArm', 'rightArm', 'leftHand', 'rightHand', 'leftLeg', 'rightLeg'];
   for (const p of lost) { const i = parts.indexOf(p); if (i >= 0) b |= 1 << i; }
   return b;
+}
+
+/** The host's word that mob `e` came (or, told again, is here): where it is now, called up or not, a runner or not. */
+function spawnMsg(e: Enemy): GameMsgOf<'spawn'> {
+  return { t: 'spawn', id: e.netId, kind: e.def.kind, at: [r2(e.pos.x), r2(e.pos.y), r2(e.pos.z)], yaw: r2(e.yaw), summoned: e.summoned ? 1 : 0, ...(e.def.runner ? { run: 1 as const } : {}) };
 }
 
 const FIRE = /fire|flame|meteor|burn|inferno|blaze|ember|sun/;
