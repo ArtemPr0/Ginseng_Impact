@@ -53,6 +53,8 @@ const SCRIPT_EASE = 6;
 export const TURN_RATE = { mob: 7, boss: 3 } as const;
 /** A melee mob without an attack token waits this far past its reach, circling at this share of its pace. */
 export const TOKEN_HOLD = 1.5;
+/** EnemyBrain's canAttack for a mob still walking round something to whom it hunts (`route`): no wind-up, no token taken. */
+const NO_BLOW = (): boolean => false;
 const STRAFE = 0.3;
 /** A companion must stand this much nearer than whom an enemy fights now to draw it off (no flicking between two). */
 export const MARK_MARGIN = 1;
@@ -813,7 +815,12 @@ export class Enemy {
     const before = this.brain.state;
     // (A melee mob winds up only with one of the pack's attack tokens; a brawl with another mob needs none.)
     const ignore = this.def.passive || (this.def.neutral && !this.provoked && !this.brawling);
-    const state = this.brain.update(dt, ignore ? Infinity : dist, this.brawling ? undefined : this.claim);
+    // Its own way to them (`route`): while that leads somewhere else first (a railing between them), it starts no blow,
+    // however near they stand on the other side.
+    const via = this.route?.(this.pos, player);
+    const viaLen = via && via !== player ? Math.hypot(via.x - this.pos.x, via.z - this.pos.z) : 0;
+    const round = via !== undefined && viaLen > 0.05;
+    const state = this.brain.update(dt, ignore ? Infinity : dist, round ? NO_BLOW : this.brawling ? undefined : this.claim);
     // Lost the player (outran, out of sight): walk back to its spot and heal on the way, never idle where it stopped.
     if (before === 'chase' && state === 'idle' && Math.hypot(this.pos.x - this.spawn.x, this.pos.z - this.spawn.z) > 1.5) {
       this.provoked = false;
@@ -848,16 +855,16 @@ export class Enemy {
     let mx = 0;
     let mz = 0;
     if (state === 'chase' && dist > 0.01) {
-      let ux = dx / dist;
-      let uz = dz / dist;
-      // Its own way to them (`route`): toward the next place on it, facing the way it walks.
-      const via = this.route?.(this.pos, player);
-      if (via && via !== player) {
-        const l = Math.hypot(via.x - this.pos.x, via.z - this.pos.z);
-        if (l > 0.05) { ux = (via.x - this.pos.x) / l; uz = (via.z - this.pos.z) / l; want = Math.atan2(uz, ux); }
-      }
+      const ux = dx / dist;
+      const uz = dz / dist;
       const pref = this.def.brain.preferredRange ?? 0;
-      if (pref > 0) {
+      if (round) {
+        // Its own way to them (`route`): toward the next place on it, facing the way it walks, and all the way there
+        // (the stop distance and the waiting bands below measure the straight line, through the railing).
+        mx = (via.x - this.pos.x) / viaLen;
+        mz = (via.z - this.pos.z) / viaLen;
+        want = Math.atan2(mz, mx);
+      } else if (pref > 0) {
         if (dist > pref + 1.5) { mx = ux; mz = uz; }
         else if (dist < pref - 2) { mx = -ux; mz = -uz; }
         else { mx = -uz * 0.6; mz = ux * 0.6; } // strafe
