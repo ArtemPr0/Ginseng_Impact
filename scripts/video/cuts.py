@@ -67,6 +67,8 @@ for name, text, size, y in [
     ('g20', 'Sir Aldric breaks the world like glass', 50, 0.86), ('g21', 'Two orbs. One trench.', 50, 0.86),
     ('g22', 'Knock on the church door', 50, 0.86), ('g23', 'The typos overwrite people into text', 50, 0.86),
     ('g24', 'One pass rewrites the frame as text', 50, 0.86), ('g25', 'Even the spells are letters', 50, 0.86),
+    # (Since 2026-11-19 Wren grows one long mushroom and rides it: the first trailer's card spoke of a wall of them.)
+    ('g6', 'Grow a mushroom. Ride it over the rooftops.', 50, 0.86),
 ]:
     CARDS[name] = [[text, 500, size, y]]
 
@@ -180,7 +182,7 @@ CLIPS = {
     S('g2-earth', 3.8, 0.4, card('i1', 'Sir Aldric', 'greatsword + earth')),
     S('g20-worldbreak', 5.0, 0.8, card('i2', 'He breaks the world like glass', 'Worldbreaker')),
     S('g14-domain', 3.8, 0.8, card('i3', 'Or paints it red and black', 'Crimson Domain')),
-    S('g3-castle', 4.4, 1.6, card('i4', 'Orlan', 'fire + astral magic: a black hole')),
+    S('g3-castle', 4.4, 2.6, card('i4', 'Orlan', 'fire + astral magic: a black hole')),
     S('g21-convergence', 5.4, 0.4, card('i5', 'Two orbs become one', 'Convergence')),
     S('g16-zenith', 4.0, 1.0, card('i6', 'A sun, hurled down', 'Zenith')),
     S('g9-spider', 4.2, 0.8, card('i7', 'Wren', 'bow, ice and fungus')),
@@ -239,7 +241,7 @@ for name, (mus, mst, segs) in CLIPS.items():
 
 # The contest trailer (16:9) and the reel (9:16), over HoliznaCC0's "Clouds" (CC0).
 TRAILER = [
-    S('s1-vortex', 3.6, 0.6, 'title', 0.8),
+    S('s1-vortex', 3.6, 1.4, 'title', 0.8),
     S('n1-coop', 2.6, 1.0, 'n1', 0.5),
     S('s2-falls', 2.3, 0.6, 's2', 0.6),
     S('s7-bones', 3.0, 0.8, 's7', 0.6),
@@ -257,8 +259,8 @@ TRAILER = [
     S('n5-bones', 4.6, 2.4, 'n5', 0.25),
     S('g14-domain', 3.2, 0.8, 'g14', 0.25),
     S('g16-zenith', 3.6, 1.0, 'g16', 0.25),
-    S('g12-snail', 5.0, 1.0, 'g12', 0.25),
-    S('g4-house', 3.6, 1.4, 'g4', 0.25),
+    S('g12-snail', 5.0, 1.8, 'g12', 0.25),
+    S('g4-house', 3.6, 2.2, 'g4', 0.25),
     S('g10-knight-house', 3.4, 1.4, 'g10', 0.25),
     S('n4-halls', 2.6, 2.0, 'n4', 0.4),
     S('n3-memory', 3.4, 11.5, 'n3', 0.4, 'bars'),
@@ -272,7 +274,7 @@ REEL = [
     S('n2-gerald', 2.8, 3.0, None, 0.2),
     *([S('g23-infect', 3.4, 6.0, 'v-g23', 0.2), S('g22-typo-wave', 3.2, 2.0, None, 0.2)] if TYPOS else
       [S('g24-glyphs', 3.4, 1.0, None, 0.2), S('g15-gather', 3.2, 2.6, None, 0.2)]),
-    S('g3-castle', 2.6, 3.8, None, 0.2),
+    S('g3-castle', 2.6, 4.4, None, 0.2),
     S('g10-knight-house', 2.4, 1.6, None, 0.2),
     S('n5-bones', 3.0, 4.4, None, 0.2),
     S('s7-bones', 2.6, 0.8, None, 0.4),

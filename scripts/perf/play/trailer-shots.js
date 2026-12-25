@@ -301,16 +301,29 @@ const SHOTS = [
     setup: async () => {
       await hero_(0);
       const p0 = hero();
-      const b = G.area.breakables.entries.filter((x) => x.state === 'intact' && !x.target.tree && x.target.size >= 4 && x.target.size <= 11)
-        .sort((a, c) => Math.hypot(a.x - p0.x, a.z - p0.z) - Math.hypot(c.x - p0.x, c.z - p0.z))[0];
-      const d = Math.hypot(b.x - p0.x, b.z - p0.z) || 1, ux = (p0.x - b.x) / d, uz = (p0.z - b.z) / d;
-      const from = { x: b.x + ux * 13, z: b.z + uz * 13 };
-      await tp(from.x, from.z, undefined, b.x, b.z);
-      window.__gat = { b, from, ux, uz, y: gy(from.x, from.z) };
+      const every = G.area.breakables.entries.filter((x) => x.state === 'intact');
+      const all = every.filter((x) => !x.target.tree && x.target.size >= 4 && x.target.size <= 11);
+      const near = all.slice().sort((a, c) => Math.hypot(a.x - p0.x, a.z - p0.z) - Math.hypot(c.x - p0.x, c.z - p0.z)).slice(0, 6);
+      // He stands 13 m before a house on open ground, with nothing (a house, a tree) between them or round the camera
+      // behind him: the first cut of this shot looked at its house from behind another one and a row of pines.
+      let best = null;
+      for (const b of near) for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2, ux = Math.cos(a), uz = Math.sin(a), from = { x: b.x - ux * 13, z: b.z - uz * 13 };
+        if (all.some((o) => Math.hypot(o.x - from.x, o.z - from.z) < o.target.size * 0.5 + 6.5)) continue;
+        const inWay = every.filter((o) => { if (o === b) return false; const dx = o.x - from.x, dz = o.z - from.z, along = dx * ux + dz * uz; return along > -10 && along < 12 && Math.abs(dx * uz - dz * ux) < 6.5; }).length;
+        const score = -inWay * 3 - Math.abs(gy(from.x, from.z) - gy(b.x, b.z)) * 0.3;
+        if (!best || score > best.score) best = { b, from, ux, uz, inWay, score };
+      }
+      window.__gat = { ...best, y: gy(best.from.x, best.from.z) };
+      await tp(best.from.x, best.from.z, undefined, best.b.x, best.b.z);
+      face(best.b.x, best.b.z);
       G.renderer.gl.toneMappingExposure = 1.5;
       await vsleep(900);
+      log.push({ gather: { inWay: best.inWay, at: [best.from.x, best.from.z].map((v) => +v.toFixed(1)), house: [best.b.x, best.b.z].map((v) => +v.toFixed(1)) } });
     },
-    cam: (k) => { const g = window.__gat, e = ease(k); cam.position.set(g.from.x + g.ux * (7 + e * 2) - g.uz * 7, g.y + 5 + e, g.from.z + g.uz * (7 + e * 2) + g.ux * 7); cam.lookAt(g.b.x, g.y + 8 - e * 3, g.b.z); },
+    // Behind his right shoulder: he and the house in frame, the ground rising over it and coming down.
+    // (It holds its place and only tilts: drawn back and up, a roof behind him came into the right of the frame.)
+    cam: (k) => { const g = window.__gat, e = ease(k); cam.position.set(g.from.x - g.ux * 6.5 - g.uz * 2.8, g.y + 3.2, g.from.z - g.uz * 6.5 + g.ux * 2.8); cam.lookAt(g.b.x, g.y + 9.5 - e * 4.5, g.b.z); },
     events: [[0.4, () => { const g = window.__gat; C.caster.cast('knight', 16, new THREE_V(g.b.x, gy(g.b.x, g.b.z), g.b.z)); }]],
   },
   {
@@ -420,16 +433,17 @@ const SHOTS = [
       face(-1000, 3047);
       const R = G.renderer, set0 = R.setLook.bind(R);
       window.__plain = true;
-      R.setLook = (l) => set0(window.__plain ? { ...l, ascii: 0 } : l);
+      // (Plain, the gorge is graded for text and reads dark: lifted for these two seconds.)
+      R.setLook = (l) => set0(window.__plain ? { ...l, ascii: 0, exposure: l.exposure * 1.7 } : l);
       await vsleep(2500);
     },
     cam: (k) => { const h = hero(), e = ease(k); cam.position.set(h.x - 1.7 - e * 0.5, h.y + 2.4 + e * 0.4, h.z - 4.8 - e * 0.6); cam.lookAt(h.x + 0.3, h.y + 1.5, h.z + 8); },
     events: [
       [1.8, () => { window.__plain = false; }],
-      [3.6, () => keyDown('KeyW')],
-      [5.4, () => C.caster.cast('wizard', 0, new THREE_V(-1000, gy(-1000, 3046) + 1.2, 3046))],
-      [7.6, () => C.caster.cast('wizard', 0, new THREE_V(-1001.5, gy(-1001.5, 3047) + 1.2, 3047))],
-      [9.6, () => keyUp('KeyW')],
+      // (He stops short of his own fire: walking on, the second blast filled the whole frame.)
+      [3.4, () => keyDown('KeyW')], [5.0, () => keyUp('KeyW')],
+      [5.3, () => { const h = hero(); C.caster.cast('wizard', 0, new THREE_V(h.x + 0.5, gy(h.x, h.z + 13) + 1.2, h.z + 13)); }],
+      [7.5, () => { const h = hero(); C.caster.cast('wizard', 0, new THREE_V(h.x - 2.5, gy(h.x, h.z + 11) + 1.2, h.z + 11)); }],
       [9.8, () => log.push({ g24: [hero().x, hero().z].map((v) => +v.toFixed(1)), ascii: +(G.renderer.look?.ascii ?? -1).toFixed(2) })],
     ],
   },

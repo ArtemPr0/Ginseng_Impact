@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """python3 scripts/video/sheet.py <rawDir> <out.jpg> <shot> [<shot>...]: an overview sheet of takes, to choose where a
 cut starts. One row per take, a frame every STEP seconds (default 1.0; STEP=0.5 for a closer look), each labelled with
-its time in the take's own seconds. COLS limits a row (default 12): a longer take wraps onto more rows."""
+its time in the take's own seconds. COLS limits a row (default 12): a longer take wraps onto more rows. FPS=30 for a
+draft take (DRAFT=1)."""
 import os, sys
 from pathlib import Path
 from PIL import Image, ImageDraw
 
 raw, out, shots = Path(sys.argv[1]), sys.argv[2], sys.argv[3:]
-step, cols, fps = float(os.environ.get('STEP', 1.0)), int(os.environ.get('COLS', 12)), 60
+step, cols, fps = float(os.environ.get('STEP', 1.0)), int(os.environ.get('COLS', 12)), int(os.environ.get('FPS', 60))
 cells = []
 for shot in shots:
     frames = sorted((raw / shot).glob('*.jpg'))
