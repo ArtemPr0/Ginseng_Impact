@@ -173,6 +173,12 @@ export class Multiplayer {
   /** A co-op guest: the host raises the bosses, and theirs come to this screen over the wire. */
   get coopGuest(): boolean { return !!this.net && !this.net.versus && this.net.role === 'guest'; }
 
+  /** The host's clock in seconds (this machine's own when it hosts or plays alone): what a scene every screen plays is timed by. */
+  hostSeconds(): number {
+    const ms = performance.now();
+    return (this.session && this.net && this.net.role !== 'host' ? this.session.clock.hostNow(ms) : ms) / 1000;
+  }
+
   /** Something here every co-op friend must see (Croak into the sack or out of it, the crown taken or given back). */
   worldEvent(k: string, st: string, at?: number[], zone?: string | null): void {
     if (this.net && !this.net.versus) this.net.worldEvent(k, st, at, zone);

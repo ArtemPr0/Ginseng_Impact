@@ -47,6 +47,8 @@ const HEAP_HOLD = 6;
 export const DISSOLVE = 0.9;
 /** Getting up off a seat. */
 const STAND_UP = 1.4;
+/** How fast a scripted mob's drawn body takes up its script's `dy` (per second: a crouch is sunk into in about half a second). */
+const SCRIPT_EASE = 6;
 /** How fast a body turns to whom it fights (rad/s): a mob whips round, a boss comes about slowly (but always faces you). */
 export const TURN_RATE = { mob: 7, boss: 3 } as const;
 /** A melee mob without an attack token waits this far past its reach, circling at this share of its pace. */
@@ -243,11 +245,15 @@ export class Enemy {
   /**
    * Scripted by a scene (game/TypoInfect, Dg-6zsGzvl-'s typos): while set its brain waits and it stands at (x, z) on
    * the ground, facing `yaw` (the way (cos, sin) points), looping `clip` (`once`: played through and held instead).
+   * `dy`: how far over (under, negative) that ground its body is drawn, in metres, eased: a crouch or a lie whose
+   * clip turns the bones only and leaves the hips at standing height (the typos' borrowed moves) would float.
    * Hits still land, and a hero's hands still carry it off. Null: its own mind again.
    */
-  script: { x: number; z: number; yaw: number; clip: string; once?: boolean } | null = null;
+  script: { x: number; z: number; yaw: number; clip: string; once?: boolean; dy?: number } | null = null;
   /** The one-shot its script last started (started once, not every frame). */
   private scriptClip = '';
+  /** Its script's `dy` as drawn now (eased to it, and back to nothing once let go). */
+  private scriptDy = 0;
   /** Eaten by a black hole: how much of it is left to see (1 to 0), or -1; once dead it stays that small, hidden. */
   swallow = -1;
   /** While held: its tilt from swinging on its grip (Dangle), radians about world x and z; null: none. */
@@ -1242,7 +1248,14 @@ export class Enemy {
     }
     // Out of the grave: up through the ground fast at first, slowing as the feet come out.
     const sink = this.graveRise > 0 ? -1.9 * Math.pow(this.graveRise / this.graveRiseLen, 1.6) : 0;
-    this.object.position.set(this.pos.x, this.pos.y + this.hopLift + sink + (this.alive ? this.stanceLift : 0), this.pos.z);
+    // A scene's crouch or lie (script.dy): only the drawn body sinks (here, so a guest's copy of the host's mob does
+    // too); its place in the world, what it stands on and where a blow finds it, stays on the ground.
+    const dyTo = this.alive && !this.held && !this.thrown ? this.script?.dy ?? 0 : 0;
+    if (this.scriptDy !== dyTo) {
+      this.scriptDy += (dyTo - this.scriptDy) * Math.min(1, dt * SCRIPT_EASE);
+      if (Math.abs(dyTo - this.scriptDy) < 1e-3) this.scriptDy = dyTo;
+    }
+    this.object.position.set(this.pos.x, this.pos.y + this.hopLift + sink + (this.alive ? this.stanceLift : 0) + this.scriptDy, this.pos.z);
     this.flashLeft = Math.max(0, this.flashLeft - dt);
     if (this.bubble) { this.animateBubble(dt); return; }
     if (this.model) {

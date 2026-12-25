@@ -69,6 +69,9 @@ import { World } from './world/World';
 import { Adventures } from './game/Adventures';
 import { DOOR as TYPO_DOOR } from './game/TypoWave';
 import { TypoWaveEvent } from './game/TypoWaveEvent';
+import { TURNED as INFECT_TURNED, TypoInfectScene, VICTIMS as INFECT_VICTIMS, type InfectMob } from './game/TypoInfectScene';
+import { LetterTiles } from './render/LetterTiles';
+import { ScriptedBody } from './world/ScriptedBody';
 import { Ending, type AwakenLook } from './game/Ending';
 import { afterHeroSwitch, afterRestore } from './game/Lifecycle';
 import { addNote, noteEntries } from './game/Notes';
@@ -667,6 +670,40 @@ const typoWave = new TypoWaveEvent({
 });
 adventures.tracked = () => typoWave.tracker();
 area.interactables.push({ pos: new Vector3(TYPO_DOOR.x, ASCII.y, TYPO_DOOR.z), range: TYPO_DOOR.range, zone: ASCII.id, label: () => typoWave.label(), act: () => typoWave.knock() });
+// "Typos infect" (round 11, Dg-6zsGzvl-): by the Gorge's dark pond two pilgrims in full colour are run down by typos
+// and overwritten into text from the bite outward; stop a pilgrim's biters in time and he lives. Alone or as the host
+// this runs it; a guest plays the host's scene for the eye ('typo-infect' world events). Its bodies and its tiles are
+// in the Gorge's own group: gone from view with the Gorge.
+const gorge = area.realmGroup(ASCII.id) ?? scene;
+const letterTiles = new LetterTiles(qualityLevel ?? 'high');
+gorge.add(letterTiles.mesh);
+// (Played: a plain body cut out by its own outline has cleaner edges than one cut out by whole glyph cells.)
+renderer.setPlainOutline(true);
+const infectMob = (e: InfectMob) => combat.enemies.find((x) => x === e) ?? null;
+const typoInfect = new TypoInfectScene({
+  combat: {
+    callUp: (def, x, z, hunt) => combat.callUp(def, x, z, hunt),
+    despawn: (e) => { const m = infectMob(e); if (m) combat.despawn(m); return !!m; },
+    present: (e) => infectMob(e) !== null,
+    enemyByNet: (id) => combat.enemyByNet(id),
+  },
+  mask: renderer.plainMask,
+  tiles: letterTiles,
+  // (Each takes a typo's own light as he goes to text: the text of him reads as theirs does, and the swap is not seen.)
+  body: (model) => new ScriptedBody(model, gorge, { glow: ENEMY_DEFS[INFECT_TURNED[0]].glow }),
+  groundAt: (x, z) => world.heightAt(x, z, ASCII.y + 0.5),
+  hud,
+  has: (kind) => hasBody(ENEMY_DEFS[kind]),
+  players: () => [{ x: controller.pos.x, z: controller.pos.z, down: (mp?.net?.downFor ?? null) !== null }, ...(mp?.friendsUp() ?? [])],
+  quality: () => qualityLevel ?? 'high',
+  waveRunning: () => typoWave.wave.active,
+  guest: () => !!mp?.coopGuest,
+  versus: () => !!mp?.versus,
+  now: () => mp?.hostSeconds() ?? performance.now() / 1000,
+  send: (st, at) => mp?.worldEvent('typo-infect', st, at, ASCII.id),
+  pay: (n) => adventures.wallet.pay(n),
+  preload: () => { for (const id of INFECT_VICTIMS) void loadModel(id); },
+});
 area.hooks.events = events;
 area.hooks.snailBody = () => combat.enemies.find((e) => e.def.kind === 'moonsnail');
 // The lost crown on the active hero's head: under the top of the head where the rig has one, on Orlan's hat cone.
@@ -1418,6 +1455,8 @@ mp = new Multiplayer({
     if (k.startsWith('mem-')) { const id = k.slice(4) as MemoryId; if (memoryById(id)) winMemory(id, false, st === 'won'); return; }
     // (The typo wave: a guest's knock on the host, the host's wave on its guests.)
     if (k === 'typos') { typoWave.worldEvent(st, at); return; }
+    // (Typos infect: the host's scene on its guests.)
+    if (k === 'typo-infect') { typoInfect.worldEvent(st, at); return; }
     adventures.worldEvent(k, st, at, zone);
   },
 });
@@ -1531,6 +1570,7 @@ function step(dt: number): void {
       const move = iceSurf.riding ? { x: iceSurf.dirX, z: iceSurf.dirZ } : live && (!combat.busy || onTheMove) && chargeK > 0 ? tpc.moveToWorld(input.moveAxis()) : { x: 0, z: 0 };
       const space = live && input.justPressed('Space');
       typoWave.update(dt);
+      typoInfect.update(dt);
       adventures.update(dt);
       worldState.setShards(inventory.shards);
       worldState.setLevel(progress.level);
@@ -1933,6 +1973,8 @@ declare global {
       adventures: Adventures; pressF: () => void; interactTarget: typeof interactTarget;
       /** The typo wave's driver (headless checks knock on the church door and read its state). */
       typoWave: TypoWaveEvent;
+      /** The "Typos infect" scene's driver: start() forces one now, state() and t read it (headless checks). */
+      typoInfect: TypoInfectScene;
       /** The party's bodies (bones, held props), in roster order. */
       rigs: typeof rigs;
       /** The event bus: what happened (kills, hurts, zones, talks, loot, trades, quests, feats). */
@@ -1949,7 +1991,7 @@ declare global {
     };
   }
 }
-window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, typoWave, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, memories, flashbacks, memoryStage, winMemory, cleave, iceSurf, mp: mp! };
+window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, typoWave, typoInfect, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, memories, flashbacks, memoryStage, winMemory, cleave, iceSurf, mp: mp! };
 
 /** Where the crosshair meets the ground, at most AIM_RANGE metres off (`far`: it was clamped to that edge). */
 function spellAim(range = AIM_RANGE): { at: Vector3; far: boolean } {

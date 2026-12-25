@@ -383,6 +383,31 @@ describe('co-op over the wire', () => {
       expect(joinLate(hub, games, 'L2').late.wevs).toEqual(['0 typos won ascii']);
     });
 
+    it('typos infect: the start reaches a guest whole (the host\'s clock and the three biters\' ids), a biter lost with its time; a late joiner hears only the last word', () => {
+      const { worlds, games, run, hub } = party(1);
+      games[0].worldEvent('typo-infect', 'start', [1234.5678, 700, 701, 702], 'ascii');
+      run(400);
+      // (Four numbers is the most a world event carries, each kept to two places: game/TypoInfectScene counts on both.)
+      expect(worlds[1].wevs).toEqual(['0 typo-infect start 1234.57,700,701,702 ascii']);
+      // Joining while it plays untouched: the start, and so the scene from where it is.
+      expect(joinLate(hub, games, 'L1').late.wevs).toEqual(['0 typo-infect start 1234.57,700,701,702 ascii']);
+      games[0].worldEvent('typo-infect', 'down', [1, 7.53], 'ascii');
+      run(400);
+      expect(worlds[1].wevs.at(-1)).toBe('0 typo-infect down 1,7.53 ascii');
+      // After a biter was lost: only that word, which a screen with no scene makes nothing of (it sees the typos, not the pilgrims).
+      expect(joinLate(hub, games, 'L2').late.wevs).toEqual(['0 typo-infect down 1,7.53 ascii']);
+    });
+
+    it('typos infect, over: the end is what a late joiner hears, never a start long past nor the thanks for a save they missed', () => {
+      const { worlds, games, run, hub } = party(1);
+      games[0].worldEvent('typo-infect', 'start', [88.1, 700, 701, 702], 'ascii');
+      games[0].worldEvent('typo-infect', 'saved', [1, 0], 'ascii');
+      games[0].worldEvent('typo-infect', 'end', undefined, 'ascii');
+      run(400);
+      expect(worlds[1].wevs.slice(-2)).toEqual(['0 typo-infect saved 1,0 ascii', '0 typo-infect end ascii']);
+      expect(joinLate(hub, games, 'L1').late.wevs).toEqual(['0 typo-infect end ascii']);
+    });
+
     it('no word of them in a PvP match (the mobs are put away)', () => {
       const { worlds, games, hub } = party(1, 'ffa');
       raised(worlds[0], 900, 5, 6);

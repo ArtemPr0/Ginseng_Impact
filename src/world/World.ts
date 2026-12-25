@@ -402,6 +402,8 @@ export class World {
   private here: string | null | undefined = undefined;
   /** The realm the hero is in (null on the island). */
   get realm(): string | null { return this.here ?? null; }
+  /** A realm's own group (shown only while the hero is in it): where a scene puts what it makes there as the game runs. */
+  realmGroup(id: string): Group | null { return this.realmGroups.get(id) ?? null; }
   private readonly extras: Array<{ update: (dt: number) => void }> = [];
   /** Flora sets by model id, for spells that grow a copy of one (Overgrowth). */
   private readonly floraById = new Map<string, FloraSet>();
