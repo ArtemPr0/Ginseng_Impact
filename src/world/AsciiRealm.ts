@@ -9,7 +9,9 @@
  * the falls are the shared surfaces.
  */
 import { Group, Vector3 } from 'three';
+import { MODELS } from '../data/models';
 import { ASCII } from '../data/world';
+import { POND } from '../game/TypoInfect';
 import { grassGround } from '../render/Floors';
 import { PRESENT_MODELS } from '../data/colliderGrids';
 import { cascade } from './Falls';
@@ -38,6 +40,15 @@ export const ASCII_LEDGE = { x: C.x - 13, z: C.z - 47 } as const;
 export const ASCII_REST = { x: C.x + 9, z: C.z - 41, top: 0.15 } as const;
 /** The church street: the path from the river's mouth south to the church door. */
 export const ASCII_CHURCH = { x: C.x, z: C.z + 58 } as const;
+
+/**
+ * The three in straw hats who stand in the church yard and watch the dark pond (Dg-6zsGzvl-: robed, hatted figures in
+ * the background of "typos infect"): in a loose row south of the pond, the scene's two spots between them and the
+ * water and the church behind them, clear of the run the pilgrims come in by (it passes 4 m in front of them) and of
+ * where the wave's typos come out. `yaw`: the way each faces, (cos, sin): at the pond. `scale`: no two the same height.
+ */
+export const ASCII_WATCHERS: ReadonlyArray<{ x: number; z: number; yaw: number; scale: number }> = ([[-22.4, 48.2, 1.03], [-17.6, 49.4, 0.96], [-13.6, 48.9, 1]] as const)
+  .map(([dx, dz, scale]) => { const x = C.x + dx, z = C.z + dz; return { x, z, yaw: Math.atan2(POND.z - z, POND.x - x), scale }; });
 
 /** Rotation that turns a model's front (local +z) toward world direction `yaw` (cos, sin). */
 const face = (yaw: number) => Math.PI / 2 - yaw;
@@ -118,6 +129,17 @@ export function buildAscii(api: RealmApi): PortalLink[] {
   for (const l of lamps) api.place({ object: new Group(), footprints: [{ kind: 'cyl', x: l.x, z: l.z, r: 0.2, top: y + 3.2 }] });
   api.place(modelLandmark('gnarled-tree', C.x + 15, C.z + 34, y, { yaw: 1.2 }));
   api.place(poolWater(C.x - 14, C.z + 36, 4.5, y + 0.06));
+
+  // ===== The yard's watchers (Dg-6zsGzvl-): three in straw hats standing by, looking at the pond and whatever happens at it =====
+  // (Solid, as everything that stands is: the traveller's body has no baked collider, so each gets a post his own
+  // width. Each starts his idle sway somewhere else in it, or the three would move as one.)
+  ASCII_WATCHERS.forEach((w, i) => {
+    const top = y + MODELS['straw-hat-traveller'].height * w.scale;
+    api.place(modelLandmark('straw-hat-traveller', w.x, w.z, y, {
+      yaw: face(w.yaw), scale: w.scale, collider: 'manual', footprints: [{ kind: 'cyl', x: w.x, z: w.z, r: 0.4, top }],
+      onLoad: (m) => { m.play('idle', { at: i / ASCII_WATCHERS.length }); },
+    }));
+  });
 
   // ===== The way back: a vortex on the west bank at the river's mouth, off the path =====
   const back = { x: C.x - 10, z: C.z + 17 };
