@@ -35,8 +35,13 @@ export interface PlayOptions {
   out?: AudioNode;
 }
 
+/** How long a sound that failed to load is left alone before it is asked for again (ms). */
+export const RETRY_MS = 5000;
+
 export class SampleBank {
   private readonly buffers = new Map<string, Promise<AudioBuffer | null>>();
+  /** When each sound last failed to load (ms): it is tried again after RETRY_MS. */
+  private readonly failed = new Map<string, number>();
   private readonly ready = new Map<string, AudioBuffer>();
   private readonly last = new Map<string, number>();
   /** The take a bed waits on while it loads (so a later call does not start loading another). */
@@ -56,13 +61,15 @@ export class SampleBank {
 
   private load(url: string): Promise<AudioBuffer | null> {
     let p = this.buffers.get(url);
+    // (A sound that would not load is asked for again, but not on every blow of a fight: once every RETRY_MS.)
+    if (!p && Date.now() - (this.failed.get(url) ?? -Infinity) < RETRY_MS) return Promise.resolve(null);
     if (!p && this.ctx) {
       const ctx = this.ctx;
       p = fetch(url)
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
         .then((b) => ctx.decodeAudioData(b))
         .then((buf) => { this.ready.set(url, buf); return buf; })
-        .catch(() => null);
+        .catch(() => { this.buffers.delete(url); this.failed.set(url, Date.now()); return null; });
       this.buffers.set(url, p);
     }
     return p ?? Promise.resolve(null);

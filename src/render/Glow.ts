@@ -1,9 +1,15 @@
-import { AdditiveBlending, CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, Sprite, SpriteMaterial } from 'three';
+import { AdditiveBlending, CanvasTexture, DataTexture, Mesh, MeshBasicMaterial, PlaneGeometry, Sprite, SpriteMaterial, type Texture } from 'three';
 
-let glowTex: CanvasTexture | undefined;
+let glowTex: Texture | undefined;
 /** Radial glow used for every emissive halo. */
-export function glowTexture(): CanvasTexture {
+export function glowTexture(): Texture {
   if (glowTex) return glowTex;
+  // (With no DOM, in a test run or a worker, a plain white texel stands in: nothing is drawn there anyway.)
+  if (typeof document === 'undefined') {
+    glowTex = new DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    glowTex.needsUpdate = true;
+    return glowTex;
+  }
   const size = 32;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
