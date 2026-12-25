@@ -9,6 +9,15 @@ into the entry's Build in Public step. Rules read on 2026-12-25:
 - Up to 10 posts. They stay public and unedited until 31 January 2027; views are counted that day, and paid
   promotion does not count.
 - On Meshy's "My works" page the platforms you post on must be connected and PayPal added.
+- What a post earns (official rules, section 8, read again on 2026-12-25): $40 once the video is approved, or more by
+  its views on 31 January: $60 at 2,000, $75 at 10,000, $150 at 50,000, $250 at 100,000, $700 at 250,000. Only the
+  highest step is paid for a video. The pool is $150,000 for all entrants and is paid in the order videos are
+  submitted, so post and submit early.
+- These rewards are paid through PayPal only, to an account in your own name. (The judged cash prizes are paid by
+  bank transfer.)
+- Views and likes do not affect the judged awards (section 9): posting is for these rewards only.
+- Ten videos count in all, whatever the platforms. Putting the same clip on TikTok, Instagram Reels and YouTube
+  Shorts gives it three chances at views; submit one link for each clip.
 
 Game link: https://artempr0.itch.io/cobalt-reverie
 

@@ -2,19 +2,29 @@
 """python3 scripts/video/cuts.py <workDir> [<outDir>]: writes <workDir>/spec.json (every cut, for scripts/video/cut.py)
 and <workDir>/cards.js (the caption cards' text, `window.__bip` for scripts/perf/play/trailer-cards.js).
 
-The cuts (round 11, December 2026): the contest trailer (16:9), the reel (9:16) and the ten Build in Public clips
-(9:16, each over 40 s, a caption on every part). Takes come from <workDir>/raw (landscape) and <workDir>/raw-v
-(portrait), recorded by scripts/video/batch.sh; stills (studio renders of the raw Meshy models, scripts/video/studio.js,
-and glyph-closeup.png, cut from a take by scripts/video/closeup.py) from <workDir>/raw/studio; cards from <workDir>/raw/cards. Finished files go to <outDir> (default
-<workDir>/out).
+The cuts (December 2026): the contest trailer (16:9), the reel (9:16) and the ten Build in Public clips (9:16, each
+over 40 s, a caption on every part). Takes come from <workDir>/raw (landscape) and <workDir>/raw-v (portrait),
+recorded by scripts/video/batch.sh; stills (studio renders of the raw Meshy models, scripts/video/studio.js, and
+glyph-closeup.png, cut from a take by scripts/video/closeup.py) from <workDir>/raw/studio; cards from
+<workDir>/raw/cards. Finished files go to <outDir> (default <workDir>/out).
 
 A segment is S(shot, seconds, start, card, transition, flags...): `start` in the take's own seconds (a shot's clock
 starts with its first frame, so the events in trailer-shots.js fall at their written times). A start that would run
-a part past the end of its take is moved back (and said), so a held-longer part never runs out of frames.
+a part past the end of its take is moved back (and said). Flags: 'slow', 'dim' and 'bars' are the cutter's; 'end:6.9'
+is this file's: the part must be over by that second of the take (what follows is not to be shown: the camera goes
+behind a tower, a flashback's colours take the frame), so a part held longer stops there.
+
+Sound: EV gives, for each shot, the moments of its take that make a noise and the game's own sound for each
+(public/audio/sfx/<kind>); every cut lays them where those moments fall in it.
+
+What was wrong with the cuts of 2026-12-25 morning (the user watched them and found many faults) and is put right
+here: captions that said what the shot did not show, three seconds of dust after half a second of breaking glass,
+parts that waited for something to happen, the same shot twice in a clip, a flashback's colours or a black frame at
+the end of a part, no hero ever seen close.
 
 The typos (the wave and the infect scene) are cut in only once their takes exist (g22-typo-wave and g23-infect in
-both raw folders), which needs their Meshy bodies; until then the same cuts show the Glyph Gorge itself
-(g24-glyphs, g25-glyph-spell) and say nothing of zombies. TYPOS=0 or TYPOS=1 forces either."""
+both raw folders), which needs their Meshy bodies; until then the same cuts show the Glyph Gorge itself. TYPOS=0 or
+TYPOS=1 forces either."""
 import json, os, sys
 from pathlib import Path
 
@@ -22,6 +32,7 @@ WORK = Path(sys.argv[1]).expanduser()
 OUT = Path(sys.argv[2]).expanduser() if len(sys.argv) > 2 else WORK / 'out'
 REPO = Path(__file__).resolve().parents[2]
 MUS = REPO / 'src' / 'assets' / 'music' / 'licensed'
+SFX = REPO / 'public' / 'audio' / 'sfx'
 ST = WORK / 'raw' / 'studio'
 
 TYPOS = all((WORK / d / t).is_dir() for d in ('raw', 'raw-v') for t in ('g22-typo-wave', 'g23-infect'))
@@ -29,6 +40,36 @@ if os.environ.get('TYPOS') in ('0', '1'): TYPOS = os.environ['TYPOS'] == '1'
 
 # Numbers said on screen, from the code (docs/award/entry.md "Facts"): recompute before a re-cut.
 SPELLS, MODELS, PLACES, BOSSES = 52, 220, 17, 23
+
+# What makes a noise in each take: (second of the take, sound kind, gain[, longest it may ring]). The flashes were
+# timed from the frames' brightness (a rise of the mean over a tenth of a second), the rest from the shots' events.
+EV = {
+    'g20-worldbreak': [(0.9, 'charge', 0.55, 1.4), (1.75, 'ice-shatter', 1.0), (2.2, 'explosion', 1.0), (2.35, 'collapse-stone', 0.9), (2.5, 'earth-rumble', 0.8, 3.0)],
+    'g21-convergence': [(0.93, 'staff-cast', 0.6), (1.83, 'lightning', 0.9), (2.5, 'explosion', 1.0), (2.65, 'earth-rumble', 0.9, 3.0), (3.2, 'collapse-wood', 0.7)],
+    'g25-glyph-spell': [(0.93, 'staff-cast', 0.6), (1.83, 'lightning', 0.9), (2.5, 'explosion', 0.9), (2.65, 'earth-rumble', 0.8, 3.0)],
+    'g15-gather': [(0.5, 'earth-rumble', 0.6, 2.5), (1.3, 'charge', 0.5, 1.5), (4.37, 'fire-whoosh', 0.8), (5.07, 'explosion', 1.0), (5.3, 'collapse-wood', 0.7)],
+    'g16-zenith': [(0.6, 'fire-whoosh', 0.7), (0.9, 'charge', 0.45, 2.0), (2.9, 'whoosh', 0.8), (3.2, 'explosion', 1.0), (3.4, 'fire-impact', 0.8)],
+    'g14-domain': [(0.8, 'staff-cast', 0.6), (1.17, 'lightning', 0.8), (1.3, 'earth-rumble', 0.6, 2.5), (3.63, 'slice', 0.7), (4.77, 'slice', 0.7)],
+    'g17-moonfall': [(0.9, 'whoosh', 0.6), (1.1, 'fire-impact', 0.8), (1.83, 'fire-impact', 0.7), (2.67, 'fire-impact', 0.7), (3.2, 'explosion', 1.0), (3.35, 'earth-rumble', 0.9, 3.0)],
+    'g3-castle': [(0.3, 'vortex', 0.6, 3.0), (3.6, 'suction-drone', 0.5, 2.6), (6.2, 'explosion', 1.0), (6.35, 'collapse-stone', 0.9)],
+    'g4-house': [(0.5, 'staff-cast', 0.6), (0.7, 'shimmer', 0.45, 2.0), (4.2, 'whoosh', 0.8), (5.0, 'collapse-wood', 1.0)],
+    'g10-knight-house': [(2.0, 'whoosh', 0.8), (2.4, 'collapse-wood', 1.0)],
+    'g12-snail': [(2.0, 'stone-grind', 0.8), (2.8, 'hit-stone', 0.7), (5.6, 'whoosh', 0.7), (6.0, 'rock-impact', 1.0), (6.15, 'collapse-stone', 0.8)],
+    'g1-limbs': [(0.3, 'sip', 0.7), (2.75, 'swing-heavy', 0.8), (2.87, 'hit-bone', 1.0), (3.0, 'bone-clatter', 0.9), (5.05, 'swing-heavy', 0.8), (5.17, 'hit-bone', 1.0), (5.3, 'bone-clatter', 0.9)],
+    'g2-earth': [(0.6, 'stomp', 0.8), (0.9, 'earth-rumble', 0.9, 2.5), (1.2, 'rock-impact', 0.8)],
+    'n2-gerald': [(0.5, 'growl', 0.55), (3.0, 'water-whip', 0.9), (5.5, 'whoosh', 0.8), (6.0, 'bubbles', 0.7, 3.0)],
+    'n2-coil': [(2.5, 'wood-break', 0.7), (3.5, 'water-whip', 0.9), (4.5, 'growl', 0.55), (6.0, 'bubbles', 0.8, 2.5)],
+    'n5-bones': [(2.0, 'bone-clatter', 0.7), (5.4, 'swing-heavy', 0.8), (5.5, 'hit-bone', 1.0), (5.7, 'bone-clatter', 0.9), (6.5, 'coins', 0.7)],
+    'g24-glyphs': [(1.8, 'shimmer', 0.7, 2.0), (5.3, 'fire-whoosh', 0.8), (6.2, 'explosion', 0.9), (7.5, 'fire-whoosh', 0.8), (8.4, 'explosion', 0.9)],
+    'g6-mushrooms': [(0.6, 'grow', 0.8), (2.5, 'grow', 0.6)],
+    'n7-fungus': [(0.4, 'grow', 0.8), (3.6, 'grow', 0.6)],
+    'g9-spider': [(1.0, 'bow-release', 0.8), (1.3, 'ice-shatter', 0.5), (4.5, 'bow-release', 0.8)],
+    'g13-sunken': [(0.2, 'bubbles', 0.5, 3.0)],
+    'h1-heroes': [(0.95, 'swing-heavy', 0.8), (4.35, 'bow-release', 0.8), (7.55, 'staff-cast', 0.8)],
+    'n1-coop': [(0.4, 'sip', 0.7)],
+    'g23-infect': [(2.0, 'growl', 0.6), (5.0, 'body-fall', 0.9), (5.4, 'munch', 0.8), (8.0, 'munch', 0.7), (14.0, 'roar', 0.6)],
+    'g22-typo-wave': [(0.3, 'growl', 0.6), (1.6, 'fire-whoosh', 0.8), (2.4, 'explosion', 0.9), (5.1, 'fire-whoosh', 0.8), (5.9, 'explosion', 0.9), (8.6, 'whoosh', 0.8), (9.6, 'explosion', 1.0)],
+}
 
 
 def top(a, b=None, c=None):
@@ -43,6 +84,7 @@ CARDS = {}
 
 
 def card(name, *lines):
+    if name in CARDS: raise SystemExit(f'card {name} is defined twice')
     CARDS[name] = top(*lines)
     return 'v-' + name
 
@@ -56,77 +98,78 @@ def still(name, dur, c=None):
 
 
 END = 'v-bend'
-CARDS['bend'] = [['COBALT REVERIE', 700, 110, 0.42], ['Free in your browser · up to 4 players', 500, 44, 0.5],
-                 ['3D models made with Meshy', 500, 42, 0.56], ['#ZAxisAwards', 500, 42, 0.62]]
-# The trailer's cards for what round 10 and 11 added (the older ones are in trailer-cards.js).
+CARDS['bend'] = [['COBALT REVERIE', 700, 110, 0.4], ['Free in your browser · 1 to 4 players', 500, 44, 0.48],
+                 ['Every 3D model made with Meshy', 500, 42, 0.545], ['#ZAxisAwards', 500, 42, 0.61]]
+# The trailer's own words (they replace the first trailer's, which trailer-cards.js still holds).
 for name, text, size, y in [
-    ('s7', 'A moon in sunglasses over the Bone Quarter', 56, 0.82), ('s8', 'A gorge written in letters', 56, 0.82),
-    ('s9', 'Galleons over the Star Sea', 56, 0.82), ('s10', 'Goblin Hollow', 56, 0.82),
-    ('g14', 'A world of red and black', 50, 0.86), ('g15', 'Lift the ground. Drop it burning.', 50, 0.86),
-    ('g16', 'A sun, hurled down', 50, 0.86), ('g17', 'A falling moon, split in two', 50, 0.86),
-    ('g20', 'Sir Aldric breaks the world like glass', 50, 0.86), ('g21', 'Two orbs. One trench.', 50, 0.86),
+    ('g20', 'Break the world like glass', 50, 0.86), ('s5', 'The Lune Quarter', 50, 0.86), ('s9', 'The Star Sea', 50, 0.86),
+    ('s7', 'The Bone Quarter', 50, 0.86), ('heroes', f'Three heroes. {SPELLS} spells.', 50, 0.86),
+    ('g14', 'Paint the world red and black', 50, 0.86), ('g16', 'Hurl a sun', 50, 0.86),
+    ('g15', 'Lift the ground. Drop it burning.', 50, 0.86), ('g21', 'Two orbs become one', 50, 0.86),
+    ('g3', 'Open a black hole in a castle', 50, 0.86), ('g4', 'Lift a whole house', 50, 0.86),
+    ('n2', 'Big Gerald grabs you', 50, 0.86), ('g1', 'Skeletons fall to pieces', 50, 0.86),
+    ('g24', 'A world rewritten as text', 50, 0.86), ('n1', 'Up to four friends, online', 50, 0.86),
+    ('g6', 'Grow a mushroom. Ride it.', 50, 0.86),
     ('g22', 'Knock on the church door', 50, 0.86), ('g23', 'The typos overwrite people into text', 50, 0.86),
-    ('g24', 'One pass rewrites the frame as text', 50, 0.86), ('g25', 'Even the spells are letters', 50, 0.86),
-    # (Since 2026-11-19 Wren grows one long mushroom and rides it: the first trailer's card spoke of a wall of them.)
-    ('g6', 'Grow a mushroom. Ride it over the rooftops.', 50, 0.86),
 ]:
     CARDS[name] = [[text, 500, size, y]]
+CARDS['title'] = [['COBALT REVERIE', 700, 128, 0.44], ['A FREE ACTION RPG IN YOUR BROWSER', 500, 34, 0.56]]
 
-OUTRO = S('s6-outro', 5.0, 0.6, END, 0)
+OUTRO = S('s6-outro', 5.0, 0.6, END, 0, 'dim')
 
 CLIPS = {
   'bip-01-everything-breaks': ('lean', 83, [
-    S('s1-vortex', 4.2, 0.6, card('a0', 'I made a game where', 'everything breaks', 'Cobalt Reverie · free in your browser')),
-    S('g3-castle', 5.6, 1.6, card('a1', 'A black hole in a castle', 'it swallows the stones, then blasts them out')),
-    S('g20-worldbreak', 6.0, 0.4, card('a2', 'Punch the air: it cracks like glass', 'then the village is a trench', 'every house is a real Meshy 3D model')),
-    S('g21-convergence', 6.2, 0.4, card('a3', 'Two orbs become one', 'and carve a road through everything')),
-    S('g4-house', 4.6, 1.2, card('a4', 'Lift a whole house', "Orlan's telekinesis")),
-    S('g10-knight-house', 4.2, 1.2, card('a5', 'Throw a knight through it', None, 'the hole is cut into the exact mesh you see')),
-    S('g15-gather', 5.0, 2.2, card('a6', 'Lift the ground itself', 'drop it burning')),
-    S('g12-snail', 5.6, 1.2, card('a7', 'Raise a wall, throw it back', "it blocks the snail's shots first")),
+    S('g20-worldbreak', 4.2, 0.5, card('a0', 'I made a game where', 'everything breaks', 'Cobalt Reverie · free in your browser')),
+    S('g3-castle', 4.6, 3.4, card('a1', 'A black hole in a castle', 'it swallows the stones, then blasts them out')),
+    S('g21-convergence', 4.2, 0.5, card('a3', 'Two orbs become one', 'and carve a road through everything')),
+    S('g4-house', 4.6, 1.2, card('a4', 'Lift a whole house', "Orlan's telekinesis", 'every house is a real Meshy 3D model')),
+    S('g16-zenith', 4.2, 0.3, card('a5', 'Hurl a sun', 'at whatever is still standing')),
+    S('g15-gather', 4.8, 1.4, card('a6', 'Lift the ground itself', 'drop it burning')),
+    S('g12-snail', 3.4, 4.5, card('a7', 'Throw a wall', 'at a giant snail')),
+    S('g17-moonfall', 3.0, 0.5, card('a8', 'Or drop a moon', None, 'the hole is cut into the exact mesh you see'), 0.3, 'end:3.6'),
     OUTRO,
   ]),
   'bip-02-octopus-boss': ('boss', 80, [
     S('g13-sunken', 4.0, 1.8, card('b0', 'My octopus boss', 'grabs you and throws you', 'Big Gerald · the Sunken City')),
-    S('n2-gerald', 4.6, 2.6, card('b1', 'He seizes you...', '...winds an arm round you and throws you')),
-    still('octopus', 4.4, card('b2', 'Step 1: the body', 'Meshy, from a text prompt', 'a crowned deep-sea octopus king')),
-    still('gerald-tentacle', 4.4, card('b3', 'Step 2: ONE tentacle', 'also Meshy, copied 8 times round him')),
-    S('n2-coil', 4.4, 2.6, card('b4', 'Step 3: bones in code', 'the arm coils round the hero', 'inverse kinematics, twelve bones an arm')),
-    S('n2-gerald', 4.0, 0.2, card('b5', 'Problem: grabs through walls', None, 'fix: a line-of-sight check before every grab')),
-    S('n2-gerald', 4.6, 3.0, card('b6', 'Hit the arm 3 times', 'and he drops your friend'), 0.3, 'slow'),
-    S('n2-gerald', 4.0, 6.0, card('b7', 'Then he inks', 'out of his siphon, never inside him')),
+    S('n2-coil', 2.6, 3.4, card('b1', 'He winds an arm round you', 'and lifts you off the seabed'), 0.3, 'end:6.05'),
+    still('octopus', 4.2, card('b2', 'Step 1: the body', 'Meshy, from a text prompt', 'a crowned deep-sea octopus king')),
+    still('gerald-tentacle', 4.2, card('b3', 'Step 2: ONE tentacle', 'also Meshy, copied 8 times round him')),
+    S('n2-gerald', 4.4, 0.2, card('b4', 'Step 3: bones in code', 'twelve bones an arm, so each can reach')),
+    S('n2-gerald', 4.6, 2.6, card('b5', 'Problem: grabs through walls', None, 'fix: a line-of-sight check before every grab')),
+    S('n2-gerald', 4.0, 5.9, card('b7', 'Then he inks', 'out of his siphon, never inside him')),
+    S('g13-sunken', 3.0, 4.0, card('b8', 'The Sunken City', 'lantern fish light the road to him')),
     OUTRO,
   ]),
   'bip-03-online-coop': ('lean-2', 30, [
-    S('n1-coop', 4.2, 0.8, card('c0', 'Bring 3 friends', 'online co-op in a browser', 'no install · a 5-letter room code')),
-    S('s1-vortex', 4.0, 0.6, card('c1', 'One glowing world', 'explore it together')),
-    S('n1-coop', 4.4, 2.4, card('c2', 'Everyone sees the same world', 'bosses, loot, broken walls')),
-    S('g1-limbs', 4.6, 1.4, card('c3', 'Fight side by side', 'skeletons fall into heaps of bones')),
-    S('n2-gerald', 4.4, 2.8, card('c4', 'A boss grabs your friend?', 'hit the arm to free them')),
-    S('n5-bones', 4.4, 2.2, card('c5', 'One shared loot pile', 'first to grab it keeps it')),
-    S('n3-memory', 4.6, 11.0, card('c6', 'Win back lost memories', 'the whole squad watches them'), 0.3, 'bars'),
-    S('g3-castle', 4.6, 3.2, card('c7', 'Or tear the world apart', 'PvP in four arenas too')),
+    S('n1-coop', 4.4, 0.4, card('c0', 'Bring 3 friends', 'online co-op in a browser', 'no install · a 5-letter room code')),
+    S('h1-heroes', 4.2, 0.3, card('c1', 'Everyone picks a hero', 'knight, archer or wizard')),
+    S('s1-vortex', 3.6, 1.2, card('c2', 'One glowing world', 'the same for everyone in the room')),
+    S('g1-limbs', 4.2, 1.4, card('c3', 'Fight side by side', 'skeletons fall into heaps of bones')),
+    S('n2-coil', 2.6, 3.4, card('c4', 'A boss grabs your friend?', 'hit the arm to free them'), 0.3, 'end:6.05'),
+    S('n5-bones', 4.2, 2.4, card('c5', 'Bosses fall for the whole squad', 'and everyone shares the loot'), 0.3, 'end:6.9'),
+    S('n3-memory', 4.0, 11.6, card('c6', 'Win back lost memories', 'the whole squad watches them')),
+    S('g3-castle', 4.4, 3.6, card('c7', 'Or tear the world apart', 'together')),
     OUTRO,
   ]),
   'bip-04-skeletons': ('graveyard', 20, [
-    S('s3-cathedral', 3.6, 0.0, card('d0', 'My skeletons', 'fall to pieces', 'Cobalt Reverie · free in your browser')),
-    S('g1-limbs', 4.6, 0.6, card('d1', 'A sip first', 'then one blow')),
-    S('g1-limbs', 4.4, 2.4, card('d2', 'Watch again, slower', None, 'no gore: bones burst in a gold puff'), 0.3, 'slow'),
-    S('g1-limbs', 3.4, 4.2, card('d3', 'He turns to the next', 'a heap of bones each')),
-    S('g17-moonfall', 5.4, 0.8, card('d4', 'Or drop a moon on the graveyard', "Sir Aldric's Moonfall")),
-    S('n5-bones', 4.4, 0.2, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne')),
-    S('n5-bones', 2.6, 4.4, card('d6', 'One hit and he breaks', 'and drops his crown')),
+    S('g1-limbs', 4.2, 1.6, card('d0', 'My skeletons', 'fall to pieces', 'Cobalt Reverie · free in your browser')),
+    S('g1-limbs', 4.4, 2.2, card('d2', 'Watch again, slower', None, 'no gore: bones burst in a gold puff'), 0.3, 'slow'),
+    S('g1-limbs', 3.2, 4.2, card('d3', 'He turns to the next', 'a heap of bones each')),
+    S('s3-cathedral', 3.4, 0.0, card('d1', 'They guard a cathedral', 'of glass and moonlight')),
+    S('g17-moonfall', 3.0, 0.5, card('d4', 'Or drop a moon on them', "Sir Aldric's Moonfall"), 0.3, 'end:3.6'),
+    S('n5-bones', 4.4, 0.2, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne'), 0.3, 'end:4.8'),
+    S('n5-bones', 2.4, 4.4, card('d6', 'One hit and he breaks', 'and drops his crown'), 0.3, 'end:6.9'),
     S('g9-spider', 4.4, 1.2, card('d7', 'Stranger things walk the snow', 'the Spider Chapel')),
     OUTRO,
   ]),
   'bip-05-mushroom-walk': ('dream', 10, [
-    S('s5-lune', 3.6, 0.0, card('e0', 'How I built', 'a mushroom you can ride', "Wren's power in Cobalt Reverie")),
-    S('n7-fungus', 4.6, 0.4, card('e1', 'Hold Space', 'a mushroom grows under him')),
-    S('g6-mushrooms', 4.6, 1.4, card('e2', 'Run to steer it', 'the stalk follows his path')),
-    S('g9-spider', 4.0, 0.6, card('e3', 'Wren: bow, ice and fungus', 'his mushroom took four versions')),
+    S('g6-mushrooms', 4.2, 0.4, card('e0', 'How I built', 'a mushroom you can ride', "Wren's power in Cobalt Reverie")),
+    # (The fungus take passes behind towers at about 5 s and 8 s in portrait: its parts keep to its clear stretches.)
+    S('n7-fungus', 4.0, 0.4, card('e1', 'Hold Space', 'a mushroom grows under him'), 0.3, 'end:4.7'),
+    S('g6-mushrooms', 4.4, 1.6, card('e2', 'Run to steer it', 'the stalk follows his path')),
+    S('h1-heroes', 3.0, 3.4, card('e3', 'Wren: bow, ice and fungus', 'his mushroom took four versions'), 0.3, 'end:6.3'),
     S('g6-mushrooms', 4.6, 0.6, card('e4', 'Now: one big mushroom', 'small ones round its stem'), 0.3, 'slow'),
-    # (The take passes behind towers at 6 s and at 8 s in portrait: these two parts keep to its clear stretches.)
-    S('n7-fungus', 3.8, 1.4, card('e5', 'Problem: the stem lagged the cap', None, 'fix: new slices drawn in full at once')),
+    S('s5-lune', 3.6, 0.0, card('e5', 'Problem: the stem lagged the cap', None, 'fix: new slices drawn in full at once')),
     S('n7-fungus', 4.0, 9.2, card('e6', 'Then ride it anywhere', 'over walls, over the plaza')),
     S('s4-village', 3.6, 0.0, card('e7', 'Every note came from playtests', "mine, my brother's, our friends'")),
     OUTRO,
@@ -134,11 +177,11 @@ CLIPS = {
   'bip-06-endless-halls': ('dream', 60, [
     S('s4-village', 3.6, 0.0, card('f0', "Under my game's castle", "there's a maze of empty halls", 'the Endless Halls')),
     S('n4-halls', 4.6, 0.6, card('f1', 'Corridors that loop', "walk far enough: you're back")),
-    still('halls-wall', 4.0, card('f2', 'Built from Meshy pieces', 'walls, doorways, light panels, shelves')),
+    S('n6-halls', 4.4, 0.4, card('f2', 'Built from Meshy pieces', 'walls, doorways, light panels, shelves')),
     S('n4-halls', 4.4, 4.4, card('f3', 'Cobalt wallpaper', 'pale light panels, damp carpet')),
-    S('n6-halls', 4.6, 0.6, card('f4', 'Problem: panels blinded you', None, 'fix: their glow cut to half')),
-    S('n6-halls', 4.2, 4.6, card('f5', 'Same maze for every player', "it's built from one seed")),
-    S('n4-halls', 4.2, 2.0, card('f6', 'Find the way out', 'or get lost with friends'), 0.3, 'slow'),
+    S('n6-halls', 4.4, 4.4, card('f4', 'Problem: panels blinded you', None, 'fix: their glow cut to half')),
+    S('n4-halls', 4.4, 1.6, card('f6', 'Find the way out', 'or get lost with friends'), 0.3, 'slow'),
+    S('n1-coop', 3.6, 0.6, card('f5', 'Same maze for every player', "it's built from one seed")),
     OUTRO,
   ]),
   ('bip-07-typos' if TYPOS else 'bip-07-text-world'): ('graveyard', 60, [
@@ -163,40 +206,40 @@ CLIPS = {
     OUTRO,
   ]),
   'bip-08-meshy-workflow': ('lean', 120, [
-    S('s2-falls', 3.6, 0.0, card('h0', 'From Meshy model', 'to game in under an hour', f'{MODELS}+ models · one person')),
+    S('g20-worldbreak', 3.4, 0.9, card('h0', 'From Meshy model', 'to game in under an hour', f'{MODELS}+ models · one person')),
     still('skeleton', 3.6, card('h1', '1. Image-to-3D', 'a reference cropped onto plain ground')),
     S('g1-limbs', 3.8, 1.4, card('h2', '2. Rig + animate in Meshy', 'biped auto-rig, presets: walk, slash, die')),
     still('village-house', 3.6, card('h3', '3. Texture + Remesh', '~30k triangles for the web')),
     S('g4-house', 4.4, 1.2, card('h4', '4. Into the engine', 'real size, collision baked from the mesh')),
-    S('g20-worldbreak', 4.6, 2.0, card('h5', "The mesh breaks where it's hit", 'sliced into chunks on the fly')),
+    S('g15-gather', 4.4, 1.8, card('h5', "The mesh breaks where it's hit", 'sliced into chunks on the fly')),
     *([still('typo-stripe', 3.6, card('h6', 'Every Meshy biped shares a skeleton', 'animate one, play it on all')),
        S('g22-typo-wave', 4.4, 2.0, card('h7', 'So one zombie became a horde', None, 'one body · one clip set · forty typos'))]
       if TYPOS else
-      [S('g2-earth', 3.8, 0.6, card('h6', 'Every Meshy biped shares a skeleton', 'animate one, play it on all')),
-       S('n5-bones', 4.4, 0.6, card('h7', 'So 51 kinds of enemy share their moves', None, 'one rig · many bodies'))]),
+      [S('h1-heroes', 3.8, 0.2, card('h6', 'Every Meshy biped shares a skeleton', 'animate one, play it on all')),
+       S('g1-limbs', 3.0, 4.4, card('h7', 'So 51 kinds of enemy share their moves', None, 'one rig · many bodies'))]),
     still('octopus', 3.4, card('h8', 'Or from one line of text', 'a crowned octopus king')),
-    S('n2-gerald', 4.0, 3.0, card('h9', 'And now he grabs players', None, 'Meshy · Three.js · Claude Code')),
+    S('n2-coil', 2.6, 3.4, card('h9', 'And now he grabs players', None, 'Meshy · Three.js · Claude Code'), 0.3, 'end:6.05'),
     OUTRO,
   ]),
   'bip-09-three-heroes': ('island', 20, [
-    S('s1-vortex', 4.0, 0.6, card('i0', 'Three heroes', f'{SPELLS} spells', 'which one do you play?')),
-    S('g2-earth', 3.8, 0.4, card('i1', 'Sir Aldric', 'greatsword + earth')),
-    S('g20-worldbreak', 5.0, 0.8, card('i2', 'He breaks the world like glass', 'Worldbreaker')),
+    S('h1-heroes', 3.0, 0.2, card('i0', 'Three heroes', f'{SPELLS} spells', 'which one do you play?'), 0.3, 'end:3.15'),
+    S('g20-worldbreak', 4.2, 0.5, card('i2', 'Sir Aldric breaks the world like glass', 'Worldbreaker')),
     S('g14-domain', 3.8, 0.8, card('i3', 'Or paints it red and black', 'Crimson Domain')),
-    S('g3-castle', 4.4, 2.6, card('i4', 'Orlan', 'fire + astral magic: a black hole')),
-    S('g21-convergence', 5.4, 0.4, card('i5', 'Two orbs become one', 'Convergence')),
-    S('g16-zenith', 4.0, 1.0, card('i6', 'A sun, hurled down', 'Zenith')),
-    S('g9-spider', 4.2, 0.8, card('i7', 'Wren', 'bow, ice and fungus')),
-    S('g6-mushrooms', 4.4, 0.6, card('i8', 'He grows mushrooms to climb', 'hold Space, run to steer')),
+    S('h1-heroes', 2.8, 6.7, card('i4', 'Orlan', 'fire and astral magic')),
+    S('g21-convergence', 4.2, 0.5, card('i5', 'Two orbs become one', 'Convergence')),
+    S('g16-zenith', 4.0, 0.3, card('i6', 'A sun, hurled down', 'Zenith')),
+    S('h1-heroes', 2.8, 3.5, card('i7', 'Wren', 'bow, ice and fungus'), 0.3, 'end:6.35'),
+    S('g9-spider', 3.8, 0.8, card('i9', 'He hunts the Spider Chapel', 'across the snow')),
+    S('g6-mushrooms', 4.2, 0.6, card('i8', 'And grows mushrooms to climb', 'hold Space, run to steer')),
     OUTRO,
   ]),
   'bip-10-story': ('ending', 0, [
-    S('s1-vortex', 4.4, 0.4, card('j0', 'Three heroes woke up', 'with no memory', 'Cobalt Reverie · "Who We Were"')),
+    S('s1-vortex', 4.2, 0.6, card('j0', 'Three heroes woke up', 'with no memory', 'Cobalt Reverie · "Who We Were"')),
     S('s2-falls', 3.6, 0.0, card('j1', 'A Stone Head tells them', 'the bosses stole their past')),
-    S('n2-gerald', 4.4, 2.6, card('j2', 'Nine memories', 'each guarded by a boss')),
+    S('n2-coil', 2.6, 3.4, card('j2', 'Nine memories', 'each guarded by a boss'), 0.3, 'end:6.05'),
     S('n5-bones', 4.4, 4.4, card('j3', 'Beat one...', None, 'and the squad sees a flashback')),
-    S('n3-memory', 4.6, 0.6, card('j4', "Sir Aldric's throne", 'Wren and the Frog King', 'Orlan who painted the moon'), 0.3, 'bars'),
-    S('n3-memory', 4.6, 11.0, None, 0.3, 'bars'),
+    S('n3-memory', 4.4, 0.6, card('j4', "Sir Aldric's throne", 'Wren and the Frog King', 'Orlan who painted the moon')),
+    S('n3-memory', 4.2, 11.4, card('j8', 'Each one is a piece', 'of who they were')),
     S('s7-bones', 4.0, 0.2, card('j5', f'{PLACES} places', 'each with its own sky')),
     S('s9-starsea', 4.0, 0.2, card('j6', 'A sea of stars, a gorge of text', 'a harbour under a moon in sunglasses')),
     S('g13-sunken', 4.0, 1.8, card('j7', 'One way home', 'win back who you were')),
@@ -204,25 +247,37 @@ CLIPS = {
   ]),
 }
 
+
 def length(segs):
     return sum(g[1] for g in segs) - sum((g[4] or 0.04) for g in segs[:-1])
 
 
+def take(g, raw):
+    """(seconds of the take a part may use, seconds of the take per second of video): by its 'end:' flag or the take's
+    own length; None when the take is not recorded yet (or the part is a still)."""
+    shot, flags = g[0], g[5:]
+    if shot.endswith(('.png', '.jpg')): return None
+    slow = raw / f'{shot}-slow'
+    d, per = (slow, 120) if 'slow' in flags and slow.is_dir() else (raw / shot, 60)
+    if not d.is_dir(): return None
+    have = len(list(d.glob('*.jpg'))) / per
+    for f in flags:
+        if f.startswith('end:'): have = min(have, float(f[4:]))
+    return have, (0.5 if per == 120 else 1.0)
+
+
 # A Build in Public video must be at least 40 s: a clip that comes out shorter has its parts held a little longer,
-# a tenth of a second at a time, each only as far as its take runs (a still can be held as long as wanted).
+# a tenth of a second at a time, each only as far as its take (or its 'end:') allows; a still can be held longer.
 BIP_MIN = 41.5
 
 
 def room(g, raw):
-    """Seconds a part can still grow by without running past the end of its take (from its start)."""
-    shot, dur, start, flags = g[0], g[1], g[2], g[5:]
-    if shot.endswith(('.png', '.jpg')): return 3.0
-    slow = raw / f'{shot}-slow'
-    d, per = (slow, 120) if 'slow' in flags and slow.is_dir() else (raw / shot, 60)
-    if not d.is_dir(): return 0.6
-    have = len(list(d.glob('*.jpg'))) / per
-    # (A slow part plays its take at half speed: a second of video is half a second of the take.)
-    return (have - start - 0.06) * (2 if per == 120 else 1) - dur
+    """Seconds a part can still grow by without running past what its take allows (from its start)."""
+    if g[0].endswith(('.png', '.jpg')): return 2.0 - max(0.0, g[1] - 4.0) * 4
+    t = take(g, raw)
+    if not t: return 0.6
+    have, rate = t
+    return (have - g[2] - 0.06) / rate - g[1]
 
 
 for name, (mus, mst, segs) in CLIPS.items():
@@ -234,20 +289,39 @@ for name, (mus, mst, segs) in CLIPS.items():
 
 
 def fit(name, segs, raw):
-    """Moves back any start that would run its part past the end of the take (when the take is there to measure)."""
+    """Moves back any start that would run its part past what its take allows (when the take is there to measure)."""
     for g in segs:
-        shot, dur, start, flags = g[0], g[1], g[2], g[5:]
-        if shot.endswith(('.png', '.jpg')): continue
-        slow = raw / f'{shot}-slow'
-        d, per = (slow, 120) if 'slow' in flags and slow.is_dir() else (raw / shot, 60)
-        if not d.is_dir(): continue
-        have = len(list(d.glob('*.jpg'))) / per
-        # (A slow part plays its take at half speed: it uses half its length of the take.)
-        need = dur / 2 if per == 120 else dur
-        if need > have: print(f'  {name}: {shot} is {have:.1f} s, the part wants {need} s: SHORTEN IT')
-        elif start + need > have - 0.02:
-            g[2] = round(max(0.0, have - need - 0.04), 2)
-            if g[2] != start: print(f'  {name}: {shot} start {start} -> {g[2]} (the take is {have:.1f} s)')
+        t = take(g, raw)
+        if not t: continue
+        have, rate = t
+        need = g[1] * rate
+        if need > have: print(f'  {name}: {g[0]} allows {have:.1f} s, the part wants {need:.1f} s: SHORTEN IT')
+        elif g[2] + need > have - 0.02:
+            was, g[2] = g[2], round(max(0.0, have - need - 0.04), 2)
+            if g[2] != was: print(f'  {name}: {g[0]} start {was} -> {g[2]} (it may run to {have:.1f} s)')
+
+
+def sounds(segs, raw):
+    """The game's sounds where the takes' noisy moments fall in the cut: [second of the video, file, gain, longest]."""
+    out, t, n = [], 0.0, 0
+    for i, g in enumerate(segs):
+        start_on = t - ((segs[i - 1][4] or 0.04) if i else 0)
+        tk = take(g, raw)
+        rate = tk[1] if tk else 1.0
+        for ev in EV.get(g[0], []):
+            at, kind, gain, longest = ev[0], ev[1], ev[2], (ev[3] if len(ev) > 3 else 3.5)
+            if g[2] - 0.05 <= at < g[2] + g[1] * rate - 0.15:
+                files = sorted((SFX / kind).glob('*.m4a')) or sorted(f for f in (SFX / kind).glob('*.*'))
+                if not files: print(f'  no sound of kind {kind}'); continue
+                out.append([round(max(0.0, start_on + (at - g[2]) / rate), 2), str(files[n % len(files)]), gain, longest])
+                n += 1
+        t = start_on + g[1]
+    return out
+
+
+def cut_segs(segs):
+    """A segment as the cutter takes it: this file's own flags ('end:') left out."""
+    return [[*g[:5], *[f for f in g[5:] if not f.startswith('end:')]] for g in segs]
 
 
 spec = {}
@@ -255,58 +329,57 @@ for name, (mus, mst, segs) in CLIPS.items():
     fit(name, segs, WORK / 'raw-v')
 for name, (mus, mst, segs) in CLIPS.items():
     spec[name] = {'size': [1080, 1920], 'raw': str(WORK / 'raw-v'), 'cards': str(WORK / 'raw' / 'cards'), 'music': str(MUS / f'{mus}.m4a'),
-                  'mstart': mst, 'segs': segs, 'out': str(OUT / 'build in public' / f'{name}.mp4')}
+                  'mstart': mst, 'mvol': 0.7, 'segs': cut_segs(segs), 'sfx': sounds(segs, WORK / 'raw-v'),
+                  'out': str(OUT / 'build in public' / f'{name}.mp4')}
 
-# The contest trailer (16:9) and the reel (9:16), over HoliznaCC0's "Clouds" (CC0).
+# The contest trailer (16:9) and the reel (9:16), over HoliznaCC0's "Clouds" (CC0). The trailer opens on its best
+# second (the air breaking like glass, at half speed), names the game, shows three places and the three heroes, then
+# one thing a part: every caption says what that part shows.
 TRAILER = [
-    S('s1-vortex', 3.6, 1.4, 'title', 0.8),
-    S('n1-coop', 2.6, 1.0, 'n1', 0.5),
-    S('s2-falls', 2.3, 0.6, 's2', 0.6),
-    S('s7-bones', 3.0, 0.8, 's7', 0.6),
-    S('s8-gorge', 2.6, 0.8, 's8', 0.6),
-    S('s9-starsea', 2.4, 0.8, 's9', 0.6),
-    S('g13-sunken', 2.6, 2.0, 'g13', 0.4),
-    S('n2-gerald', 3.8, 2.8, 'n2', 0.25),
-    S('g1-limbs', 4.2, 1.2, 'g1', 0.25),
-    S('g2-earth', 2.8, 0.4, 'g2', 0.25),
-    S('g3-castle', 5.0, 1.8, 'g3', 0.25),
-    S('g20-worldbreak', 5.4, 0.6, 'g20', 0.25),
-    S('g21-convergence', 5.8, 0.4, 'g21', 0.25),
-    *([S('g22-typo-wave', 4.4, 1.0, 'g22', 0.25), S('g23-infect', 5.2, 4.6, 'g23', 0.25)] if TYPOS else
-      [S('g24-glyphs', 4.8, 0.8, 'g24', 0.25), S('g15-gather', 4.8, 2.0, 'g15', 0.25)]),
-    S('n5-bones', 4.6, 2.4, 'n5', 0.25),
-    S('g14-domain', 3.2, 0.8, 'g14', 0.25),
-    S('g16-zenith', 3.6, 1.0, 'g16', 0.25),
-    S('g12-snail', 5.0, 1.8, 'g12', 0.25),
-    S('g4-house', 3.6, 2.2, 'g4', 0.25),
-    S('g10-knight-house', 3.4, 1.4, 'g10', 0.25),
-    S('n4-halls', 2.6, 2.0, 'n4', 0.4),
-    S('n3-memory', 3.4, 11.5, 'n3', 0.4, 'bars'),
-    S('g6-mushrooms', 3.6, 1.0, 'g6', 0.8),
-    S('s6-outro', 4.6, 0.6, 'end', 0.0),
+    S('g20-worldbreak', 3.8, 1.1, 'g20', 0.12, 'slow'),
+    S('s1-vortex', 3.0, 1.9, 'title', 0.5, 'dim'),
+    S('s5-lune', 2.2, 0.8, 's5', 0.35),
+    S('s9-starsea', 2.2, 0.8, 's9', 0.35),
+    S('s7-bones', 2.4, 1.0, 's7', 0.35),
+    S('h1-heroes', 1.6, 0.5, 'heroes', 0.1, 'end:3.15'), S('h1-heroes', 1.5, 4.0, 'heroes', 0.1, 'end:6.35'), S('h1-heroes', 1.7, 7.2, 'heroes', 0.25),
+    S('g14-domain', 3.0, 0.9, 'g14', 0.2),
+    S('g16-zenith', 3.6, 0.4, 'g16', 0.2),
+    S('g15-gather', 4.2, 1.7, 'g15', 0.2),
+    S('g21-convergence', 3.4, 0.6, 'g21', 0.2),
+    S('g3-castle', 3.6, 4.2, 'g3', 0.2),
+    S('g4-house', 3.2, 2.2, 'g4', 0.2),
+    S('n2-coil', 2.6, 3.4, 'n2', 0.2, 'end:6.05'),
+    S('g1-limbs', 2.8, 1.9, 'g1', 0.2),
+    *([S('g23-infect', 5.0, 4.6, 'g23', 0.2), S('g22-typo-wave', 4.2, 1.0, 'g22', 0.2)] if TYPOS else
+      [S('g24-glyphs', 4.8, 0.2, 'g24', 0.2)]),
+    S('n1-coop', 3.0, 0.4, 'n1', 0.3),
+    S('g6-mushrooms', 3.0, 1.4, 'g6', 0.5),
+    S('s6-outro', 5.5, 0.3, 'end', 0.0, 'dim'),
 ]
 REEL = [
-    S('s1-vortex', 2.8, 1.0, 'v-title', 0.5),
-    S('g20-worldbreak', 3.6, 1.4, None, 0.2),
-    S('g21-convergence', 3.8, 0.8, None, 0.2),
-    S('n2-gerald', 2.8, 3.0, None, 0.2),
-    *([S('g23-infect', 3.4, 6.0, 'v-g23', 0.2), S('g22-typo-wave', 3.2, 2.0, None, 0.2)] if TYPOS else
-      [S('g24-glyphs', 3.4, 1.0, None, 0.2), S('g15-gather', 3.2, 2.6, None, 0.2)]),
-    S('g3-castle', 2.6, 4.4, None, 0.2),
-    S('g10-knight-house', 2.4, 1.6, None, 0.2),
-    S('n5-bones', 3.0, 4.4, None, 0.2),
-    S('s7-bones', 2.6, 0.8, None, 0.4),
-    S('s6-outro', 3.4, 2.0, 'v-end', 0.0),
+    S('g20-worldbreak', 3.6, 1.1, None, 0.12, 'slow'),
+    S('s1-vortex', 2.4, 2.2, 'v-title', 0.4, 'dim'),
+    S('g16-zenith', 3.0, 0.5, None, 0.2),
+    S('g14-domain', 2.6, 0.9, None, 0.2),
+    S('g21-convergence', 3.2, 0.7, None, 0.2),
+    S('n2-coil', 2.5, 3.5, None, 0.2, 'end:6.05'),
+    S('g15-gather', 3.6, 2.0, None, 0.2),
+    *([S('g23-infect', 3.4, 6.0, 'v-g23', 0.2), S('g22-typo-wave', 3.0, 2.0, None, 0.2)] if TYPOS else
+      [S('g24-glyphs', 3.8, 0.4, 'v-g24', 0.2)]),
+    S('s7-bones', 2.4, 0.8, None, 0.3),
+    S('s6-outro', 4.5, 0.6, 'v-end', 0.0, 'dim'),
 ]
 fit('trailer', TRAILER, WORK / 'raw')
 fit('reel', REEL, WORK / 'raw-v')
 spec['trailer'] = {'size': [1920, 1080], 'raw': str(WORK / 'raw'), 'cards': str(WORK / 'raw' / 'cards'), 'music': str(MUS / 'lean.m4a'),
-                   'mstart': 83, 'segs': TRAILER, 'out': str(OUT / 'cobalt-reverie-trailer.mp4')}
+                   'mstart': 83, 'mvol': 0.7, 'segs': cut_segs(TRAILER), 'sfx': sounds(TRAILER, WORK / 'raw'),
+                   'out': str(OUT / 'cobalt-reverie-trailer.mp4')}
 spec['reel'] = {'size': [1080, 1920], 'raw': str(WORK / 'raw-v'), 'cards': str(WORK / 'raw' / 'cards'), 'music': str(MUS / 'lean.m4a'),
-                'mstart': 97.1, 'segs': REEL, 'out': str(OUT / 'cobalt-reverie-reel.mp4')}
+                'mstart': 97.1, 'mvol': 0.7, 'segs': cut_segs(REEL), 'sfx': sounds(REEL, WORK / 'raw-v'),
+                'out': str(OUT / 'cobalt-reverie-reel.mp4')}
 
 (WORK / 'spec.json').write_text(json.dumps(spec, indent=1))
 (WORK / 'cards.js').write_text('window.__bip = ' + json.dumps(CARDS) + ';\n')
 for name, s in spec.items():
-    print(f"{name}: {length(s['segs']):.1f} s, {len(s['segs'])} segments")
+    print(f"{name}: {length(s['segs']):.1f} s, {len(s['segs'])} segments, {len(s['sfx'])} sounds")
 print(len(CARDS), 'cards;', 'with the typos' if TYPOS else 'without the typos (their takes are not recorded)')

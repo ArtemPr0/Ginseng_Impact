@@ -9,7 +9,7 @@ OUT=$1; shift
 SHOTS=${*:-s1-vortex s2-falls s3-cathedral s4-village s5-lune g1-limbs g2-earth g3-castle g8-tornado g9-spider g4-house g10-knight-house g11-knight-head g12-snail g13-sunken g6-mushrooms s6-outro}
 for s in $SHOTS; do
   case $s in
-    s5-lune|g2-*|g6-*|g14-*) at=1000,-8 ;;
+    s5-lune|g2-*|g6-*|g14-*|h1-*) at=1000,-8 ;;
     s7-*) at=1010,-1836 ;;
     s8-*) at=-1004,2985 ;;
     g22-*|g24-*|g25-*) at=-1000,3030 ;;
