@@ -53,12 +53,13 @@ describe('the typo wave\'s schedule', () => {
     expect(isRunner(7, 0)).toBe(false);
   });
 
-  it('a live cap by the machine: 24 on High, 12 on Low, 16 in co-op (never more than the host\'s own)', () => {
-    expect(TYPO_CAP).toEqual({ high: 24, low: 12, coop: 16 });
-    expect(liveCap('high', false)).toBe(24);
-    expect(liveCap('low', false)).toBe(12);
-    expect(liveCap('high', true)).toBe(16);
-    expect(liveCap('low', true)).toBe(12);
+  it('a live cap by the machine: 36 on High, 18 on Low, 20 in co-op (never more than the host\'s own)', () => {
+    // (Measured in the Gorge, scripts/perf/play/typo-horde.js, 2026-12-25: 48 in view cost +1.7 ms a frame on High.)
+    expect(TYPO_CAP).toEqual({ high: 36, low: 18, coop: 20 });
+    expect(liveCap('high', false)).toBe(36);
+    expect(liveCap('low', false)).toBe(18);
+    expect(liveCap('high', true)).toBe(20);
+    expect(liveCap('low', true)).toBe(18);
   });
 
   it('one comes every 0.35 to 0.6 s', () => {
