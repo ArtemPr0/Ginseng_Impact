@@ -1,6 +1,6 @@
 /**
  * The spell bars (the user's calls of 2026-11-15: a bar for every hero; since 2026-11-16 they sit on slots 3-7 of the
- * 1-7 bar, SpellBar.ts). Pure data and cooldowns; SpellCast.ts makes them happen, the HUD draws the
+ * ten-key bar, SpellBar.ts). Pure data and cooldowns; SpellCast.ts makes them happen, the HUD draws the
  * bar from the icons here (24 x 24 SVG, stroked in the spell's colour).
  */
 import { Cooldown } from './Combat';

@@ -621,7 +621,7 @@ export class CombatSystem {
   readonly gore: Gore;
   /** Sir Aldric's fist and Orlan's mind: things picked up and thrown (CarrySystem). */
   readonly carry: CarrySystem;
-  /** The bar slot picked with 1-7 (main sets it each step; the HUD marks it). */
+  /** The bar slot picked with 1-9 and 0 (main sets it each step; the HUD marks it). */
   barSlot = 2;
   /** Bar casts so far, skill and burst included (main's SpellBuffer lets go of a buffered cast once this moves). */
   spellsCast = 0;

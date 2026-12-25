@@ -1,5 +1,5 @@
 /**
- * The spell bar (the user's calls of 2026-11-16, after the godofprompt wizard reel): keys 1-7 pick a slot, right click
+ * The spell bar (the user's calls of 2026-11-16, after the godofprompt wizard reel): keys 1-9 and 0 pick a slot (it was 1-7 until round 10), right click
  * casts it at the crosshair at once, left click stays the weapon (tap = combo, hold = charged heavy), F1-F3 switch hero.
  * Every hero's seven: slot 1 is the old E skill, slot 2 the old Q burst (still filled by fighting), slots 3-7 the
  * spell book (Spells.ts). Telekinesis is the one slot that is held (hold right click to lift, let go to hurl).
