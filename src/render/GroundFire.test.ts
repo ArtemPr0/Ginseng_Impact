@@ -32,6 +32,19 @@ describe('GroundFires (v12: the reel\'s fires left burning after a blast)', () =
     expect(f.burning(0, 0, 1.5)).toBe(true);
     expect(f.burning(20, 20, 1)).toBe(false);
   });
+  it('a cold fire is drawn like any other and burns nothing (a guest\'s copy of the host\'s embers)', () => {
+    const f = new GroundFires(120);
+    f.ignite(new Vector3(0, 0, 0), 0.5, 2, () => 0, [3, 5], true);
+    f.update(0.5);
+    expect(f.live).toBe(2);
+    expect(f.geometry.instanceCount).toBe(2);
+    expect(f.list().every((t) => t.shown > 0.2)).toBe(true);
+    expect(f.burning(0, 0, 1.5)).toBe(false);
+    // (A burning one lit beside it still burns.)
+    f.ignite(new Vector3(0, 0, 0), 0.5, 1, () => 0);
+    f.update(0.5);
+    expect(f.burning(0, 0, 1.5)).toBe(true);
+  });
   it('never more than its cap (High 120, Low 40): the oldest go out first', () => {
     const f = new GroundFires(40);
     for (let i = 0; i < 6; i++) f.ignite(new Vector3(i * 10, 0, 0), 3, 20, () => 0);
