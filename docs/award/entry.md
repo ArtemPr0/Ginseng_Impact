@@ -5,7 +5,7 @@ the code (see "Facts" at the end) and must be recomputed before each update of t
 entries can be edited until 24 January 2027 23:59 UTC; no third-party franchises, characters or brands anywhere in the
 entry; every tool used must be declared.
 
-Everything below describes the build that is live on itch (17.0). The typos (the Glyph Gorge's zombies) are written
+Everything below describes the build that is live on itch (17.1). The typos (the Glyph Gorge's zombies) are written
 and tested but stay switched off until their three Meshy bodies exist, so the entry does not mention them yet: the
 sentences to add when they ship are in "When the typos ship" at the end.
 
@@ -109,7 +109,7 @@ for its platform, the paid-partnership label or #ad, and the game link, and stay
 ## Facts (recompute before updating the draft)
 From `SPELLS`, `MODELS`, `REALMS` and `ENEMY_DEFS` on 2026-12-25: 52 spells (18 + 17 + 17), plus a skill and a burst
 per hero and Cleave; 226 model files in the registry; 16 realms and the island; 51 enemy kinds, 23 of them bosses;
-72,700 lines of TypeScript outside tests; 2,524 tests in 233 files; 19 music tracks; 387 sound files.
+72,700 lines of TypeScript outside tests; 2,528 tests in 234 files; 19 music tracks; 387 sound files.
 
 ## When the typos ship (17.1, after their Meshy bodies)
 Add to "1. The work", after the spells paragraph: "In the Glyph Gorge, zombies called typos pull down travellers who

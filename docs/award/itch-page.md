@@ -1,8 +1,9 @@
 # The itch.io page (artempr0.itch.io/cobalt-reverie)
 
 The page's text as saved on 2026-12-25 (project 5236850, Edit game). Keep this file and the page the same: the
-numbers come from `docs/award/entry.md` "Facts". Still to set by hand on that page: "Gameplay video or trailer" (the
-YouTube link) and three to five screenshots.
+numbers come from `docs/award/entry.md` "Facts". Five screenshots were added the same day (Big Gerald, Convergence,
+the Bone Quarter, Worldbreaker, co-op). Still to set by hand on that page: "Gameplay video or trailer" (the
+YouTube link).
 
 Short description: A browser action RPG for one to four players where every building breaks.
 
