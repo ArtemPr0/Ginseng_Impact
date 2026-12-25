@@ -32,10 +32,14 @@ Game link: https://artempr0.itch.io/cobalt-reverie
 6. `bip-06-endless-halls.mp4`
    There's an endless maze of empty halls under my game's castle 🌀 Built from a few modular @MeshyAI pieces, the
    same for every player. #ZAxisAwards #ad #liminalspaces #gamedev https://artempr0.itch.io/cobalt-reverie
-7. `bip-07-typos.mp4`
-   I turned part of my game into TEXT, then filled it with zombies that overwrite people into letters 🧟 One
-   @MeshyAI body, one set of animations, a horde of forty. #ZAxisAwards #ad #ascii #gamedev
+7. `bip-07-text-world.mp4`
+   I turned part of my game into TEXT 🔤 One shader pass rewrites the finished frame as letters: cliffs, huts,
+   spells, everything. Under it, 3D models made with @MeshyAI. #ZAxisAwards #ad #ascii #gamedev
    https://artempr0.itch.io/cobalt-reverie
+   (Once the typos ship the clip becomes `bip-07-typos.mp4`, with this text: "I turned part of my game into TEXT,
+   then filled it with zombies that overwrite people into letters 🧟 One @MeshyAI body, one set of animations, a
+   horde of forty. #ZAxisAwards #ad #ascii #gamedev https://artempr0.itch.io/cobalt-reverie". Post one or the other,
+   not both.)
 8. `bip-08-meshy-workflow.mp4`
    From a Meshy model to a working game asset in under an hour: Image-to-3D, rig, animate, remesh, into the engine.
    220+ models, one person. @MeshyAI #ZAxisAwards #ad #gamedev #3d https://artempr0.itch.io/cobalt-reverie

@@ -5,6 +5,10 @@ the code (see "Facts" at the end) and must be recomputed before each update of t
 entries can be edited until 24 January 2027 23:59 UTC; no third-party franchises, characters or brands anywhere in the
 entry; every tool used must be declared.
 
+Everything below describes the build that is live on itch (17.0). The typos (the Glyph Gorge's zombies) are written
+and tested but stay switched off until their three Meshy bodies exist, so the entry does not mention them yet: the
+sentences to add when they ship are in "When the typos ship" at the end.
+
 ## Title
 Cobalt Reverie
 
@@ -60,11 +64,11 @@ Meshy is also part of how the game plays, not only how it looks:
 - Buildings break because their Meshy meshes are sliced at run time where a blow lands. Collision is baked from the
   same mesh, so the hole you see is the hole you walk through.
 - Every character is a Meshy biped rig, and all Meshy bipeds share one skeleton. An animation added once in Meshy is
-  cut to a small clip file and played by any body: one set of zombie animations drives every zombie and every victim.
+  cut to a small clip file and played by any body, so 51 kinds of enemy share a handful of clip files.
 - The octopus boss is one Meshy body and one Meshy tentacle copied eight times, with bones added in code so each arm
   can reach, wrap a player, lift and throw.
-- In the Glyph Gorge the frame is redrawn as text, except for bodies masked out of it. Meshy-made people stay in
-  full colour until a zombie bites them, and are then overwritten into letters from the bite outward.
+- In the Glyph Gorge the finished frame is redrawn as letters: every Meshy cliff, hut and church there is read as
+  text, the brighter the surface the denser the glyph, and spells fired there are written too.
 
 The code was written with an AI coding assistant (Claude Code): the engine, the spells, the destruction, online play
 and the tools that import, optimise and repair Meshy models (cutting stretched triangles, smoothing skin weights).
@@ -80,8 +84,7 @@ and the tools that import, optimise and repair Meshy models (cutting stretched t
 1. A reference frame cropped to one subject on plain ground (clutter becomes geometry).
 2. Meshy Image to 3D with texture; for a subject seen only from one side, a full-body A-pose concept image first.
 3. Review the draft before paying for texture; drop broken ones.
-4. Characters: Meshy auto-rig, then presets from its animation library (walk, run, attack, hit, death; for the
-   zombies: shamble, lunge, crouched bite, fall, lie, get up).
+4. Characters: Meshy auto-rig, then presets from its animation library (walk, run, attack, hit, death).
 5. Remesh to a web budget (about 3,500 triangles for flora, 8,000 for a horde body, 30,000 to 40,000 for a landmark).
 6. Into the engine at real size; collision baked from the mesh; then played and fixed.
 From a prompt to a working, breakable, collidable game asset takes under an hour.
@@ -92,8 +95,10 @@ From a prompt to a working, breakable, collidable game asset takes under an hour
 3. Sir Bonesworth on his throne.
 4. The Endless Halls: a few wall pieces, an endless maze.
 5. A village house: lifted, thrown, broken where it is hit.
-6. The typo: one striped body, a horde of forty.
-7. The moon in sunglasses over the Bone Quarter.
+6. The moon in sunglasses over the Bone Quarter.
+
+Files: `~/Movies/Cobalt Reverie trailer/meshy-pairs/` (`N-name-meshy.jpg` is the raw model on a studio backdrop,
+`N-name-game.jpg` the same asset in play).
 
 ## Build in Public
 Ten vertical clips, each over 40 seconds, with captions. Their post texts are in
@@ -105,3 +110,16 @@ for its platform, the paid-partnership label or #ad, and the game link, and stay
 From `SPELLS`, `MODELS`, `REALMS` and `ENEMY_DEFS` on 2026-12-25: 52 spells (18 + 17 + 17), plus a skill and a burst
 per hero and Cleave; 226 model files in the registry; 16 realms and the island; 51 enemy kinds, 23 of them bosses;
 72,700 lines of TypeScript outside tests; 2,524 tests in 233 files; 19 music tracks; 387 sound files.
+
+## When the typos ship (17.1, after their Meshy bodies)
+Add to "1. The work", after the spells paragraph: "In the Glyph Gorge, zombies called typos pull down travellers who
+are still in full colour and overwrite them into text."
+
+Replace the Glyph Gorge bullet of "4." with: "In the Glyph Gorge the frame is redrawn as text, except for bodies
+masked out of it. Meshy-made people stay in full colour until a typo bites them, and are then overwritten into
+letters from the bite outward. One set of zombie animations, added once in Meshy, drives every typo and every
+victim."
+
+Workflow step 4 gains: "for the typos: shamble, lunge, crouched bite, fall, lie, get up". Pair 7: "The typo: one
+striped body, a horde of forty." Then re-cut the videos (`scripts/video/cuts.py` switches to the typo cuts by itself
+once the takes g22-typo-wave and g23-infect are recorded).

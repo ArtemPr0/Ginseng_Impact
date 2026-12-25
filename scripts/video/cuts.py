@@ -4,13 +4,18 @@ and <workDir>/cards.js (the caption cards' text, `window.__bip` for scripts/perf
 
 The cuts (round 11, December 2026): the contest trailer (16:9), the reel (9:16) and the ten Build in Public clips
 (9:16, each over 40 s, a caption on every part). Takes come from <workDir>/raw (landscape) and <workDir>/raw-v
-(portrait), recorded by scripts/video/batch.sh; stills (studio renders of the raw Meshy models, scripts/perf/play/
-_studio.js) from <workDir>/raw/studio; cards from <workDir>/raw/cards. Finished files go to <outDir> (default
+(portrait), recorded by scripts/video/batch.sh; stills (studio renders of the raw Meshy models, scripts/video/studio.js,
+and glyph-closeup.png, cut from a take by scripts/video/closeup.py) from <workDir>/raw/studio; cards from <workDir>/raw/cards. Finished files go to <outDir> (default
 <workDir>/out).
 
 A segment is S(shot, seconds, start, card, transition, flags...): `start` in the take's own seconds (a shot's clock
-starts with its first frame, so the events in trailer-shots.js fall at their written times)."""
-import json, sys
+starts with its first frame, so the events in trailer-shots.js fall at their written times). A start that would run
+a part past the end of its take is moved back (and said), so a held-longer part never runs out of frames.
+
+The typos (the wave and the infect scene) are cut in only once their takes exist (g22-typo-wave and g23-infect in
+both raw folders), which needs their Meshy bodies; until then the same cuts show the Glyph Gorge itself
+(g24-glyphs, g25-glyph-spell) and say nothing of zombies. TYPOS=0 or TYPOS=1 forces either."""
+import json, os, sys
 from pathlib import Path
 
 WORK = Path(sys.argv[1]).expanduser()
@@ -18,6 +23,9 @@ OUT = Path(sys.argv[2]).expanduser() if len(sys.argv) > 2 else WORK / 'out'
 REPO = Path(__file__).resolve().parents[2]
 MUS = REPO / 'src' / 'assets' / 'music' / 'licensed'
 ST = WORK / 'raw' / 'studio'
+
+TYPOS = all((WORK / d / t).is_dir() for d in ('raw', 'raw-v') for t in ('g22-typo-wave', 'g23-infect'))
+if os.environ.get('TYPOS') in ('0', '1'): TYPOS = os.environ['TYPOS'] == '1'
 
 # Numbers said on screen, from the code (docs/award/entry.md "Facts"): recompute before a re-cut.
 SPELLS, MODELS, PLACES, BOSSES = 52, 220, 17, 23
@@ -58,6 +66,7 @@ for name, text, size, y in [
     ('g16', 'A sun, hurled down', 50, 0.86), ('g17', 'A falling moon, split in two', 50, 0.86),
     ('g20', 'Sir Aldric breaks the world like glass', 50, 0.86), ('g21', 'Two orbs. One trench.', 50, 0.86),
     ('g22', 'Knock on the church door', 50, 0.86), ('g23', 'The typos overwrite people into text', 50, 0.86),
+    ('g24', 'One pass rewrites the frame as text', 50, 0.86), ('g25', 'Even the spells are letters', 50, 0.86),
 ]:
     CARDS[name] = [[text, 500, size, y]]
 
@@ -129,7 +138,7 @@ CLIPS = {
     S('n4-halls', 4.2, 2.0, card('f6', 'Find the way out', 'or get lost with friends'), 0.3, 'slow'),
     OUTRO,
   ]),
-  'bip-07-typos': ('graveyard', 60, [
+  ('bip-07-typos' if TYPOS else 'bip-07-text-world'): ('graveyard', 60, [
     S('s8-gorge', 4.0, 0.2, card('k0', 'I turned part of my game', 'into TEXT', 'the Glyph Gorge · Cobalt Reverie')),
     S('g23-infect', 4.6, 1.0, card('k1', 'Every pixel is a letter', 'except these two pilgrims')),
     S('g23-infect', 4.8, 5.0, card('k2', 'Then the typos catch them', 'and red letters spill')),
@@ -139,6 +148,16 @@ CLIPS = {
     S('g22-typo-wave', 5.0, 0.4, card('k6', 'Knock on the church door', 'three waves: 5, 15, 40')),
     S('g22-typo-wave', 5.0, 5.4, card('k7', 'Fire jumps zombie to zombie', 'burn the horde')),
     OUTRO,
+  ]) if TYPOS else ('graveyard', 60, [
+    S('s8-gorge', 4.0, 0.2, card('k0', 'I turned part of my game', 'into TEXT', 'the Glyph Gorge · Cobalt Reverie')),
+    S('g24-glyphs', 4.6, 0.0, card('k1', 'This is the real 3D scene', 'now watch it get rewritten')),
+    S('g24-glyphs', 5.0, 4.6, card('k2', 'Every pixel becomes a letter', 'the brighter the pixel, the denser the glyph')),
+    still('glyph-closeup', 4.2, card('k3', 'Zoom in: it is all type', None, 'one shader pass, drawn last, over the finished frame')),
+    S('g25-glyph-spell', 4.8, 0.2, card('k4', 'Spells are letters too', 'a red orb and a blue one...')),
+    S('g25-glyph-spell', 4.2, 4.6, card('k5', '...and the trail they leave', 'still written, still glowing')),
+    still('drowned-church', 4.0, card('k6', 'Under the text: Meshy models', 'cliffs, houses, a drowned church')),
+    S('s8-gorge', 3.8, 0.2, card('k7', 'Walk in from the Sunken City', 'and read your way out')),
+    OUTRO,
   ]),
   'bip-08-meshy-workflow': ('lean', 120, [
     S('s2-falls', 3.6, 0.0, card('h0', 'From Meshy model', 'to game in under an hour', f'{MODELS}+ models · one person')),
@@ -147,8 +166,11 @@ CLIPS = {
     still('village-house', 3.6, card('h3', '3. Texture + Remesh', '~30k triangles for the web')),
     S('g4-house', 4.4, 1.2, card('h4', '4. Into the engine', 'real size, collision baked from the mesh')),
     S('g20-worldbreak', 4.6, 2.0, card('h5', "The mesh breaks where it's hit", 'sliced into chunks on the fly')),
-    still('typo-stripe', 3.6, card('h6', 'Every Meshy biped shares a skeleton', 'animate one, play it on all')),
-    S('g22-typo-wave', 4.4, 2.0, card('h7', 'So one zombie became a horde', None, 'one body · one clip set · forty typos')),
+    *([still('typo-stripe', 3.6, card('h6', 'Every Meshy biped shares a skeleton', 'animate one, play it on all')),
+       S('g22-typo-wave', 4.4, 2.0, card('h7', 'So one zombie became a horde', None, 'one body · one clip set · forty typos'))]
+      if TYPOS else
+      [S('g2-earth', 3.8, 0.6, card('h6', 'Every Meshy biped shares a skeleton', 'animate one, play it on all')),
+       S('n5-bones', 4.4, 0.6, card('h7', 'So 51 kinds of enemy share their moves', None, 'one rig · many bodies'))]),
     still('octopus', 3.4, card('h8', 'Or from one line of text', 'a crowned octopus king')),
     S('n2-gerald', 4.0, 3.0, card('h9', 'And now he grabs players', None, 'Meshy · Three.js · Claude Code')),
     OUTRO,
@@ -191,7 +213,26 @@ for name, (mus, mst, segs) in CLIPS.items():
         each = round(short / (len(segs) - 1) + 0.05, 1)
         for g in segs[:-1]: g[1] = round(g[1] + each, 1)
 
+
+
+def fit(name, segs, raw):
+    """Moves back any start that would run its part past the end of the take (when the take is there to measure)."""
+    for g in segs:
+        shot, dur, start, flags = g[0], g[1], g[2], g[5:]
+        if shot.endswith(('.png', '.jpg')): continue
+        slow = raw / f'{shot}-slow'
+        d, per = (slow, 120) if 'slow' in flags and slow.is_dir() else (raw / shot, 60)
+        if not d.is_dir(): continue
+        have = len(list(d.glob('*.jpg'))) / per
+        if dur > have: print(f'  {name}: {shot} is {have:.1f} s, the part wants {dur} s: SHORTEN IT')
+        elif start + dur > have - 0.02:
+            g[2] = round(max(0.0, have - dur - 0.04), 2)
+            print(f'  {name}: {shot} start {start} -> {g[2]} (the take is {have:.1f} s)')
+
+
 spec = {}
+for name, (mus, mst, segs) in CLIPS.items():
+    fit(name, segs, WORK / 'raw-v')
 for name, (mus, mst, segs) in CLIPS.items():
     spec[name] = {'size': [1080, 1920], 'raw': str(WORK / 'raw-v'), 'cards': str(WORK / 'raw' / 'cards'), 'music': str(MUS / f'{mus}.m4a'),
                   'mstart': mst, 'segs': segs, 'out': str(OUT / 'build in public' / f'{name}.mp4')}
@@ -211,8 +252,8 @@ TRAILER = [
     S('g3-castle', 5.0, 1.8, 'g3', 0.25),
     S('g20-worldbreak', 5.4, 0.6, 'g20', 0.25),
     S('g21-convergence', 5.8, 0.4, 'g21', 0.25),
-    S('g22-typo-wave', 4.4, 1.0, 'g22', 0.25),
-    S('g23-infect', 5.2, 4.6, 'g23', 0.25),
+    *([S('g22-typo-wave', 4.4, 1.0, 'g22', 0.25), S('g23-infect', 5.2, 4.6, 'g23', 0.25)] if TYPOS else
+      [S('g24-glyphs', 4.8, 0.6, 'g24', 0.25), S('g15-gather', 4.8, 2.2, 'g15', 0.25)]),
     S('n5-bones', 4.6, 2.4, 'n5', 0.25),
     S('g14-domain', 3.2, 0.8, 'g14', 0.25),
     S('g16-zenith', 3.6, 1.0, 'g16', 0.25),
@@ -229,14 +270,16 @@ REEL = [
     S('g20-worldbreak', 3.6, 1.4, None, 0.2),
     S('g21-convergence', 3.8, 0.8, None, 0.2),
     S('n2-gerald', 2.8, 3.0, None, 0.2),
-    S('g23-infect', 3.4, 6.0, 'v-g23', 0.2),
-    S('g22-typo-wave', 3.2, 2.0, None, 0.2),
+    *([S('g23-infect', 3.4, 6.0, 'v-g23', 0.2), S('g22-typo-wave', 3.2, 2.0, None, 0.2)] if TYPOS else
+      [S('g24-glyphs', 3.4, 1.0, None, 0.2), S('g15-gather', 3.2, 2.6, None, 0.2)]),
     S('g3-castle', 2.6, 3.8, None, 0.2),
     S('g10-knight-house', 2.4, 1.6, None, 0.2),
     S('n5-bones', 3.0, 4.4, None, 0.2),
     S('s7-bones', 2.6, 0.8, None, 0.4),
     S('s6-outro', 3.4, 2.0, 'v-end', 0.0),
 ]
+fit('trailer', TRAILER, WORK / 'raw')
+fit('reel', REEL, WORK / 'raw-v')
 spec['trailer'] = {'size': [1920, 1080], 'raw': str(WORK / 'raw'), 'cards': str(WORK / 'raw' / 'cards'), 'music': str(MUS / 'lean.m4a'),
                    'mstart': 83, 'segs': TRAILER, 'out': str(OUT / 'cobalt-reverie-trailer.mp4')}
 spec['reel'] = {'size': [1080, 1920], 'raw': str(WORK / 'raw-v'), 'cards': str(WORK / 'raw' / 'cards'), 'music': str(MUS / 'lean.m4a'),
@@ -246,4 +289,4 @@ spec['reel'] = {'size': [1080, 1920], 'raw': str(WORK / 'raw-v'), 'cards': str(W
 (WORK / 'cards.js').write_text('window.__bip = ' + json.dumps(CARDS) + ';\n')
 for name, s in spec.items():
     print(f"{name}: {length(s['segs']):.1f} s, {len(s['segs'])} segments")
-print(len(CARDS), 'cards')
+print(len(CARDS), 'cards;', 'with the typos' if TYPOS else 'without the typos (their takes are not recorded)')

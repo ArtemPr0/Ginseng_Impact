@@ -410,6 +410,49 @@ const SHOTS = [
     events: [[0.5, () => G.spellBuffer.push(C.barSlot)], [1.0, () => log.push({ convergence: C.casting?.spellId ?? null })]],
   },
   {
+    // Round 11, the Glyph Gorge as it is made: the church street drawn plainly, then the frame is rewritten into text
+    // and Orlan walks on down it, his fire drawn in letters too. (In the game the place is always text: the plain
+    // beginning is held for this shot only, to show what is under the letters.)
+    name: 'g24-glyphs', dur: 10,
+    setup: async () => {
+      await hero_(2);
+      await tp(-1000, 3024, undefined, -1000, 3047);
+      face(-1000, 3047);
+      const R = G.renderer, set0 = R.setLook.bind(R);
+      window.__plain = true;
+      R.setLook = (l) => set0(window.__plain ? { ...l, ascii: 0 } : l);
+      await vsleep(2500);
+    },
+    cam: (k) => { const h = hero(), e = ease(k); cam.position.set(h.x - 1.7 - e * 0.5, h.y + 2.4 + e * 0.4, h.z - 4.8 - e * 0.6); cam.lookAt(h.x + 0.3, h.y + 1.5, h.z + 8); },
+    events: [
+      [1.8, () => { window.__plain = false; }],
+      [3.6, () => keyDown('KeyW')],
+      [5.4, () => C.caster.cast('wizard', 0, new THREE_V(-1000, gy(-1000, 3046) + 1.2, 3046))],
+      [7.6, () => C.caster.cast('wizard', 0, new THREE_V(-1001.5, gy(-1001.5, 3047) + 1.2, 3047))],
+      [9.6, () => keyUp('KeyW')],
+      [9.8, () => log.push({ g24: [hero().x, hero().z].map((v) => +v.toFixed(1)), ascii: +(G.renderer.look?.ascii ?? -1).toFixed(2) })],
+    ],
+  },
+  {
+    // Round 11: Convergence fired down the church street of the Glyph Gorge, the orbs, the blackout and the scarred
+    // trail all drawn in letters. (The realm is sealed: nothing breaks and nothing is dug here.)
+    name: 'g25-glyph-spell', dur: 9,
+    setup: async () => {
+      await hero_(2);
+      await tp(-1000, 3041, undefined, -1000, 2990);
+      face(-1000, 2990);
+      keyDown('ShiftLeft'); await press('Digit8', 60); keyUp('ShiftLeft');
+      await vsleep(1500);
+      log.push({ g25: { slot: C.barSlot } });
+    },
+    cam: (k, t) => {
+      const h = hero(), e = ease(Math.min(1, Math.max(0, (t - 2.6) / 3.5)));
+      cam.position.set(h.x + 2.0 + e * 3, h.y + 2.8 + e * 6, h.z + 5.5 + e * 3);
+      cam.lookAt(h.x - 0.4, h.y + 2.6 - e * 2.5, h.z - 10 - e * 16);
+    },
+    events: [[0.5, () => G.spellBuffer.push(C.barSlot)], [1.0, () => log.push({ g25cast: C.casting?.spellId ?? null })]],
+  },
+  {
     // Round 11, "The typo wave" (DhGcxAGzOlX): the third wave pours down the church street at Orlan, and he burns it.
     name: 'g22-typo-wave', dur: 14,
     setup: async () => {
