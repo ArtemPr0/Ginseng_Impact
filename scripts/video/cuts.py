@@ -67,8 +67,9 @@ EV = {
     'g13-sunken': [(0.2, 'bubbles', 0.5, 3.0)],
     'h1-heroes': [(0.95, 'swing-heavy', 0.8), (4.35, 'bow-release', 0.8), (7.55, 'staff-cast', 0.8)],
     'n1-coop': [(0.4, 'sip', 0.7)],
-    'g23-infect': [(2.0, 'growl', 0.6), (5.0, 'body-fall', 0.9), (5.4, 'munch', 0.8), (8.0, 'munch', 0.7), (14.0, 'roar', 0.6)],
-    'g22-typo-wave': [(0.3, 'growl', 0.6), (1.6, 'fire-whoosh', 0.8), (2.4, 'explosion', 0.9), (5.1, 'fire-whoosh', 0.8), (5.9, 'explosion', 0.9), (8.6, 'whoosh', 0.8), (9.6, 'explosion', 1.0)],
+    'g23-infect': [(1.2, 'step-grass', 0.7), (2.0, 'growl', 0.6), (4.6, 'body-fall', 0.9), (5.4, 'munch', 0.8), (8.0, 'munch', 0.7), (10.8, 'munch', 0.7), (13.3, 'rustle', 0.6), (16.6, 'roar', 0.6)],
+    'g22-typo-wave': [(0.3, 'growl', 0.6), (2.2, 'growl', 0.5), (3.25, 'swing-heavy', 0.8), (3.4, 'fire-whoosh', 0.8), (4.15, 'swing-heavy', 0.8), (4.3, 'hit-flesh', 0.7), (5.05, 'swing-heavy', 0.8), (5.2, 'fire-whoosh', 0.7),
+                      (5.95, 'swing-heavy', 0.7), (6.3, 'fire-loop', 0.6, 5.0), (6.85, 'swing-heavy', 0.7), (7.75, 'swing-heavy', 0.7), (8.0, 'growl', 0.5), (8.65, 'swing-heavy', 0.7), (9.55, 'swing-heavy', 0.7), (10.6, 'body-fall', 0.7)],
 }
 
 
@@ -89,8 +90,12 @@ def card(name, *lines):
     return 'v-' + name
 
 
+# (The Glyph Gorge's takes: letters on black cells, so every part of them gets the cutter's "lift".)
+TEXT_WORLD = {'s8-gorge', 'g22-typo-wave', 'g23-infect', 'g24-glyphs', 'g25-glyph-spell'}
+
+
 def S(shot, dur, start=0.0, c=None, tr=0.3, *flags):
-    return [shot, dur, start, c, tr, *flags]
+    return [shot, dur, start, c, tr, *flags, *(['lift'] if shot in TEXT_WORLD else [])]
 
 
 def still(name, dur, c=None):
@@ -110,7 +115,7 @@ for name, text, size, y in [
     ('n2', 'Big Gerald grabs you', 50, 0.86), ('g1', 'Skeletons fall to pieces', 50, 0.86),
     ('g24', 'A world rewritten as text', 50, 0.86), ('n1', 'Up to four friends, online', 50, 0.86),
     ('g6', 'Grow a mushroom. Ride it.', 50, 0.86),
-    ('g22', 'Knock on the church door', 50, 0.86), ('g23', 'The typos overwrite people into text', 50, 0.86),
+    ('g22', 'Then burn the whole horde', 50, 0.86), ('g23', 'The typos overwrite people into text', 50, 0.86),
 ]:
     CARDS[name] = [[text, 500, size, y]]
 CARDS['title'] = [['COBALT REVERIE', 700, 128, 0.44], ['A FREE ACTION RPG IN YOUR BROWSER', 500, 34, 0.56]]
@@ -126,7 +131,7 @@ CLIPS = {
     S('g16-zenith', 4.2, 0.3, card('a5', 'Hurl a sun', 'at whatever is still standing')),
     S('g15-gather', 4.8, 1.4, card('a6', 'Lift the ground itself', 'drop it burning')),
     S('g12-snail', 3.4, 4.5, card('a7', 'Throw a wall', 'at a giant snail')),
-    S('g17-moonfall', 3.0, 0.5, card('a8', 'Or drop a moon', None, 'the hole is cut into the exact mesh you see'), 0.3, 'end:3.6'),
+    S('g17-moonfall', 3.0, 0.5, card('a8', 'Or drop a moon', "Sir Aldric's Moonfall"), 0.3, 'end:3.6'),
     OUTRO,
   ]),
   'bip-02-octopus-boss': ('boss', 80, [
@@ -159,6 +164,7 @@ CLIPS = {
     S('g17-moonfall', 3.0, 0.5, card('d4', 'Or drop a moon on them', "Sir Aldric's Moonfall"), 0.3, 'end:3.6'),
     S('n5-bones', 4.4, 0.2, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne'), 0.3, 'end:4.8'),
     S('n5-bones', 2.4, 4.4, card('d6', 'One hit and he breaks', 'and drops his crown'), 0.3, 'end:6.9'),
+    S('s7-bones', 3.4, 0.2, card('d8', 'They have a quarter of their own', 'under a moon in sunglasses')),
     S('g9-spider', 4.4, 1.2, card('d7', 'Stranger things walk the snow', 'the Spider Chapel')),
     OUTRO,
   ]),
@@ -168,8 +174,8 @@ CLIPS = {
     S('n7-fungus', 4.0, 0.4, card('e1', 'Hold Space', 'a mushroom grows under him'), 0.3, 'end:4.7'),
     S('g6-mushrooms', 4.4, 1.6, card('e2', 'Run to steer it', 'the stalk follows his path')),
     S('h1-heroes', 3.0, 3.4, card('e3', 'Wren: bow, ice and fungus', 'his mushroom took four versions'), 0.3, 'end:6.3'),
-    S('g6-mushrooms', 4.6, 0.6, card('e4', 'Now: one big mushroom', 'small ones round its stem'), 0.3, 'slow'),
-    S('s5-lune', 3.6, 0.0, card('e5', 'Problem: the stem lagged the cap', None, 'fix: new slices drawn in full at once')),
+    S('g6-mushrooms', 4.6, 0.6, card('e4', 'Now: one big mushroom', 'small ones round its stem', 'the stem used to lag the cap: fixed'), 0.3, 'slow'),
+    S('s5-lune', 3.6, 0.0, card('e5', 'Built to cross all of this', "Yung Lune's kingdom")),
     S('n7-fungus', 4.0, 9.2, card('e6', 'Then ride it anywhere', 'over walls, over the plaza')),
     S('s4-village', 3.6, 0.0, card('e7', 'Every note came from playtests', "mine, my brother's, our friends'")),
     OUTRO,
@@ -192,7 +198,7 @@ CLIPS = {
     S('g23-infect', 4.4, 16.0, card('k4', '...and get up as typos', None, 'one shader pass + a mask of who is still plain')),
     still('typo-stripe', 4.0, card('k5', 'One Meshy body', 'one set of zombie animations', 'shared by every zombie and victim')),
     S('g22-typo-wave', 5.0, 0.4, card('k6', 'Knock on the church door', 'three waves: 5, 15, 40')),
-    S('g22-typo-wave', 5.0, 5.4, card('k7', 'Fire jumps zombie to zombie', 'burn the horde')),
+    S('g22-typo-wave', 5.0, 5.4, card('k7', "Sir Aldric's blade lights the first", 'then fire jumps zombie to zombie')),
     OUTRO,
   ]) if TYPOS else ('graveyard', 60, [
     S('s8-gorge', 4.0, 0.2, card('k0', 'I turned part of my game', 'into TEXT', 'the Glyph Gorge · Cobalt Reverie')),
@@ -350,7 +356,7 @@ TRAILER = [
     S('g4-house', 3.2, 2.2, 'g4', 0.2),
     S('n2-coil', 2.6, 3.4, 'n2', 0.2, 'end:6.05'),
     S('g1-limbs', 2.8, 1.9, 'g1', 0.2),
-    *([S('g23-infect', 5.0, 4.6, 'g23', 0.2), S('g22-typo-wave', 4.2, 1.0, 'g22', 0.2)] if TYPOS else
+    *([S('g23-infect', 5.0, 4.6, 'g23', 0.2), S('g22-typo-wave', 4.2, 2.4, 'g22', 0.2)] if TYPOS else
       [S('g24-glyphs', 4.8, 0.2, 'g24', 0.2)]),
     S('n1-coop', 3.0, 0.4, 'n1', 0.3),
     S('g6-mushrooms', 3.0, 1.4, 'g6', 0.5),
@@ -364,7 +370,7 @@ REEL = [
     S('g21-convergence', 3.2, 0.7, None, 0.2),
     S('n2-coil', 2.5, 3.5, None, 0.2, 'end:6.05'),
     S('g15-gather', 3.6, 2.0, None, 0.2),
-    *([S('g23-infect', 3.4, 6.0, 'v-g23', 0.2), S('g22-typo-wave', 3.0, 2.0, None, 0.2)] if TYPOS else
+    *([S('g23-infect', 3.4, 6.0, 'v-g23', 0.2), S('g22-typo-wave', 3.0, 3.0, None, 0.2)] if TYPOS else
       [S('g24-glyphs', 3.8, 0.4, 'v-g24', 0.2)]),
     S('s7-bones', 2.4, 0.8, None, 0.3),
     S('s6-outro', 4.5, 0.6, 'v-end', 0.0, 'dim'),
