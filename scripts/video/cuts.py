@@ -202,7 +202,7 @@ CLIPS = {
     S('g25-glyph-spell', 4.8, 0.2, card('k4', 'Spells are letters too', 'a red orb and a blue one...')),
     S('g25-glyph-spell', 4.2, 4.6, card('k5', '...and the trail they leave', 'still written, still glowing')),
     still('drowned-church', 4.0, card('k6', 'Under the text: Meshy models', 'cliffs, houses, a drowned church')),
-    S('s8-gorge', 3.8, 0.2, card('k7', 'Walk in from the Sunken City', 'and read your way out')),
+    S('s8-gorge', 3.8, 0.2, card('k7', 'Step through the green vortex', 'in the dead wood, and read your way out')),
     OUTRO,
   ]),
   'bip-08-meshy-workflow': ('lean', 120, [
