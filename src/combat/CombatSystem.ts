@@ -327,8 +327,11 @@ const STAGGER_SHARE = 0.08;
 const STAGGER_EVERY = 14;
 /** How many summoned mobs one caster keeps at a time. */
 const SUMMON_CAP = 4;
-/** How many of the Alley of Graves' dead stand at once. */
+/** How many of the Alley of Graves' dead stand at once, and the seconds between one rising and the next. */
 const GRAVE_CAP = 6;
+const graveEvery = (): number => 6 + Math.random() * 4;
+/** Whether (x, z) is in the Alley of Graves, where its dead rise. */
+const inAlley = (m: { x: number; z: number }): boolean => Math.abs(m.x - GRAVEYARD.x) < 25 && m.z < GRAVEYARD.z + 82 && m.z > GRAVEYARD.z - 44;
 /** A capped runtime spawner's mobs (alive, or dead and not yet burnt away) and its gate (Typos.spawnGate). */
 interface Pack { list: Enemy[]; gate: SpawnGate }
 /** Seconds the Warden's grove trees stand before they sink away. */
@@ -3978,10 +3981,12 @@ export class CombatSystem {
     // (The host raises the dead for everyone.)
     if (this.net?.role === 'guest') return;
     const R = GRAVEYARD;
-    const inAlley = (m: { x: number; z: number }): boolean => Math.abs(m.x - R.x) < 25 && m.z < R.z + 82 && m.z > R.z - 44;
+    const pack = this.packs.graves;
     let walkers = 0;
     for (const m of this.marks) if (inAlley(m)) walkers++;
-    this.packStep(this.packs.graves, dt, walkers > 0, GRAVE_CAP, () => 6 + Math.random() * 4, 3, () => {
+    // (Nobody there and nothing risen, as nearly always: nothing to do but hold the wait.)
+    if (!walkers && !pack.list.length) { pack.gate.wait = 3; return; }
+    this.packStep(pack, dt, walkers > 0, GRAVE_CAP, graveEvery, 3, () => {
       // By one of those walking it: ahead of them more often than behind, at the foot of the graves' wall on either side.
       let k = Math.floor(Math.random() * walkers);
       const who = this.marks.find((m) => inAlley(m) && k-- === 0) ?? this.marks[0];

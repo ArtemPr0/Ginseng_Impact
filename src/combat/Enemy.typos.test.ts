@@ -191,3 +191,34 @@ describe('a horde body off its turn owes its clip the time', () => {
     expect(update).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a shambler\'s gait (a typo walks at 0.7 m/s, and slower still alight or worn down)', () => {
+  /** A body with a rig that records what it is asked to play, carried along at `v` m/s for a second. */
+  const creeping = (def: EnemyDef, v: number) => {
+    const e = new Enemy(bare(def), { x: 0, z: 0 }, world);
+    const play = vi.fn((_key: string, _once?: boolean, _speed?: number) => true);
+    const model = new Proxy({ materials: [], hasClips: true, update: () => {}, height: 1.75, play, has: () => false, finished: true, strideSpeed: (key: string) => (key === 'walk' ? 0.7 : key === 'run' ? 4.2 : 0) }, { get: (t, k) => (k in t ? (t as any)[k] : deep) });
+    e.model = model as never;
+    for (let i = 0; i < 60; i++) { e.pos.x += v / 60; e.animate(1 / 60); }
+    return play.mock.calls.at(-1)!;
+  };
+
+  it('creeping at a quarter of a metre a second it still shambles, slowly: never its idle sliding along', () => {
+    const last = creeping(ENEMY_DEFS.typo, 0.28);
+    expect(last[0]).toBe('walk');
+    expect(last[2]).toBeGreaterThan(0.4);
+    expect(last[2]).toBeLessThan(0.6);
+  });
+
+  it('standing, it idles', () => {
+    expect(creeping(ENEMY_DEFS.typo, 0)[0]).toBe('idle');
+    expect(creeping(ENEMY_DEFS.typo, 0.1)[0]).toBe('idle');
+  });
+
+  it('a mob of an ordinary pace keeps its threshold: under 0.35 m/s it stands', () => {
+    expect(creeping(ENEMY_DEFS.dokkaebi, 0.28)[0]).toBe('idle');
+    expect(creeping(ENEMY_DEFS.dokkaebi, 0.5)[0]).toBe('walk');
+    // (One that cannot walk at all never walks on the spot.)
+    expect(creeping(ENEMY_DEFS['grave-witch'], 0)[0]).toBe('idle');
+  });
+});

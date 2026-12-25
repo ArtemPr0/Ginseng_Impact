@@ -83,6 +83,8 @@ export class Adventures {
   dreamClock: (() => number | null) | null = null;
   /** Co-op: something here others must see too (Croak into the sack, out of it at `at` = x, y, z, yaw). */
   onWorldEvent: ((k: string, st: string, at?: number[]) => void) | null = null;
+  /** Rows an event running now puts over the quests on the tracker (the typo wave: TypoWaveEvent.tracker). */
+  tracked: (() => Array<{ title: string; objective: string }>) | null = null;
 
   constructor(private readonly d: AdventureDeps) {
     this.quests.onChange = () => this.refreshHud();
@@ -528,7 +530,8 @@ export class Adventures {
     const buffs: Array<{ name: string; left: number }> = [];
     if (this.aleLeft > 0) buffs.push({ name: "Rowers' Ale", left: this.aleLeft });
     buffs.push(...this.d.debuffs());
-    this.d.hud.setQuests(this.quests.tracker(), buffs);
+    const live = this.tracked?.();
+    this.d.hud.setQuests(live?.length ? [...live, ...this.quests.tracker()] : this.quests.tracker(), buffs);
     this.d.hud.setTimer(this.dreamLeft > 0 ? this.dreamLeft : null, 'The dream lasts');
   }
 }

@@ -33,11 +33,11 @@ import { DIALOGUE } from './data/dialogue';
 import type { DialogueNode } from './game/Dialogue';
 import { Rig } from './characters/Rig';
 import { ROSTER } from './characters/roster';
-import { CombatSystem, poseGuard } from './combat/CombatSystem';
+import { CombatSystem, hasBody, poseGuard } from './combat/CombatSystem';
 import { CleaveSystem, CLEAVE_COOLDOWN } from './combat/CleaveSystem';
 import { Game } from './core/Game';
 import { Input, isTyping } from './core/Input';
-import { CLOUD_LEVEL, DISTRICT_AIR, GALAXY, LAYOUT, leanDistrict, keepInRealm, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
+import { ASCII, CLOUD_LEVEL, DISTRICT_AIR, GALAXY, LAYOUT, leanDistrict, keepInRealm, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
 import { kingdomNight, kingdomSkyColors } from './world/Kingdom';
 import { Inventory } from './items/Inventory';
 import { riverAt, WORLD } from './world/Terrain';
@@ -67,6 +67,8 @@ import { Npc } from './world/NPCs';
 import { Terrain } from './world/Terrain';
 import { World } from './world/World';
 import { Adventures } from './game/Adventures';
+import { DOOR as TYPO_DOOR } from './game/TypoWave';
+import { TypoWaveEvent } from './game/TypoWaveEvent';
 import { Ending, type AwakenLook } from './game/Ending';
 import { afterHeroSwitch, afterRestore } from './game/Lifecycle';
 import { addNote, noteEntries } from './game/Notes';
@@ -643,6 +645,23 @@ const adventures = new Adventures({
   trip: (strength, seconds) => renderer.trip(strength, seconds),
   fight: { spawnBoss: (kind, x, z, yaw) => combat.spawnBoss(kind, x, z, yaw), despawn: (e) => combat.despawn(e), find: (kind) => combat.enemies.find((e) => e.def.kind === kind && e.alive) ?? null },
 });
+// "The typo wave" (round 11, DhGcxAGzOlX): knock on the drowned church's door in the Glyph Gorge and the typos come
+// down the church street, 5, then 15, then 40. Alone or as the host this runs it; a guest's knock asks the host.
+const typoWave = new TypoWaveEvent({
+  combat, hud,
+  has: (kind) => hasBody(ENEMY_DEFS[kind]),
+  players: () => [{ x: controller.pos.x, z: controller.pos.z, down: (mp?.net?.downFor ?? null) !== null }, ...(mp?.friendsUp() ?? [])],
+  quality: () => qualityLevel ?? 'high',
+  coop: () => !!mp?.playing && !mp.versus && (mp.session?.members.length ?? 0) > 1,
+  guest: () => !!mp?.coopGuest,
+  versus: () => !!mp?.versus,
+  send: (st, at) => mp?.worldEvent('typos', st, at, ASCII.id),
+  pay: (n) => adventures.wallet.pay(n),
+  give: (id) => adventures.wallet.give(id),
+  sound: (what) => { if (what === 'knock') audio.thud(); else if (what === 'wave') audio.roar(); else audio.cast(); },
+});
+adventures.tracked = () => typoWave.tracker();
+area.interactables.push({ pos: new Vector3(TYPO_DOOR.x, ASCII.y, TYPO_DOOR.z), range: TYPO_DOOR.range, zone: ASCII.id, label: () => typoWave.label(), act: () => typoWave.knock() });
 area.hooks.events = events;
 area.hooks.snailBody = () => combat.enemies.find((e) => e.def.kind === 'moonsnail');
 // The lost crown on the active hero's head: under the top of the head where the rig has one, on Orlan's hat cone.
@@ -1392,6 +1411,8 @@ mp = new Multiplayer({
   worldEvent: (k, st, at, zone) => {
     // (A memory a friend won back: everyone has it, and watches it unless it is an old one they brought along.)
     if (k.startsWith('mem-')) { const id = k.slice(4) as MemoryId; if (memoryById(id)) winMemory(id, false, st === 'won'); return; }
+    // (The typo wave: a guest's knock on the host, the host's wave on its guests.)
+    if (k === 'typos') { typoWave.worldEvent(st, at); return; }
     adventures.worldEvent(k, st, at, zone);
   },
 });
@@ -1504,6 +1525,7 @@ function step(dt: number): void {
       // (On the ice he is carried along it whatever the keys say: the stick steers the ribbon, rideIce.)
       const move = iceSurf.riding ? { x: iceSurf.dirX, z: iceSurf.dirZ } : live && (!combat.busy || onTheMove) && chargeK > 0 ? tpc.moveToWorld(input.moveAxis()) : { x: 0, z: 0 };
       const space = live && input.justPressed('Space');
+      typoWave.update(dt);
       adventures.update(dt);
       worldState.setShards(inventory.shards);
       worldState.setLevel(progress.level);
@@ -1904,6 +1926,8 @@ declare global {
       loadSave(): boolean; snapshot(): SaveV1;
       /** Quests and side adventures; F and its current target (headless checks press F without pointer lock). */
       adventures: Adventures; pressF: () => void; interactTarget: typeof interactTarget;
+      /** The typo wave's driver (headless checks knock on the church door and read its state). */
+      typoWave: TypoWaveEvent;
       /** The party's bodies (bones, held props), in roster order. */
       rigs: typeof rigs;
       /** The event bus: what happened (kills, hurts, zones, talks, loot, trades, quests, feats). */
@@ -1920,7 +1944,7 @@ declare global {
     };
   }
 }
-window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, memories, flashbacks, memoryStage, winMemory, cleave, iceSurf, mp: mp! };
+window.__ginseng = { models: { load: loadModel, ModelRig, MODELS }, groundOnly: (x: number, z: number) => area.ground.heightAt(x, z), loadSave: () => { const s = save.load(); if (s) applySave(s); return !!s; }, snapshot, scene, camera, terrain, world, area, sky, controller, party, tpc, input, game, renderer, combat, fx: combatFx, inventory, hud, companions, audio, emitters, adventures, typoWave, pressF, interactTarget, rigs, events, ending, save, progress, realms: REALMS, teleport, carriage: CARRIAGE, heroCrown: () => heroCrown, worldState, story, memories, flashbacks, memoryStage, winMemory, cleave, iceSurf, mp: mp! };
 
 /** Where the crosshair meets the ground, at most AIM_RANGE metres off (`far`: it was clamped to that edge). */
 function spellAim(range = AIM_RANGE): { at: Vector3; far: boolean } {

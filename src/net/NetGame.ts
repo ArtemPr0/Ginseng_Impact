@@ -560,8 +560,9 @@ export class NetGame implements CombatNet {
     if (typeof m.k !== 'string' || typeof m.st !== 'string' || m.k.length > 32 || m.st.length > 32) return;
     // (A late joiner needs Yung Lune's empty throne while he fights, never the end of a fight they missed: a replayed
     // 'beaten' paid them his purse. Seated again is how every world starts: nothing to keep.)
-    // (A guest asking for the fight changes nothing kept: the host answers with 'up'.)
-    if (m.st === 'challenge') return;
+    // (A guest asking for the fight changes nothing kept: the host answers with 'up'. Nor does the host's answer to a
+    // knock on a door that is quiet, 'quiet': its seconds are stale the moment they are said.)
+    if (m.st === 'challenge' || m.st === 'quiet') return;
     // (Sir Bonesworth broken once has lost his crown for good: a late joiner hears that, never the fight. Review of v15.5.)
     if (m.k === 'keeper' && (m.st === 'beaten' || m.st === 'lost' || this.wevs.get('keeper')?.st === 'lost')) { this.wevs.set('keeper', { st: 'lost', at: undefined, zone: m.zone, by }); return; }
     if ((m.k === 'lune' || m.k === 'keeper') && m.st !== 'up') { this.wevs.delete(m.k); return; }

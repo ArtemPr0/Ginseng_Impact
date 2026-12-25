@@ -365,6 +365,24 @@ describe('co-op over the wire', () => {
       expect(spawns(worlds[1])).toEqual(['spawn 700 grave-skeleton at 2,3']);
     });
 
+    it('the typo wave: a late joiner hears the wave that is on, never a knock nor how long the door was quiet', () => {
+      const { worlds, games, run, hub } = party(1);
+      games[1].worldEvent('typos', 'challenge');
+      run(400);
+      expect(worlds[0].wevs).toEqual(['1 typos challenge']);
+      games[0].worldEvent('typos', 'warn', undefined, 'ascii');
+      games[0].worldEvent('typos', 'wave', [2, 9], 'ascii');
+      run(400);
+      expect(worlds[1].wevs).toEqual(['0 typos warn ascii', '0 typos wave 2,9 ascii']);
+      expect(joinLate(hub, games, 'L1').late.wevs).toEqual(['0 typos wave 2,9 ascii']);
+      games[0].worldEvent('typos', 'won', undefined, 'ascii');
+      games[0].worldEvent('typos', 'quiet', [140], 'ascii');
+      run(400);
+      expect(worlds[1].wevs.at(-1)).toBe('0 typos quiet 140 ascii');
+      // (The win is what is kept: a guest's own game pays nothing for a wave it never saw. TypoWaveEvent.)
+      expect(joinLate(hub, games, 'L2').late.wevs).toEqual(['0 typos won ascii']);
+    });
+
     it('no word of them in a PvP match (the mobs are put away)', () => {
       const { worlds, games, hub } = party(1, 'ffa');
       raised(worlds[0], 900, 5, 6);
