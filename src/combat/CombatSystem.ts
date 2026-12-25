@@ -4878,7 +4878,8 @@ export class CombatSystem {
       const sx = this.screen.x, sy = this.screen.y;
       const inView = this.screen.z < 1 && Math.abs(sx) < 1.1 && Math.abs(sy) < 1.1;
       // One of a horde far off or out of view moves its bones every second or third frame, each on a turn of its own
-      // (Typos.animStride): two dozen skinned bodies are not all posed on the same frame.
+      // (Typos.animStride): two dozen skinned bodies are not all posed on the same frame. (`inView` is one point over
+      // its head: right by the camera that says little, and animStride takes its distance first.)
       const turn = e.def.horde && e.alive ? animStride(dist, inView) : 1;
       e.animate(dt, !e.aggro && dist > 110, turn > 1 && (this.frames + e.id) % turn !== 0);
       if (!e.alive) continue;

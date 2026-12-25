@@ -308,9 +308,17 @@ describe('a horde on screen: bars only for the wounded, bones on their turn', ()
     expect(held(far).filter((h) => !h).length).toBe(4);
   });
 
-  it('out of view every third, however near; and each on a turn of its own, not all on one frame', () => {
+  it('one right by the camera moves its bones every frame though the point over its head is off the screen (review 8)', () => {
     const { make } = screen(false);
-    const a = fake(5, 0), b = fake(6, 0), c = fake(7, 0);
+    const close = fake(3, 0), behind = fake(0, -8);
+    const s = make([close, behind]);
+    for (let i = 0; i < 9; i++) frame(s);
+    for (const e of [close, behind]) expect(held(e).some(Boolean)).toBe(false);
+  });
+
+  it('out of view every third, from 10 m off; and each on a turn of its own, not all on one frame', () => {
+    const { make } = screen(false);
+    const a = fake(15, 0), b = fake(16, 0), c = fake(17, 0);
     const s = make([a, b, c]);
     for (let i = 0; i < 9; i++) frame(s);
     for (const e of [a, b, c]) expect(held(e).filter((h) => !h).length).toBe(3);
