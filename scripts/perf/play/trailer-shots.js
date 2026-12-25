@@ -22,12 +22,19 @@ window.requestAnimationFrame = (cb) => rRAF(() => cb(V));
 let pending = 0, rec = null, n = 0, capNext = false, lost = 0;
 (function drive() { if (pending < 6) { V += STEP; capNext = true; } rRAF(drive); })();
 const R = G.renderer, render0 = R.render.bind(R);
-let pins = [], mute = [], muting = false, scan = 0;
+// A take's exposure. The game is graded for a dark room, and its darkest places (the halls, the gorge, a castle at
+// night) came out near black in the videos of 2026-12-25. A shot's `expo` multiplies the place's own exposure for
+// that take. (The game sets the look every frame: writing the renderer's exposure by hand, as older shots do in
+// their setup, never did anything.)
+let EXPO = 1;
+{ const set0 = R.setLook.bind(R); R.setLook = (l) => set0(EXPO === 1 ? l : { ...l, exposure: l.exposure * EXPO }); }
+let pins = [], mute = [], muting = false, scan = 0, hide = [];
 const isBubble = (o) => { const im = o.isSprite && o.renderOrder === 20 && o.material?.map?.image; return !!im && im.width === 512 && im.height === 112; };
 R.render = (s, c) => {
   // (An NPC that loads in mid-shot brings its own speech bubble: look again every 20 frames.)
   if (muting && ++scan % 20 === 0) { mute = []; G.scene.traverse((o) => { if (isBubble(o)) mute.push(o); }); }
   for (const b of mute) b.visible = false;
+  for (const o of hide) o.visible = false;
   const C0 = G.combat;
   if (C0?.active) { C0.hp.set(C0.active.id, C0.maxOf(C0.active)); C0.poisonLeft = 0; }
   for (const [e, x, z] of pins) if (e.alive && !e.held && !e.thrown) { e.pos.x += (x - e.pos.x) * 0.5; e.pos.z += (z - e.pos.z) * 0.5; if (Math.hypot(e.pos.x - x, e.pos.z - z) > 1.5) { e.pos.x = x; e.pos.z = z; e.pos.y = G.world.heightAt(x, z, hero().y + 3); } }
@@ -100,7 +107,8 @@ function mob(kind, x, z) {
 async function shoot(s) {
   if (window.__only && !window.__only.includes(s.name)) return;
   try {
-    pins = [];
+    pins = []; hide = [];
+    EXPO = (window.__expo ?? 1) * (s.expo ?? 1);
     await s.setup?.();
     mute = [];
     G.scene.traverse((o) => { if (isBubble(o)) mute.push(o); });
@@ -187,7 +195,7 @@ let foe = null, crowd = [];
 const SHOTS = [
   vista('s1-vortex', 5, [-2, 50], [-2, 21, 44], [3, 16, 31], [24, 1, -8], [20, 2, -10]),
   vista('s2-falls', 3.6, [12, -58], [12, 6, -56], [11, 5, -70], [10, 14, -96], [10, 18, -96]),
-  vista('s3-cathedral', 3.6, [28, 18], [28, 8, 18], [38, 6.5, 8], [68, 26, -17], [68, 30, -17]),
+  { ...vista('s3-cathedral', 3.6, [28, 18], [28, 8, 18], [38, 6.5, 8], [68, 26, -17], [68, 30, -17]), expo: 1.5 },
   // (The push stops short: since the round-4 scatter a giant mushroom stands 3 m past the old end, and the camera flew
   // into its cap. Same start and aim as the cut the user approved, the castle and aurora framed the same way.)
   // (The coven by the stream throws green orbs at a hero within 14 m: one burst on Wren beside the camera and filled
@@ -199,7 +207,7 @@ const SHOTS = [
   // The Bone Quarter: the moon in sunglasses over the lowrider and its crowd.
   vista('s7-bones', 4.2, [1010, -1836], [1016, 1.3, -1844], [1010, 1.25, -1842.5], [1000, 7.5, -1840], [1000, 6, -1840], 4500),
   // The Glyph Gorge: the falls, the hut's fire and the river, all drawn as text.
-  vista('s8-gorge', 4.2, [-1004, 2985], [-1001, 3.5, 2984], [-1000.5, 3.2, 2972], [-1000, 6.5, 2934], [-1000, 7.5, 2934], 4500),
+  { ...vista('s8-gorge', 4.2, [-1004, 2985], [-1001, 3.5, 2984], [-1000.5, 3.2, 2972], [-1000, 6.5, 2934], [-1000, 7.5, 2934], 4500), expo: 3 },
   // The Star Sea: galleons and towers under the red nebula, the rail bridge running out.
   vista('s9-starsea', 4.2, [994, -836], [996, 4, -836], [997, 4.6, -846], [1004, 7, -910], [1004, 8, -910], 4500),
   // Goblin Hollow: the dragon fountain under the violet moon.
@@ -207,7 +215,7 @@ const SHOTS = [
   {
     // Sir Aldric in the graveyard (playtest 2026-11-29): he faces two skeletons, takes a sip, cuts one down into a heap
     // of bones, turns and cuts down the next. The camera stays on his side: neither skeleton turns its back to us.
-    name: 'g1-limbs', dur: 7.5,
+    name: 'g1-limbs', dur: 7.5, expo: 1.3,
     setup: async () => {
       await hero_(0);
       // (Their models load by the graveyard: stand there first, then bring two out onto open ground.)
@@ -297,7 +305,7 @@ const SHOTS = [
   },
   {
     // Round 10, Sir Aldric's Gather (DgUujBBOdyv): a bead lifts the ground and a house into a ball of rock, which falls burning.
-    name: 'g15-gather', dur: 8.5,
+    name: 'g15-gather', dur: 8.5, expo: 1.5,
     setup: async () => {
       await hero_(0);
       const p0 = hero();
@@ -341,7 +349,7 @@ const SHOTS = [
   },
   {
     // Sir Aldric's Moonfall: a red moon comes down on the graveyard with its meteors, and he splits it.
-    name: 'g17-moonfall', dur: 7,
+    name: 'g17-moonfall', dur: 7, expo: 1.2,
     setup: async () => {
       await hero_(0);
       await tp(10, -100, 8);
@@ -359,7 +367,7 @@ const SHOTS = [
     // Round 11, Sir Aldric's Worldbreaker (DhGN75ANhdA, the village): both fists crack the air, the houses ahead tilt in
     // shards under a starry wedge, and a white-gold blast leaves them rubble in a trench. Cast through the game's own
     // path: key 0, then the release of the right mouse (the spell buffer's push), so he plays his cut and is rooted.
-    name: 'g20-worldbreak', dur: 8.5,
+    name: 'g20-worldbreak', dur: 8.5, expo: 1.5,
     setup: async () => {
       await hero_(0);
       const p0 = hero();
@@ -394,7 +402,7 @@ const SHOTS = [
     // Round 11, Orlan's Convergence (DhDfL5aPBKW, DhGU7qWOhUU): a red orb and a blue one spiral into a violet sphere,
     // the screen goes black for a beat, and the sphere tears a glowing trench through the village. Shift+8, then the
     // right mouse's release.
-    name: 'g21-convergence', dur: 9.5,
+    name: 'g21-convergence', dur: 9.5, expo: 1.5,
     setup: async () => {
       await hero_(2);
       const all = G.area.breakables.entries.filter((x) => x.state === 'intact' && !x.target.tree && x.target.size >= 4);
@@ -423,18 +431,54 @@ const SHOTS = [
     events: [[0.5, () => G.spellBuffer.push(C.barSlot)], [1.0, () => log.push({ convergence: C.casting?.spellId ?? null })]],
   },
   {
+    // The three heroes, each close for three seconds in the Lune Quarter's light, at work: no cut showed one near
+    // enough to know (the review of the videos, 2026-12-25).
+    name: 'h1-heroes', dur: 9.6, expo: 1.15,
+    setup: async () => {
+      await hero_(0);
+      // (He faces away from the moon, the camera between: the first try was three small backs against the light.)
+      await tp(ARENA.x, ARENA.z + 6, undefined, ARENA.x, ARENA.z - 30);
+      face(ARENA.x, ARENA.z - 30);
+      window.__fov0 = cam.fov;
+      // Key and fill on the camera's side (the sky is the brightest thing in the Quarter: without them, three silhouettes).
+      let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
+      if (PL) {
+        const h0 = hero();
+        const k1 = new PL(0xfff1e0, 36, 12, 1.3); k1.position.set(h0.x + 1.8, h0.y + 2.6, h0.z - 3.0); G.scene.add(k1);
+        const k2 = new PL(0xc8d8ff, 18, 12, 1.3); k2.position.set(h0.x - 2.4, h0.y + 1.6, h0.z - 2.4); G.scene.add(k2);
+      }
+      await vsleep(1200);
+    },
+    cam: (k, t) => {
+      const h = hero(), part = Math.min(2, Math.floor(t / 3.2)), e = ease(Math.min(1, (t - part * 3.2) / 3.2));
+      const a = -Math.PI / 2 + (part % 2 ? 0.5 : -0.5) * (1 - 2 * e) * 0.8, r = 3.4 - e * 0.5;
+      if (!VERT) { cam.fov = 30; cam.updateProjectionMatrix(); }
+      cam.position.set(h.x + Math.cos(a) * r, h.y + 1.3, h.z + Math.sin(a) * r);
+      cam.lookAt(h.x, h.y + 1.05, h.z);
+    },
+    vert: { fov: 40 },
+    // (No blows: a hero swings where the camera looks, which turned all three of them away from it. Each does what he
+    // does at rest instead, facing us: Sir Aldric sips, Wren eats his mushroom, Orlan blows a ring.)
+    events: [
+      [0.0, () => { const r = G.rigs[0]; if (r) { r.sipIn = 99; r.snackIn = 99; if (r.smoke) r.smoke.ringIn = 99; } }],
+      [0.5, () => { if (G.rigs[0]) G.rigs[0].sipIn = 0; }],
+      [3.2, async () => { await hero_(1); face(ARENA.x, ARENA.z - 30); if (G.rigs[0]) G.rigs[0].snackIn = 0.3; }],
+      [6.4, async () => { await hero_(2); face(ARENA.x, ARENA.z - 30); const r = G.rigs[0]; if (r?.smoke) r.smoke.ringIn = 0.3; }],
+      [9.4, () => { log.push({ h1: G.party.active.id }); cam.fov = window.__fov0; cam.updateProjectionMatrix(); }],
+    ],
+  },
+  {
     // Round 11, the Glyph Gorge as it is made: the church street drawn plainly, then the frame is rewritten into text
     // and Orlan walks on down it, his fire drawn in letters too. (In the game the place is always text: the plain
     // beginning is held for this shot only, to show what is under the letters.)
-    name: 'g24-glyphs', dur: 10,
+    name: 'g24-glyphs', dur: 10, expo: 3.0,
     setup: async () => {
       await hero_(2);
       await tp(-1000, 3024, undefined, -1000, 3047);
       face(-1000, 3047);
       const R = G.renderer, set0 = R.setLook.bind(R);
       window.__plain = true;
-      // (Plain, the gorge is graded for text and reads dark: lifted for these two seconds.)
-      R.setLook = (l) => set0(window.__plain ? { ...l, ascii: 0, exposure: l.exposure * 1.7 } : l);
+      R.setLook = (l) => set0(window.__plain ? { ...l, ascii: 0, exposure: l.exposure * 0.6 } : l);
       await vsleep(2500);
     },
     cam: (k) => { const h = hero(), e = ease(k); cam.position.set(h.x - 1.7 - e * 0.5, h.y + 2.4 + e * 0.4, h.z - 4.8 - e * 0.6); cam.lookAt(h.x + 0.3, h.y + 1.5, h.z + 8); },
@@ -450,7 +494,7 @@ const SHOTS = [
   {
     // Round 11: Convergence fired down the church street of the Glyph Gorge, the orbs, the blackout and the scarred
     // trail all drawn in letters. (The realm is sealed: nothing breaks and nothing is dug here.)
-    name: 'g25-glyph-spell', dur: 9,
+    name: 'g25-glyph-spell', dur: 9, expo: 3.0,
     setup: async () => {
       await hero_(2);
       await tp(-1000, 3041, undefined, -1000, 2990);
@@ -468,7 +512,7 @@ const SHOTS = [
   },
   {
     // Round 11, "The typo wave" (DhGcxAGzOlX): the third wave pours down the church street at Orlan, and he burns it.
-    name: 'g22-typo-wave', dur: 14,
+    name: 'g22-typo-wave', dur: 14, expo: 3.0,
     setup: async () => {
       await hero_(2);
       await tp(-1000, 3030, undefined, -1000, 3047);
@@ -492,7 +536,7 @@ const SHOTS = [
   {
     // Round 11, "Typos infect" (Dg-6zsGzvl-): full-colour pilgrims run into the yard by the dark pond, the typos pull
     // them down, red letters spill, and they are overwritten into text and get up as typos.
-    name: 'g23-infect', dur: 21,
+    name: 'g23-infect', dur: 21, expo: 3.0,
     setup: async () => {
       await hero_(0);
       await tp(-1002, 3028, undefined, -1014, 3040);
@@ -506,7 +550,7 @@ const SHOTS = [
   {
     // Orlan opens a black hole in a castle and it tears the castle apart block by block: the whole castle in frame, the
     // hole over it, to the end (playtest 2026-11-18: the crush was cut off and the camera sat too far right).
-    name: 'g3-castle', dur: 8.5,
+    name: 'g3-castle', dur: 8.5, expo: 1.7,
     setup: async () => {
       await hero_(2);
       await tp(-66, 4, undefined, -94, -12);
@@ -521,7 +565,7 @@ const SHOTS = [
   },
   {
     // Orlan's fire tornado through a pack of fog beasts by the lily pool under the falls (the user's frame 03.38.24).
-    name: 'g8-tornado', dur: 6,
+    name: 'g8-tornado', dur: 6, expo: 1.2,
     setup: async () => {
       await hero_(2);
       await tp(-2, -3, 6, -12, -10);
@@ -551,7 +595,7 @@ const SHOTS = [
     // (The camera never moves, the playtest of 2026-11-19: it used to turn after the aim as the house flew, so the
     // collapse came in from the side. It stands where the lift began, framed on both houses: the one lifted and the
     // one it is thrown into.)
-    name: 'g4-house', dur: 6.5,
+    name: 'g4-house', dur: 6.5, expo: 1.5,
     // (Portrait: no pull, the pines behind him would come between; in close over his shoulder, clear of the roof
     // below, the wide lens keeps both houses in.)
     vert: { fov: 70, pull: 1 },
@@ -690,7 +734,7 @@ const SHOTS = [
   },
   {
     // Down in the Sunken City: Wren walks the drowned street under the big blue fish and their jellyfish lanterns.
-    name: 'g13-sunken', dur: 7,
+    name: 'g13-sunken', dur: 7, expo: 1.2,
     setup: async () => {
       await hero_(1);
       await tp(-1001.2, 22, undefined, -1001.2, -10);
@@ -728,7 +772,7 @@ const SHOTS = [
   {
     // Four heroes online (the page hosts three loopback guests, ?mpbots=3&mode=coop) cross the island heart together:
     // the camera leads the knight down the road, his friends round him.
-    name: 'n1-coop', dur: 6.5,
+    name: 'n1-coop', dur: 6.5, expo: 1.25,
     // (The playtest of 2026-11-28: the bots walked backwards and it was too dark.) The squad at rest, side by side,
     // facing the camera, lit: Sir Aldric sips, Orlan blows a pipe ring, Wren eats his mushroom, the camera easing in.
     setup: async () => {
@@ -741,13 +785,17 @@ const SHOTS = [
       await tp(P.x, P.z, undefined, C0.x, C0.z);
       const yaw = Math.atan2(fz, fx);
       // Wren on the hero's right, Orlan on the left (from the camera), a step back: a squad shot.
-      (G.mp.bots ?? []).forEach((b, i) => { const sd = i === 0 ? -1 : 1; b.w.hold(P.x - fz * 1.55 * sd - fx * 0.6, P.z + fx * 1.55 * sd - fz * 0.6, yaw); });
+      // (Four of them: until 2026-12-25 the third friend was set down inside the second, and "up to four friends" showed three.)
+      (G.mp.bots ?? []).forEach((b, i) => { const off = [-1.55, 1.55, 3.1][i] ?? 4.6; b.w.hold(P.x - fz * off - fx * 0.6 * Math.abs(off) / 1.55, P.z + fx * off - fz * 0.6 * Math.abs(off) / 1.55, yaw); });
       let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
       if (PL) {
         const k1 = new PL(0xdde6ff, 70, 14, 1.3); k1.position.set(P.x + fx * 4 - fz * 3, hero().y + 3.5, P.z + fz * 4 + fx * 3); G.scene.add(k1);
         const k2 = new PL(0x9fb8ff, 30, 12, 1.3); k2.position.set(P.x + fx * 3.5 + fz * 4, hero().y + 2.2, P.z + fz * 3.5 - fx * 4); G.scene.add(k2);
         const rim = new PL(0x8fd0ff, 40, 10, 1.4); rim.position.set(P.x - fx * 3, hero().y + 3, P.z - fz * 3); G.scene.add(rim);
       }
+      // (No passer-by: the frog who wanders by the inn walked through two takes on 2026-12-25, close to the lens.)
+      hide = (G.area.npcs ?? []).filter((n) => Math.hypot(n.pos.x - P.x, n.pos.z - P.z) < 40).map((n) => n.object);
+      window.__fov0 = cam.fov;
       // (The tall grass in front hid their legs and hands: not in this shot.)
       if (G.area.grass?.mesh) G.area.grass.mesh.visible = false;
       G.renderer.gl.toneMappingExposure = 1.7;
@@ -760,9 +808,11 @@ const SHOTS = [
     },
     cam: (k) => {
       const d = window.__cd, h = hero(), e = ease(k);
-      const dist = 4.0 - e * 0.8;
+      const dist = 4.0 - e * 0.6;
+      // (A wider lens takes in the fourth friend: further back, a boulder stood in front of the camera.)
+      if (!VERT) { cam.fov = 62; cam.updateProjectionMatrix(); }
       cam.position.set(d.x + d.fx * dist - d.fz * 0.35, h.y + 1.5 - e * 0.1, d.z + d.fz * dist + d.fx * 0.35);
-      cam.lookAt(d.x - d.fx * 0.3, h.y + 1.05, d.z - d.fz * 0.3);
+      cam.lookAt(d.x - d.fx * 0.3 - d.fz * 0.6, h.y + 1.05, d.z - d.fz * 0.3 + d.fx * 0.6);
     },
     vert: { fov: 62 },
     events: [
@@ -770,12 +820,12 @@ const SHOTS = [
       [1.6, () => { for (const r of window.__squad) if (r.smoke) r.smoke.ringIn = 0; }],
       [2.6, () => { for (const r of window.__squad) if (r.def?.id === 'archer') r.snackIn = 0; }],
       [4.4, () => { for (const r of window.__squad) if (r.smoke) r.smoke.ringIn = 0; }],
-      [6.3, () => log.push({ n1: 'end', hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
+      [6.3, () => { log.push({ n1: 'end', hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) }); cam.fov = window.__fov0; cam.updateProjectionMatrix(); }],
     ],
   },
   {
     // Big Gerald, enraged, seizes Sir Aldric with a tentacle, swings him and throws him (at the drowned church).
-    name: 'n2-gerald', dur: 10,
+    name: 'n2-gerald', dur: 10, expo: 1.5,
     setup: async () => {
       await hero_(0);
       const g = C.enemies.find((e) => e.def.kind === 'octopus');
@@ -814,7 +864,7 @@ const SHOTS = [
   {
     // (n2-coil: the same grab, close on the knight in the coil: his kicks, the arm winding round him, the squeeze.)
     // Big Gerald, enraged, seizes Sir Aldric with a tentacle, swings him and throws him (at the drowned church).
-    name: 'n2-coil', dur: 7,
+    name: 'n2-coil', dur: 7, expo: 1.5,
     setup: async () => {
       await hero_(0);
       const g = C.enemies.find((e) => e.def.kind === 'octopus');
@@ -862,7 +912,7 @@ const SHOTS = [
   },
   {
     // The Endless Halls: Wren walks the looping cobalt corridors.
-    name: 'n4-halls', dur: 9,
+    name: 'n4-halls', dur: 9, expo: 2.4,
     setup: async () => {
       await hero_(1);
       // (A corridor: the longest clear run from the realm's middle, tried along the four axes.)
@@ -885,7 +935,7 @@ const SHOTS = [
   {
     // Sir Bonesworth (playtest 2026-11-29): he broods on his throne in the dark, then, asked for it, rises ("You're
     // gonna have to take it from me."), and one blow breaks him into his bones; the crown falls.
-    name: 'n5-bones', dur: 10, bubbles: true,
+    name: 'n5-bones', dur: 10, bubbles: true, expo: 1.2,
     setup: async () => {
       await hero_(0);
       await tp(-1000, 1600, 2);
@@ -917,7 +967,7 @@ const SHOTS = [
   },
   {
     // A second Endless Halls corridor, from another corner of the maze.
-    name: 'n6-halls', dur: 9,
+    name: 'n6-halls', dur: 9, expo: 2.4,
     setup: async () => {
       await hero_(1);
       const H0 = { x: -1012, z: 2612 };
