@@ -340,6 +340,58 @@ const SHOTS = [
     events: [[0.4, () => C.caster.cast('knight', 14, new THREE_V(GRAVE.x + 8, gy(GRAVE.x + 8, GRAVE.z), GRAVE.z))]],
   },
   {
+    // Round 11, Sir Aldric's Worldbreaker (DhI91CLu9oh): both fists crack the air, the cathedral ahead tilts in shards
+    // under a starry wedge, and a white-gold blast leaves it rubble. Cast as a player does: key 0, right mouse.
+    name: 'g20-worldbreak', dur: 8.5,
+    setup: async () => {
+      await hero_(0);
+      await tp(34, -17, undefined, 68, -17);
+      face(68, -17);
+      await press('Digit0', 60);
+      G.renderer.gl.toneMappingExposure = 1.5;
+      await vsleep(1200);
+      log.push({ worldbreakAt: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)), slot: C.barSlot });
+    },
+    cam: (k, t) => { const h = hero(), e = ease(Math.min(1, t / 3)); cam.position.set(h.x - 6.5 - e * 1.5, h.y + 2.6 + e * 0.8, h.z + 2.2); cam.lookAt(h.x + 12, h.y + 5 - e, h.z); },
+    events: [
+      [0.4, () => mouseDown(2)], [0.65, () => mouseUp(2)],
+      [1.0, () => log.push({ worldbreak: { casting: !!C.casting, tasks: C.caster?.magic?.tasks?.length } })],
+    ],
+  },
+  {
+    // Round 11, Orlan's Convergence (DhDfL5aPBKW, DhGU7qWOhUU): a red orb and a blue one spiral into a violet sphere,
+    // the screen goes black for a beat, and the sphere tears a glowing trench through the village. Shift+8, right mouse.
+    name: 'g21-convergence', dur: 9.5,
+    setup: async () => {
+      await hero_(2);
+      const all = G.area.breakables.entries.filter((x) => x.state === 'intact' && !x.target.tree && x.target.size >= 4);
+      // He stands on the green and fires along the heading that passes the most houses.
+      const from = { x: -30, z: 62 };
+      let best = null;
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2, ux = Math.cos(a), uz = Math.sin(a);
+        const n = all.filter((b) => { const dx = b.x - from.x, dz = b.z - from.z, along = dx * ux + dz * uz; return along > 8 && along < 58 && Math.abs(dx * uz - dz * ux) < 6; }).length;
+        if (!best || n > best.n) best = { ux, uz, n };
+      }
+      window.__cv = { from, ...best, y: gy(from.x, from.z) };
+      await tp(from.x, from.z, undefined, from.x + best.ux * 30, from.z + best.uz * 30);
+      face(from.x + best.ux * 30, from.z + best.uz * 30);
+      keyDown('ShiftLeft'); await press('Digit8', 60); keyUp('ShiftLeft');
+      G.renderer.gl.toneMappingExposure = 1.5;
+      await vsleep(1000);
+      log.push({ convergence: { houses: best.n, slot: C.barSlot } });
+    },
+    cam: (k, t) => {
+      const c = window.__cv, e = ease(Math.min(1, Math.max(0, (t - 2.4) / 3)));
+      cam.position.set(c.from.x - c.ux * (6 - e * 2) - c.uz * 2.2, c.y + 3 + e * 4.5, c.from.z - c.uz * (6 - e * 2) + c.ux * 2.2);
+      cam.lookAt(c.from.x + c.ux * (12 + e * 14), c.y + 3.2 - e * 2, c.from.z + c.uz * (12 + e * 14));
+    },
+    events: [
+      [0.4, () => mouseDown(2)], [0.65, () => mouseUp(2)],
+      [1.0, () => log.push({ convergenceCast: { casting: !!C.casting, tasks: C.caster?.magic?.tasks?.length } })],
+    ],
+  },
+  {
     // Orlan opens a black hole in a castle and it tears the castle apart block by block: the whole castle in frame, the
     // hole over it, to the end (playtest 2026-11-18: the crush was cut off and the camera sat too far right).
     name: 'g3-castle', dur: 8.5,
