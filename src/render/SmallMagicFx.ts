@@ -1,11 +1,13 @@
 /**
  * What round 10's spells draw (the Small Magic reels; combat/SmallMagic.ts runs them): glowing orbs (Azure Pull's blue,
  * Hollow's purple, Zenith's sun, Gather's black bead), Crimson Domain's slashes and its red-black dome, Gather's beam
- * and its rocks, the Thunder Spear, and the Rift's tear in the air that shows where it leads.
+ * and its rocks, the Thunder Spear, and the Rift's tear in the air that shows where it leads. Round 11 adds the plates
+ * of turf Worldbreaker tears up (Slabs) and the glowing gash Convergence leaves along the ground (Scars); the cracks
+ * in the air before Sir Aldric's fists are Slashes that hold.
  */
 import {
-  AdditiveBlending, BackSide, NormalBlending, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, HalfFloatType,
-  IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
+  AdditiveBlending, BackSide, NormalBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Euler, Group, HalfFloatType,
+  IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
   PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, TorusGeometry, Vector3, WebGLRenderTarget, type Material,
 } from 'three';
 
@@ -130,14 +132,19 @@ void main() {
   gl_FragColor = vec4(c * (1.0 - x) * vA, 1.0);
 }`;
 
-/** Crimson Domain's cuts: thin bright lines across the air that flash and fade (one draw for all of them). */
+/**
+ * Crimson Domain's cuts: thin bright lines across the air that flash and fade (one draw for all of them). A cut may
+ * also hold before it fades: Worldbreaker's cracks in the air stay, whole, until the blow.
+ */
 export class Slashes {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
   private readonly t: number[];
   private readonly life: number[];
+  private readonly hold: number[];
   private next = 0;
 
-  constructor(name: string, color: number, readonly count = 32, width = 0.07) {
+  /** `ends`: how wide a cut is at its two ends, as a share of its middle (a sliver by default; 1 keeps it a line). */
+  constructor(name: string, color: number, readonly count = 32, width = 0.07, ends = 0.08) {
     const n = count * 6;
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3));
@@ -148,7 +155,7 @@ export class Slashes {
       for (let k = 0; k < 3; k++) {
         const v = s * 6 + k * 2;
         side[v] = -1; side[v + 1] = 1;
-        w[v] = w[v + 1] = k === 1 ? 1 : 0.08;
+        w[v] = w[v + 1] = k === 1 ? 1 : ends;
         if (k < 2) idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
       }
     }
@@ -165,10 +172,11 @@ export class Slashes {
     this.mesh.renderOrder = 6;
     this.t = new Array(count).fill(1);
     this.life = new Array(count).fill(1);
+    this.hold = new Array(count).fill(0);
   }
 
-  /** A cut from `a` to `b`, gone in `life` seconds. */
-  cut(a: Vector3, b: Vector3, life = 0.3): void {
+  /** A cut from `a` to `b`: whole for `hold` seconds (none: it fades from its birth), then gone in `life` more. */
+  cut(a: Vector3, b: Vector3, life = 0.3, hold = 0): void {
     const s = this.next++ % this.count;
     const pos = this.mesh.geometry.attributes.position.array as Float32Array;
     const dir = this.mesh.geometry.attributes.aDir.array as Float32Array;
@@ -184,16 +192,17 @@ export class Slashes {
     this.mesh.geometry.attributes.aDir.needsUpdate = true;
     this.t[s] = 0;
     this.life[s] = life;
+    this.hold[s] = hold;
   }
 
   /** Cuts still showing. */
-  get live(): number { return this.t.filter((t, i) => t < this.life[i]).length; }
+  get live(): number { return this.t.filter((t, i) => t < this.hold[i] + this.life[i]).length; }
 
   update(dt: number): void {
     const a = this.mesh.geometry.attributes.aA.array as Float32Array;
     for (let s = 0; s < this.count; s++) {
       this.t[s] += dt;
-      const k = Math.max(0, 1 - this.t[s] / this.life[s]);
+      const k = Math.max(0, 1 - Math.max(0, this.t[s] - this.hold[s]) / this.life[s]);
       const v = k > 0 ? Math.min(1, this.t[s] / 0.04) * k * k : 0;
       for (let j = 0; j < 6; j++) a[s * 6 + j] = v;
     }
@@ -234,6 +243,182 @@ export class Rocks {
 
   /** 0 (cold stone) to 1 (burning through). */
   burn(k: number): void { this.mesh.material.emissiveIntensity = k * 1.6; }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.mesh.dispose();
+  }
+}
+
+// --- slabs ------------------------------------------------------------------------------------------------------------
+
+/** The slabs' turf (the island's moss, lit) and the earth under it (the craters' own, BreakMaterial's `earth`). */
+const TURF = 0x2a6a52, EARTH = 0x4a3a2c;
+const HIDDEN = new Matrix4().makeScale(0, 0, 0);
+const _e = new Euler();
+const _s = new Vector3();
+const _k = new Vector3();
+const _up = new Vector3(0, 1, 0);
+
+/**
+ * Worldbreaker's plates of ground (the quake reels): up to `count` flat boxes in one draw, moss on the top face, earth
+ * on the sides and underneath, each placed with its own size, heading and tilt.
+ */
+export class Slabs {
+  readonly mesh: InstancedMesh<BoxGeometry, MeshStandardMaterial>;
+  private readonly m = new Matrix4();
+  private readonly q = new Quaternion();
+
+  constructor(name: string, readonly count: number) {
+    const g = new BoxGeometry(1, 1, 1);
+    // (A box's faces each have their own four corners: those whose normal points up are the turf.)
+    const n = g.attributes.normal, col = new Float32Array(n.count * 3);
+    const turf = new Color(TURF), earth = new Color(EARTH);
+    for (let i = 0; i < n.count; i++) (n.getY(i) > 0.9 ? turf : earth).toArray(col, i * 3);
+    g.setAttribute('color', new BufferAttribute(col, 3));
+    this.mesh = new InstancedMesh(g, new MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true }), count);
+    this.mesh.name = name;
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = true;
+    for (let i = 0; i < count; i++) this.mesh.setMatrixAt(i, HIDDEN);
+  }
+
+  /**
+   * Slab `i`: its middle at `at`, facing `yaw` (0 = +x, as the heroes'), tipped `tilt` radians up about its own width
+   * and `roll` about its depth; `w` wide, `t` thick, `d` deep (metres).
+   */
+  place(i: number, at: Vector3, yaw: number, tilt: number, roll: number, w: number, t: number, d: number): void {
+    // (The box's width lies along its x and its depth along its z: facing +x is a quarter turn about the vertical.)
+    this.q.setFromEuler(_e.set(tilt, Math.PI / 2 - yaw, roll, 'YXZ'));
+    this.m.compose(at, this.q, _s.set(w, t, d));
+    this.mesh.setMatrixAt(i, this.m);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  hide(i: number): void {
+    this.mesh.setMatrixAt(i, HIDDEN);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.mesh.dispose();
+  }
+}
+
+// --- scars ------------------------------------------------------------------------------------------------------------
+
+export const SCAR_VERT = /* glsl */ `
+attribute float aGlow;
+varying vec2 vUv;
+varying float vGlow;
+void main() {
+  vUv = uv;
+  vGlow = aGlow;
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+}`;
+export const SCAR_FRAG = /* glsl */ `
+uniform vec3 uColor;
+varying vec2 vUv;
+varying float vGlow;
+void main() {
+  // A gash of light: hot along its middle, a soft glow out to its edge, dying away toward both ends.
+  vec2 d = (vUv - 0.5) * 2.0;
+  float along = 1.0 - smoothstep(0.5, 1.0, abs(d.x));
+  float across = 1.0 - abs(d.y);
+  float core = smoothstep(0.7, 1.0, across);
+  vec3 c = mix(uColor, vec3(1.25, 1.05, 1.45), core);
+  gl_FragColor = vec4(c * (across * across * 0.5 + core * 0.7) * along * vGlow, 1.0);
+}`;
+
+/** How long a new scar keeps being set back on the ground (s): the trench under it is dug a step or two after it. */
+const SCAR_SEAT = 1;
+/** How far over the ground a scar lies (m): clear of it, under a hero's feet. */
+const SCAR_LIFT = 0.06;
+
+/**
+ * The glowing gash Convergence leaves along the ground (the twin-orb reels): flat planes of light added over what is
+ * under them, as Glow.groundGlow's pools are, all in one draw. Each glows `glow` seconds and fades over `fade` more.
+ * (Drawn by a shader of its own, not the glow texture: that needs a canvas, and these are made mid-fight.)
+ */
+export class Scars {
+  readonly mesh: InstancedMesh<PlaneGeometry, ShaderMaterial>;
+  private readonly at: Vector3[] = [];
+  private readonly yaw: number[] = [];
+  private readonly size: Array<[number, number]> = [];
+  private readonly age: number[] = [];
+  private readonly aGlow: InstancedBufferAttribute;
+  private readonly m = new Matrix4();
+  private readonly q = new Quaternion();
+  private next = 0;
+
+  constructor(name: string, color: number, readonly count: number, private readonly glow: number, private readonly fade: number) {
+    const g = new PlaneGeometry(1, 1);
+    g.rotateX(-Math.PI / 2);
+    this.aGlow = new InstancedBufferAttribute(new Float32Array(count), 1);
+    g.setAttribute('aGlow', this.aGlow);
+    this.mesh = new InstancedMesh(g, new ShaderMaterial({
+      vertexShader: SCAR_VERT, fragmentShader: SCAR_FRAG, transparent: true, depthWrite: false, blending: AdditiveBlending,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uColor: { value: new Color(color) } },
+    }), count);
+    this.mesh.name = name;
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
+    for (let i = 0; i < count; i++) {
+      this.at.push(new Vector3());
+      this.yaw.push(0);
+      this.size.push([0, 0]);
+      this.age.push(Infinity);
+      this.mesh.setMatrixAt(i, HIDDEN);
+    }
+  }
+
+  /** A scar at `at` on the ground, `len` metres along `yaw` (0 = +x) and `wide` across (the oldest gives up its place). */
+  add(at: Vector3, yaw: number, len: number, wide: number): void {
+    const i = this.next++ % this.count;
+    this.at[i].copy(at);
+    this.yaw[i] = yaw;
+    this.size[i] = [len, wide];
+    this.age[i] = 0;
+    this.seat(i, at.y);
+  }
+
+  private seat(i: number, ground: number): void {
+    const p = this.at[i];
+    p.y = ground;
+    // (The plane's length lies along its x: turned about the vertical so that x points along the heading.)
+    this.q.setFromAxisAngle(_up, -this.yaw[i]);
+    this.m.compose(_s.set(p.x, ground + SCAR_LIFT, p.z), this.q, _k.set(this.size[i][0], 1, this.size[i][1]));
+    this.mesh.setMatrixAt(i, this.m);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Scars still glowing. */
+  get live(): number { return this.age.filter((a) => a < this.glow + this.fade).length; }
+
+  /** `heightAt`: the ground under (x, z) for something at height y; a scar younger than a second is set back on it. */
+  update(dt: number, heightAt?: (x: number, z: number, y: number) => number): void {
+    const a = this.aGlow.array as Float32Array;
+    for (let i = 0; i < this.count; i++) {
+      const was = this.age[i];
+      if (was === Infinity) continue;
+      const t = (this.age[i] = was + dt);
+      if (heightAt && was < SCAR_SEAT) this.seat(i, heightAt(this.at[i].x, this.at[i].z, this.at[i].y + 1));
+      if (t >= this.glow + this.fade) {
+        a[i] = 0;
+        this.age[i] = Infinity;
+        this.mesh.setMatrixAt(i, HIDDEN);
+        this.mesh.instanceMatrix.needsUpdate = true;
+        continue;
+      }
+      a[i] = Math.min(1, t / 0.12) * (t <= this.glow ? 1 : 1 - (t - this.glow) / this.fade);
+    }
+    this.aGlow.needsUpdate = true;
+  }
 
   dispose(): void {
     this.mesh.removeFromParent();
