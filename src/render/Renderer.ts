@@ -7,6 +7,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { AsciiPass, matrixState } from './AsciiPass';
+import { ShatterCues, ShatterPass, screenPoint, type ShatterCue } from './ShatterPass';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { WIND } from './Materials';
 import { PALETTE } from './palette';
@@ -108,10 +109,15 @@ export const LOOKS: Record<string, Look> = {
   crimson: { bloom: 0.95, radius: 0.7, threshold: 0.6, saturation: 0.08, contrast: 1.6, vignette: 0.78, exposure: 1.0, lift: [0.05, 0.0, 0.0], tint: [1.9, 0.26, 0.2], rate: 9 },
   azure: { bloom: 0.9, radius: 0.7, threshold: 0.6, saturation: 0.6, contrast: 1.2, vignette: 0.66, exposure: 0.7, lift: [0.0, 0.01, 0.08], tint: [0.38, 0.66, 1.45], rate: 9 },
   storm: { bloom: 0.85, radius: 0.7, threshold: 0.65, saturation: 0.8, contrast: 1.2, vignette: 0.55, exposure: 0.95, lift: [0.0, 0.01, 0.06], tint: [0.72, 0.86, 1.25], rate: 9 },
+  // Round 11, Convergence (the twin-orb reels DhDfL5aPBKW / DhGU7qWOhUU): the world dimmed and washed violet while the
+  // two orbs are brought together, so they and their lightning are the brightest things in it.
+  violet: { bloom: 0.95, radius: 0.7, threshold: 0.6, saturation: 0.55, contrast: 1.25, vignette: 0.7, exposure: 0.6, lift: [0.02, 0.0, 0.07], tint: [0.8, 0.45, 1.5], rate: 7 },
   // The Endless Halls: sickly flat light, a little washed, the panels blooming.
   halls: { bloom: 0.4, radius: 0.5, threshold: 0.85, saturation: 0.9, contrast: 1.04, vignette: 0.6, exposure: 0.9, lift: [0.01, 0.014, 0.03] },
   'crypt-room': { bloom: 0.85, radius: 0.7, threshold: 0.68, saturation: 1.15, contrast: 1.14, vignette: 0.68, exposure: 0.98, lift: [0.012, 0.008, 0.02] },
 };
+
+const _p = new Vector3();
 
 /** Pixel-ratio range for the adaptive resolution governor and the frame-time band it keeps. */
 const MAX_RATIO = 1.25;
@@ -121,8 +127,9 @@ const FAST_MS = 14;
 
 /**
  * Cinematic pipeline: half-float render (no MSAA) → quarter-resolution bloom on emissives → grade, trip warp and
- * vignette folded into the output pass → ACES + sRGB → FXAA. Shadows: PCF shadow map from the moon, redrawn every
- * shadowEvery frames (Quality). The look blends per world (setLook) and the trip effect fades in and out (trip).
+ * vignette folded into the output pass → ACES + sRGB → (a spell's screen break, ShatterPass, while one is cast) → FXAA.
+ * Shadows: PCF shadow map from the moon, redrawn every shadowEvery frames (Quality). The look blends per world (setLook)
+ * and the trip effect fades in and out (trip).
  */
 export class Renderer {
   readonly gl: WebGLRenderer;
@@ -131,6 +138,11 @@ export class Renderer {
   private readonly bloom: UnrealBloomPass;
   private readonly fxaa: ShaderPass;
   private readonly ascii: AsciiPass;
+  /** The screen itself breaking (round 11: Worldbreaker's shattered frame, Convergence's beat of black); off at rest. */
+  private readonly shatter: ShatterPass;
+  private readonly breaks = new ShatterCues();
+  /** Drawn the cheap way (Quality Low): one tap a pixel, no colour fringe, no stars, bigger shards. */
+  shatterCheap = false;
   /** Matrix vision (the dokkaebi's power, DgDis3ozpku): from, until (s, performance clock). */
   private matrixFrom = 0;
   private matrixUntil = 0;
@@ -179,6 +191,10 @@ export class Renderer {
       .replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = texture2D( tDiffuse, vUv );' + GRADE_GLSL);
     output.material.needsUpdate = true;
     this.composer.addPass(output);
+    // A spell's break of the screen, on the finished frame: before FXAA (its thin cracks are smoothed with the rest)
+    // and before the glyphs (in the Glyph Gorge it is drawn in letters too). Off, and skipped, while no spell holds it.
+    this.shatter = new ShatterPass();
+    this.composer.addPass(this.shatter);
     this.fxaa = new ShaderPass(FXAAShader);
     this.composer.addPass(this.fxaa);
     // Last: the frame in text glyphs (the Glyph Gorge, Matrix vision); off while neither is on.
@@ -199,6 +215,28 @@ export class Renderer {
     const px = this.gl.getPixelRatio();
     (this.fxaa.material.uniforms.resolution.value as Vector2).set(1 / Math.max(1, width * px), 1 / Math.max(1, height * px));
     this.ascii.setSize(width * px, height * px);
+    this.shatter.setSize(width * px, height * px);
+  }
+
+  /**
+   * A hold on the screen's break for a spell (SpellHost.shatter): the spell writes the cue's levels and its two world
+   * points every frame and sets `done` when it is over; until then the pass draws what it says.
+   */
+  shatterHold(): ShatterCue {
+    return this.breaks.hold();
+  }
+
+  /** This frame's break: the cues folded into one, their two points found on the screen. */
+  private breakFrame(camera: Camera): void {
+    const f = this.breaks.frame();
+    if (!f) { this.shatter.enabled = false; return; }
+    // (The camera has moved since it was last drawn: its matrices are brought up to date before anything is projected.)
+    camera.updateMatrixWorld();
+    _p.copy(f.lead.a).project(camera);
+    const a = screenPoint(_p.x, _p.y, _p.z);
+    _p.copy(f.lead.b).project(camera);
+    const b = screenPoint(_p.x, _p.y, _p.z);
+    this.shatter.set(f.levels, a, b, f.lead.tint, f.lead.seed, this.shatterCheap);
   }
 
   /** Matrix vision for `seconds` (the dokkaebi's power): the frame tears, turns to green text, and tears back. */
@@ -370,6 +408,7 @@ export class Renderer {
     const prevWind = WIND.value;
     WIND.value = performance.now() / 1000;
     this.blendLook(Math.min(0.1, Math.max(0, WIND.value - prevWind)));
+    this.breakFrame(camera);
     this.govern();
     if (this.frameIndex++ % this.shadowEvery === 0) this.gl.shadowMap.needsUpdate = true;
     this.composer.render();

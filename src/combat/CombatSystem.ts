@@ -70,7 +70,8 @@ import { StuckArrows, entryPoint } from './StuckArrows';
 import { CarrySystem, type CarryHost } from './CarrySystem';
 import { SpellBook, SPELLS } from './Spells';
 import { barState, spellPress } from './SpellBar';
-import { SpellCast, type CasterStamp } from './SpellCast';
+import { SpellCast, type CasterStamp, type SpellLook } from './SpellCast';
+import type { ShatterCue } from '../render/ShatterPass';
 import { turnBack } from './Deflect';
 import type { BlowKind } from '../world/Breakables';
 import { CONTROLLER, fallDown, rolling, startLeap, startLunge } from '../player/CharacterController';
@@ -255,6 +256,8 @@ export interface CombatDeps {
   peek?: (cam: Camera, target: WebGLRenderTarget, hide: Object3D) => void;
   /** The Rift: the hero steps out at (x, y, z) facing `yaw` (SpellHost.blink). */
   blink?: (x: number, y: number, z: number, yaw: number) => void;
+  /** A hold on the screen's own break for a spell (Renderer.shatterHold; SpellHost.shatter). */
+  shatter?: () => ShatterCue;
   /** Random numbers for the crit rolls (Math.random unless a test injects its own). */
   rnd?: () => number;
   /** The companions following the hero: the enemies fight them too (main passes its list). */
@@ -612,10 +615,10 @@ export class CombatSystem {
   private readonly bonesOf = new Map<number, Object3D[]>();
   /** Seconds of Blood Moon left: every blow tears something off. */
   bloodMoon = 0;
-  /** A round-10 spell's world grade and the seconds it has left (Crimson Domain's red, Azure Pull's night blue). */
-  private spellGrade: { look: 'crimson' | 'azure' | 'storm'; left: number } | null = null;
-  /** The world grade a round-10 spell holds now (Renderer LOOKS id), or null. */
-  get spellLook(): 'crimson' | 'azure' | 'storm' | null { return this.spellGrade?.look ?? null; }
+  /** A spell's world grade and the seconds it has left (Crimson Domain's red, Azure Pull's night blue, Convergence's violet). */
+  private spellGrade: { look: SpellLook; left: number } | null = null;
+  /** The world grade a spell holds now (Renderer LOOKS id), or null. */
+  get spellLook(): SpellLook | null { return this.spellGrade?.look ?? null; }
   /** A friend's Blood Moon: the sky only (their severing and healing stay theirs). */
   friendsMoon = 0;
   /** Seconds before another "Not ready" may show. */
@@ -718,7 +721,7 @@ export class CombatSystem {
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
       pulse: (strength) => d.onPulse?.(strength),
       grade: (look, seconds) => { self.spellGrade = { look, left: seconds }; },
-      peek: d.peek, blink: d.blink,
+      peek: d.peek, blink: d.blink, shatter: d.shatter,
     });
     this.carry = new CarrySystem({
       enemies: () => self.enemies,
@@ -4671,7 +4674,8 @@ export class CombatSystem {
       heal: (at, r, share) => self.groveHeal(at, r, share),
       // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
-      // (No peek: a friend's rift shows its swirl here, not a second render of the whole scene.)
+      // (No peek: a friend's rift shows its swirl here, not a second render of the whole scene. No shatter and no
+      // grade either: a friend's Worldbreaker or Convergence breaks and darkens their own screen, never this one.)
       // (Their whirlwind throws back the host's mobs' real shots here: on their screen it turns only the drawn ones.)
       deflect: this.net?.role === 'host' ? (at, r) => turnBack(self.projectiles.filter((p) => !p.ghost), at, r) : undefined,
     });
