@@ -56,6 +56,15 @@ describe('Audio.voice', () => {
 
   const unlocked = (): Audio => { const a = new Audio(); a.unlock(); return a; };
 
+  it('a line whose download failed is tried again the next time it is said (review, round 11)', async () => {
+    const audio = unlocked();
+    let ok = false;
+    vi.stubGlobal('fetch', async () => ({ ok, status: 503, arrayBuffer: async () => new ArrayBuffer(4) }));
+    expect(await audio.voice('/audio/a.mp3', 1, 'npc')).toBe(0);
+    ok = true;
+    expect(await audio.voice('/audio/a.mp3', 1, 'npc')).toBeCloseTo(1.5);
+  });
+
   it('plays a line and resolves to its length', async () => {
     const audio = unlocked();
     expect(await audio.voice('/audio/a.mp3', 1, 'npc')).toBeCloseTo(1.5);

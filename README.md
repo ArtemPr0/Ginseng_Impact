@@ -24,27 +24,29 @@ Deploy: the `dist/` folder is a static site. On Vercel, import the repo (framewo
 |---|---|
 | Click | enter the fog (pointer lock); Esc pauses and releases the mouse |
 | W A S D | move · Shift sprint |
-| Space | jump · hold toward a wall or steep slope to climb · press in the air to deploy the glider |
-| Left mouse | light attack (3-hit combo, third hit applies the character's element) |
-| Right mouse (hold) | heavy attack: charge up to 1 s, release for a big elemental cut |
-| E | elemental skill (Moonfall / Crimson Cleave / Starfall) |
-| Q | burst when the meter is full (fills by landing hits) |
+| Space | jump · again in the air to fly (hold to rise) · C dives, X lands · Wren: hold Space to grow a mushroom under him |
+| Left mouse | weapon attack (hold to charge a heavy) |
+| 1-9, 0 | pick a spell on the bar (1 is the hero's skill, 2 the burst) · Shift+1-0 the second page · Alt+1-0 the third |
+| Right mouse (hold) | aim the picked spell at the crosshair; release to cast it |
+| V | Cleave: time stops, draw a line, everything along it is cut |
+| G | grab (Sir Aldric) |
 | R | dodge roll with invulnerability frames |
-| F | talk to an NPC, or take an item drop (shards are collected automatically) |
-| I | satchel: equip weapons, use consumables, drop items |
-| 1 2 3 | switch character |
+| Tab | lock on to a target; playing together, the scoreboard |
+| E / F | talk, open, take (shards are collected by walking over them) |
+| I · J | satchel · journal |
+| F1 F2 F3 | switch hero |
 
 ## Party and elements
 
-The party is **Sir Aldric** the knight (greatsword, Blood), **Wren** the hooded archer (bow, Lunar: LMB fires arrows, hold RMB
-for a charged shot, E is a three-target Moon Volley) and **Orlan** the wizard of the Blue Mountain (staff, Astral) who smokes a
-pipe while he walks. All three are Meshy image-to-3D models from `docs/reference/frames/` with preset animations.
+The party is **Sir Aldric** the knight (greatsword, Blood), **Wren** the hooded archer (bow, Lunar) and **Orlan** the wizard
+of the Blue Mountain (staff, Astral) who smokes a pipe while he walks. All three are Meshy image-to-3D models from
+`docs/reference/frames/` with preset animations. Each has a skill, a burst and a bar of spells on three pages.
 
-| Character | Element | Weapon | Skill |
-|---|---|---|---|
-| Vesper | Lunar (Cryo) | sword | Moonfall: cone slash + frost ring |
-| Morrow | Blood (Pyro) | greatsword | Crimson Cleave: cone + burning ground |
-| Ashka | Astral (Electro) | staff | Starfall: chaining bolt |
+| Hero | Element | Weapon | Skill (1) | Burst (2) |
+|---|---|---|---|---|
+| Sir Aldric | Blood | greatsword | Crimson Cleave: cone + burning ground | Moonsap Cyclone |
+| Wren | Lunar | bow | Moon Volley: three targets | Trip Volley |
+| Orlan | Astral | staff | Starfall: an aimed strike | Pipe Dream |
 
 Reactions: Lunar + Blood = **Eclipse** (burst), Lunar + Astral = **Conduit** (defence down),
 Blood + Astral = **Overload** (knockback splash).

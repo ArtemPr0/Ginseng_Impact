@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { pickVariant, SampleBank, variation } from './SampleBank';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pickVariant, RETRY_MS, SampleBank, variation } from './SampleBank';
 
 describe('SampleBank (recorded CC0 sounds, picked and varied)', () => {
   it('never the same variant twice running, when there is a choice', () => {
@@ -53,5 +53,32 @@ describe('SampleBank.bed (a place\'s recorded air, looped without end)', () => {
     expect(bank.bed('amb-frost')).toBeNull();
     expect(bank.bed('nope')).toBeNull();
     expect(() => bank.evict('nope')).not.toThrow();
+  });
+});
+
+describe('SampleBank: a sound whose download failed (review, round 11)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('is asked for again on the next play, not given up on for the session', async () => {
+    let ok = false, asked = 0;
+    vi.stubGlobal('fetch', async () => { asked++; return { ok, status: 503, arrayBuffer: async () => new ArrayBuffer(4) }; });
+    const ctx = { decodeAudioData: async () => ({ duration: 1 }) } as unknown as AudioContext;
+    const bank = new SampleBank(ctx, { thud: ['a.m4a'] }, 'audio/sfx/');
+    bank.preload('thud');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toBe(1);
+    ok = true;
+    // (Not on every blow of a fight: it is left alone for RETRY_MS.)
+    bank.preload('thud');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toBe(1);
+    const real = Date.now;
+    Date.now = () => real() + RETRY_MS + 1;
+    try { bank.preload('thud'); } finally { Date.now = real; }
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toBe(2);
+    // (Once it has loaded it is not fetched again.)
+    bank.preload('thud');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toBe(2);
   });
 });

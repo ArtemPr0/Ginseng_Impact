@@ -16,7 +16,7 @@ mstart = next((float(a.split('=')[1]) for a in sys.argv if a.startswith('--music
 raw = next((Path(a.split('=', 1)[1]) for a in sys.argv if a.startswith('--raw=')), work / 'raw')
 cards = work / 'raw' / 'cards'
 W, H = (1080, 1920) if vertical else (1920, 1080)
-FPS = 30
+FPS = 60  # the takes are 60 fps since 2026-11-29 (read at 30 they played at half speed); cut.py + cuts.py are the current tools
 
 # (shot, seconds to use, start offset in seconds, card or None, transition into the NEXT shot in seconds)
 # (FULL stays under the game score's 57.7 s.)

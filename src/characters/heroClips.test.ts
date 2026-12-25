@@ -4,6 +4,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MODELS, type ClipName } from '../data/models';
 import { ModelRig } from '../models/ModelRig';
 import { HERO_CLIPS, SOURCE_SECONDS, comboTiming, cutSeconds, heavyTiming, skillTiming, spellCut, spellTiming, moveCut, type ClipCut, type HeroClips, type HeroId } from './heroClips';
+import { WORLDBREAK } from '../combat/SmallMagic';
 
 const heroes = Object.keys(HERO_CLIPS) as HeroId[];
 
@@ -119,6 +120,21 @@ describe('v12 Meshy presets (2026-11-16)', () => {
     expect(spellCut('wizard', 'fireball')).toBe(HERO_CLIPS.wizard.skill);
     expect(spellTiming('knight', 'stone-wall').duration).toBeCloseTo(cutSeconds('knight', spellCut('knight', 'stone-wall')!), 6);
     expect(spellTiming('witch', 'x').strike).toBeGreaterThan(0);
+  });
+
+  it('Worldbreaker (round 11) is the whole slam, slowed: the fist comes down as the build ends, and he stands through it', () => {
+    const cut = spellCut('knight', 'worldbreak')!;
+    expect(cut).toMatchObject({ key: 'slam', from: 0, to: 2.1, strike: 0.06, speed: 0.9 });
+    const t = spellTiming('knight', 'worldbreak');
+    // The spell is cast at `strike` of the cut and builds for WORLDBREAK.build; the slam's blow is 1.63 s into the
+    // source clip (clip-strike.mjs: the hand's peak speed, driving down from 1.47).
+    const release = t.duration * t.strike + WORLDBREAK.build;
+    const blow = (1.63 - cut.from!) / cut.speed!;
+    expect(Math.abs(release - blow)).toBeLessThan(0.04);
+    // (Rooted while the cast lasts: past the release, so the blast leaves a man still standing where he struck.)
+    expect(t.duration).toBeGreaterThan(release + 0.3);
+    // The older slams are as they were.
+    expect(spellCut('knight', 'stone-wall')).toEqual({ key: 'slam', from: 1.3, to: 2.1, strike: 0.4, speed: 1.15, fade: 0.08 });
   });
 
   it("the body's move for a bar spell is that spell's cut", () => {

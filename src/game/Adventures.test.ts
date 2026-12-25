@@ -567,3 +567,21 @@ describe('Sir Bonesworth defends his throne (round 2 of the co-op playtest, 2026
     expect(sent).toEqual(['keeper rise', 'keeper up']);
   });
 });
+
+describe('an event\'s row on the tracker (the typo wave)', () => {
+  it('stands over the quests while the event gives one, and goes with it', () => {
+    const { a } = setup([]);
+    const setQuests = vi.fn();
+    (a as unknown as { d: { hud: { setQuests: unknown } } }).d.hud.setQuests = setQuests;
+    a.quests.step('croak', 'active', a.wallet);
+    a.update(0.016);
+    const quests = setQuests.mock.calls.at(-1)![0] as Array<{ title: string }>;
+    expect(quests.length).toBeGreaterThan(0);
+    a.tracked = () => [{ title: 'The typo wave', objective: 'Wave 1 of 3 · 5 left' }];
+    a.update(0.016);
+    expect(setQuests.mock.calls.at(-1)![0]).toEqual([{ title: 'The typo wave', objective: 'Wave 1 of 3 · 5 left' }, ...quests]);
+    a.tracked = () => [];
+    a.update(0.016);
+    expect(setQuests.mock.calls.at(-1)![0]).toEqual(quests);
+  });
+});

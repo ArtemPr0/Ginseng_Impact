@@ -3,7 +3,11 @@ import type { BrainParams } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
 import { RIVER } from '../world/Terrain';
 
-export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'throne-keeper' | 'koi' | 'pit-frog' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'sea-barrel' | 'necromancer' | 'grave-witch' | 'moonsnail' | 'dokkaebi';
+export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'throne-keeper' | 'koi' | 'pit-frog' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'sea-barrel' | 'necromancer' | 'grave-witch' | 'moonsnail' | 'dokkaebi' | TypoKind;
+
+/** The typos (round 11): the striped body plain and in two more shirts, and the two pilgrims turned. */
+export const TYPO_KINDS = ['typo', 'typo-teal', 'typo-gold', 'typo-red', 'typo-blue'] as const;
+export type TypoKind = (typeof TYPO_KINDS)[number];
 
 /** What can circle a mob, and the projectile each flies as when thrown. */
 /** How a thrown thing trails, bursts and turns in the air (combat/Throws). */
@@ -111,6 +115,24 @@ export interface EnemyDef {
   throws?: ThrowLook;
   /** Lines it says (ids in data/voices): when it spots you, as it throws, as it dies, and when you fall. */
   voices?: { aggro: string[]; attack: string[]; death: string[]; win: string[] };
+  /** The body it wears (a data/models id) when that is not its kind's own: several kinds share one file (modelOf). */
+  model?: string;
+  /** Its body's colours multiplied by this one (a shirt of another colour on a shared body), its glow with them. */
+  tint?: number;
+  /**
+   * It catches fire: carrying the blood aura it is burning (combat/Typos.burning): slowed, losing health, lighting its
+   * neighbours, leaving a small fire where it falls. Sir Aldric's blade, any burning ground and any fire spell light it.
+   */
+  flammable?: boolean;
+  /** One of many at once: its bar shows only once it is wounded, it casts no shadow, and far or out of view its bones move every second or third frame. */
+  horde?: boolean;
+  /** A wave's runner: the host's copy of its kind's def, faster and frailer (combat/Typos.runnerOf); the spawn message says so. */
+  runner?: boolean;
+}
+
+/** The data/models id of the body a mob wears: its own kind's, unless its def names another (EnemyDef.model). */
+export function modelOf(def: Pick<EnemyDef, 'kind' | 'model'>): string {
+  return def.model ?? def.kind;
 }
 
 /** The Styro-Ghouls' high, autotuned lines (the user's script). */
@@ -121,7 +143,25 @@ const GHOUL_VOICES = {
   win: ['ghoul-win-1', 'ghoul-win-2'],
 };
 
+/**
+ * A typo (round 11, ztryfu's DhGcxAGzOlX "typos wave test" and Dg-6zsGzvl- "typos infect"): a zombie of the Glyph
+ * Gorge in ordinary clothes. Slow and frail, it lunges to grab and bites; it reads as glyphs by its own light (`glow`:
+ * a dark body is sparse dots in the text pass); it burns (`flammable`) and comes in numbers (`horde`).
+ */
+const TYPO: Omit<EnemyDef, 'kind' | 'name'> = {
+  maxHp: 240, def: 10, atk: 46, speed: 0.7, element: 'rot', hover: 0, bodyRadius: 0.4, height: 1.75,
+  brain: { aggroRange: 16, attackRange: 1.8, windup: 0.45, recover: 0.9, attackCooldown: 0.9 }, respawn: 90, leash: 60, shards: [1, 3],
+  attacks: [{ kind: 'grab', range: 2.6, windup: 0.5, recover: 0.9, weight: 2 }, { kind: 'bite', range: 1.8, windup: 0.45, recover: 0.8, weight: 3 }],
+  glow: 0.55, flammable: true, horde: true,
+};
+
 export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
+  typo: { ...TYPO, kind: 'typo', name: 'Typo', model: 'typo-stripe' },
+  'typo-teal': { ...TYPO, kind: 'typo-teal', name: 'Typo', model: 'typo-stripe', tint: 0x62d8c6 },
+  'typo-gold': { ...TYPO, kind: 'typo-gold', name: 'Typo', model: 'typo-stripe', tint: 0xf0cc58 },
+  // A pilgrim the typos got to (the "Typos infect" scene): his own body, turned.
+  'typo-red': { ...TYPO, kind: 'typo-red', name: 'Typo', model: 'pilgrim-red' },
+  'typo-blue': { ...TYPO, kind: 'typo-blue', name: 'Typo', model: 'pilgrim-blue' },
   // The huge blue cyclops wading at the eye pool beside the hamlet (#28): minds his own business until hit, then
   // stamps, throws stones, and sweeps the bank with the yellow beam of his eye.
   cyclops: {
@@ -559,6 +599,12 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   { kind: 'vale-knight', x: 1035, z: 945 }, { kind: 'vale-knight', x: 960, z: 955 },
   // The Glyph Gorge: the dokkaebi on the church street, by the railings and the dark pond (data/world ASCII).
   { kind: 'dokkaebi', x: -1007, z: 3044 }, { kind: 'dokkaebi', x: -993, z: 3038 }, { kind: 'dokkaebi', x: -1000, z: 3050 },
+  // ...and the typos: five shambling about the west field, each on a round of its own (off the pond and the street).
+  { kind: 'typo', x: -1030, z: 3008, patrol: [[-1030, 3008], [-1037, 3004], [-1040, 3011], [-1033, 3014]] },
+  { kind: 'typo-teal', x: -1044, z: 3018, patrol: [[-1044, 3018], [-1050, 3023], [-1045, 3028]] },
+  { kind: 'typo', x: -1034, z: 3026, patrol: [[-1034, 3026], [-1028, 3022], [-1027, 3029]] },
+  { kind: 'typo-gold', x: -1048, z: 3036, patrol: [[-1048, 3036], [-1042, 3040], [-1050, 3042]] },
+  { kind: 'typo', x: -1030, z: 3041, patrol: [[-1030, 3041], [-1036, 3044], [-1026, 3044]] },
   { kind: 'crystalsentry', x: 74, z: 52 }, { kind: 'crystalsentry', x: 70, z: 59 }, // the desert's east end, off the Pale Bride's walk
   // Yung Lune's kingdom: Styro-Ghouls on the moonsap cups and round the plaza; the Sap-Chucker on the pavilion's throne.
   // (Off the cups: by the Sap-Chucker's pavilion and along the plaza; the cups belong to the moonsap bubbles. Since the

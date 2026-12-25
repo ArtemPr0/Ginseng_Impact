@@ -24,7 +24,7 @@ import { downedSelf, helpPing, helpPrompt } from './HelpSign';
 import { claimsRoom, heirOf, MIGRATE_FOR, retryDelay } from './Migration';
 import { tabId } from './TabId';
 import { PeerTransport } from './PeerTransport';
-import { GEAR, MODE_NAMES, NET_VERSION, type ArenaId, SLOT_COLORS, TEAM_COLORS, TEAM_NAMES, type GameMsgOf, type PoseMsg } from './Protocol';
+import { GEAR, MODE_NAMES, NET_VERSION, POSE, type ArenaId, SLOT_COLORS, TEAM_COLORS, TEAM_NAMES, type GameMsgOf, type PoseMsg } from './Protocol';
 import { RemotePlayer } from './RemotePlayers';
 import { PVP } from './PvpTuning';
 import { codeFromSearch, codeFromText, inviteUrl, makeCode, peerIdFor } from './RoomCode';
@@ -148,6 +148,14 @@ export class Multiplayer {
     return out;
   }
 
+  /** Every co-op friend's place and whether they are down (none: solo or versus): the typo wave counts who is left standing in its realm. */
+  friendsUp(): Array<{ x: number; z: number; down: boolean }> {
+    const out: Array<{ x: number; z: number; down: boolean }> = [];
+    if (!this.net || this.net.versus) return out;
+    for (const r of this.remotes.values()) if (r.last) out.push({ x: r.at.x, z: r.at.z, down: (r.last.fl & (POSE.DOWN | POSE.DEAD)) !== 0 });
+    return out;
+  }
+
   /** The co-op friend driving the carriage now (the lowest slot if two are), at their seat on its bench, or null. */
   cartDriver(): { slot: number; x: number; y: number; z: number; yaw: number } | null {
     if (!this.net || this.net.versus) return null;
@@ -164,6 +172,12 @@ export class Multiplayer {
 
   /** A co-op guest: the host raises the bosses, and theirs come to this screen over the wire. */
   get coopGuest(): boolean { return !!this.net && !this.net.versus && this.net.role === 'guest'; }
+
+  /** The host's clock in seconds (this machine's own when it hosts or plays alone): what a scene every screen plays is timed by. */
+  hostSeconds(): number {
+    const ms = performance.now();
+    return (this.session && this.net && this.net.role !== 'host' ? this.session.clock.hostNow(ms) : ms) / 1000;
+  }
 
   /** Something here every co-op friend must see (Croak into the sack or out of it, the crown taken or given back). */
   worldEvent(k: string, st: string, at?: number[], zone?: string | null): void {
@@ -745,7 +759,8 @@ export class Multiplayer {
       enemyByNet: (id) => d.combat.enemyByNet(id),
       netHit: (e, dmg, kb, s, el, heavy, crit, by, at) => d.combat.netHit(e, dmg, kb, s, el, heavy, crit, by, new Vector3(at.x, at.y, at.z)),
       netKilled: (e, near, by) => d.combat.netKilled(e, near, by),
-      netSpawn: (id, kind, x, z, yaw, summoned) => { d.combat.netSpawn(id, kind, x, z, yaw, summoned); },
+      netSpawn: (id, kind, x, z, yaw, summoned, runner) => { d.combat.netSpawn(id, kind, x, z, yaw, summoned, runner); },
+      runtimeMobs: () => d.combat.runtimeMobs(),
       despawn: (e: Enemy) => d.combat.despawn(e),
       sever: (e, part) => d.combat.netSever(e, part),
       setCoopScale: (f) => d.combat.setCoopScale(f),

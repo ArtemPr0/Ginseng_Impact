@@ -890,7 +890,9 @@ export class Audio {
     let p = this.clips.get(url);
     if (!p) {
       const ctx = this.ctx;
-      p = fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((b) => ctx.decodeAudioData(b)).catch(() => null);
+      p = fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))))).then((b) => ctx.decodeAudioData(b))
+        // (A line that would not load is not kept: the next time it is said it is asked for again.)
+        .catch(() => { this.clips.delete(url); return null; });
       this.clips.set(url, p);
     }
     const buf = await p;

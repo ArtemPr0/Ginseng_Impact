@@ -7,6 +7,16 @@ describe('spellRange (review 2026-11-16: the ring shows where the spell lands)',
     expect(spellRange('earthsplitter')).toBe(LEAP_RANGE);
     expect(spellRange('fireball')).toBe(AIM_RANGE);
   });
+  it('round 11: Worldbreaker and Convergence always run their whole lane (26 m, 60 m), so the preview shows all of it', async () => {
+    const { spellRange, aimShape } = await import('./Aim');
+    expect(spellRange('worldbreak')).toBe(26);
+    expect(spellRange('convergence')).toBe(60);
+    expect(aimShape('worldbreak', 6)).toEqual({ kind: 'lane', length: 26, width: 12, full: true });
+    expect(aimShape('convergence', 4)).toEqual({ kind: 'lane', length: 60, width: 8, full: true });
+    // (The older lanes still end where they are aimed; Hollow's is untouched.)
+    expect(aimShape('hollow', 1.7)).toEqual({ kind: 'lane', length: 40, width: 3.4 });
+    expect(spellRange('hollow')).toBe(25);
+  });
 });
 
 describe('SpellBuffer (review 2026-11-16)', () => {

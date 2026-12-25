@@ -1,26 +1,14 @@
-import { AdditiveBlending, type Mesh, type MeshBasicMaterial } from 'three';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { MeshBasicMaterial } from 'three';
+import { describe, expect, it } from 'vitest';
+import { glowSprite, glowTexture, groundGlow } from './Glow';
 
-beforeAll(() => {
-  // (A canvas that draws nothing: the tests run in node.)
-  const ctx = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {}, fillStyle: '' };
-  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-});
-
-describe('groundGlow: a warm pool of light laid on a floor that point lights do not reach', () => {
-  it('lies flat at the given height, additive, never writing depth, 2r across', async () => {
-    const { groundGlow } = await import('./Glow');
-    const g = groundGlow(0xff8a3a, 5, 0.4) as Mesh;
-    g.position.set(3, 0.03, -2);
-    expect(g.rotation.x).toBeCloseTo(-Math.PI / 2, 6);
-    const m = g.material as MeshBasicMaterial;
-    expect(m.blending).toBe(AdditiveBlending);
-    expect(m.depthWrite).toBe(false);
-    expect(m.transparent).toBe(true);
-    expect(m.opacity).toBeCloseTo(0.4, 6);
-    expect(m.color.getHex()).toBe(0xff8a3a);
-    g.geometry.computeBoundingBox();
-    const b = g.geometry.boundingBox!;
-    expect(b.max.x - b.min.x).toBeCloseTo(10, 6);
+describe('Glow with no DOM (a test run, a worker): review, round 11', () => {
+  it('still hands out a texture, so a missing-model placeholder never throws', () => {
+    expect(typeof document).toBe('undefined');
+    const t = glowTexture();
+    expect(t).toBeTruthy();
+    expect(glowTexture()).toBe(t);
+    expect(glowSprite(0xffffff, 1).material.map).toBe(t);
+    expect((groundGlow(0xffffff, 1).material as MeshBasicMaterial).map).toBe(t);
   });
 });

@@ -39,8 +39,9 @@ function run(hero: string, id: string, aim: Vector3, mobs: M[], seconds = 3) {
 describe('page 2: seven reel moves per hero (playtest 2026-11-17, the Flowbound reels)', () => {
   it('each hero has seven more spells, every one on the second page', () => {
     for (const hero of ['knight', 'archer', 'wizard']) {
-      expect(PAGE2[hero]).toHaveLength(7);
-      expect(PAGE2[hero]).toEqual(SPELLS[hero].slice(5, 12).map((s) => s.id));
+      // (Round 11 put Orlan's Convergence on Shift+8, after his seven.)
+      expect(PAGE2[hero]).toHaveLength(hero === 'wizard' ? 8 : 7);
+      expect(PAGE2[hero].slice(0, 7)).toEqual(SPELLS[hero].slice(5, 12).map((s) => s.id));
       for (const s of SPELLS[hero]) expect(s.icon).toMatch(/<(path|circle|polygon|line|ellipse|rect)/);
     }
   });

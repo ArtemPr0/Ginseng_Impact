@@ -79,6 +79,16 @@ export const KNOCK_DECAY = 7;
 
 const scaleOf = (def: EnemyDef): number => def.scale ?? 1;
 
+/**
+ * A grab lifts and throws the hero only from a body big enough to hold them up (the log giant); one their own size (a
+ * typo) lunges and clutches instead: CLUTCH.mult of its attack on whom it reaches, the hero held back CLUTCH.hold
+ * seconds, the lunge pushed off with CLUTCH.push (as much of it as fits, lungeRoom).
+ */
+export const CLUTCH = { mult: 0.9, hold: 0.8, push: 10 } as const;
+export function lifts(def: EnemyDef): boolean {
+  return def.height * scaleOf(def) >= 3;
+}
+
 /** 0..1 of a lunge's push that still fits before the body would run into whom it fights (a lunge stops at the target). */
 export function lungeRoom(def: EnemyDef, dist: number): number {
   return Math.max(0, Math.min(1, (dist - (def.bodyRadius + 1)) / 2.6));
@@ -86,12 +96,14 @@ export function lungeRoom(def: EnemyDef, dist: number): number {
 
 /**
  * The push a lunge starts with toward whom it fights, `dist` away (Enemy.update adds it to the body's knock): a charge
- * 18 and a bite 8 (as much as fits before it runs into them), a leap 2.2 a metre of the way; 0 for anything else.
+ * 18 and a bite 8 (as much as fits before it runs into them), a small body's grab CLUTCH.push, a leap 2.2 a metre of
+ * the way; 0 for anything else.
  */
 export function lungePush(def: EnemyDef, kind: BossAttackKind, dist: number): number {
   switch (kind) {
     case 'charge': return 18 * lungeRoom(def, dist);
     case 'bite': return 8 * lungeRoom(def, dist);
+    case 'grab': return lifts(def) ? 0 : CLUTCH.push * lungeRoom(def, dist);
     case 'hop': return dist * 2.2;
     default: return 0;
   }

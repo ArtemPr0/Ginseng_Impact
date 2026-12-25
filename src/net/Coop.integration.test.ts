@@ -7,7 +7,10 @@ import { describe, expect, it } from 'vitest';
 import type { Enemy } from '../combat/Enemy';
 import { LoopbackHub } from './Transport';
 import { Session } from './Session';
-import { NetGame, REVIVE_HOLD, REVIVE_KEY, type LocalPose, type NetWorld } from './NetGame';
+import { MOBS_PER_MSG, NetGame, REVIVE_HOLD, REVIVE_KEY, type LocalPose, type NetWorld } from './NetGame';
+import { ENEMY_SPAWNS } from '../data/enemies';
+import { ASCII } from '../data/world';
+import { TYPO_CAP, WAVES } from '../game/TypoWave';
 import { GEAR } from './Protocol';
 import type { GameMode } from './Protocol';
 
@@ -111,7 +114,14 @@ class FakeWorld implements NetWorld {
     if (e.hp <= 0) { (e as unknown as { alive: boolean }).alive = false; net(this)?.killed(e, by); }
   }
   netKilled(e: Enemy, near: boolean, by: number): void { this.kills.push({ id: e.netId, near, by }); (e as unknown as { alive: boolean }).alive = false; }
-  netSpawn(id: number, kind: string, x: number, z: number): void { this.enemies.push(fakeMob(id, x, z)); this.log.push(`spawn ${id} ${kind}`); }
+  netSpawn(id: number, kind: string, x: number, z: number, _yaw?: number, summoned?: boolean, runner?: boolean): void {
+    if (this.enemies.some((e) => e.netId === id)) return;
+    this.enemies.push(fakeMob(id, x, z));
+    this.log.push(`spawn ${id} ${kind}${summoned ? ' called' : ''}${runner ? ' runner' : ''} at ${x},${z}`);
+  }
+  /** Host: the mobs that came after the world began (the game's CombatSystem.runtimeMobs). */
+  late: Enemy[] = [];
+  runtimeMobs(): Enemy[] { return this.late.filter((e) => (e as unknown as { alive: boolean }).alive); }
   despawn(e: Enemy): void { this.enemies.splice(this.enemies.indexOf(e), 1); }
   sever(_e: Enemy, part: string): void { this.log.push(`sever ${part}`); }
   scale = 1;
@@ -166,6 +176,17 @@ function party(n: number, mode: GameMode = 'coop', opts: { teams?: Array<0 | 1> 
   run(600);
   return { hub, worlds, sessions, games, run, host: games[0], hostW: worlds[0] };
 }
+
+describe('the typo wave over the wire', () => {
+  it('everything in the Glyph Gorge at the co-op cap fits one snapshot message, with room to spare for the fallen', () => {
+    const inGorge = ENEMY_SPAWNS.filter((s) => Math.hypot(s.x - ASCII.x, s.z - ASCII.z) < ASCII.radius).length;
+    expect(inGorge).toBeGreaterThanOrEqual(8);
+    // (The dead lie a few seconds before they are taken away: twice the cap covers a whole pack falling at once.)
+    expect(inGorge + TYPO_CAP.coop * 2).toBeLessThanOrEqual(MOBS_PER_MSG);
+    expect(TYPO_CAP.coop).toBeLessThanOrEqual(TYPO_CAP.high);
+    expect(WAVES.at(-1)!.count).toBeGreaterThan(TYPO_CAP.coop);
+  });
+});
 
 describe('co-op over the wire', () => {
   it('one shared pile: the host\'s loot lands on every screen, the first grab keeps it and it goes from everyone else (2026-11-21)', () => {
@@ -285,6 +306,135 @@ describe('co-op over the wire', () => {
     expect(late.wevs).toEqual(['1 mem-crown had']);
   });
 
+  describe('mobs that came after the world began (the risen dead, a typo wave)', () => {
+    const spawns = (w: FakeWorld) => w.log.filter((l) => l.startsWith('spawn'));
+    /** A mob the host raised mid-game, as its game made it. */
+    const raised = (w: FakeWorld, id: number, x: number, z: number, o: { kind?: string; runner?: boolean; summoned?: boolean } = {}) => {
+      const e = fakeMob(id, x, z);
+      Object.assign(e.def, { kind: o.kind ?? 'grave-skeleton', runner: o.runner });
+      e.summoned = !!o.summoned;
+      w.enemies.push(e);
+      w.late.push(e);
+      return e;
+    };
+    const joinLate = (hub: LoopbackHub, games: NetGame[], name = 'L') => {
+      const late = new FakeWorld(() => hub.now, 0, 0);
+      const s = new Session({ transport: hub.connect(name, 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'Late', hero: 2, rank: 1 }, now: () => hub.now });
+      const g = new NetGame(s, late);
+      s.onStart((info) => g.begin(info));
+      for (let t = 0; t < 2000; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of [...games, g]) x.update(1 / 60); }
+      return { late, g };
+    };
+
+    it('a late joiner is told of each one still alive, where it is now, a wave\'s runner as a runner; those there are not told twice', () => {
+      const { worlds, games, run, hub } = party(1);
+      const a = raised(worlds[0], 900, 5, 6);
+      const b = raised(worlds[0], 901, 7, 8, { kind: 'typo-teal', runner: true, summoned: true });
+      const dead = raised(worlds[0], 902, 1, 1);
+      for (const e of [a, b, dead]) games[0].spawned(e);
+      run(400);
+      expect(spawns(worlds[1])).toEqual(['spawn 900 grave-skeleton at 5,6', 'spawn 901 typo-teal called runner at 7,8', 'spawn 902 grave-skeleton at 1,1']);
+      // It has walked on, and one has fallen, by the time the friend comes.
+      a.pos.x = 15; a.pos.z = 16;
+      (dead as unknown as { alive: boolean }).alive = false;
+      const { late, g } = joinLate(hub, games);
+      expect(spawns(late)).toEqual(['spawn 900 grave-skeleton at 15,16', 'spawn 901 typo-teal called runner at 7,8']);
+      expect(spawns(worlds[1]).length).toBe(3);
+      // ...and it is drawn where the host has it from then on.
+      a.pos.x = 20;
+      for (let t = 0; t < 2500; t += 1000 / 60) { hub.advance(1000 / 60); for (const x of [...games, g]) x.update(1 / 60); }
+      const drawn = late.enemies.find((e) => e.netId === 900)!;
+      g.puppet(drawn, 1 / 60);
+      expect(drawn.pos.x).toBeCloseTo(20, 0);
+    });
+
+    it('a game started with some already risen: every friend is told of them as it starts', () => {
+      const hub = new LoopbackHub({ latency: 80 });
+      const now = () => hub.now;
+      const hostS = new Session({ transport: hub.listen('H'), role: 'host', ver: 'v', me: { name: 'Host', hero: 0, rank: 1 }, now });
+      const guestS = new Session({ transport: hub.connect('G', 'H'), role: 'guest', host: 'H', ver: 'v', me: { name: 'G', hero: 1, rank: 1, id: 'tab' }, now });
+      const worlds = [new FakeWorld(now, 0, 0), new FakeWorld(now, 3, 0)];
+      const games = [hostS, guestS].map((s, i) => { const g = new NetGame(s, worlds[i]); nets.set(worlds[i], g); s.onStart((info) => g.begin(info)); return g; });
+      const run = (ms: number) => { for (let t = 0; t < ms; t += 1000 / 60) { hub.advance(1000 / 60); for (const g of games) g.update(1 / 60); } };
+      run(400);
+      raised(worlds[0], 700, 2, 3);
+      guestS.setReady(true);
+      run(400);
+      hostS.start();
+      run(800);
+      expect(spawns(worlds[1])).toEqual(['spawn 700 grave-skeleton at 2,3']);
+    });
+
+    it('the typo wave: a late joiner hears the wave that is on, never a knock nor how long the door was quiet', () => {
+      const { worlds, games, run, hub } = party(1);
+      games[1].worldEvent('typos', 'challenge');
+      run(400);
+      expect(worlds[0].wevs).toEqual(['1 typos challenge']);
+      games[0].worldEvent('typos', 'warn', undefined, 'ascii');
+      games[0].worldEvent('typos', 'wave', [2, 9], 'ascii');
+      run(400);
+      expect(worlds[1].wevs).toEqual(['0 typos warn ascii', '0 typos wave 2,9 ascii']);
+      expect(joinLate(hub, games, 'L1').late.wevs).toEqual(['0 typos wave 2,9 ascii']);
+      games[0].worldEvent('typos', 'won', undefined, 'ascii');
+      games[0].worldEvent('typos', 'quiet', [140], 'ascii');
+      run(400);
+      expect(worlds[1].wevs.at(-1)).toBe('0 typos quiet 140 ascii');
+      // (The win is what is kept: a guest's own game pays nothing for a wave it never saw. TypoWaveEvent.)
+      expect(joinLate(hub, games, 'L2').late.wevs).toEqual(['0 typos won ascii']);
+    });
+
+    it('typos infect: the start reaches a guest whole (the host\'s clock and the three biters\' ids), a biter lost with its time; a late joiner hears the start and each biter lost since (review 6)', () => {
+      const { worlds, games, run, hub } = party(1);
+      games[0].worldEvent('typo-infect', 'start', [1234.5678, 700, 701, 702], 'ascii');
+      run(400);
+      // (Four numbers is the most a world event carries, each kept to two places: game/TypoInfectScene counts on both.)
+      expect(worlds[1].wevs).toEqual(['0 typo-infect start 1234.57,700,701,702 ascii']);
+      // Joining while it plays untouched: the start, and so the scene from where it is.
+      expect(joinLate(hub, games, 'L1').late.wevs).toEqual(['0 typo-infect start 1234.57,700,701,702 ascii']);
+      games[0].worldEvent('typo-infect', 'down', [1, 7.53], 'ascii');
+      run(400);
+      expect(worlds[1].wevs.at(-1)).toBe('0 typo-infect down 1,7.53 ascii');
+      // After a biter was lost: the start still, then that word, so the scene is rebuilt as it stands (the last word
+      // alone, a 'down', was nothing to a screen with no scene: the pilgrims were never seen).
+      expect(joinLate(hub, games, 'L2').late.wevs).toEqual(['0 typo-infect start 1234.57,700,701,702 ascii', '0 typo-infect down 1,7.53 ascii']);
+    });
+
+    it('typos infect: what became of every biter is kept beside the start, never the thanks for a save; the next scene forgets the last one\'s (review 6)', () => {
+      const { games, run, hub } = party(1);
+      games[0].worldEvent('typo-infect', 'start', [1234.5678, 700, 701, 702], 'ascii');
+      games[0].worldEvent('typo-infect', 'down', [1, 7.53], 'ascii');
+      games[0].worldEvent('typo-infect', 'provoked', [0, 8.1], 'ascii');
+      games[0].worldEvent('typo-infect', 'saved', [0, 0], 'ascii');
+      run(400);
+      expect(joinLate(hub, games, 'L1').late.wevs).toEqual([
+        '0 typo-infect start 1234.57,700,701,702 ascii', '0 typo-infect down 1,7.53 ascii', '0 typo-infect provoked 0,8.1 ascii',
+      ]);
+      games[0].worldEvent('typo-infect', 'end', undefined, 'ascii');
+      games[0].worldEvent('typo-infect', 'start', [1300, 710, 711, 712], 'ascii');
+      run(400);
+      expect(joinLate(hub, games, 'L2').late.wevs).toEqual(['0 typo-infect start 1300,710,711,712 ascii']);
+    });
+
+    it('typos infect, over: the end is what a late joiner hears, never a start long past nor the thanks for a save they missed', () => {
+      const { worlds, games, run, hub } = party(1);
+      games[0].worldEvent('typo-infect', 'start', [88.1, 700, 701, 702], 'ascii');
+      games[0].worldEvent('typo-infect', 'down', [1, 6.2], 'ascii');
+      games[0].worldEvent('typo-infect', 'saved', [1, 0], 'ascii');
+      games[0].worldEvent('typo-infect', 'end', undefined, 'ascii');
+      run(400);
+      expect(worlds[1].wevs.slice(-2)).toEqual(['0 typo-infect saved 1,0 ascii', '0 typo-infect end ascii']);
+      expect(joinLate(hub, games, 'L1').late.wevs).toEqual(['0 typo-infect end ascii']);
+    });
+
+    it('no word of them in a PvP match (the mobs are put away)', () => {
+      const { worlds, games, hub } = party(1, 'ffa');
+      raised(worlds[0], 900, 5, 6);
+      const { late } = joinLate(hub, games);
+      expect(spawns(late)).toEqual([]);
+      expect(spawns(worlds[1])).toEqual([]);
+    });
+  });
+
   it('a late joiner hears that Yung Lune is up, but never a fight that is over (no purse for a fight they missed)', () => {
     const { games, run, hub } = party(1);
     const joinLate = () => {
@@ -343,6 +493,17 @@ describe('co-op over the wire', () => {
     const { worlds } = party(1);
     expect(worlds[0].scale).toBeCloseTo(1.6);
     expect(worlds[1].scale).toBeCloseTo(1.6);
+  });
+
+  it('a guest who leaves the session has solo mobs again: the scale the host gave it goes with the session', () => {
+    const { worlds, games } = party(1);
+    expect(worlds[1].scale).toBeCloseTo(1.6);
+    // (Multiplayer.teardown: the guest's NetGame ends, then combat.net is cleared; every mob risen after is a solo mob.)
+    games[1].end();
+    expect(worlds[1].scale).toBe(1);
+    // The host's own way out still does it, as before.
+    games[0].end();
+    expect(worlds[0].scale).toBe(1);
   });
 
   it('shows everyone where everyone is (20 Hz poses)', () => {

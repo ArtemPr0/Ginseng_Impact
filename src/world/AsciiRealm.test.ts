@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { ASCII } from '../data/world';
 import { MODELS } from '../data/models';
 import { STEP_UP } from '../combat/Enemy';
-import { ASCII_FALLS, CLIFF, FENCE, asciiCliffs } from './AsciiRealm';
+import { COLLIDER_GRIDS } from '../data/colliderGrids';
+import { ENEMY_SPAWNS } from '../data/enemies';
+import { POND, SPOTS, START, biterDown, infectAt, infectEnd, type InfectInput } from '../game/TypoInfect';
+import { SPAWNS } from '../game/TypoWave';
+import { ASCII_CHURCH, ASCII_FALLS, ASCII_WATCHERS, CLIFF, FENCE, asciiCliffs } from './AsciiRealm';
 
 const C = ASCII;
 /** A cliff's footprint (axis-aligned: every cliff faces across the gorge or down it). */
@@ -42,5 +46,64 @@ describe('the Glyph Gorge (round 9 Df-HyTeOhox)', () => {
     const length = MODELS['iron-fence'].height * FENCE.aspect;
     expect(FENCE.step).toBeGreaterThanOrEqual(length - 0.1);
     expect(FENCE.step).toBeLessThanOrEqual(length + 0.05);
+  });
+});
+
+describe('the watchers in the yard (Dg-6zsGzvl-: robed, hatted figures stand in the background of "typos infect")', () => {
+  const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+
+  it('three of them, in the yard, each facing the dark pond', () => {
+    expect(ASCII_WATCHERS.length).toBe(3);
+    for (const w of ASCII_WATCHERS) {
+      // (A mob's yaw: the way (cos, sin) points.)
+      expect(Math.cos(w.yaw)).toBeCloseTo((POND.x - w.x) / far(w, POND), 9);
+      expect(Math.sin(w.yaw)).toBeCloseTo((POND.z - w.z) / far(w, POND), 9);
+      // Near enough to be part of the scene, and well inside the realm's edge.
+      expect(far(w, POND)).toBeLessThan(20);
+      expect(far(w, C)).toBeLessThan(C.bound! - 8);
+    }
+    // Not shoulder to shoulder, not in a ruled line.
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) expect(far(ASCII_WATCHERS[i], ASCII_WATCHERS[j])).toBeGreaterThan(3);
+    const [a, b, c] = ASCII_WATCHERS;
+    expect(Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x))).toBeGreaterThan(2);
+  });
+
+  it('stand clear of the pond, the tree, the way back, the railing and its lamps, the church and where the wave comes out', () => {
+    const church = COLLIDER_GRIDS['drowned-church'];
+    const hw = -church.minX * church.h, hd = -church.minZ * church.h;
+    for (const w of ASCII_WATCHERS) {
+      expect(far(w, POND)).toBeGreaterThan(4.5 + 3);
+      expect(far(w, { x: -985, z: 3034 })).toBeGreaterThan(8);
+      expect(far(w, { x: -1010, z: 3017 })).toBeGreaterThan(8);
+      // The railing down both sides of the street (x -1000 +/- 4.2, z 3022 to 3046) and the lamps just outside it.
+      if (w.z > 3020 && w.z < 3048) expect(Math.abs(w.x - C.x)).toBeGreaterThan(4.2 + 3);
+      // The church's own footprint (it faces up the street), and its door.
+      const inChurch = Math.abs(w.x - ASCII_CHURCH.x) < hw + 1.5 && Math.abs(w.z - ASCII_CHURCH.z) < hd + 1.5;
+      expect(inChurch).toBe(false);
+      for (const p of SPAWNS) expect(far(w, p)).toBeGreaterThan(3);
+      // Nor on a mob's own spot or its round.
+      for (const m of ENEMY_SPAWNS) {
+        if (far(m, C) > C.radius) continue;
+        expect(far(w, m)).toBeGreaterThan(3);
+        for (const [x, z] of m.patrol ?? []) expect(far(w, { x, z })).toBeGreaterThan(3);
+      }
+    }
+  });
+
+  it('are never in an actor\'s way: nobody in the scene comes within 3.5 m of one, however it goes', () => {
+    const plays: InfectInput[][] = [[], [biterDown(0, 2)], [biterDown(0, 6), biterDown(1, 6), biterDown(2, 6)], [biterDown(1, 9), biterDown(2, 9.5)]];
+    for (const inputs of plays) {
+      for (let t = 0; t <= infectEnd(inputs) + 0.5; t += 0.05) {
+        const st = infectAt(t, inputs);
+        for (const who of [...st.victims, ...st.biters]) {
+          if (!who.pose) continue;
+          for (const w of ASCII_WATCHERS) expect(far(w, who.pose), `t ${t}`).toBeGreaterThan(3.5);
+        }
+      }
+    }
+    for (const w of ASCII_WATCHERS) {
+      expect(far(w, START)).toBeGreaterThan(6);
+      for (const p of SPOTS) expect(far(w, p)).toBeGreaterThan(5);
+    }
   });
 });
