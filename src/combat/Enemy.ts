@@ -238,6 +238,14 @@ export class Enemy {
   lostArms = 0;
   /** Held up by a hero (Carry): its AI waits and whoever holds it sets `pos`. */
   held = false;
+  /**
+   * Scripted by a scene (game/TypoInfect, Dg-6zsGzvl-'s typos): while set its brain waits and it stands at (x, z) on
+   * the ground, facing `yaw` (the way (cos, sin) points), looping `clip` (`once`: played through and held instead).
+   * Hits still land, and a hero's hands still carry it off. Null: its own mind again.
+   */
+  script: { x: number; z: number; yaw: number; clip: string; once?: boolean } | null = null;
+  /** The one-shot its script last started (started once, not every frame). */
+  private scriptClip = '';
   /** Eaten by a black hole: how much of it is left to see (1 to 0), or -1; once dead it stays that small, hidden. */
   swallow = -1;
   /** While held: its tilt from swinging on its grip (Dangle), radians about world x and z; null: none. */
@@ -623,6 +631,20 @@ export class Enemy {
     this.tokens?.give(this);
   }
 
+  /** A scripted mob's step (see `script`): on the ground at the scene's spot, facing its way, fighting nobody. */
+  private followScript(s: NonNullable<Enemy['script']>, dt: number): void {
+    // (Mid wind-up or blow, its turn goes back to the pack: frozen there it would keep the token the whole scene.)
+    if (this.brain.state !== 'idle') { this.brain.state = 'idle'; this.brain.stateTime = 0; this.currentAttack = null; this.tokens?.give(this); }
+    // (Still climbing out of a grave or getting up: that goes on, or it would stay half buried for the scene.)
+    this.graveRise = Math.max(0, this.graveRise - dt);
+    this.rising = Math.max(0, this.rising - dt);
+    this.pos.x = s.x;
+    this.pos.z = s.z;
+    this.pos.y = Math.max(this.world.heightAt(s.x, s.z, this.pos.y - this.def.hover), this.def.floatAt ?? -Infinity) + this.def.hover;
+    this.yaw = s.yaw;
+    this.knock.x = this.knock.z = 0;
+  }
+
   /** Gives up the chase: back to its spot, healing on the way (portals, leaving its territory, the player dying). */
   disengage(): void {
     if (!this.alive || this.returning) return;
@@ -681,6 +703,8 @@ export class Enemy {
       if (hit) { this.thrown = null; this.afflict('stun', 1.4); this.onThrownLand?.(this, hit); }
       return null;
     }
+    // Scripted by a scene: put where it wants it, its brain waiting (after the hero's hands: carried or thrown wins).
+    if (this.script) { this.followScript(this.script, dt); return null; }
     // Out of its territory (or out of this world, through a portal): walk home and heal.
     const playerFromHome = Math.hypot(player.x - this.spawn.x, player.z - this.spawn.z);
     // (A boss that cannot walk, like the seated Hollow King, still holds the player anywhere within its reach.)
@@ -1578,6 +1602,17 @@ export class Enemy {
       return;
     }
     if (st === 'dead') return;
+    // Scripted by a scene: its clip, looped, whatever else the mob would be playing (a one-shot is started once and
+    // holds its last frame); a clip this body lacks leaves it standing idle.
+    const s = this.script;
+    if (!s) this.scriptClip = '';
+    else {
+      this.oneShot = null;
+      this.wantFlinch = false;
+      if (!s.once) { this.scriptClip = ''; if (!m.play(s.clip)) m.play('idle'); }
+      else if (this.scriptClip !== s.clip) { this.scriptClip = s.clip; if (!m.play(s.clip, true)) m.play('idle'); }
+      return;
+    }
     if (this.status.stun > 0) { m.play('idle', false, 0.35); this.oneShot = null; return; }
     if (this.seatedNow) { m.play('sit'); return; }
     // Gloating over a fallen hero: a little dance, when it is not swinging or on the move (models/Emotes.ts).
