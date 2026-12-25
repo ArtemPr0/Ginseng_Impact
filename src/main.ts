@@ -53,7 +53,7 @@ import { Atmosphere } from './render/Atmosphere';
 import { CombatFx } from './render/CombatFx';
 import { GROUND_UNIFORMS } from './render/GroundMaterial';
 import { PALETTE } from './render/palette';
-import { LOOKS, Renderer } from './render/Renderer';
+import { LOOKS, frameLook, Renderer } from './render/Renderer';
 import { CARRIAGE } from './world/Carriage';
 import { SKIES, Sky } from './render/Sky';
 import { faceMoon } from './render/MoonFace';
@@ -1896,7 +1896,7 @@ game
       bubbles.group.visible = !!realm?.underwater;
       atmosphere.group.visible = !realm?.indoors;
       // Each world has its own grade (bloom, saturation, lift); the renderer blends toward it.
-      renderer.setLook(cleave.active ? LOOKS.cleave : combat.spellLook ? LOOKS[combat.spellLook] : LOOKS[air?.look ?? realm?.id ?? 'island'] ?? LOOKS.island);
+      renderer.setLook(frameLook(LOOKS[air?.look ?? realm?.id ?? 'island'] ?? LOOKS.island, cleave.active ? LOOKS.cleave : combat.spellLook ? LOOKS[combat.spellLook] : null));
       // (Right after a teleport the new sky is there at once: Sky.setPreset.)
       sky.setPreset(SKIES[realm?.id ?? 'island'] ?? SKIES.island);
       // A realm with a sky of its own (the kingdom, the frog's dream) hides the island's moon, stars and aurora; under

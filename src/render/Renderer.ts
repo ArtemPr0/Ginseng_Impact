@@ -118,6 +118,22 @@ export const LOOKS: Record<string, Look> = {
   'crypt-room': { bloom: 0.85, radius: 0.7, threshold: 0.68, saturation: 1.15, contrast: 1.14, vignette: 0.68, exposure: 0.98, lift: [0.012, 0.008, 0.02] },
 };
 
+/** A spell's look written over a text place, made once for each pair (the loop asks every frame). */
+const written = new Map<Look, Map<Look, Look>>();
+/**
+ * The grade of this frame: the place's own, or a spell's (or Cleave's) over it. A spell's look knows nothing of text,
+ * so over the Glyph Gorge it keeps the place's: Convergence fired there drew the world plainly for a second.
+ */
+export function frameLook(place: Look, spell: Look | null): Look {
+  if (!spell) return place;
+  if (!place.ascii) return spell;
+  let by = written.get(place);
+  if (!by) written.set(place, (by = new Map()));
+  let l = by.get(spell);
+  if (!l) by.set(spell, (l = { ...spell, ascii: place.ascii }));
+  return l;
+}
+
 const _p = new Vector3();
 
 /** Pixel-ratio range for the adaptive resolution governor and the frame-time band it keeps. */
