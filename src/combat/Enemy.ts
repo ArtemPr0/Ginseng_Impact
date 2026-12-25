@@ -193,6 +193,11 @@ function turnedAbout(bone: Object3D, axis: Vector3, angle: number, out = new Qua
 /** How long a guest's own hit holds the bar down while the host's snapshots catch up (seconds). */
 export const HIT_HOLD = 1;
 
+/** Guest: a mob the host reports dead this long, with no kill told, fell before this player joined (netDrive). */
+const HOST_DEAD_S = 2;
+/** ...and is then this far past its death: beyond every hold, so its body goes straight to burning away. */
+const GONE_DEAD_FOR = 60;
+
 /** Scene-side enemy: a Meshy model (or a placeholder marker), movement, hit reactions, aura and defence debuff bookkeeping. */
 export class Enemy {
   /** Seconds left of a dive down to the hero. */
@@ -1135,6 +1140,27 @@ export class Enemy {
     this.heldDmg = 0;
   }
 
+
+  /** Guest: how long the host has said this mob is dead while it lives here (netDrive). */
+  private hostDead = 0;
+
+  /**
+   * Guest: dead as the host has long had it, with no fall, no heap and no loot (those were the kill's to show, and it
+   * was told before this player came). Past its death's hold, so the body burns away at once as any body does at the
+   * end; it stands again with the host's.
+   */
+  private goneBefore(): void {
+    this.letGo();
+    this.hp = 0;
+    this.hostHp = 0;
+    this.hostDead = 0;
+    this.returning = false;
+    this.brain.kill();
+    this.deadFor = GONE_DEAD_FOR;
+    Object.assign(this.status, { stun: 0, confuse: 0, brawl: 0, slow: 0, slowBy: 1 });
+    this.brawlTarget = null;
+    if (this.halo) for (const g of this.halo) g.visible = false;
+  }
   /**
    * Multiplayer, on a guest: the host's mob as its snapshot says (already interpolated): where, facing, what its brain
    * is doing, its health and aura. Death comes by the host's kill message (CombatSystem.netKilled), so a body never
@@ -1149,6 +1175,14 @@ export class Enemy {
       if (state !== 'dead' && this.deadFor > 1.5) { this.respawn(); this.hp = hp; this.hostHp = hp; }
       return;
     }
+    // The host has had it dead a while and no kill was told here: it fell before this player joined (a kill is told
+    // once, to those in the session then). Dead here too, its body burning away: until this the joiner kept a copy
+    // that stood where it was and could not be killed (the host ignores blows on its dead). The co-op probe of
+    // 2026-12-25 (scripts/perf/play/coop-r11.mjs): a third player joining saw five typos the host had cut down.
+    if (state === 'dead') {
+      this.hostDead += dt;
+      if (this.hostDead > HOST_DEAD_S) { this.goneBefore(); return; }
+    } else this.hostDead = 0;
     this.pos.x = x; this.pos.y = y; this.pos.z = z;
     this.yaw = yaw;
     this.held = carried;

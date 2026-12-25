@@ -493,3 +493,43 @@ describe('a mob the black hole ate comes back whole (review C5, round 10)', () =
     expect(e.object.scale.y).toBeCloseTo(s0, 5);
   });
 });
+
+describe('a guest joining late: a mob the host already has dead', () => {
+  const guest = async () => {
+    const { Enemy } = await import('./Enemy');
+    const { ENEMY_DEFS } = await import('../data/enemies');
+    return new Enemy(ENEMY_DEFS.beast, { x: 0, z: 0 } as never, { heightAt: () => 0 } as never);
+  };
+  type Mob = Awaited<ReturnType<typeof guest>>;
+  const step = (e: Mob, state: 'dead' | 'idle', hp: number, seconds: number) => { for (let i = 0; i < Math.round(seconds * 60); i++) e.netDrive(0, 0, 0, 0, state, hp, null, false, 1 / 60); };
+
+  it('is dead here too once the host has said so for two seconds with no word of a kill', async () => {
+    // (It fell before this player joined: the kill was told then, to those who were there. Until this fix the
+    // joiner kept a copy that stood where it was and could not be killed: the host ignores blows on its dead.)
+    const e = await guest();
+    step(e, 'dead', 0, 1);
+    expect(e.alive).toBe(true);
+    step(e, 'dead', 0, 1.2);
+    expect(e.alive).toBe(false);
+    expect(e.hp).toBe(0);
+    // ...and there is no fall to watch: it is past its death's hold (the body burns away), not at the start of one.
+    expect(e.deadFor).toBeGreaterThan(30);
+  });
+
+  it('is not taken for dead by a moment of it (the kill is on its way: the fall is the kill\'s to show)', async () => {
+    const e = await guest();
+    step(e, 'dead', 0, 0.5);
+    step(e, 'idle', e.def.maxHp, 0.5);
+    step(e, 'dead', 0, 1.8);
+    expect(e.alive).toBe(true);
+  });
+
+  it('stands again when the host\'s does', async () => {
+    const e = await guest();
+    step(e, 'dead', 0, 2.5);
+    expect(e.alive).toBe(false);
+    step(e, 'idle', e.def.maxHp, 0.2);
+    expect(e.alive).toBe(true);
+    expect(e.hp).toBe(e.def.maxHp);
+  });
+});
