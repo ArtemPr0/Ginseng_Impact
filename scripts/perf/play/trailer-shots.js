@@ -792,7 +792,9 @@ const SHOTS = [
       const yaw = Math.atan2(fz, fx);
       // Wren on the hero's right, Orlan on the left (from the camera), a step back: a squad shot.
       // (Four of them: until 2026-12-25 the third friend was set down inside the second, and "up to four friends" showed three.)
-      (G.mp.bots ?? []).forEach((b, i) => { const off = [-1.55, 1.55, 3.1][i] ?? 4.6; b.w.hold(P.x - fz * off - fx * 0.6 * Math.abs(off) / 1.55, P.z + fx * off - fz * 0.6 * Math.abs(off) / 1.55, yaw); });
+      // (Upright, a row of four does not fit the frame: two beside him and one behind his shoulder.)
+      const spots = VERT ? [[-1.0, 0.35], [1.0, 0.35], [0.5, 1.5]] : [[-1.55, 0.6], [1.55, 0.6], [3.1, 1.2]];
+      (G.mp.bots ?? []).forEach((b, i) => { const [off, back] = spots[i] ?? [4.6, 1.8]; b.w.hold(P.x - fz * off - fx * back, P.z + fx * off - fz * back, yaw); });
       let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
       if (PL) {
         const k1 = new PL(0xdde6ff, 70, 14, 1.3); k1.position.set(P.x + fx * 4 - fz * 3, hero().y + 3.5, P.z + fz * 4 + fx * 3); G.scene.add(k1);
@@ -818,7 +820,8 @@ const SHOTS = [
       // (A wider lens takes in the fourth friend: further back, a boulder stood in front of the camera.)
       if (!VERT) { cam.fov = 62; cam.updateProjectionMatrix(); }
       cam.position.set(d.x + d.fx * dist - d.fz * 0.35, h.y + 1.5 - e * 0.1, d.z + d.fz * dist + d.fx * 0.35);
-      cam.lookAt(d.x - d.fx * 0.3 - d.fz * 0.6, h.y + 1.05, d.z - d.fz * 0.3 + d.fx * 0.6);
+      const side = VERT ? 0 : 0.6;
+      cam.lookAt(d.x - d.fx * 0.3 - d.fz * side, h.y + 1.05, d.z - d.fz * 0.3 + d.fx * side);
     },
     vert: { fov: 62 },
     events: [
