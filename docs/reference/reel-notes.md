@@ -495,3 +495,48 @@ Frames: `docs/reference/frames/r10/<code>-<seconds>.jpg` (every 0.8–1 s, saved
   beam and pack round the bead into a ball of rock in a sunburst halo; then it falls, catches fire, and bursts:
   a field of boulders with fires.
 - In game: **Gather**, Sir Aldric's (earth). ✅ Key 9.
+
+# Round 11 (2026-12-25): two Small Magic spells and ztryfu's typos (frames in `docs/reference/frames/r11/`)
+
+## DhEHHzEOGeE, DhGN75ANhdA, DhI91CLu9oh — the quake (Small Magic; 20.9 s, 13.9 s, 16.3 s)
+- One spell seen three times: in a poppy field, at a village (a sound designer's redesign: "a small spell turned
+  into an ultimate", a long layered build-up, then a screen-shake finisher), and at a cathedral (the clearest view).
+- The wizard takes a wide stance, pulls both fists back and thrusts them out to the sides. A white point at each
+  fist; white crack lines radiate through the AIR like cracked glass and keep growing; pebbles pop off the ground.
+- The view ahead breaks into glass shards: each shows the world offset and tilted, with rainbow fringes; the land
+  and the buildings ahead tilt up as slabs (brown undersides); a jagged, saw-toothed vertical wedge of deep-blue
+  starry sky opens above him.
+- One beat of radial speed lines pulling in; a white-gold blast; shards and rock fly.
+- After: the buildings ahead are rubble heaped in a canyon cut through the ground; a waterfall pours into it.
+- In game: **Worldbreaker**, Sir Aldric's (earth, fists), key 0.
+
+## DhDfL5aPBKW, DhGU7qWOhUU — the twin orbs (Small Magic; 33.2 s, 13.5 s)
+- A red orb with red swirl trails on the wizard's left, then a blue orb with a blue swirl on his right; lightning
+  arcs between them; the whole world's grade goes violet and dark.
+- They spiral together and merge into a white-hot violet sphere with purple lightning over his head.
+- A blackout beat: the screen black with one bright point and a thin horizontal streak.
+- Release: a huge violet-white sphere tears forward along the ground, ripping blocks up, purple lightning
+  everywhere. It erases a village and carves a deep, wide trench whose earth glows with purple cracks; a river
+  later fills it.
+- In game: **Convergence**, Orlan's, Shift+8. (Our **Hollow** is a different spell: a thin bore, DgaeJYgTh5V.)
+
+## Dg-6zsGzvl- — "he overwrote the world with letters" (ztryfu, 19.7 s; captions "typos infect", "To ASCII")
+- A dark ASCII yard: flagstones, tall grass, rocks, a black pond with reflections. A white-robed figure in a wide
+  hat crowned with blue flames stands by the pond and watches; robed, hatted figures stand behind.
+- Full-colour, normally rendered people (a man in a red shirt, a man in a blue shirt and shorts) run in. Dark
+  glyph-drawn zombies chase them. One is tackled and goes down head over heels; a zombie crouches over him biting;
+  red letter-blocks scatter and pool round the body; his colours are overwritten by glyphs until he is all text.
+- Two zombies hold the second victim upright between them while he turns.
+- The turned victim lies as a striped glyph heap, then gets up and shambles off.
+- In game: the **typos** and the "Typos infect" scene by the Glyph Gorge's dark pond. The letter tiles are red and
+  pool like the reel (the user's call, 2026-12-25: an exception to the no-blood rule for this scene).
+
+## DhGcxAGzOlX — "typos wave test" (ztryfu, 18.6 s)
+- A flagstone road between tall grass, glowing yellow glyph blocks at its edges. The hero (white robe, a hat ringed
+  with fire, a long thin sword) stands in the road.
+- A wave of zombies in ordinary clothes (black-and-white striped shirts, teal, blue, red, yellow; pale skin) comes
+  down the road, arms reaching, some shambling, some running bent forward: about 5, then 15, then a packed horde of
+  40-50.
+- Each sword sweep sets several alight: burning zombies turn to orange flame glyphs, stagger on and drop. At the
+  end the horde closes round him and a big fire burst swallows it.
+- In game: "The typo wave" on the Gorge's church street (knock on the drowned church's door).
