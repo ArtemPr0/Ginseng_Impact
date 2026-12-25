@@ -6,6 +6,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { PLAIN_SCALE, PlainMaskPass, plainEnabled, readableDepth, type PlainMask } from './PlainMask';
 import { AsciiPass, matrixState } from './AsciiPass';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { WIND } from './Materials';
@@ -128,6 +129,9 @@ export class Renderer {
   readonly gl: WebGLRenderer;
   private readonly composer: EffectComposer;
   private readonly renderPass: RenderPass;
+  /** The mask of the bodies that stay plain in the text (PlainMask); `?plain=0` switches it off for good. */
+  private readonly plain = new PlainMaskPass();
+  private readonly plainOn = plainEnabled(location.search);
   private readonly bloom: UnrealBloomPass;
   private readonly fxaa: ShaderPass;
   private readonly ascii: AsciiPass;
@@ -167,6 +171,8 @@ export class Renderer {
     this.renderPass = new RenderPass(new Scene(), new Camera());
     this.bloom = new UnrealBloomPass(new Vector2(1, 1), this.look.bloom, this.look.radius, this.look.threshold);
     this.composer.addPass(this.renderPass);
+    // Straight after the scene, while its depth is still the read buffer's: the plain mask (off until a body needs it).
+    this.composer.addPass(this.plain);
     this.composer.addPass(this.bloom);
     const output = new OutputPass();
     this.grade = {
@@ -364,6 +370,19 @@ export class Renderer {
     return this.width / this.height;
   }
 
+  /**
+   * The bodies drawn normally where the frame is text (Dg-6zsGzvl-'s people): `plainMask.add(root, { amount, from?,
+   * reach? })` returns the call that takes the body off again. See PlainMask.
+   */
+  get plainMask(): PlainMask {
+    return this.plain.mask;
+  }
+
+  /** The plain mask's resolution by Quality level: half the frame's on High, a quarter on Low (PLAIN_SCALE). */
+  setMaskQuality(level: 'high' | 'low'): void {
+    this.plain.setScale(PLAIN_SCALE[level]);
+  }
+
   render(scene: Scene, camera: Camera): void {
     this.renderPass.scene = scene;
     this.renderPass.camera = camera;
@@ -371,6 +390,11 @@ export class Renderer {
     WIND.value = performance.now() / 1000;
     this.blendLook(Math.min(0.1, Math.max(0, WIND.value - prevWind)));
     this.govern();
+    // Plain bodies: masked only while the frame is text and one of them is in view. The first time, the composer's
+    // two buffers take a depth texture for the mask to read (until then they are exactly as they always were).
+    const plain = this.plain.prepare(camera, this.plainOn && this.ascii.enabled);
+    if (plain) { readableDepth(this.composer.renderTarget1); readableDepth(this.composer.renderTarget2); }
+    this.ascii.setMask(plain ? this.plain.texture : null);
     if (this.frameIndex++ % this.shadowEvery === 0) this.gl.shadowMap.needsUpdate = true;
     this.composer.render();
   }
