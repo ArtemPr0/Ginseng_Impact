@@ -187,7 +187,7 @@ CLIPS = {
     S('n4-halls', 4.4, 4.4, card('f3', 'Cobalt wallpaper', 'pale light panels, damp carpet')),
     S('n6-halls', 4.4, 4.4, card('f4', 'Problem: panels blinded you', None, 'fix: their glow cut to half')),
     S('n4-halls', 4.4, 1.6, card('f6', 'Find the way out', 'or get lost with friends'), 0.3, 'slow'),
-    S('n1-coop', 3.6, 0.6, card('f5', 'Same maze for every player', "it's built from one seed")),
+    S('n1-coop', 3.6, 0.6, card('f5', 'Bring your friends', 'everyone gets the same maze')),
     OUTRO,
   ]),
   ('bip-07-typos' if TYPOS else 'bip-07-text-world'): ('graveyard', 60, [
@@ -356,7 +356,7 @@ TRAILER = [
     S('g4-house', 3.2, 2.2, 'g4', 0.2),
     S('n2-coil', 2.6, 3.4, 'n2', 0.2, 'end:6.05'),
     S('g1-limbs', 2.8, 1.9, 'g1', 0.2),
-    *([S('g23-infect', 5.0, 4.6, 'g23', 0.2), S('g22-typo-wave', 4.2, 2.4, 'g22', 0.2)] if TYPOS else
+    *([S('g23-infect', 5.0, 4.6, 'g23', 0.2), S('g22-typo-wave', 4.2, 5.0, 'g22', 0.2)] if TYPOS else
       [S('g24-glyphs', 4.8, 0.2, 'g24', 0.2)]),
     S('n1-coop', 3.0, 0.4, 'n1', 0.3),
     S('g6-mushrooms', 3.0, 1.4, 'g6', 0.5),
@@ -370,7 +370,7 @@ REEL = [
     S('g21-convergence', 3.2, 0.7, None, 0.2),
     S('n2-coil', 2.5, 3.5, None, 0.2, 'end:6.05'),
     S('g15-gather', 3.6, 2.0, None, 0.2),
-    *([S('g23-infect', 3.4, 6.0, 'v-g23', 0.2), S('g22-typo-wave', 3.0, 3.0, None, 0.2)] if TYPOS else
+    *([S('g23-infect', 3.4, 6.0, 'v-g23', 0.2), S('g22-typo-wave', 3.0, 5.8, None, 0.2)] if TYPOS else
       [S('g24-glyphs', 3.8, 0.4, 'v-g24', 0.2)]),
     S('s7-bones', 2.4, 0.8, None, 0.3),
     S('s6-outro', 4.5, 0.6, 'v-end', 0.0, 'dim'),
