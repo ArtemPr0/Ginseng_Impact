@@ -111,7 +111,7 @@ From `SPELLS`, `MODELS`, `REALMS` and `ENEMY_DEFS` on 2026-12-25: 52 spells (18 
 per hero and Cleave; 226 model files in the registry; 16 realms and the island; 51 enemy kinds, 23 of them bosses;
 72,700 lines of TypeScript outside tests; 2,528 tests in 234 files; 19 music tracks; 387 sound files.
 
-## When the typos ship (17.1, after their Meshy bodies)
+## When the typos ship (17.2, after their Meshy bodies)
 Add to "1. The work", after the spells paragraph: "In the Glyph Gorge, zombies called typos pull down travellers who
 are still in full colour and overwrite them into text."
 
