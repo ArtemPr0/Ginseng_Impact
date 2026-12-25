@@ -263,7 +263,9 @@ export class NetGame implements CombatNet {
     this.w.arena(null, []);
     this.w.freeze(false);
     this.w.matchChanged(null);
-    if (this.role === 'host') { this.w.setCoopScale(() => 1); this.s.send({ t: 'scale', n: 1 }); }
+    // (A guest's too: the scale the host gave it stayed after the session, and every mob risen later alone had co-op health.)
+    this.w.setCoopScale(() => 1);
+    if (this.role === 'host') this.s.send({ t: 'scale', n: 1 });
     // (Out of the Pit on the way out: alone it is a sealed arena with no door, a soft-lock.)
     if (ARENA_ONLY_ZONES.has(this.w.pose().zone)) this.w.leaveArena();
   }

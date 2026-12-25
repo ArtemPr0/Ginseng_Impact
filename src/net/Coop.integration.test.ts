@@ -477,6 +477,17 @@ describe('co-op over the wire', () => {
     expect(worlds[1].scale).toBeCloseTo(1.6);
   });
 
+  it('a guest who leaves the session has solo mobs again: the scale the host gave it goes with the session', () => {
+    const { worlds, games } = party(1);
+    expect(worlds[1].scale).toBeCloseTo(1.6);
+    // (Multiplayer.teardown: the guest's NetGame ends, then combat.net is cleared; every mob risen after is a solo mob.)
+    games[1].end();
+    expect(worlds[1].scale).toBe(1);
+    // The host's own way out still does it, as before.
+    games[0].end();
+    expect(worlds[0].scale).toBe(1);
+  });
+
   it('shows everyone where everyone is (20 Hz poses)', () => {
     const { worlds, run } = party(2);
     worlds[1].me.x = 12; worlds[1].me.z = -4;
