@@ -10,7 +10,9 @@ export const LEAP_RANGE = 12;
 export function spellRange(id: string): number {
   return id === 'earthsplitter' ? LEAP_RANGE : id === 'spike-row' ? 18 : id === 'rubble-wave' ? 16 : id === 'moonfall' ? 20
     // (Round 10, SmallMagic: the Rift's RIFT.reach, Azure Pull's AZURE.speed * life.)
-    : id === 'rift' ? 45 : id === 'azure-pull' ? 18 : AIM_RANGE;
+    : id === 'rift' ? 45 : id === 'azure-pull' ? 18
+    // (Round 11: Worldbreaker's WORLDBREAK.length, Convergence's CONVERGENCE.reach. Both always run their whole lane.)
+    : id === 'worldbreak' ? 26 : id === 'convergence' ? 60 : AIM_RANGE;
 }
 
 interface P { x: number; y: number; z: number }
@@ -141,7 +143,8 @@ export type AimShape =
   | { kind: 'none' }
   /** `self`: round the hero, not at the crosshair (Stone Ring). */
   | { kind: 'ring'; radius: number; self?: boolean }
-  | { kind: 'lane'; length: number; width: number }
+  /** `full`: it always runs its whole length, however near it is aimed (Worldbreaker, Convergence); else it ends at the crosshair. */
+  | { kind: 'lane'; length: number; width: number; full?: boolean }
   | { kind: 'cone'; radius: number; angle: number }
   | { kind: 'arc'; arc: number; radius: number }
   | { kind: 'path'; run: number; life: number; radius: number }
@@ -198,6 +201,9 @@ export function aimShape(id: string, radius = 3): AimShape {
     case 'hollow': return { kind: 'lane', length: 40, width: 2 * radius }; // (HOLLOW.reach)
     case 'azure-pull': return { kind: 'lane', length: 18, width: 2 * radius }; // (AZURE.speed * AZURE.life)
     case 'rift': return { kind: 'marker', radius: 1.2 };
+    // Round 11 (SmallMagic.ts): lanes of fixed length, the heading alone is aimed.
+    case 'worldbreak': return { kind: 'lane', length: 26, width: 12, full: true }; // (WORLDBREAK.length x width)
+    case 'convergence': return { kind: 'lane', length: 60, width: 2 * radius, full: true }; // (CONVERGENCE.reach, its sphere's radius)
     default: return { kind: 'ring', radius };
   }
 }

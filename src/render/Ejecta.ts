@@ -8,6 +8,11 @@ import { DebrisSim, type Piece } from '../world/Debris';
 import { breakMaterial } from './BreakMaterial';
 
 export const EJECTA_LIFE = 25;
+/**
+ * Most clods lying about at once (each is a draw of its own). Round 11's spells dig a whole trench, two dozen craters
+ * in a breath: uncapped that was over four hundred. One crater alone, or a few, throw what they always did.
+ */
+export const EJECTA_MAX = 120;
 
 let lumps: DodecahedronGeometry[] | null = null;
 
@@ -40,7 +45,9 @@ export class Ejecta {
 
   /** A crater `r` across and `depth` deep was just blown at (x, y, z). */
   spawn(x: number, y: number, z: number, r: number, depth: number): void {
-    const n = Math.max(3, Math.min(18, Math.round(r * depth * 3.5)));
+    // (As the field fills each crater throws a quarter of the room left: a little less than the last, never none then all.)
+    const room = EJECTA_MAX - this.life.size;
+    const n = Math.min(Math.max(3, Math.min(18, Math.round(r * depth * 3.5))), Math.max(0, Math.ceil(room / 4)));
     const geos = lumpGeometries();
     const mat = breakMaterial('earth');
     for (let i = 0; i < n; i++) {

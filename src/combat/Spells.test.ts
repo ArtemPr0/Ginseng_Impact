@@ -3,10 +3,10 @@ import { SPELLS, SpellBook } from './Spells';
 import { aimPoint, AIM_RANGE } from './Aim';
 
 describe('SPELLS', () => {
-  it('every hero has five spells, seven reel moves on page 2 and the new reels on page 3, each with a name, an icon and a colour', () => {
+  it('every hero has five spells, seven reel moves on page 2, the new reels on page 3 and the later rounds after them, each with a name, an icon and a colour', () => {
     for (const hero of ['knight', 'archer', 'wizard']) {
       const book = SPELLS[hero];
-      expect(book).toHaveLength(({ knight: 17, archer: 17, wizard: 16 } as Record<string, number>)[hero]);
+      expect(book).toHaveLength(({ knight: 18, archer: 17, wizard: 17 } as Record<string, number>)[hero]);
       for (const s of book) {
         expect(s.name.length).toBeGreaterThan(2);
         expect(s.icon).toMatch(/<(path|circle|polygon|polyline|line|ellipse|rect)/);
@@ -14,7 +14,7 @@ describe('SPELLS', () => {
       }
     }
     const all = Object.values(SPELLS).flat();
-    expect(new Set(all.map((s) => s.id)).size).toBe(50);
+    expect(new Set(all.map((s) => s.id)).size).toBe(52);
   });
 });
 

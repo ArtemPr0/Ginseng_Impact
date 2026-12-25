@@ -111,6 +111,10 @@ const KNIGHT: HeroClips = {
     'stone-wall': { key: 'slam', from: 1.3, to: 2.1, strike: 0.4, speed: 1.15, fade: 0.08 },
     earthsplitter: { key: 'slam', from: 1.3, to: 2.1, strike: 0.4, speed: 1.15, fade: 0.08 },
     'wrecking-charge': { key: 'upslash', from: 0.6, to: 1.5, strike: 0.456, speed: 1.2, fade: 0.08 },
+    // Worldbreaker (round 11): the whole slam from its start, slowed. The spell is cast at once (0.14 s in) and builds
+    // for SmallMagic's WORLDBREAK.build (1.66 s) while his fist is raised (up by 0.4 s of the clip, held to 1.4); the
+    // clip's blow (1.63 s, at 0.9 speed 1.81 s of the game) is the release. He stands 0.5 s more, kneeling on his fist.
+    worldbreak: { key: 'slam', from: 0, to: 2.1, strike: 0.06, speed: 0.9, fade: 0.08 },
   },
   heavy: { key: 'heavy', from: 0.2, to: 1.7, strike: 0.52, speed: 1.3, fade: 0.1 },
   heavyHold: 0.24,

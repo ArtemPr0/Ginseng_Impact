@@ -70,7 +70,8 @@ import { StuckArrows, entryPoint } from './StuckArrows';
 import { CarrySystem, type CarryHost } from './CarrySystem';
 import { SpellBook, SPELLS } from './Spells';
 import { barState, spellPress } from './SpellBar';
-import { SpellCast, type CasterStamp } from './SpellCast';
+import { SpellCast, type CasterStamp, type SpellLook } from './SpellCast';
+import type { ShatterCue } from '../render/ShatterPass';
 import { turnBack } from './Deflect';
 import type { BlowKind } from '../world/Breakables';
 import { CONTROLLER, fallDown, rolling, startLeap, startLunge } from '../player/CharacterController';
@@ -256,6 +257,8 @@ export interface CombatDeps {
   peek?: (cam: Camera, target: WebGLRenderTarget, hide: Object3D) => void;
   /** The Rift: the hero steps out at (x, y, z) facing `yaw` (SpellHost.blink). */
   blink?: (x: number, y: number, z: number, yaw: number) => void;
+  /** A hold on the screen's own break for a spell (Renderer.shatterHold; SpellHost.shatter). */
+  shatter?: () => ShatterCue;
   /** Random numbers for the crit rolls (Math.random unless a test injects its own). */
   rnd?: () => number;
   /** The companions following the hero: the enemies fight them too (main passes its list). */
@@ -378,9 +381,12 @@ const BIG_HIT = 0.15;
  * Where each blade clip actually cuts, in seconds of the source clip (heroClips.ts has the measurements): the slash
  * from the end of its wind-up (0.39) through the blow (0.52) to the follow-through; Sword_Judgment from the top of the
  * raise down through the blow (0.98); Sword_Shout's cut (2.1-2.6). The blade's ribbon and its whoosh live in these.
+ * The ground slam's hands drive down from 1.44 and are on the ground by 1.8: the same span Stone Wall and
+ * Earthsplitter drew round their blow already, named so that Worldbreaker's long cut of the clip (from its start, the
+ * spell cast at once) draws the ribbon on the drive too and not while the fist is raised.
  */
 const BLADE_CUTS: Record<string, Partial<Record<ClipName, readonly [number, number]>>> = {
-  knight: { attack: [0.39, 0.78], heavy: [0.72, 1.2], cast: [2.1, 2.6] },
+  knight: { attack: [0.39, 0.78], heavy: [0.72, 1.2], cast: [2.1, 2.6], slam: [1.44, 1.8] },
 };
 
 /** A part (0..1) of a move's cut: the span in which the blade cuts. */
@@ -417,7 +423,7 @@ function moveTimes(hero: string): MoveTimes {
 const TK_SLOT = Math.max(0, SPELLS.wizard.findIndex((s) => s.id === 'telekinesis'));
 
 /** A bar spell's move: its game seconds, where it lands, and where the blade cuts in it (undefined: no table). */
-function spellMove(hero: string, spellId: string | undefined): { duration: number; strike: number; blade: Window | null } | undefined {
+export function spellMove(hero: string, spellId: string | undefined): { duration: number; strike: number; blade: Window | null } | undefined {
   const cut = spellCut(hero, spellId);
   if (!cut) return undefined;
   const from = cut.from ?? 0;
@@ -628,10 +634,10 @@ export class CombatSystem {
   private readonly bonesOf = new Map<number, Object3D[]>();
   /** Seconds of Blood Moon left: every blow tears something off. */
   bloodMoon = 0;
-  /** A round-10 spell's world grade and the seconds it has left (Crimson Domain's red, Azure Pull's night blue). */
-  private spellGrade: { look: 'crimson' | 'azure' | 'storm'; left: number } | null = null;
-  /** The world grade a round-10 spell holds now (Renderer LOOKS id), or null. */
-  get spellLook(): 'crimson' | 'azure' | 'storm' | null { return this.spellGrade?.look ?? null; }
+  /** A spell's world grade and the seconds it has left (Crimson Domain's red, Azure Pull's night blue, Convergence's violet). */
+  private spellGrade: { look: SpellLook; left: number } | null = null;
+  /** The world grade a spell holds now (Renderer LOOKS id), or null. */
+  get spellLook(): SpellLook | null { return this.spellGrade?.look ?? null; }
   /** A friend's Blood Moon: the sky only (their severing and healing stay theirs). */
   friendsMoon = 0;
   /** Seconds before another "Not ready" may show. */
@@ -734,7 +740,7 @@ export class CombatSystem {
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
       pulse: (strength) => d.onPulse?.(strength),
       grade: (look, seconds) => { self.spellGrade = { look, left: seconds }; },
-      peek: d.peek, blink: d.blink,
+      peek: d.peek, blink: d.blink, shatter: d.shatter,
     });
     this.carry = new CarrySystem({
       enemies: () => self.enemies,
@@ -4850,7 +4856,8 @@ export class CombatSystem {
       heal: (at, r, share) => self.groveHeal(at, r, share),
       // (Their stone wall and grown trees stand in the way here too: what blocks one player blocks all.)
       sprout: d.sprout, solid: d.solid, lights: d.lights, smoke: d.smoke, model: d.model,
-      // (No peek: a friend's rift shows its swirl here, not a second render of the whole scene.)
+      // (No peek: a friend's rift shows its swirl here, not a second render of the whole scene. No shatter and no
+      // grade either: a friend's Worldbreaker or Convergence breaks and darkens their own screen, never this one.)
       // (Their whirlwind throws back the host's mobs' real shots here: on their screen it turns only the drawn ones.)
       deflect: this.net?.role === 'host' ? (at, r) => turnBack(self.projectiles.filter((p) => !p.ghost), at, r) : undefined,
     });

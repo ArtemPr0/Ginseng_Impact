@@ -17,7 +17,9 @@ export type SpellId =
   // Page 3 (Alt+1-7, round 9: the new Flowbound reels, earth DfzobEFAvlx, air DfqmKWQt6sl, ice DfwNbybgw7w).
   | 'standing-stones' | 'rubble-wave' | 'whirlwind' | 'wind-dash' | 'ice-surf' | 'moonfall'
   // Round 10 (the Small Magic reels; keys 8, 9, 0 and Orlan's Alt+1).
-  | 'crimson-domain' | 'gather' | 'azure-pull' | 'thunder-spear' | 'zenith' | 'explosion' | 'hollow' | 'rift';
+  | 'crimson-domain' | 'gather' | 'azure-pull' | 'thunder-spear' | 'zenith' | 'explosion' | 'hollow' | 'rift'
+  // Round 11 (the quake reels and the twin-orb reels; Sir Aldric's key 0 and Orlan's Shift+8).
+  | 'worldbreak' | 'convergence';
 
 export interface SpellDef {
   id: SpellId;
@@ -116,7 +118,7 @@ const SECOND: Record<string, SpellDef[]> = {
 };
 for (const hero of Object.keys(SECOND)) SPELLS[hero].push(...SECOND[hero]);
 
-/** The second page's spells by hero, in bar order (Shift+1-7). */
+/** The second page's spells by hero, in bar order (Shift+1-7; round 11 puts Orlan's Convergence on Shift+8, below). */
 export const PAGE2: Record<string, SpellId[]> = Object.fromEntries(Object.entries(SECOND).map(([h, list]) => [h, list.map((s) => s.id)]));
 
 const STONE = 0xa8a49c, WIND = 0xe8f6ff, MOON_RED = 0xff3a1a;
@@ -180,6 +182,27 @@ export const PAGE1: Record<string, SpellId[]> = Object.fromEntries(Object.keys(S
   ...SPELLS[h].slice(0, 5).map((s) => s.id),
   ...(TENTH[h] ?? []).filter((s) => !TENTH_ALT.has(s.id)).map((s) => s.id),
 ]]));
+
+/**
+ * Round 11 (2026-12-25; SmallMagic.ts makes them happen). Sir Aldric's Worldbreaker (the quake reels DhEHHzEOGeE,
+ * DhGN75ANhdA, DhI91CLu9oh: the air cracks like glass before his fists, the frame shatters, and the ground ahead is
+ * torn up in a lane) and Orlan's Convergence (the twin-orb reels DhDfL5aPBKW, DhGU7qWOhUU: a red orb and a blue one
+ * spiral together into a violet sphere that ploughs a trench across the land). Appended last again, so no older
+ * spell's slot moves.
+ */
+const ELEVENTH: Record<string, SpellDef[]> = {
+  knight: [
+    sp('worldbreak', 'Worldbreaker', 50, 0xfff0c8, 4.2, 6, true, '<path d="M12 2 L10 7 L13 9 L11 13"/><path d="M12 2 L15 6 L14 9"/><path d="M4 6 L8 9 M20 5 L16 9"/><path d="M2 21 H7 L9 17 L12 20 L14 15 L17 19 L22 17"/>'),
+  ],
+  wizard: [
+    sp('convergence', 'Convergence', 55, 0xb45cff, 5, 4, true, '<circle cx="5" cy="7" r="3"/><circle cx="19" cy="7" r="3"/><path d="M8 7 Q12 2 16 7"/><path d="M8 9 Q12 14 16 9"/><circle cx="12" cy="17" r="3"/><path d="M3 22 H21"/>'),
+  ],
+};
+for (const hero of Object.keys(ELEVENTH)) SPELLS[hero].push(...ELEVENTH[hero]);
+// Their keys, each named outright: a page's list fills its keys in order, page 1 from key 3 and page 2 from Shift+1, so
+// the eighth place of either list is key 0 of page 1 and Shift+8 of page 2. (Orlan's key 0 stays Hollow's.)
+PAGE1.knight[7] = 'worldbreak';
+PAGE2.wizard[7] = 'convergence';
 
 /** Every hero's spell cooldowns; they run on while the hero is benched. */
 export class SpellBook {
