@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { Group, Vector3, type Object3D } from 'three';
+import { Group, Matrix4, Quaternion, Vector3, type InstancedMesh, type Object3D } from 'three';
 import { SpellCast, type SpellHost } from './SpellCast';
 import { fakeHost } from './spellHost.fixture';
-import { SPELLS, PAGE1, PAGE3 } from './Spells';
+import { createControllerState } from '../player/CharacterController';
+import { SPELLS, PAGE1, PAGE2, PAGE3 } from './Spells';
 import { BAR } from './SpellBar';
-import { AZURE, DOMAIN, EXPLOSION, GATHER, HOLLOW, RIFT, SPEAR, ZENITH } from './SmallMagic';
+import { AZURE, CONVERGENCE, DOMAIN, EXPLOSION, GATHER, HOLLOW, RIFT, SPEAR, WORLDBREAK, ZENITH, convergenceScreen, worldbreakScreen } from './SmallMagic';
+import { shatterCue } from '../render/ShatterPass';
 
 function mob(x: number, z: number, y = 0) {
   return {
@@ -15,22 +17,32 @@ function mob(x: number, z: number, y = 0) {
 }
 type M = ReturnType<typeof mob>;
 
-interface Asked { grades: Array<[string, number]>; smash: Array<{ x: number; y: number; z: number; r: number }>; tear: number; blink: Array<[number, number, number]>; peeks: number }
+interface Asked {
+  grades: Array<[string, number]>; smash: Array<{ x: number; y: number; z: number; r: number; t: number }>; tear: number; blink: Array<[number, number, number]>; peeks: number;
+  dig: Array<{ x: number; z: number; r: number; depth: number; t: number }>; shake: Array<{ n: number; t: number }>;
+}
 
-/** Casts round-10 spell `id` of `hero` from the origin facing +z at `aim`; steps `seconds`, recording each hit's time. */
-function cast(hero: string, id: string, aim: Vector3, mobs: M[], seconds: number, o: { each?: (t: number, host: SpellHost, scene: Object3D) => void; host?: Partial<SpellHost> } = {}) {
+/**
+ * Casts round-10 (or round-11) spell `id` of `hero` from the origin facing +z at `aim`; steps `seconds` in ticks of
+ * 0.05 s, recording each hit's time (the time the tick began; `each` runs after the tick).
+ */
+function cast(hero: string, id: string, aim: Vector3, mobs: M[], seconds: number, o: { each?: (t: number, host: SpellHost, scene: Object3D, sc: SpellCast) => void; host?: Partial<SpellHost> } = {}) {
   const hits: Array<{ t: number; e: M; mult: number }> = [];
-  const asked: Asked = { grades: [], smash: [], tear: 0, blink: [], peeks: 0 };
+  const asked: Asked = { grades: [], smash: [], tear: 0, blink: [], peeks: 0, dig: [], shake: [] };
+  const cue = shatterCue();
   let t = 0;
-  const { host, scene } = fakeHost({
+  const { host, scene, log } = fakeHost({
     enemies: mobs as never,
     reachable: (e, r, at) => Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= r + 0.4 && Math.abs(e.pos.y - at.y) < 4,
     hit: (e, mult) => { hits.push({ t, e: e as unknown as M, mult }); },
-    smash: (x, y, z, r) => { asked.smash.push({ x, y, z, r }); },
+    smash: (x, y, z, r) => { asked.smash.push({ x, y, z, r, t }); },
+    dig: (x, z, r, depth) => { asked.dig.push({ x, z, r, depth, t }); },
+    shake: (n) => { asked.shake.push({ n, t }); },
     tear: () => { asked.tear++; return 1; },
     grade: (look, s) => { asked.grades.push([look, s]); },
     blink: (x, y, z) => { asked.blink.push([x, y, z]); },
     peek: () => { asked.peeks++; },
+    shatter: () => cue,
     ...o.host,
   });
   host.controller.yaw = Math.PI / 2;
@@ -38,8 +50,8 @@ function cast(hero: string, id: string, aim: Vector3, mobs: M[], seconds: number
   const slot = SPELLS[hero].findIndex((s) => s.id === id);
   expect(slot).toBeGreaterThanOrEqual(12);
   sc.cast(hero, slot, aim);
-  for (; t < seconds; t += 0.05) { sc.update(0.05); o.each?.(t, host, scene); }
-  return { hits, asked, sc, scene, host };
+  for (; t < seconds; t += 0.05) { sc.update(0.05); o.each?.(t, host, scene, sc); }
+  return { hits, asked, sc, scene, host, cue, log };
 }
 const hitsOf = (r: { hits: Array<{ e: M }> }, e: M) => r.hits.filter((h) => h.e === e).length;
 const named = (scene: Object3D, prefix: string) => { const out: Object3D[] = []; scene.traverse((o) => { if (o.name.startsWith(prefix)) out.push(o); }); return out; };
@@ -48,10 +60,10 @@ describe('round 10: the Small Magic reels on the new keys (8, 9, 0 and Alt)', ()
   it('no spell moved: the old ones keep their slots, the new ones come after', () => {
     expect(SPELLS.knight.findIndex((s) => s.id === 'moonfall')).toBe(14);
     expect(SPELLS.archer.findIndex((s) => s.id === 'ice-surf')).toBe(14);
-    expect(SPELLS.wizard).toHaveLength(12 + 4);
+    expect(SPELLS.wizard.slice(12, 16).map((s) => s.id)).toEqual(['zenith', 'explosion', 'hollow', 'rift']);
   });
   it('they sit on keys 8, 9 and 0 of the first page; the Rift is Orlan\'s Alt+1', () => {
-    expect(PAGE1.knight.slice(5)).toEqual(['crimson-domain', 'gather']);
+    expect(PAGE1.knight.slice(5, 7)).toEqual(['crimson-domain', 'gather']);
     expect(PAGE1.archer.slice(5)).toEqual(['azure-pull', 'thunder-spear']);
     expect(PAGE1.wizard.slice(5)).toEqual(['zenith', 'explosion', 'hollow']);
     expect(PAGE3.wizard).toEqual(['rift']);
@@ -60,6 +72,45 @@ describe('round 10: the Small Magic reels on the new keys (8, 9, 0 and Alt)', ()
     expect([at('wizard', 7), at('wizard', 8), at('wizard', 9)]).toEqual(['zenith', 'explosion', 'hollow']);
     expect(at('wizard', 20)).toBe('rift');
     for (const hero of ['knight', 'archer', 'wizard']) for (const s of SPELLS[hero]) expect(s.icon).toMatch(/<(path|circle|polygon|line|ellipse|rect)/);
+  });
+});
+
+describe('round 11: the quake reels and the twin-orb reels, appended after round 10', () => {
+  const at = (hero: string, k: number) => { const a = BAR[hero][k]?.action; return a?.kind === 'spell' ? SPELLS[hero][a.slot].id : null; };
+  it("Worldbreaker is Sir Aldric's slot 17, Convergence Orlan's 16; no older slot moved", () => {
+    expect(SPELLS.knight.findIndex((s) => s.id === 'worldbreak')).toBe(17);
+    expect(SPELLS.wizard.findIndex((s) => s.id === 'convergence')).toBe(16);
+    expect([SPELLS.knight.length, SPELLS.archer.length, SPELLS.wizard.length]).toEqual([18, 17, 17]);
+    expect(SPELLS.knight.findIndex((s) => s.id === 'gather')).toBe(16);
+    expect(SPELLS.wizard.findIndex((s) => s.id === 'rift')).toBe(15);
+  });
+  it("Worldbreaker is on Sir Aldric's key 0, Convergence on Orlan's Shift+8; Hollow keeps Orlan's key 0", () => {
+    expect(at('knight', 9)).toBe('worldbreak');
+    expect(at('wizard', 17)).toBe('convergence');
+    expect(at('wizard', 9)).toBe('hollow');
+    expect(PAGE1.knight[7]).toBe('worldbreak');
+    expect(PAGE2.wizard[7]).toBe('convergence');
+    expect(PAGE2.knight).toHaveLength(7);
+    // (Wren got nothing this round: his first page still ends at key 9.)
+    expect(at('archer', 9)).toBeNull();
+  });
+  it('their numbers', () => {
+    const w = SPELLS.knight[17], c = SPELLS.wizard[16];
+    expect([w.name, w.cooldown, w.color, w.mult, w.radius, w.aimed]).toEqual(['Worldbreaker', 50, 0xfff0c8, 4.2, 6, true]);
+    expect([c.name, c.cooldown, c.color, c.mult, c.radius, c.aimed]).toEqual(['Convergence', 55, 0xb45cff, 5, 4, true]);
+    expect(WORLDBREAK).toEqual({ build: 1.66, length: 26, width: 12, wave: 60, step: 3, slabsAt: 0.9, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8 });
+    expect(CONVERGENCE).toEqual({ blue: 0.25, merge: 1.25, black: 1.6, fire: 1.9, speed: 34, reach: 60, radius: 4, step: 2.5, dig: 4, depth: 1.6, glow: 6, fade: 1.5 });
+  });
+  it("Worldbreaker's blade ribbon is drawn as the fist comes down, not while it is raised; the older slams keep theirs", async () => {
+    const { spellMove } = await import('./CombatSystem');
+    const m = spellMove('knight', 'worldbreak')!;
+    expect(m.duration).toBeCloseTo(2.1 / 0.9, 6);
+    // (The slam's hands drive down from 1.44 s of the clip and are on the ground by 1.8.)
+    expect(Math.abs(m.blade![0] - 1.44 / 2.1)).toBeLessThan(0.01);
+    expect(Math.abs(m.blade![1] - 1.8 / 2.1)).toBeLessThan(0.01);
+    const old = spellMove('knight', 'stone-wall')!.blade!;
+    expect(Math.abs(old[0] - 0.18)).toBeLessThan(0.01);
+    expect(Math.abs(old[1] - 0.62)).toBeLessThan(0.01);
   });
 });
 
@@ -211,6 +262,495 @@ describe('Orlan: Rift (Dgnxo3hu1f4)', () => {
   });
 });
 
+describe('Sir Aldric: Worldbreaker (DhEHHzEOGeE, DhGN75ANhdA, DhI91CLu9oh)', () => {
+  const W = WORLDBREAK;
+  /** He faces +z: the lane runs from the origin to z = 26, x within 6. */
+  const AIM = new Vector3(0, 0, 20);
+  /** The front has run its lane. */
+  const RUN = W.build + W.length / W.wave;
+  /** The slabs standing in the scene now: each one's tilt off level, radians. */
+  const slabsUp = (scene: Object3D): number[] => {
+    const mesh = scene.getObjectByName('worldbreak-slabs') as InstancedMesh | undefined;
+    if (!mesh) return [];
+    const out: number[] = [], m = new Matrix4(), p = new Vector3(), q = new Quaternion(), s = new Vector3();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m);
+      if (m.elements[0] === 0 && m.elements[5] === 0 && m.elements[10] === 0) continue;
+      m.decompose(p, q, s);
+      out.push(Math.acos(Math.min(1, Math.abs(new Vector3(0, 1, 0).applyQuaternion(q).y))));
+    }
+    return out;
+  };
+
+  it('nothing is struck while the air cracks; then the front runs the lane and strikes each mob in it once, the near before the far', () => {
+    const near = mob(1, 5), mid = mob(-3, 14), far = mob(2, 25);
+    const r = cast('knight', 'worldbreak', AIM, [far, mid, near], RUN + 0.5);
+    for (const e of [near, mid, far]) expect(hitsOf(r, e)).toBe(1);
+    expect(r.hits.every((h) => h.t >= W.build - 0.06)).toBe(true);
+    expect(r.hits.map((h) => h.e)).toEqual([near, mid, far]);
+    expect(r.hits[0].t).toBeLessThan(r.hits[2].t);
+    expect(r.hits.every((h) => h.mult === SPELLS.knight[17].mult)).toBe(true);
+    // They are thrown on down the lane.
+    for (const e of [near, mid, far]) expect((e.thrown as { vz: number } | null)?.vz).toBeGreaterThan(3);
+  });
+  it('none beside the lane, behind him or past its end', () => {
+    const edge = mob(5.5, 10), beside = mob(7.5, 10), behind = mob(0, -1.5), atHisBack = mob(3, -0.8), past = mob(0, W.length + 3);
+    const r = cast('knight', 'worldbreak', AIM, [edge, beside, behind, atHisBack, past], RUN + 0.5);
+    expect(hitsOf(r, edge)).toBe(1);
+    for (const e of [beside, behind, atHisBack, past]) expect(hitsOf(r, e)).toBe(0);
+  });
+  it('the whole lane the preview shows, its four corners too: 26 m by 12 m from his feet', () => {
+    const corners = [mob(6.2, 0.1), mob(-6.2, 0.1), mob(6.2, W.length - 0.1), mob(-6.2, W.length - 0.1)];
+    const justOut = [mob(6.6, 0.3), mob(-6.6, W.length - 0.3)];
+    const r = cast('knight', 'worldbreak', AIM, [...corners, ...justOut], RUN + 0.5);
+    for (const e of corners) expect(hitsOf(r, e)).toBe(1);
+    for (const e of justOut) expect(hitsOf(r, e)).toBe(0);
+  });
+  it('the lane runs the way he aimed, his body turned to it', () => {
+    const on = mob(7, 7), off = mob(0, 10);
+    const r = cast('knight', 'worldbreak', new Vector3(10, 0, 10), [on, off], RUN + 0.5);
+    expect(r.host.controller.yaw).toBeCloseTo(Math.PI / 4, 5);
+    expect(hitsOf(r, on)).toBe(1);
+    expect(hitsOf(r, off)).toBe(0);
+  });
+  it('what the front cannot reach (behind a wall, on another storey) is never hit', () => {
+    const open = mob(-2, 9), walled = mob(2, 9), upstairs = mob(0, 15, 9);
+    const r = cast('knight', 'worldbreak', AIM, [open, walled, upstairs], RUN + 0.5, {
+      host: { reachable: (e, rr, at) => (e as unknown) !== walled && Math.hypot(e.pos.x - at.x, e.pos.z - at.z) <= rr + 0.4 && Math.abs(e.pos.y - at.y) < 4 },
+    });
+    expect(hitsOf(r, open)).toBe(1);
+    expect(hitsOf(r, walled)).toBe(0);
+    expect(hitsOf(r, upstairs)).toBe(0);
+  });
+  it('a boss is struck but never flung', () => {
+    const boss = mob(0, 12); boss.def.boss = true;
+    const grunt = mob(2, 12);
+    const r = cast('knight', 'worldbreak', AIM, [boss, grunt], RUN + 0.5);
+    expect(hitsOf(r, boss)).toBe(1);
+    expect(boss.thrown).toBeNull();
+    expect(grunt.thrown).not.toBeNull();
+  });
+  it('what stands in the lane is broken from his feet to its end: nothing behind him, nothing while he builds', () => {
+    const r = cast('knight', 'worldbreak', AIM, [], RUN + 0.5);
+    const s = r.asked.smash;
+    expect(s.length).toBe(2 * Math.floor((W.length - 0.01) / W.step));
+    expect(s.every((b) => b.t >= W.build - 0.06)).toBe(true);
+    expect(Math.min(...s.map((b) => b.z))).toBeLessThanOrEqual(W.step + 0.01);
+    expect(Math.max(...s.map((b) => b.z))).toBeGreaterThanOrEqual(W.length - W.step - 0.01);
+    // Its reach, blow by blow: never behind where he stands, never more than a metre past the lane's end, never wider than the lane.
+    for (const b of s) {
+      expect(b.z - b.r).toBeGreaterThanOrEqual(-0.01);
+      expect(b.z + b.r).toBeLessThanOrEqual(W.length + 1.01);
+      expect(Math.abs(b.x) + b.r).toBeLessThanOrEqual(W.width / 2 + 0.01);
+    }
+    // Low and high: a wall's foot and its top.
+    expect(s.some((b) => b.y < 2)).toBe(true);
+    expect(s.some((b) => b.y > 4)).toBe(true);
+    expect(Math.max(...s.map((b) => b.r))).toBeCloseTo(5.5, 5);
+    expect(r.asked.tear).toBeGreaterThanOrEqual(8);
+  });
+  it('the trench is dug behind the front: only after the build, one dig a tick at most, each where the lane was just broken, never under his own feet', () => {
+    const r = cast('knight', 'worldbreak', AIM, [], RUN + 1);
+    const d = r.asked.dig;
+    expect(d.length).toBe(Math.floor((W.length - 0.01) / W.step));
+    expect(d.every((g) => g.t >= W.build - 0.06)).toBe(true);
+    for (let i = 1; i < d.length; i++) expect(d[i].t).toBeGreaterThan(d[i - 1].t);
+    for (const g of d) {
+      // (Smashed first, dug after: a crater is refused beside anything still standing.)
+      const broke = r.asked.smash.find((b) => Math.abs(b.z - g.z) < 0.01);
+      expect(broke).toBeDefined();
+      expect(broke!.t).toBeLessThan(g.t);
+      expect(g.depth).toBe(W.depth);
+      expect(g.r).toBeLessThanOrEqual(W.dig);
+      // (A crater's raised rim runs half its radius past its bowl: even that stops short of where he stands.)
+      expect(g.z - g.r * 1.5).toBeGreaterThanOrEqual(0.2);
+      expect(g.z + g.r).toBeLessThanOrEqual(W.length + 1.01);
+    }
+    expect(Math.max(...d.map((g) => g.r))).toBe(W.dig);
+  });
+  it('twelve slabs of turf tilt up in the lane at 0.9 s, 20 to 50 degrees, and lie about as rubble after', () => {
+    const seen: Array<{ t: number; tilts: number[] }> = [];
+    const r = cast('knight', 'worldbreak', AIM, [], RUN + 3, { each: (t, _h, scene) => seen.push({ t, tilts: slabsUp(scene) }) });
+    expect(seen.filter((s) => s.t < W.slabsAt - 0.06).every((s) => s.tilts.length === 0)).toBe(true);
+    const up = seen.find((s) => s.t >= W.build - 0.15)!;
+    expect(up.tilts).toHaveLength(W.slabs);
+    for (const a of up.tilts) { expect(a).toBeGreaterThan((19 * Math.PI) / 180); expect(a).toBeLessThan((51 * Math.PI) / 180); }
+    // Still there, on the ground, seconds after the blast.
+    expect(seen.at(-1)!.tilts).toHaveLength(W.slabs);
+    const mesh = r.scene.getObjectByName('worldbreak-slabs') as InstancedMesh;
+    const m = new Matrix4(), p = new Vector3();
+    for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); p.setFromMatrixPosition(m); expect(p.y).toBeLessThan(1.6); expect(p.y).toBeGreaterThan(-0.5); }
+  });
+  it('the cracks in the air only grow, and are gone with the blow', () => {
+    const live: Array<{ t: number; n: number }> = [];
+    cast('knight', 'worldbreak', AIM, [], W.build + 0.8, {
+      each: (t, _h, scene) => {
+        const cuts = scene.getObjectByName('worldbreak-cracks') as unknown as { geometry: { attributes: { aA: { array: Float32Array } } } } | undefined;
+        let n = 0;
+        if (cuts) for (let i = 0; i < cuts.geometry.attributes.aA.array.length; i += 6) if (cuts.geometry.attributes.aA.array[i] > 0.5) n++;
+        live.push({ t, n });
+      },
+    });
+    const build = live.filter((l) => l.t < W.build - 0.11);
+    for (let i = 1; i < build.length; i++) expect(build[i].n).toBeGreaterThanOrEqual(build[i - 1].n);
+    expect(build.at(-1)!.n).toBeGreaterThan(30);
+    expect(live.at(-1)!.n).toBe(0);
+  });
+  it('the screen: its cracks only grow through the build, the frame breaks at the release, and the cue is let go by 0.6 s after', () => {
+    const seen: Array<{ t: number; crack: number; shard: number; flash: number; lines: number; done: boolean; apart: number; near: number }> = [];
+    const r = cast('knight', 'worldbreak', AIM, [], W.build + 1, {
+      each: (t, h) => { const c = h.shatter!(); seen.push({ t, crack: c.crack, shard: c.shard, flash: c.flash, lines: c.lines, done: c.done, apart: c.a.distanceTo(c.b), near: Math.hypot(c.a.x, c.a.z) }); },
+    });
+    expect(r.cue.tint).toBe(SPELLS.knight[17].color);
+    const build = seen.filter((s) => s.t < W.build - 0.06);
+    for (let i = 1; i < build.length; i++) expect(build[i].crack).toBeGreaterThanOrEqual(build[i - 1].crack);
+    expect(build[0].crack).toBeLessThan(0.1);
+    expect(build.at(-1)!.crack).toBeGreaterThan(0.85);
+    expect(build.every((s) => s.flash === 0 && !s.done)).toBe(true);
+    // The two fists: two points, apart, on him.
+    expect(build.every((s) => s.apart > 0.3 && s.apart < 2.5 && s.near < 1.2)).toBe(true);
+    expect(seen.some((s) => s.flash > 0.5 && s.shard > 0.5)).toBe(true);
+    expect(seen.filter((s) => s.t >= W.build + 0.6).every((s) => s.done)).toBe(true);
+    expect(seen.filter((s) => s.t < W.build + 0.5).every((s) => !s.done)).toBe(true);
+  });
+  it('worldbreakScreen is that timeline: cracks rising to the release, speed lines just before it, the flash and the shards on it, nothing 0.6 s after', () => {
+    let last = 0;
+    for (let t = 0; t < W.build - 1e-6; t += 0.01) {
+      const s = worldbreakScreen(t);
+      expect(s.crack).toBeGreaterThanOrEqual(last);
+      last = s.crack;
+      expect(s.flash).toBe(0);
+      expect(s.black).toBe(0);
+      expect(s.done).toBe(false);
+      for (const v of [s.crack, s.shard, s.wedge, s.lines]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
+    }
+    expect(worldbreakScreen(0).crack).toBe(0);
+    expect(worldbreakScreen(W.build - 0.001).crack).toBeGreaterThan(0.95);
+    expect(worldbreakScreen(1.5).lines).toBe(0);
+    expect(worldbreakScreen(1.6).lines).toBeGreaterThan(0.9);
+    // Before the release the frame has only begun to give; on it, it is in pieces and white.
+    expect(worldbreakScreen(W.build - 0.01).shard).toBeLessThan(0.4);
+    const at = worldbreakScreen(W.build + 0.01);
+    expect(at.shard).toBeGreaterThan(0.9);
+    expect(at.flash).toBeGreaterThan(0.85);
+    expect(at.wedge).toBeGreaterThan(0.5);
+    expect(worldbreakScreen(W.build + 0.3).flash).toBeLessThan(0.2);
+    const gone = worldbreakScreen(W.build + 0.6);
+    expect(gone).toEqual({ crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, done: true });
+    expect(worldbreakScreen(W.build + 0.59).done).toBe(false);
+  });
+  it('the ground shakes harder as he builds, and hardest at the release', () => {
+    const r = cast('knight', 'worldbreak', AIM, [], RUN + 0.3);
+    // The camera's own rule (ThirdPersonCamera.shake): each call adds to its trauma, which drains 1.4 a second.
+    const level = (until: number) => {
+      let trauma = 0;
+      for (let t = 0; t < until; t += 0.05) {
+        trauma = Math.max(0, trauma - 1.4 * 0.05);
+        for (const s of r.asked.shake) if (s.t === t) trauma = Math.min(1, trauma + s.n);
+      }
+      return trauma;
+    };
+    expect(level(0.3)).toBeGreaterThan(0.08);
+    expect(level(0.3)).toBeLessThan(0.2);
+    expect(level(1.6)).toBeGreaterThan(level(0.3) + 0.1);
+    expect(level(1.6)).toBeLessThan(0.35);
+    expect(Math.max(...r.asked.shake.map((s) => s.n))).toBe(1.4);
+    expect(r.asked.shake.find((s) => s.n === 1.4)!.t).toBeGreaterThanOrEqual(W.build - 0.06);
+    expect(r.log).toContain('shatter');
+  });
+  it('when its rubble has lain its time, nothing of it is left in the scene', () => {
+    const r = cast('knight', 'worldbreak', AIM, [mob(0, 9)], W.build + W.rest + 2.5);
+    expect(named(r.scene, 'worldbreak')).toHaveLength(0);
+    expect(r.sc.magic.running).toBe(0);
+    expect(r.cue.done).toBe(true);
+  });
+  it('but it lies there until then', () => {
+    const r = cast('knight', 'worldbreak', AIM, [], W.build + W.rest - 0.5);
+    expect(named(r.scene, 'worldbreak-slabs')).toHaveLength(1);
+    expect(named(r.scene, 'worldbreak-rocks')).toHaveLength(1);
+    // (What was only for the build is gone: the knots at his fists, the cracks in the air.)
+    expect(named(r.scene, 'worldbreak-knot')).toHaveLength(0);
+  });
+  it('his turn ending while he builds calls it off: everything is taken away and there is no blast', () => {
+    const a = mob(0, 8);
+    const r = cast('knight', 'worldbreak', AIM, [a], RUN + 1, { each: (t, _h, _s, sc) => { if (t >= 1.2 && t < 1.25) sc.magic.endSelf(); } });
+    expect(r.hits).toHaveLength(0);
+    expect(r.asked.smash).toHaveLength(0);
+    expect(r.asked.dig).toHaveLength(0);
+    expect(named(r.scene, 'worldbreak')).toHaveLength(0);
+    expect(r.sc.magic.running).toBe(0);
+    expect(r.cue.done).toBe(true);
+    expect(r.log).not.toContain('shatter');
+  });
+  it('rolling out of it calls it off too (a dodge ends the cast without ending his turn): past the leash, no blast', () => {
+    const a = mob(0, 8);
+    const r = cast('knight', 'worldbreak', AIM, [a], RUN + 1, { each: (t, h) => { if (t >= 1 && t < 1.05) h.controller.pos.x += W.leash + 0.6; } });
+    expect(r.hits).toHaveLength(0);
+    expect(r.asked.smash).toHaveLength(0);
+    expect(named(r.scene, 'worldbreak')).toHaveLength(0);
+    expect(r.sc.magic.running).toBe(0);
+    expect(r.cue.done).toBe(true);
+  });
+  it('a roll that a wall stops short of the leash still calls it off: the roll itself is enough', () => {
+    const a = mob(0, 8);
+    const r = cast('knight', 'worldbreak', AIM, [a], RUN + 1, { each: (t, h) => { if (t >= 1 && t < 1.05) h.controller.dashLeft = 0.2; } });
+    expect(r.hits).toHaveLength(0);
+    expect(named(r.scene, 'worldbreak')).toHaveLength(0);
+    expect(r.cue.done).toBe(true);
+  });
+  it('only a roll begun after the cast: one still ending as he casts, or a blow that only shoves him a step (a lunge), leaves it be', () => {
+    const a = mob(0, 8);
+    // Cast in the last of a roll (the cast is taken mid-roll; the roll runs out a tick later).
+    const midRoll = cast('knight', 'worldbreak', AIM, [a], RUN + 0.5, { host: { controller: Object.assign(createControllerState({ x: 0, y: 0, z: 0 }), { dashLeft: 0.06 }) }, each: (t, h) => { if (t >= 0.05) h.controller.dashLeft = 0; } });
+    expect(hitsOf(midRoll, a)).toBe(1);
+    // Shoved, planted (CharacterController.startLunge), half a metre: inside the leash.
+    const b = mob(0, 8);
+    const shoved = cast('knight', 'worldbreak', AIM, [b], RUN + 0.5, { each: (t, h) => { if (t >= 1 && t < 1.05) { h.controller.dashLeft = 0.1; h.controller.dashPlant = true; h.controller.pos.x += 0.5; } else h.controller.dashLeft = 0; } });
+    expect(hitsOf(shoved, b)).toBe(1);
+  });
+  it("a friend's roll is judged by the leash alone here (their dash state is not kept on this screen, and a stale one must not call their cast off)", () => {
+    let slabs = 0;
+    cast('knight', 'worldbreak', AIM, [], RUN + 0.5, {
+      host: { moveOnly: true, reachable: () => false, shatter: undefined, controller: Object.assign(createControllerState({ x: 0, y: 0, z: 0 }), { dashLeft: 0.45 }) },
+      each: (t, _h, scene) => { if (t > W.build - 0.2) slabs = Math.max(slabs, slabsUp(scene).length); },
+    });
+    expect(slabs).toBe(W.slabs);
+  });
+  it('a shuffle inside the leash does not: the blast still comes, down the lane from where he cast', () => {
+    const a = mob(0, 8);
+    const r = cast('knight', 'worldbreak', AIM, [a], RUN + 0.5, { each: (t, h) => { if (t >= 1 && t < 1.05) h.controller.pos.x += W.leash - 0.5; } });
+    expect(hitsOf(r, a)).toBe(1);
+    expect(Math.max(...r.asked.smash.map((b) => Math.abs(b.x)))).toBeLessThan(0.01);
+  });
+  it('once the blast is away it is no longer his to call back: a switch after the release leaves it running', () => {
+    const far = mob(0, 24);
+    const r = cast('knight', 'worldbreak', AIM, [far], RUN + 0.5, { each: (t, _h, _s, sc) => { if (t >= W.build + 0.1 && t < W.build + 0.15) sc.magic.endSelf(); } });
+    expect(hitsOf(r, far)).toBe(1);
+  });
+  it("a friend's cast replayed here still raises the slabs and breaks the air, but strikes nothing, breaks nothing and leaves this screen whole", () => {
+    const a = mob(0, 8);
+    let slabs = 0;
+    const r = cast('knight', 'worldbreak', AIM, [a], RUN + 0.5, {
+      // (CombatSystem.replayCaster: moveOnly, nothing reachable, no hit, no grade, no screen.)
+      host: { moveOnly: true, reachable: () => false, shatter: undefined, grade: undefined, pulse: undefined, lights: undefined, smoke: undefined, tear: undefined },
+      each: (_t, _h, scene) => { slabs = Math.max(slabs, slabsUp(scene).length); },
+    });
+    expect(slabs).toBe(W.slabs);
+    expect(r.hits).toHaveLength(0);
+    expect(a.thrown).toBeNull();
+    // (The cue this screen would have handed out was never asked for.)
+    expect(r.cue.crack).toBe(0);
+    expect(r.cue.done).toBe(false);
+  });
+});
+
+describe('Orlan: Convergence (DhDfL5aPBKW, DhGU7qWOhUU)', () => {
+  const C = CONVERGENCE;
+  /** He faces +z: the sphere runs from him to z = 60. */
+  const AIM = new Vector3(0, 0, 30);
+  /** The sphere has run its reach. */
+  const END = C.fire + C.reach / C.speed;
+  const seen = (scene: Object3D, name: string) => { const o = scene.getObjectByName(name); return !!o && o.visible; };
+  /** How brightly the scars on the ground glow, each 0..1 (none: no scars in the scene). */
+  const scarGlow = (scene: Object3D): number[] => {
+    const m = scene.getObjectByName('convergence-scars') as unknown as { geometry: { attributes: { aGlow: { array: Float32Array } } } } | undefined;
+    return m ? Array.from(m.geometry.attributes.aGlow.array).filter((g) => g > 0) : [];
+  };
+
+  it('a red orb alone on his left; the blue joins it at 0.25 s; they are one core at 1.25 s; the sphere is away at 1.9 s', () => {
+    const at: Array<{ t: number; red: boolean; blue: boolean; core: boolean; sphere: boolean; bolts: number; redX: number; blueX: number; apart: number; high: number }> = [];
+    const r = cast('wizard', 'convergence', AIM, [], C.fire + 0.4, {
+      each: (t, _h, scene, sc) => {
+        const red = scene.getObjectByName('convergence-red'), blue = scene.getObjectByName('convergence-blue');
+        at.push({
+          t, red: seen(scene, 'convergence-red'), blue: seen(scene, 'convergence-blue'), core: seen(scene, 'convergence-core'), sphere: seen(scene, 'convergence-sphere'),
+          bolts: sc.magic.lightning.live, redX: red?.position.x ?? 0, blueX: blue?.position.x ?? 0,
+          apart: red && blue ? red.position.distanceTo(blue.position) : 0, high: red?.position.y ?? 0,
+        });
+      },
+    });
+    // (A tick's `t` is its start: the spell is 0.05 s further on.)
+    const before = at.filter((a) => a.t < C.blue - 0.06);
+    expect(before.length).toBeGreaterThan(2);
+    expect(before.every((a) => a.red && !a.blue && !a.core && !a.sphere)).toBe(true);
+    // (Facing +z his left is +x.)
+    expect(before.every((a) => a.redX > 0.4)).toBe(true);
+    const spiral = at.filter((a) => a.t >= C.blue && a.t < C.merge - 0.06);
+    expect(spiral.every((a) => a.red && a.blue && !a.core)).toBe(true);
+    expect(spiral[0].blueX).toBeLessThan(-0.4);
+    // They close on each other and rise over his head, lightning between them.
+    expect(spiral.at(-1)!.apart).toBeLessThan(spiral[0].apart * 0.4);
+    expect(spiral.at(-1)!.high).toBeGreaterThan(spiral[0].high + 0.8);
+    expect(Math.max(...spiral.map((a) => a.bolts))).toBeGreaterThan(1);
+    const one = at.filter((a) => a.t >= C.merge && a.t < C.fire - 0.06);
+    expect(one.every((a) => a.core && !a.red && !a.blue && !a.sphere)).toBe(true);
+    const away = at.filter((a) => a.t >= C.fire);
+    expect(away.every((a) => a.sphere && !a.core)).toBe(true);
+    expect(r.asked.grades[0]).toEqual(['violet', 2.6]);
+    expect(r.log).toContain('bed');
+  });
+  it('the beat of black: the screen is dark only from 1.6 s to 1.9 s, and in the world the core shrinks to a point', () => {
+    const at: Array<{ t: number; black: number; flash: number; size: number; done: boolean }> = [];
+    cast('wizard', 'convergence', AIM, [], C.fire + 0.8, {
+      each: (t, h, scene) => { const c = h.shatter!(); at.push({ t: t + 0.05, black: c.black, flash: c.flash, size: scene.getObjectByName('convergence-core')?.scale.x ?? 0, done: c.done }); },
+    });
+    for (const a of at) if (a.black > 0.9) { expect(a.t).toBeGreaterThanOrEqual(C.black); expect(a.t).toBeLessThan(C.fire); }
+    expect(at.filter((a) => a.black > 0.9).length).toBeGreaterThanOrEqual(4);
+    const full = at.find((a) => a.t > C.black - 0.12 && a.t < C.black)!, point = at.filter((a) => a.t < C.fire).at(-1)!;
+    expect(full.size).toBeGreaterThan(0.3);
+    expect(point.size).toBeLessThan(full.size * 0.25);
+    // Let go with a flash, and the cue handed back half a second after.
+    expect(at.find((a) => a.t >= C.fire)!.flash).toBeGreaterThan(0.5);
+    expect(at.filter((a) => a.t < C.fire + 0.4).every((a) => !a.done)).toBe(true);
+    expect(at.at(-1)!.done).toBe(true);
+  });
+  it('convergenceScreen is that timeline', () => {
+    for (let t = 0; t < C.fire + 1; t += 0.005) {
+      const s = convergenceScreen(t);
+      expect(s.crack + s.shard + s.wedge).toBe(0);
+      if (s.black > 0.9) { expect(t).toBeGreaterThanOrEqual(C.black); expect(t).toBeLessThan(C.fire); }
+      if (t < C.black) expect(s.black + s.flash + s.lines).toBe(0);
+      if (t < C.fire) expect(s.done).toBe(false);
+    }
+    expect(convergenceScreen(C.black + 0.1).black).toBe(1);
+    expect(convergenceScreen(C.fire - 0.01).black).toBe(1);
+    const fired = convergenceScreen(C.fire + 0.01);
+    expect(fired.black).toBe(0);
+    expect(fired.flash).toBeGreaterThan(0.85);
+    expect(fired.lines).toBeGreaterThan(0.8);
+    expect(convergenceScreen(C.fire + 0.5)).toEqual({ crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, done: true });
+  });
+  it('nothing is struck before it is let go; then each mob on its lane once, none beside it, none behind him', () => {
+    const a = mob(0.5, 10), b = mob(-0.5, 45), c = mob(0, 58), side = mob(6, 30), behind = mob(0, -1);
+    const r = cast('wizard', 'convergence', AIM, [c, side, behind, b, a], END + 0.4);
+    for (const e of [a, b, c]) expect(hitsOf(r, e)).toBe(1);
+    expect(hitsOf(r, side)).toBe(0);
+    expect(hitsOf(r, behind)).toBe(0);
+    expect(r.hits.every((h) => h.t >= C.fire - 0.06)).toBe(true);
+    expect(r.hits.map((h) => h.e)).toEqual([a, b, c]);
+    expect(r.hits.every((h) => h.mult === SPELLS.wizard[16].mult)).toBe(true);
+    // (About 34 m/s: the far one a second and more after the near.)
+    expect(r.hits[2].t - r.hits[0].t).toBeGreaterThan(1.2);
+  });
+  it('at its end it bursts: what stands within 7 m of there is struck, but nothing twice', () => {
+    const rode = mob(0, 58.5), past = mob(0, 65.5), far = mob(0, 69);
+    const r = cast('wizard', 'convergence', AIM, [rode, past, far], END + 0.4);
+    expect(hitsOf(r, rode)).toBe(1);
+    expect(hitsOf(r, past)).toBe(1);
+    expect(hitsOf(r, far)).toBe(0);
+    expect(r.hits.find((h) => h.e === past)!.t).toBeGreaterThanOrEqual(END - 0.2);
+  });
+  it('what the sphere cannot reach is never hit', () => {
+    const walled = mob(0, 20), open = mob(0.5, 30);
+    const r = cast('wizard', 'convergence', AIM, [walled, open], END + 0.4, {
+      host: { reachable: (e, rr, p) => (e as unknown) !== walled && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) <= rr + 0.4 },
+    });
+    expect(hitsOf(r, walled)).toBe(0);
+    expect(hitsOf(r, open)).toBe(1);
+  });
+  it('it ploughs its whole reach: everything in its way broken low and high, a crater every step behind it, never under his feet', () => {
+    const r = cast('wizard', 'convergence', AIM, [], END + 1);
+    const steps = Math.round(C.reach / C.step);
+    expect(r.asked.smash).toHaveLength(2 * steps);
+    expect(r.asked.smash.every((b) => b.t >= C.fire - 0.06 && Math.abs(b.x) < 0.01)).toBe(true);
+    expect(Math.max(...r.asked.smash.map((b) => b.z))).toBeCloseTo(C.reach, 3);
+    expect(r.asked.smash.some((b) => b.y < 2.5) && r.asked.smash.some((b) => b.y > 4)).toBe(true);
+    for (const b of r.asked.smash) expect(b.z - b.r).toBeGreaterThanOrEqual(-0.01);
+    const d = r.asked.dig;
+    expect(d.length).toBeGreaterThanOrEqual(20);
+    expect(d).toHaveLength(steps);
+    expect(d.every((g) => g.t >= C.fire - 0.06 && g.depth === C.depth && g.r <= C.dig)).toBe(true);
+    for (let i = 1; i < d.length; i++) expect(d[i].t).toBeGreaterThan(d[i - 1].t);
+    for (const g of d) {
+      const broke = r.asked.smash.find((b) => Math.abs(b.z - g.z) < 0.01)!;
+      expect(broke.t).toBeLessThan(g.t);
+      expect(g.z - g.r * 1.5).toBeGreaterThanOrEqual(0.2);
+    }
+    expect(d.filter((g) => g.r === C.dig).length).toBeGreaterThanOrEqual(steps - 3);
+    expect(r.asked.tear).toBeGreaterThanOrEqual(steps);
+  });
+  it('the sphere hugs the ground: over a rise and down a dip, always the same height over it', () => {
+    const ground = (_x: number, z: number) => 1.5 * Math.sin(z / 7);
+    const over: number[] = [], ys: number[] = [], zs: number[] = [];
+    cast('wizard', 'convergence', AIM, [], END + 0.2, {
+      host: { heightAt: (x, z) => ground(x, z) },
+      each: (_t, _h, scene) => {
+        const s = scene.getObjectByName('convergence-sphere');
+        if (!s?.visible) return;
+        over.push(s.position.y - ground(s.position.x, s.position.z)); ys.push(s.position.y); zs.push(s.position.z);
+      },
+    });
+    expect(zs.length).toBeGreaterThan(25);
+    expect(Math.max(...zs)).toBeGreaterThan(C.reach - 2);
+    expect(Math.max(...over) - Math.min(...over)).toBeLessThan(0.05);
+    expect(over[0]).toBeGreaterThan(0.5);
+    expect(over[0]).toBeLessThan(C.radius);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(2.5);
+  });
+  it('it leaves a glowing scar the length of its run: still there 5 s on, gone when it has glowed and faded', () => {
+    const glows: Array<{ t: number; n: number; max: number }> = [];
+    const r = cast('wizard', 'convergence', AIM, [], END + C.glow + C.fade + 0.6, {
+      each: (t, _h, scene) => { const g = scarGlow(scene); glows.push({ t, n: g.length, max: Math.max(0, ...g) }); },
+    });
+    const at = (t: number) => glows.find((g) => g.t >= t)!;
+    expect(at(C.fire - 0.2).n).toBe(0);
+    expect(at(END + 0.2).n).toBe(Math.round(C.reach / C.step));
+    expect(at(END + 5).n).toBeGreaterThan(10);
+    expect(at(END + 5).max).toBeCloseTo(1, 5);
+    expect(glows.at(-1)!.n).toBe(0);
+    expect(named(r.scene, 'convergence')).toHaveLength(0);
+    expect(r.sc.magic.running).toBe(0);
+    expect(r.cue.done).toBe(true);
+  });
+  it('the heading is locked when it is cast, but he is not rooted: the sphere leaves from where he stands when it is let go', () => {
+    const on = mob(8, 30), off = mob(0, 30);
+    const r = cast('wizard', 'convergence', AIM, [on, off], END + 0.4, {
+      each: (t, h) => { if (t < C.fire - 0.1) { h.controller.pos.x = Math.min(8, h.controller.pos.x + 0.3); h.controller.yaw = 0; } },
+    });
+    expect(hitsOf(r, on)).toBe(1);
+    expect(hitsOf(r, off)).toBe(0);
+    expect(r.asked.smash.every((b) => Math.abs(b.x - 8) < 0.01)).toBe(true);
+  });
+  it('his turn ending before it is let go takes the orbs away, gives the world its colour back and the screen its picture; nothing is fired', () => {
+    const a = mob(0, 10);
+    const r = cast('wizard', 'convergence', AIM, [a], END + 0.5, { each: (t, _h, _s, sc) => { if (t >= 1.7 && t < 1.75) sc.magic.endSelf(); } });
+    expect(r.asked.grades).toEqual([['violet', 2.6], ['violet', 0]]);
+    expect(r.hits).toHaveLength(0);
+    expect(r.asked.smash).toHaveLength(0);
+    expect(named(r.scene, 'convergence')).toHaveLength(0);
+    expect(r.sc.magic.running).toBe(0);
+    expect(r.cue.done).toBe(true);
+  });
+  it('once let go the sphere is no longer his: a switch after that leaves it running', () => {
+    const far = mob(0, 50);
+    const r = cast('wizard', 'convergence', AIM, [far], END + 0.4, { each: (t, _h, _s, sc) => { if (t >= C.fire + 0.2 && t < C.fire + 0.25) sc.magic.endSelf(); } });
+    expect(hitsOf(r, far)).toBe(1);
+    expect(r.asked.grades).toEqual([['violet', 2.6]]);
+  });
+  it("a friend's cast replayed here shows the orbs and the sphere, strikes nothing and leaves this screen alone", () => {
+    const a = mob(0, 10);
+    let sphere = false, red = false;
+    const r = cast('wizard', 'convergence', AIM, [a], END + 0.4, {
+      host: { moveOnly: true, reachable: () => false, shatter: undefined, grade: undefined, pulse: undefined, tear: undefined },
+      each: (_t, _h, scene) => { sphere ||= seen(scene, 'convergence-sphere'); red ||= seen(scene, 'convergence-red'); },
+    });
+    expect(red && sphere).toBe(true);
+    expect(r.hits).toHaveLength(0);
+    expect(r.cue.black).toBe(0);
+    expect(r.cue.done).toBe(false);
+  });
+  it('Hollow is as it was: a thin bore at the height it was fired, 40 m, on his key 0', () => {
+    expect(HOLLOW).toEqual({ charge: 0.6, speed: 28, reach: 40, bore: 1.7, step: 0.6 });
+    expect(SPELLS.wizard[14]).toMatchObject({ id: 'hollow', cooldown: 14, color: 0xa64dff, mult: 3, radius: 1.7 });
+    // The two are not alike: Convergence is more than twice as wide, half as far again, and it digs.
+    expect(C.radius).toBeGreaterThan(HOLLOW.bore * 2);
+    expect(C.reach).toBe(HOLLOW.reach * 1.5);
+    const hollow = cast('wizard', 'hollow', new Vector3(0, 0, 12), [], HOLLOW.charge + HOLLOW.reach / HOLLOW.speed + 0.5);
+    expect(hollow.asked.dig).toHaveLength(0);
+    expect(hollow.asked.grades).toHaveLength(0);
+  });
+});
+
 describe('their aim previews', () => {
   it('the domain rings him; Hollow and Azure Pull show their lanes; the Rift reaches far and marks one spot', async () => {
     const { aimShape, spellRange } = await import('./Aim');
@@ -220,6 +760,13 @@ describe('their aim previews', () => {
     expect(aimShape('rift')).toMatchObject({ kind: 'marker' });
     expect(spellRange('rift')).toBe(RIFT.reach);
     expect(spellRange('azure-pull')).toBe(AZURE.speed * AZURE.life);
+  });
+  it('round 11: Worldbreaker and Convergence show the whole lane they will run, sized by their tables', async () => {
+    const { aimShape, spellRange } = await import('./Aim');
+    expect(aimShape('worldbreak', SPELLS.knight[17].radius)).toEqual({ kind: 'lane', length: WORLDBREAK.length, width: WORLDBREAK.width, full: true });
+    expect(aimShape('convergence', SPELLS.wizard[16].radius)).toEqual({ kind: 'lane', length: CONVERGENCE.reach, width: 2 * CONVERGENCE.radius, full: true });
+    expect(spellRange('worldbreak')).toBe(WORLDBREAK.length);
+    expect(spellRange('convergence')).toBe(CONVERGENCE.reach);
   });
 });
 

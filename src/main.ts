@@ -479,6 +479,8 @@ function applyQuality(): void {
   renderer.setMaxRatio(q.maxRatio);
   renderer.setMaskQuality(level);
   if (!renderer.ratioLocked) renderer.shadowEvery = q.shadowEvery;
+  // (On Low a spell's screen break is drawn with one tap a pixel: no colour fringe, no stars, bigger shards.)
+  renderer.shatterCheap = level === 'low';
   lightBudget.setLimit(q.lights);
   area.breakables.sim.maxActive = q.debris;
   area.breakables.variants = q.variants;
@@ -547,6 +549,8 @@ const combat = new CombatSystem({
   smoke: (at, r, color, life) => billow.cloud(at, r, color, { life, puffs: Math.round(8 + r * 5), rise: 1.6 + r * 0.4, spread: 0.6 + r * 0.25, size: 0.5 + r * 0.3 }),
   sprout: (ids) => area.sprout(ids),
   model: (id) => spellModel(id),
+  // The screen's own break (round 11): Worldbreaker's shattered frame, Convergence's beat of black (render/ShatterPass).
+  shatter: () => renderer.shatterHold(),
   // Orlan's Rift (round 10): what the tear shows, drawn from the far end, and the step through it (no curtain: he
   // walks out the other side).
   peek: (cam, target, hide) => {

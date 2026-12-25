@@ -25,6 +25,7 @@ import { WHIRLS, type Whirl } from '../world/Whirls';
 import { LEAP_RANGE, flightPoint, shotArc, tornadoStep, HOLE_LIFT } from './Aim';
 import { StoneWall, STAND, wallSource } from './StoneWall';
 import { Lightning } from '../render/Lightning';
+import type { ShatterCue } from '../render/ShatterPass';
 import { spellMissile, type SpellMissile } from '../render/SpellMissile';
 import { SPELLS, type SpellDef } from './Spells';
 import type { Element } from './Elements';
@@ -39,6 +40,9 @@ export interface SpellLights {
   flash(at: Vector3, color: number, intensity: number, distance: number, seconds: number): void;
   hold(color: number, intensity: number, distance: number): { pos: Vector3; intensity: number; done: boolean };
 }
+
+/** The world grades a spell may hold (Renderer LOOKS ids): rounds 10 and 11. */
+export type SpellLook = 'crimson' | 'azure' | 'storm' | 'violet';
 
 /** Who a spell's blows land as (review C3): the casting hero's attack and element, taken at cast time. */
 export interface CasterStamp { atk: number; element: Element }
@@ -95,8 +99,17 @@ export interface SpellHost {
   lights?: SpellLights;
   /** Billowing smoke or dust rising from (at), `r` metres across at its base (render/Billow). */
   smoke?: (at: Vector3, r: number, color: number, life: number) => void;
-  /** Round 10's world grades for `seconds`: Crimson Domain's red and black, Azure Pull's night blue, the spear's storm. */
-  grade?(look: 'crimson' | 'azure' | 'storm', seconds: number): void;
+  /**
+   * A spell's world grade for `seconds`: Crimson Domain's red and black, Azure Pull's night blue, the spear's storm,
+   * Convergence's violet (0 seconds lets it go at once).
+   */
+  grade?(look: SpellLook, seconds: number): void;
+  /**
+   * A hold on the screen's own break (render/ShatterPass; round 11): Worldbreaker's cracked and shattered frame,
+   * Convergence's beat of black. The spell writes the cue every frame and sets `done` when it is over. Not there for
+   * a friend's cast replayed here: the break is the caster's own screen's.
+   */
+  shatter?(): ShatterCue;
   /** Renders the scene from `cam` into `target` with `hide` hidden (the Rift's view of where it leads). */
   peek?(cam: Camera, target: WebGLRenderTarget, hide: Object3D): void;
   /** The Rift: the hero steps out at (x, y, z) facing `yaw`. */

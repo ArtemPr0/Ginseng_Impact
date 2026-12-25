@@ -12,9 +12,10 @@ import { ASCII } from '../data/world';
 export const WAVES = [{ count: 5, runners: 0 }, { count: 15, runners: 0.25 }, { count: 40, runners: 0.4 }] as const;
 /**
  * The most that stand at once (each is its own skinned body: no instancing for rigged mobs), refilled as they fall:
- * by the machine's quality, and in co-op (the host's mob snapshots: NetGame MOBS_PER_MSG).
+ * by the machine's quality, and in co-op (the host's mob snapshots: NetGame MOBS_PER_MSG). Measured in the Gorge
+ * (scripts/perf/play/typo-horde.js, 2026-12-25): 48 typos in view cost +1.7 ms a frame on High, +1.3 ms on Low.
  */
-export const TYPO_CAP = { high: 24, low: 12, coop: 16 } as const;
+export const TYPO_CAP = { high: 36, low: 18, coop: 20 } as const;
 /** Seconds between the knock and the first of them. */
 export const WARNING = 5;
 /** One comes every so many seconds (between the two). */

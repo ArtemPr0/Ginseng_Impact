@@ -1,6 +1,6 @@
 //#include lib.js
 // The Cobalt Reverie trailer (Z-Axis Awards, 2026-11-18): reel-style slow push-ins over the island, then gameplay.
-// The game runs on a virtual 30 fps clock (requestAnimationFrame's timestamp and performance.now), one captured frame
+// The game runs on a virtual 60 fps clock (requestAnimationFrame's timestamp and performance.now), one captured frame
 // per tick, each streamed as a 1920x1080 JPEG to scripts/video/receiver.mjs on :4190 (<shot>/<n>.jpg). Headless renders
 // slowly; the video is smooth regardless. `window.__only = ['g1-limbs']` records just those shots. `window.__vertical`
 // records the reel natively at 1080x1920 (the playtest of 2026-11-18, round 4: "full 9:16, framed on the action", not a
@@ -9,7 +9,9 @@
 const VERT = !!window.__vertical;
 // 60 fps: exactly one fixed game step per frame. The canvas renders supersampled (?capture=2 locks a 2x pixel ratio)
 // and each frame is drawn down to the output size with high-quality smoothing (the anti-aliasing), near-lossless.
-const FPS = window.__fps ?? 60, DT = 1000 / FPS, W = VERT ? 1080 : 1920, H = VERT ? 1920 : 1080;
+// (`window.__draft`: half-size frames at 30 fps, for a quick look at a shot before the real take: DRAFT=1 record.sh.)
+const DRAFT = !!window.__draft;
+const FPS = window.__fps ?? (DRAFT ? 30 : 60), DT = 1000 / FPS, W = (VERT ? 1080 : 1920) / (DRAFT ? 2 : 1), H = (VERT ? 1920 : 1080) / (DRAFT ? 2 : 1);
 // A shot's `speed` (0.5 = real slow motion) shrinks the game time per frame: every video frame is a new frame.
 let STEP = DT;
 const rNow = performance.now.bind(performance);
@@ -62,7 +64,7 @@ const C = G.combat, cam = G.camera;
 let looked = null;
 if (VERT) {
   window.addEventListener('resize', (e) => e.stopImmediatePropagation(), true);
-  G.renderer.resize(1080, 1920);
+  G.renderer.resize(W, H);
   const look0 = cam.lookAt.bind(cam);
   cam.lookAt = (x, y, z) => { looked = typeof x === 'number' ? [x, y, z] : [x.x, x.y, x.z]; look0(x, y, z); };
 }
@@ -190,6 +192,15 @@ const SHOTS = [
   ((v) => ({ ...v, setup: async () => { G.area.hooks.shoot = () => {}; await v.setup(); } }))(
     vista('s4-village', 3.6, [-64, 6], [-62, 8, 8], [-65.6, 7.5, 4.4], [-94, 15, -12], [-94, 17, -12])),
   vista('s5-lune', 3.6, [1000, 14], [1000, 33, 26], [1000, 31.5, 14], [1000, 30, -26], [1000, 31, -26], 5000),
+  // Round 11: the places added since the first trailer (December 2026), none of them in any earlier cut.
+  // The Bone Quarter: the moon in sunglasses over the lowrider and its crowd.
+  vista('s7-bones', 4.2, [1010, -1836], [1016, 1.3, -1844], [1010, 1.25, -1842.5], [1000, 7.5, -1840], [1000, 6, -1840], 4500),
+  // The Glyph Gorge: the falls, the hut's fire and the river, all drawn as text.
+  vista('s8-gorge', 4.2, [-1004, 2985], [-1001, 3.5, 2984], [-1000.5, 3.2, 2972], [-1000, 6.5, 2934], [-1000, 7.5, 2934], 4500),
+  // The Star Sea: galleons and towers under the red nebula, the rail bridge running out.
+  vista('s9-starsea', 4.2, [994, -836], [996, 4, -836], [997, 4.6, -846], [1004, 7, -910], [1004, 8, -910], 4500),
+  // Goblin Hollow: the dragon fountain under the violet moon.
+  vista('s10-goblins', 4.2, [-1006, -872], [-1011, 2.4, -870], [-1008.5, 2.6, -874], [-996, 3, -900], [-996, 3.6, -900], 4500),
   {
     // Sir Aldric in the graveyard (playtest 2026-11-29): he faces two skeletons, takes a sip, cuts one down into a heap
     // of bones, turns and cuts down the next. The camera stays on his side: neither skeleton turns its back to us.
@@ -264,6 +275,69 @@ const SHOTS = [
       [0.4, () => C.caster.cast('knight', 0, new THREE_V(ARENA.x + 11, gy(ARENA.x + 11, ARENA.z), ARENA.z))],
       [2.2, () => log.push({ flying: crowd.filter((e) => e.thrown).length, of: crowd.length })],
     ],
+  },
+  {
+    // Round 10, Sir Aldric's Crimson Domain (DgbdLRHAOSs): the world goes red and black, slashes cut everything inside.
+    name: 'g14-domain', dur: 6.5,
+    setup: async () => {
+      await hero_(0);
+      await tp(ARENA.x, ARENA.z, undefined, ARENA.x + 12, ARENA.z);
+      const K = ['mail-knight', 'galaxy-knight'];
+      await waitFor(() => C.enemies.filter((m) => K.includes(m.def.kind) && m.model && m.alive).length >= 5, 25000);
+      const pick = (x, z) => mob(K, x, z) ?? mob([...K, 'bucket'], x, z);
+      crowd = [[5, 0], [6.5, 2.2], [6.5, -2.2], [8.5, 1], [8.5, -1.4], [10, 3], [10, -3]].map(([dx, dz]) => pick(ARENA.x + dx, ARENA.z + dz)).filter(Boolean);
+      log.push({ domainCrowd: crowd.length });
+      await vsleep(900);
+    },
+    cam: orbit(() => ({ x: ARENA.x + 6, y: gy(ARENA.x, ARENA.z), z: ARENA.z }), 11, 4.2, Math.PI * 0.78, Math.PI * 0.58, 1.6),
+    events: [[0.4, () => C.caster.cast('knight', 15, new THREE_V(ARENA.x + 7.5, gy(ARENA.x + 7.5, ARENA.z), ARENA.z))]],
+  },
+  {
+    // Round 10, Sir Aldric's Gather (DgUujBBOdyv): a bead lifts the ground and a house into a ball of rock, which falls burning.
+    name: 'g15-gather', dur: 8.5,
+    setup: async () => {
+      await hero_(0);
+      const p0 = hero();
+      const b = G.area.breakables.entries.filter((x) => x.state === 'intact' && !x.target.tree && x.target.size >= 4 && x.target.size <= 11)
+        .sort((a, c) => Math.hypot(a.x - p0.x, a.z - p0.z) - Math.hypot(c.x - p0.x, c.z - p0.z))[0];
+      const d = Math.hypot(b.x - p0.x, b.z - p0.z) || 1, ux = (p0.x - b.x) / d, uz = (p0.z - b.z) / d;
+      const from = { x: b.x + ux * 13, z: b.z + uz * 13 };
+      await tp(from.x, from.z, undefined, b.x, b.z);
+      window.__gat = { b, from, ux, uz, y: gy(from.x, from.z) };
+      G.renderer.gl.toneMappingExposure = 1.5;
+      await vsleep(900);
+    },
+    cam: (k) => { const g = window.__gat, e = ease(k); cam.position.set(g.from.x + g.ux * (7 + e * 2) - g.uz * 7, g.y + 5 + e, g.from.z + g.uz * (7 + e * 2) + g.ux * 7); cam.lookAt(g.b.x, g.y + 8 - e * 3, g.b.z); },
+    events: [[0.4, () => { const g = window.__gat; C.caster.cast('knight', 16, new THREE_V(g.b.x, gy(g.b.x, g.b.z), g.b.z)); }]],
+  },
+  {
+    // Round 10, Orlan's Zenith (DgW6VFjhHy_): a sun swells over his staff and is hurled down on the fog beasts.
+    name: 'g16-zenith', dur: 6.5,
+    setup: async () => {
+      await hero_(2);
+      await tp(-2, -3, 6, -12, -10);
+      crowd = [[-8, -6], [-9.5, -4.5], [-10, -8], [-11.5, -6], [-12, -9], [-9, -10]].map(([x, z]) => mob('beast', x, z)).filter(Boolean);
+      log.push({ zenithBeasts: crowd.length });
+      await vsleep(1000);
+    },
+    cam: (k) => { const e = ease(k), h = hero(); cam.position.set(6 - e, h.y + 3.4 + e * 1.5, 5 - e * 1.5); cam.lookAt(-8, h.y + 4.5 - e * 2.5, -6); },
+    events: [[0.3, () => C.caster.cast('wizard', 12, new THREE_V(-10, G.world.heightAt(-10, -7, hero().y + 3), -7))]],
+  },
+  {
+    // Sir Aldric's Moonfall: a red moon comes down on the graveyard with its meteors, and he splits it.
+    name: 'g17-moonfall', dur: 7,
+    setup: async () => {
+      await hero_(0);
+      await tp(10, -100, 8);
+      await waitFor(() => C.enemies.filter((m) => m.def.kind === 'grave-skeleton' && m.model && dist2(m.pos, { x: 10, z: -105 }) < 30).length >= 2, 20000);
+      await tp(GRAVE.x, GRAVE.z, 8, GRAVE.x + 8, GRAVE.z);
+      crowd = [[7, 0.5], [8.5, -1.8], [9.5, 1.6]].map(([dx, dz]) => mob('grave-skeleton', GRAVE.x + dx, GRAVE.z + dz)).filter(Boolean);
+      face(GRAVE.x + 8, GRAVE.z);
+      G.renderer.gl.toneMappingExposure = 1.4;
+      await vsleep(900);
+    },
+    cam: (k) => { const e = ease(k), y = hero().y; cam.position.set(GRAVE.x - 5.5 + e, y + 1.5 + e * 0.6, GRAVE.z + 3.2); cam.lookAt(GRAVE.x + 7, y + 10 - e * 7, GRAVE.z); },
+    events: [[0.4, () => C.caster.cast('knight', 14, new THREE_V(GRAVE.x + 8, gy(GRAVE.x + 8, GRAVE.z), GRAVE.z))]],
   },
   {
     // Orlan opens a black hole in a castle and it tears the castle apart block by block: the whole castle in frame, the
