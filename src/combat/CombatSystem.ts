@@ -359,9 +359,12 @@ const BIG_HIT = 0.15;
  * Where each blade clip actually cuts, in seconds of the source clip (heroClips.ts has the measurements): the slash
  * from the end of its wind-up (0.39) through the blow (0.52) to the follow-through; Sword_Judgment from the top of the
  * raise down through the blow (0.98); Sword_Shout's cut (2.1-2.6). The blade's ribbon and its whoosh live in these.
+ * The ground slam's hands drive down from 1.44 and are on the ground by 1.8: the same span Stone Wall and
+ * Earthsplitter drew round their blow already, named so that Worldbreaker's long cut of the clip (from its start, the
+ * spell cast at once) draws the ribbon on the drive too and not while the fist is raised.
  */
 const BLADE_CUTS: Record<string, Partial<Record<ClipName, readonly [number, number]>>> = {
-  knight: { attack: [0.39, 0.78], heavy: [0.72, 1.2], cast: [2.1, 2.6] },
+  knight: { attack: [0.39, 0.78], heavy: [0.72, 1.2], cast: [2.1, 2.6], slam: [1.44, 1.8] },
 };
 
 /** A part (0..1) of a move's cut: the span in which the blade cuts. */
@@ -398,7 +401,7 @@ function moveTimes(hero: string): MoveTimes {
 const TK_SLOT = Math.max(0, SPELLS.wizard.findIndex((s) => s.id === 'telekinesis'));
 
 /** A bar spell's move: its game seconds, where it lands, and where the blade cuts in it (undefined: no table). */
-function spellMove(hero: string, spellId: string | undefined): { duration: number; strike: number; blade: Window | null } | undefined {
+export function spellMove(hero: string, spellId: string | undefined): { duration: number; strike: number; blade: Window | null } | undefined {
   const cut = spellCut(hero, spellId);
   if (!cut) return undefined;
   const from = cut.from ?? 0;

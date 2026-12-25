@@ -96,7 +96,8 @@ export class AimPreview {
         break;
       }
       case 'lane': {
-        const len = Math.min(shape.length, Math.hypot(to.x - from.x, to.z - from.z) || shape.length);
+        // (A lane ends at the crosshair, unless the spell always runs all of it: then that is what is shown.)
+        const len = shape.full ? shape.length : Math.min(shape.length, Math.hypot(to.x - from.x, to.z - from.z) || shape.length);
         const w = shape.width / 2, px = -dir.z, pz = dir.x;
         const at = (a: number, s: number): [number, number] => [from.x + dir.x * a + px * s, from.z + dir.z * a + pz * s];
         this.line([at(0, -w), at(len, -w)], from.y, 0.12);
@@ -141,7 +142,9 @@ export class AimPreview {
     }
     this.geo.setDrawRange(0, this.n);
     this.geo.attributes.position.needsUpdate = true;
-    this.mat.color.copy(_c.set(v.color)).multiplyScalar(v.far ? 0.35 : 0.75 + pulse * 0.35);
+    // (Dimmed past the spell's range; never a lane that runs its whole length wherever it is aimed.)
+    const far = v.far && !(shape.kind === 'lane' && shape.full);
+    this.mat.color.copy(_c.set(v.color)).multiplyScalar(far ? 0.35 : 0.75 + pulse * 0.35);
     this.group.visible = true;
   }
 

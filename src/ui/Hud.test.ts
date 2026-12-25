@@ -474,9 +474,10 @@ describe('Hud spell bar (1-7, 2026-11-16)', () => {
     for (const k of ['1', '2', '3', '4', '5', '6', '7']) expect(html).toContain(`>${k}<`);
     expect(html).toContain('Earthsplitter');
     expect(html).toContain('Stone Wall');
-    // (Keys 8 and 9 hold round 10's Crimson Domain and Gather; key 0 is an empty socket.)
+    // (Keys 8 and 9 hold round 10's Crimson Domain and Gather; key 0 round 11's Worldbreaker.)
     expect(html).toContain('Crimson Domain');
-    expect(html.match(/<svg/g)?.length).toBe(9);
+    expect(html).toContain('Worldbreaker');
+    expect(html.match(/<svg/g)?.length).toBe(10);
     expect(html).toContain('180deg');
     expect(html).toContain('#ff3a4a');
   });
@@ -510,6 +511,22 @@ describe('Hud spell bar (1-7, 2026-11-16)', () => {
     expect(html.match(/class="hud-spell /g)?.length).toBe(10);
     expect(html).toContain('>⇧0<');
     expect(html.match(/hud-spell panel empty/g)?.length).toBe(3);
+  });
+  it("Orlan's second page holds Convergence on Shift+8 (round 11)", () => {
+    const root = stubContainer();
+    const hud = new Hud(root as unknown as HTMLElement);
+    const all = <T,>(v: T): T[] => Array<T>(30).fill(v);
+    hud.setBar('wizard', 17, all(0), all(true), 0);
+    const html = root.querySelector('#hud-spells').innerHTML;
+    expect(html.match(/<svg/g)?.length).toBe(8);
+    expect(html).toMatch(/picked[^>]*title="Convergence"/);
+    expect(html).toContain('>⇧8<');
+  });
+  it('the controls list names the two new keys (round 11)', () => {
+    const root = stubContainer();
+    new Hud(root as unknown as HTMLElement);
+    expect(root.innerHTML).toContain("0: Aldric's Worldbreaker");
+    expect(root.innerHTML).toContain("SHIFT+8: Orlan's Convergence");
   });
   it('swaps to the next hero\'s bar on a switch', () => {
     const root = stubContainer();

@@ -46,6 +46,18 @@ export const EXPLOSION = { lead: 1.6, radius: 6.5 } as const;
 export const HOLLOW = { charge: 0.6, speed: 28, reach: 40, bore: 1.7, step: 0.6 } as const;
 /** Rift: leads at most `reach` m; opens `ahead` m before him in `open` s, `width` x `height` m, and stays `life` s. */
 export const RIFT = { reach: 45, open: 0.35, life: 7, width: 2.4, height: 4.4, ahead: 2.5 } as const;
+/**
+ * Worldbreaker: the air cracks for `build` s, then a blast front runs a lane `length` x `width` m at `wave` m/s, breaking
+ * it every `step` m. `slabs` plates of turf tilt up at `slabsAt` s; each step digs `dig` m round, `depth` deep; leaving
+ * `leash` m of where he cast calls it off; the rubble lies `rest` s.
+ */
+export const WORLDBREAK = { build: 1.66, length: 26, width: 12, wave: 60, step: 3, slabsAt: 0.9, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8 } as const;
+/**
+ * Convergence: the blue orb joins the red at `blue` s, they are one at `merge`, the world goes black from `black` to
+ * `fire`; then the sphere (`radius` m) runs `reach` m along the ground at `speed` m/s, breaking and digging (`dig` m
+ * round, `depth` deep) every `step` m. Its scars glow `glow` s and fade over `fade`.
+ */
+export const CONVERGENCE = { blue: 0.25, merge: 1.25, black: 1.6, fire: 1.9, speed: 34, reach: 60, radius: 4, step: 2.5, dig: 4, depth: 1.6, glow: 6, fade: 1.5 } as const;
 
 const IDS = new Set(['crimson-domain', 'gather', 'azure-pull', 'thunder-spear', 'zenith', 'explosion', 'hollow', 'rift']);
 

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { Group, Vector3, type Object3D } from 'three';
 import { SpellCast, type SpellHost } from './SpellCast';
 import { fakeHost } from './spellHost.fixture';
-import { SPELLS, PAGE1, PAGE3 } from './Spells';
+import { SPELLS, PAGE1, PAGE2, PAGE3 } from './Spells';
 import { BAR } from './SpellBar';
-import { AZURE, DOMAIN, EXPLOSION, GATHER, HOLLOW, RIFT, SPEAR, ZENITH } from './SmallMagic';
+import { AZURE, CONVERGENCE, DOMAIN, EXPLOSION, GATHER, HOLLOW, RIFT, SPEAR, WORLDBREAK, ZENITH } from './SmallMagic';
 
 function mob(x: number, z: number, y = 0) {
   return {
@@ -48,10 +48,10 @@ describe('round 10: the Small Magic reels on the new keys (8, 9, 0 and Alt)', ()
   it('no spell moved: the old ones keep their slots, the new ones come after', () => {
     expect(SPELLS.knight.findIndex((s) => s.id === 'moonfall')).toBe(14);
     expect(SPELLS.archer.findIndex((s) => s.id === 'ice-surf')).toBe(14);
-    expect(SPELLS.wizard).toHaveLength(12 + 4);
+    expect(SPELLS.wizard.slice(12, 16).map((s) => s.id)).toEqual(['zenith', 'explosion', 'hollow', 'rift']);
   });
   it('they sit on keys 8, 9 and 0 of the first page; the Rift is Orlan\'s Alt+1', () => {
-    expect(PAGE1.knight.slice(5)).toEqual(['crimson-domain', 'gather']);
+    expect(PAGE1.knight.slice(5, 7)).toEqual(['crimson-domain', 'gather']);
     expect(PAGE1.archer.slice(5)).toEqual(['azure-pull', 'thunder-spear']);
     expect(PAGE1.wizard.slice(5)).toEqual(['zenith', 'explosion', 'hollow']);
     expect(PAGE3.wizard).toEqual(['rift']);
@@ -60,6 +60,45 @@ describe('round 10: the Small Magic reels on the new keys (8, 9, 0 and Alt)', ()
     expect([at('wizard', 7), at('wizard', 8), at('wizard', 9)]).toEqual(['zenith', 'explosion', 'hollow']);
     expect(at('wizard', 20)).toBe('rift');
     for (const hero of ['knight', 'archer', 'wizard']) for (const s of SPELLS[hero]) expect(s.icon).toMatch(/<(path|circle|polygon|line|ellipse|rect)/);
+  });
+});
+
+describe('round 11: the quake reels and the twin-orb reels, appended after round 10', () => {
+  const at = (hero: string, k: number) => { const a = BAR[hero][k]?.action; return a?.kind === 'spell' ? SPELLS[hero][a.slot].id : null; };
+  it("Worldbreaker is Sir Aldric's slot 17, Convergence Orlan's 16; no older slot moved", () => {
+    expect(SPELLS.knight.findIndex((s) => s.id === 'worldbreak')).toBe(17);
+    expect(SPELLS.wizard.findIndex((s) => s.id === 'convergence')).toBe(16);
+    expect([SPELLS.knight.length, SPELLS.archer.length, SPELLS.wizard.length]).toEqual([18, 17, 17]);
+    expect(SPELLS.knight.findIndex((s) => s.id === 'gather')).toBe(16);
+    expect(SPELLS.wizard.findIndex((s) => s.id === 'rift')).toBe(15);
+  });
+  it("Worldbreaker is on Sir Aldric's key 0, Convergence on Orlan's Shift+8; Hollow keeps Orlan's key 0", () => {
+    expect(at('knight', 9)).toBe('worldbreak');
+    expect(at('wizard', 17)).toBe('convergence');
+    expect(at('wizard', 9)).toBe('hollow');
+    expect(PAGE1.knight[7]).toBe('worldbreak');
+    expect(PAGE2.wizard[7]).toBe('convergence');
+    expect(PAGE2.knight).toHaveLength(7);
+    // (Wren got nothing this round: his first page still ends at key 9.)
+    expect(at('archer', 9)).toBeNull();
+  });
+  it('their numbers', () => {
+    const w = SPELLS.knight[17], c = SPELLS.wizard[16];
+    expect([w.name, w.cooldown, w.color, w.mult, w.radius, w.aimed]).toEqual(['Worldbreaker', 50, 0xfff0c8, 4.2, 6, true]);
+    expect([c.name, c.cooldown, c.color, c.mult, c.radius, c.aimed]).toEqual(['Convergence', 55, 0xb45cff, 5, 4, true]);
+    expect(WORLDBREAK).toEqual({ build: 1.66, length: 26, width: 12, wave: 60, step: 3, slabsAt: 0.9, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8 });
+    expect(CONVERGENCE).toEqual({ blue: 0.25, merge: 1.25, black: 1.6, fire: 1.9, speed: 34, reach: 60, radius: 4, step: 2.5, dig: 4, depth: 1.6, glow: 6, fade: 1.5 });
+  });
+  it("Worldbreaker's blade ribbon is drawn as the fist comes down, not while it is raised; the older slams keep theirs", async () => {
+    const { spellMove } = await import('./CombatSystem');
+    const m = spellMove('knight', 'worldbreak')!;
+    expect(m.duration).toBeCloseTo(2.1 / 0.9, 6);
+    // (The slam's hands drive down from 1.44 s of the clip and are on the ground by 1.8.)
+    expect(Math.abs(m.blade![0] - 1.44 / 2.1)).toBeLessThan(0.01);
+    expect(Math.abs(m.blade![1] - 1.8 / 2.1)).toBeLessThan(0.01);
+    const old = spellMove('knight', 'stone-wall')!.blade!;
+    expect(Math.abs(old[0] - 0.18)).toBeLessThan(0.01);
+    expect(Math.abs(old[1] - 0.62)).toBeLessThan(0.01);
   });
 });
 

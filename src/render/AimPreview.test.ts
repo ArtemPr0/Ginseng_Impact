@@ -50,3 +50,35 @@ describe('AimPreview: the second page', () => {
     expect(z).toBeGreaterThan(1.5);
   });
 });
+
+describe('AimPreview: a lane of fixed length (round 11)', () => {
+  /** The farthest the drawing reaches along +z. */
+  const reach = (p: AimPreview) => {
+    const pos = (p.group.children[0] as unknown as { geometry: { attributes: { position: { array: Float32Array } } } }).geometry.attributes.position.array;
+    let z = 0;
+    for (let i = 0; i < p.count * 3; i += 3) z = Math.max(z, pos[i + 2]);
+    return z;
+  };
+  it('a spell that always runs its whole lane is drawn to its end, however near it is aimed', () => {
+    for (const [id, r, len] of [['worldbreak', 6, 26], ['convergence', 4, 60]] as const) {
+      const p = new AimPreview(() => 0);
+      p.show(view(id, { shape: aimShape(id, r), to: new Vector3(0, 0, 5) }), 0.016);
+      expect(reach(p)).toBeGreaterThan(len - 0.5);
+      expect(reach(p)).toBeLessThan(len + 0.5);
+    }
+  });
+  it('any other lane still stops at the crosshair', () => {
+    const p = new AimPreview(() => 0);
+    p.show(view('hollow', { shape: aimShape('hollow', 1.7), to: new Vector3(0, 0, 5) }), 0.016);
+    expect(reach(p)).toBeLessThan(6);
+  });
+  it('and it is never dimmed as out of range: aimed at the horizon it still runs its lane', () => {
+    const red = (id: string, r: number, far: boolean) => {
+      const p = new AimPreview(() => 0);
+      p.show(view(id, { shape: aimShape(id, r), far }), 0.016);
+      return (p.group.children[0] as unknown as { material: { color: { r: number } } }).material.color.r;
+    };
+    expect(red('worldbreak', 6, true)).toBeCloseTo(red('worldbreak', 6, false), 6);
+    expect(red('hollow', 1.7, true)).toBeLessThan(red('hollow', 1.7, false) * 0.6);
+  });
+});
