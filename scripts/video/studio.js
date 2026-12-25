@@ -10,7 +10,7 @@ const R = G.renderer.gl;
 const S = G.scene.constructor, Cam = G.camera.constructor;
 let Hemi = null, Dir = null;
 G.scene.traverse((o) => { if (o.isHemisphereLight && !Hemi) Hemi = o.constructor; if (o.isDirectionalLight && !Dir) Dir = o.constructor; });
-const ids = window.__ids ?? ['octopus', 'gerald-tentacle', 'halls-wall', 'village-house', 'skeleton', 'drowned-church', 'gang-moon', 'mossy-cliff'];
+const ids = window.__ids ?? ['octopus', 'gerald-tentacle', 'halls-wall', 'village-house', 'skeleton', 'drowned-church', 'gang-moon', 'mossy-cliff', 'typo-stripe', 'pilgrim-red'];
 const out = [];
 for (const id of ids) {
   const g = await G.models.load(id);

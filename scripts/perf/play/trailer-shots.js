@@ -28,6 +28,11 @@ const R = G.renderer, render0 = R.render.bind(R);
 // their setup, never did anything.)
 let EXPO = 1;
 { const set0 = R.setLook.bind(R); R.setLook = (l) => set0(EXPO === 1 ? l : { ...l, exposure: l.exposure * EXPO }); }
+// A take's glyph size in the text world (`cell`, in pixels of the frame). The game draws a letter 7.5 CSS pixels wide,
+// which on a laptop is about 190 columns; a 1920-pixel frame at that size has 256, and a video's compression turns
+// letters that small to grey mush. A shot in the Gorge asks for a letter the size a player sees.
+let CELL = 0;
+if (R.ascii?.set) { const set0 = R.ascii.set.bind(R.ascii); R.ascii.set = (mix, green, tear, time, cell) => set0(mix, green, tear, time, CELL || cell); }
 let pins = [], mute = [], muting = false, scan = 0, hide = [];
 const isBubble = (o) => { const im = o.isSprite && o.renderOrder === 20 && o.material?.map?.image; return !!im && im.width === 512 && im.height === 112; };
 R.render = (s, c) => {
@@ -109,6 +114,7 @@ async function shoot(s) {
   try {
     pins = []; hide = [];
     EXPO = (window.__expo ?? 1) * (s.expo ?? 1);
+    CELL = s.cell ?? 0;
     await s.setup?.();
     mute = [];
     G.scene.traverse((o) => { if (isBubble(o)) mute.push(o); });
@@ -207,7 +213,7 @@ const SHOTS = [
   // The Bone Quarter: the moon in sunglasses over the lowrider and its crowd.
   vista('s7-bones', 4.2, [1010, -1836], [1016, 1.3, -1844], [1010, 1.25, -1842.5], [1000, 7.5, -1840], [1000, 6, -1840], 4500),
   // The Glyph Gorge: the falls, the hut's fire and the river, all drawn as text.
-  { ...vista('s8-gorge', 4.2, [-1004, 2985], [-1001, 3.5, 2984], [-1000.5, 3.2, 2972], [-1000, 6.5, 2934], [-1000, 7.5, 2934], 4500), expo: 3 },
+  { ...vista('s8-gorge', 4.2, [-1004, 2985], [-1001, 3.5, 2984], [-1000.5, 3.2, 2972], [-1000, 6.5, 2934], [-1000, 7.5, 2934], 4500), expo: 3, cell: 12 },
   // The Star Sea: galleons and towers under the red nebula, the rail bridge running out.
   vista('s9-starsea', 4.2, [994, -836], [996, 4, -836], [997, 4.6, -846], [1004, 7, -910], [1004, 8, -910], 4500),
   // Goblin Hollow: the dragon fountain under the violet moon.
@@ -471,7 +477,7 @@ const SHOTS = [
     // Round 11, the Glyph Gorge as it is made: the church street drawn plainly, then the frame is rewritten into text
     // and Orlan walks on down it, his fire drawn in letters too. (In the game the place is always text: the plain
     // beginning is held for this shot only, to show what is under the letters.)
-    name: 'g24-glyphs', dur: 10, expo: 3.0,
+    name: 'g24-glyphs', dur: 10, expo: 3.0, cell: 12,
     setup: async () => {
       await hero_(2);
       await tp(-1000, 3024, undefined, -1000, 3047);
@@ -494,7 +500,7 @@ const SHOTS = [
   {
     // Round 11: Convergence fired down the church street of the Glyph Gorge, the orbs, the blackout and the scarred
     // trail all drawn in letters. (The realm is sealed: nothing breaks and nothing is dug here.)
-    name: 'g25-glyph-spell', dur: 9, expo: 3.0,
+    name: 'g25-glyph-spell', dur: 9, expo: 3.0, cell: 12,
     setup: async () => {
       await hero_(2);
       await tp(-1000, 3041, undefined, -1000, 2990);
@@ -512,7 +518,7 @@ const SHOTS = [
   },
   {
     // Round 11, "The typo wave" (DhGcxAGzOlX): the third wave pours down the church street at Orlan, and he burns it.
-    name: 'g22-typo-wave', dur: 14, expo: 3.0,
+    name: 'g22-typo-wave', dur: 14, expo: 3.0, cell: 12,
     setup: async () => {
       await hero_(2);
       await tp(-1000, 3030, undefined, -1000, 3047);
@@ -536,7 +542,7 @@ const SHOTS = [
   {
     // Round 11, "Typos infect" (Dg-6zsGzvl-): full-colour pilgrims run into the yard by the dark pond, the typos pull
     // them down, red letters spill, and they are overwritten into text and get up as typos.
-    name: 'g23-infect', dur: 21, expo: 3.0,
+    name: 'g23-infect', dur: 21, expo: 3.0, cell: 12,
     setup: async () => {
       await hero_(0);
       await tp(-1002, 3028, undefined, -1014, 3040);

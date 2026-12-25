@@ -57,6 +57,8 @@
  *       animation export becomes a ~100 KB file the game layers onto the base model (see models.ts clipFiles).
  *       With a name pattern only the matching clips stay; --rot-only drops translation and scale tracks (a clip
  *       borrowed from another Meshy rig of the same skeleton: its root motion and bone lengths are not the target's).
+ *   node scripts/model-tools.mjs keep-clips <in.glb> <out.glb> <nameRegex>
+ *       The same model with only the animations whose names match.
  *   node scripts/model-tools.mjs merge-clips <target.glb> <source.glb> <out.glb> <nameRegex>
  *       copies the source's animations whose names match (and the target lacks) onto the target's joints by name,
  *       leaving its mesh and skin untouched: new Meshy presets for a hero whose mesh was repaired or LOD-passed.
@@ -751,10 +753,18 @@ async function smoothSkin(inPath, outPath, iterations = 3, maskPath) {
   console.log(`smooth-skin ${inPath}: ${changed} of ${n} vertices smoothed (${iterations} passes${maskPath ? ', masked' : ''})`);
 }
 
+/** An animation gone with its channels and samplers: disposed alone, its samplers stayed and held every key of it in
+ *  the file (a rig exported with 19 presets gave clip files of 4 MB each, 2026-12-25). */
+function dropAnimation(an) {
+  for (const ch of an.listChannels()) ch.dispose();
+  for (const sm of an.listSamplers()) sm.dispose();
+  an.dispose();
+}
+
 async function clip(inPath, outPath, nameRe, rotOnly = false) {
   const doc = await io.read(inPath);
   const root = doc.getRoot();
-  if (nameRe) for (const an of root.listAnimations()) if (!new RegExp(nameRe, 'i').test(an.getName())) an.dispose();
+  if (nameRe) for (const an of root.listAnimations()) if (!new RegExp(nameRe, 'i').test(an.getName())) dropAnimation(an);
   if (rotOnly) for (const an of root.listAnimations()) for (const ch of an.listChannels()) {
     if (ch.getTargetPath() !== 'rotation') { ch.getSampler()?.dispose(); ch.dispose(); }
   }
@@ -769,8 +779,20 @@ async function clip(inPath, outPath, nameRe, rotOnly = false) {
   console.log(`clip ${inPath} (${mb(inPath)}) → ${outPath} (${mb(outPath)}): ${root.listAnimations().map((x) => x.getName()).join(', ')}`);
 }
 
+/** keep-clips <in> <out> <nameRegex>: the same model with only the animations whose names match (a rig exported
+ *  with every preset on it, of which the body's own file needs a few: the rest go to clip files). */
+async function keepClips(inPath, outPath, nameRe) {
+  const doc = await io.read(inPath);
+  const root = doc.getRoot();
+  for (const an of root.listAnimations()) if (!new RegExp(nameRe, 'i').test(an.getName())) dropAnimation(an);
+  await doc.transform(prune({ keepLeaves: true }));
+  await io.write(outPath, doc);
+  console.log(`keep-clips ${inPath} (${mb(inPath)}) → ${outPath} (${mb(outPath)}): ${root.listAnimations().map((x) => x.getName()).join(', ')}`);
+}
+
 async function main() {
   if (cmd === 'info') return info(a);
+  if (cmd === 'keep-clips') return keepClips(a, b, c);
   if (cmd === 'merge-clips') return mergeClips(a, b, c, d);
   if (cmd === 'flatten-armature') return flattenArmature(a, b);
   if (cmd === 'optimize') return optimize(a, b, c ? Number(c) : 1024, d ? Number(d) : 0);

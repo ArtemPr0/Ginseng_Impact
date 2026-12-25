@@ -84,6 +84,7 @@ CARDS = {}
 
 
 def card(name, *lines):
+    if name in CARDS: raise SystemExit(f'card {name} is defined twice')
     CARDS[name] = top(*lines)
     return 'v-' + name
 
@@ -102,7 +103,7 @@ CARDS['bend'] = [['COBALT REVERIE', 700, 110, 0.4], ['Free in your browser · 1 
 # The trailer's own words (they replace the first trailer's, which trailer-cards.js still holds).
 for name, text, size, y in [
     ('g20', 'Break the world like glass', 50, 0.86), ('s5', 'The Lune Quarter', 50, 0.86), ('s9', 'The Star Sea', 50, 0.86),
-    ('s7', 'The Bone Quarter', 50, 0.86), ('h1', f'Three heroes. {SPELLS} spells.', 50, 0.86),
+    ('s7', 'The Bone Quarter', 50, 0.86), ('heroes', f'Three heroes. {SPELLS} spells.', 50, 0.86),
     ('g14', 'Paint the world red and black', 50, 0.86), ('g16', 'Hurl a sun', 50, 0.86),
     ('g15', 'Lift the ground. Drop it burning.', 50, 0.86), ('g21', 'Two orbs become one', 50, 0.86),
     ('g3', 'Open a black hole in a castle', 50, 0.86), ('g4', 'Lift a whole house', 50, 0.86),
@@ -130,7 +131,7 @@ CLIPS = {
   ]),
   'bip-02-octopus-boss': ('boss', 80, [
     S('g13-sunken', 4.0, 1.8, card('b0', 'My octopus boss', 'grabs you and throws you', 'Big Gerald · the Sunken City')),
-    S('n2-coil', 3.6, 3.4, card('b1', 'He winds an arm round you', 'and lifts you off the seabed')),
+    S('n2-coil', 2.6, 3.4, card('b1', 'He winds an arm round you', 'and lifts you off the seabed'), 0.3, 'end:6.05'),
     still('octopus', 4.2, card('b2', 'Step 1: the body', 'Meshy, from a text prompt', 'a crowned deep-sea octopus king')),
     still('gerald-tentacle', 4.2, card('b3', 'Step 2: ONE tentacle', 'also Meshy, copied 8 times round him')),
     S('n2-gerald', 4.4, 0.2, card('b4', 'Step 3: bones in code', 'twelve bones an arm, so each can reach')),
@@ -144,7 +145,7 @@ CLIPS = {
     S('h1-heroes', 4.2, 0.3, card('c1', 'Everyone picks a hero', 'knight, archer or wizard')),
     S('s1-vortex', 3.6, 1.2, card('c2', 'One glowing world', 'the same for everyone in the room')),
     S('g1-limbs', 4.2, 1.4, card('c3', 'Fight side by side', 'skeletons fall into heaps of bones')),
-    S('n2-coil', 3.6, 3.4, card('c4', 'A boss grabs your friend?', 'hit the arm to free them')),
+    S('n2-coil', 2.6, 3.4, card('c4', 'A boss grabs your friend?', 'hit the arm to free them'), 0.3, 'end:6.05'),
     S('n5-bones', 4.2, 2.4, card('c5', 'Bosses fall for the whole squad', 'and everyone shares the loot'), 0.3, 'end:6.9'),
     S('n3-memory', 4.0, 11.6, card('c6', 'Win back lost memories', 'the whole squad watches them')),
     S('g3-castle', 4.4, 3.6, card('c7', 'Or tear the world apart', 'together')),
@@ -217,7 +218,7 @@ CLIPS = {
       [S('h1-heroes', 3.8, 0.2, card('h6', 'Every Meshy biped shares a skeleton', 'animate one, play it on all')),
        S('g1-limbs', 3.0, 4.4, card('h7', 'So 51 kinds of enemy share their moves', None, 'one rig · many bodies'))]),
     still('octopus', 3.4, card('h8', 'Or from one line of text', 'a crowned octopus king')),
-    S('n2-coil', 3.6, 3.4, card('h9', 'And now he grabs players', None, 'Meshy · Three.js · Claude Code')),
+    S('n2-coil', 2.6, 3.4, card('h9', 'And now he grabs players', None, 'Meshy · Three.js · Claude Code'), 0.3, 'end:6.05'),
     OUTRO,
   ]),
   'bip-09-three-heroes': ('island', 20, [
@@ -235,7 +236,7 @@ CLIPS = {
   'bip-10-story': ('ending', 0, [
     S('s1-vortex', 4.2, 0.6, card('j0', 'Three heroes woke up', 'with no memory', 'Cobalt Reverie · "Who We Were"')),
     S('s2-falls', 3.6, 0.0, card('j1', 'A Stone Head tells them', 'the bosses stole their past')),
-    S('n2-coil', 3.6, 3.4, card('j2', 'Nine memories', 'each guarded by a boss')),
+    S('n2-coil', 2.6, 3.4, card('j2', 'Nine memories', 'each guarded by a boss'), 0.3, 'end:6.05'),
     S('n5-bones', 4.4, 4.4, card('j3', 'Beat one...', None, 'and the squad sees a flashback')),
     S('n3-memory', 4.4, 0.6, card('j4', "Sir Aldric's throne", 'Wren and the Frog King', 'Orlan who painted the moon')),
     S('n3-memory', 4.2, 11.4, card('j8', 'Each one is a piece', 'of who they were')),
@@ -340,17 +341,17 @@ TRAILER = [
     S('s5-lune', 2.2, 0.8, 's5', 0.35),
     S('s9-starsea', 2.2, 0.8, 's9', 0.35),
     S('s7-bones', 2.4, 1.0, 's7', 0.35),
-    S('h1-heroes', 1.6, 0.5, 'h1', 0.1, 'end:3.15'), S('h1-heroes', 1.5, 4.0, 'h1', 0.1, 'end:6.35'), S('h1-heroes', 1.7, 7.2, 'h1', 0.25),
+    S('h1-heroes', 1.6, 0.5, 'heroes', 0.1, 'end:3.15'), S('h1-heroes', 1.5, 4.0, 'heroes', 0.1, 'end:6.35'), S('h1-heroes', 1.7, 7.2, 'heroes', 0.25),
     S('g14-domain', 3.0, 0.9, 'g14', 0.2),
     S('g16-zenith', 3.6, 0.4, 'g16', 0.2),
     S('g15-gather', 4.2, 1.7, 'g15', 0.2),
     S('g21-convergence', 3.4, 0.6, 'g21', 0.2),
     S('g3-castle', 3.6, 4.2, 'g3', 0.2),
-    S('g4-house', 3.6, 2.2, 'g4', 0.2),
-    S('n2-coil', 3.4, 3.5, 'n2', 0.2),
+    S('g4-house', 3.2, 2.2, 'g4', 0.2),
+    S('n2-coil', 2.6, 3.4, 'n2', 0.2, 'end:6.05'),
     S('g1-limbs', 2.8, 1.9, 'g1', 0.2),
     *([S('g23-infect', 5.0, 4.6, 'g23', 0.2), S('g22-typo-wave', 4.2, 1.0, 'g22', 0.2)] if TYPOS else
-      [S('g24-glyphs', 4.4, 0.8, 'g24', 0.2)]),
+      [S('g24-glyphs', 4.8, 0.2, 'g24', 0.2)]),
     S('n1-coop', 3.0, 0.4, 'n1', 0.3),
     S('g6-mushrooms', 3.0, 1.4, 'g6', 0.5),
     S('s6-outro', 5.5, 0.3, 'end', 0.0, 'dim'),
@@ -361,10 +362,10 @@ REEL = [
     S('g16-zenith', 3.0, 0.5, None, 0.2),
     S('g14-domain', 2.6, 0.9, None, 0.2),
     S('g21-convergence', 3.2, 0.7, None, 0.2),
-    S('n2-coil', 3.0, 3.6, None, 0.2),
+    S('n2-coil', 2.5, 3.5, None, 0.2, 'end:6.05'),
     S('g15-gather', 3.6, 2.0, None, 0.2),
     *([S('g23-infect', 3.4, 6.0, 'v-g23', 0.2), S('g22-typo-wave', 3.0, 2.0, None, 0.2)] if TYPOS else
-      [S('g24-glyphs', 3.4, 1.0, 'v-g24', 0.2)]),
+      [S('g24-glyphs', 3.8, 0.4, 'v-g24', 0.2)]),
     S('s7-bones', 2.4, 0.8, None, 0.3),
     S('s6-outro', 4.5, 0.6, 'v-end', 0.0, 'dim'),
 ]
