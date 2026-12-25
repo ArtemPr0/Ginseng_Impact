@@ -87,6 +87,18 @@ const STRIDE_RATE: Array<[RegExp, number]> = [
 ];
 
 /**
+ * Body heights a second the gait `key` covers at speed 1, playing the clip named `clipName` ('' when the body has
+ * none): the body's own table when it has one (ModelDef.stride: its listed gaits only, for clips borrowed through
+ * clipFiles, which are named by their keys), else the preset table by the clip's name. 0: not a gait of this body.
+ */
+export function strideRate(def: Pick<ModelDef, 'stride'> | undefined, key: string, clipName: string): number {
+  if (!clipName) return 0;
+  if (def?.stride) return def.stride[key as keyof NonNullable<ModelDef['stride']>] ?? 0;
+  for (const [re, rate] of STRIDE_RATE) if (re.test(clipName)) return rate;
+  return 0;
+}
+
+/**
  * Where in an action clip the blow lands (fraction of its length), from the hand bones' fastest swing / lowest
  * reach: Meshy's Attack swings at ~38%, the ground slam lands at ~60%, casts release around 45%, the over-shoulder
  * throw lets go at ~78% (the hands come over the head and down in front).
@@ -544,9 +556,7 @@ export class ModelRig {
 
   /** Metres per second the locomotion clip `key` covers at speed 1 on this body (0 when it is not a locomotion clip). */
   strideSpeed(key: ClipKey | string): number {
-    const name = this.clipName(key);
-    for (const [re, rate] of STRIDE_RATE) if (re.test(name)) return rate * this.height;
-    return 0;
+    return strideRate(MODELS[this.id], key, this.clipName(key)) * this.height;
   }
 
   /**

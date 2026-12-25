@@ -4,7 +4,7 @@
  *
  * Clip names are matched case-insensitively and by substring, so "Idle", "idle_01" and "Armature|Idle" all work.
  */
-export type ClipName = 'idle' | 'walk' | 'run' | 'jump' | 'attack' | 'heavy' | 'cast' | 'hit' | 'death' | 'sit' | 'kneel' | 'roar' | 'fly' | 'drink' | 'bow' | 'lantern' | 'offer' | 'talk' | 'swim' | 'swimIdle' | 'throw' | 'punch' | 'grab' | 'stand' | 'climb' | 'dodge' | 'combo' | 'slam' | 'spell' | 'upslash' | 'quick' | 'roll' | 'aimWalk' | 'surf';
+export type ClipName = 'idle' | 'walk' | 'run' | 'jump' | 'attack' | 'heavy' | 'cast' | 'hit' | 'death' | 'sit' | 'kneel' | 'roar' | 'fly' | 'drink' | 'bow' | 'lantern' | 'offer' | 'talk' | 'swim' | 'swimIdle' | 'throw' | 'punch' | 'grab' | 'stand' | 'climb' | 'dodge' | 'combo' | 'slam' | 'spell' | 'upslash' | 'quick' | 'roll' | 'aimWalk' | 'surf' | 'bite' | 'fall' | 'lie';
 
 export interface ModelDef {
   file: string;
@@ -26,6 +26,13 @@ export interface ModelDef {
   /** Lift so the feet sit on the ground. */
   yOffset?: number;
   clips?: Partial<Record<ClipName, string>>;
+  /**
+   * Ground this body's gaits cover a second at speed 1, in its own heights (ModelRig's STRIDE_RATE unit), by clip key.
+   * For gaits borrowed through `clipFiles`: a clip from a file is named by its key, so the preset table (which reads a
+   * clip's name) never sees what it was. A body with this table moves in the gaits it lists and no others, whatever
+   * else its file carries.
+   */
+  stride?: Partial<Record<ClipName, number>>;
   /** Where a pipe-smoke emitter sits: metres in the file's own frame (x = model's left, y up from the feet, z forward). */
   smoke?: { x: number; y: number; z: number };
   /** Where a held prop (staff) sits on a boneless body, same frame as `smoke`. */
@@ -90,6 +97,29 @@ const BOSS_CLIPS: Partial<Record<ClipName, string>> = {
   idle: 'combat_stance|stance|idle', walk: 'walking|walk', run: 'running|run', attack: 'charged_ground_slam|slam|attack|punch|smash|charged_spell|spell|cast',
   heavy: 'attack|punch|slam|spell|cast', throw: 'over_shoulder_throw|throw', roar: 'shouting|scream|roar|taunt', hit: 'hit_reaction|hit', death: 'dying|death|dead|fall',
 };
+
+/**
+ * The typos' moves (round 11, ztryfu's DhGcxAGzOlX and Dg-6zsGzvl-): Meshy presets added once to the striped rig and cut
+ * to one rotation-only file each (model-tools clip --rot-only), which every Meshy biped can borrow, as the emotes are
+ * (models/Emotes.ts). Key = the clip the game plays: a shamble, a bent-forward run with the arms out, a lunge, a
+ * crouched bite, knocked down backwards, lying, getting up (`stand`), a scream (`roar`).
+ */
+export const TYPO_CLIP_FILES = {
+  walk: 'typo-walk.glb', run: 'typo-run.glb', grab: 'typo-grab.glb', bite: 'typo-bite.glb',
+  fall: 'typo-fall.glb', lie: 'typo-lie.glb', stand: 'typo-rise.glb', roar: 'typo-scream.glb',
+} as const satisfies Partial<Record<ClipName, string>>;
+/**
+ * A typo body's clips: the borrowed ones by their keys (an exact name wins over the rig's own Walking and Running, which
+ * a pilgrim still alive plays as 'walking' and 'running'); the idle its own file's (without one it shambles on the
+ * spot). A flinch and a death only where the body's own file has the preset: the borrowed fall carries no hips' drop,
+ * so a typo topples (Enemy.toppleOver) instead.
+ */
+const TYPO_CLIPS: Partial<Record<ClipName, string>> = {
+  idle: 'zombie_idle|idle|walk', walk: 'walk', run: 'run', grab: 'grab', bite: 'bite', attack: 'bite|grab', heavy: 'grab|bite',
+  roar: 'roar', fall: 'fall', lie: 'lie', stand: 'stand', hit: 'hit_reaction', death: 'dying|death|dead',
+};
+/** What the borrowed gaits cover a second, in body heights: the shamble a typo's own pace (0.7 m/s), the run a runner's (4.2). */
+const TYPO_STRIDE: Partial<Record<ClipName, number>> = { walk: 0.4, run: 2.4 };
 
 /** A pole weapon (spear, trident shaft) in a mob's Mixamo hand: the shaft across the fist, a third of it behind. */
 const SPEAR_GRIP = { x: 0, y: 0.06, z: 0.02, rx: -Math.PI / 2, ry: 0, rz: 0, slide: -0.6 };
@@ -321,6 +351,11 @@ export const MODELS: Record<string, ModelDef> = {
     // (His sword presets: the plain swing is the slash, the sweep the two-handed Sword Judgment, his cry the sword shout.)
     clips: { ...BOSS_CLIPS, idle: 'combat_stance|idle', attack: 'right_hand_sword_slash|slash', heavy: 'sword_judgment|slash', roar: 'sword_shout|shout', cast: 'charged_spell|cast' },
   },
+  // The typos (round 11): the zombies of the Glyph Gorge. One striped body, tinted for the horde's other shirts
+  // (data/enemies `tint`), and the two pilgrims the reel shows being turned. They share one set of moves (TYPO_CLIP_FILES).
+  'typo-stripe': { file: 'typo-stripe.glb', height: 1.75, label: 'gaunt pale villager in a black-and-white striped smock and dark breeches, barefoot, hollow-eyed (DhGcxAGzOlX)', clipFiles: TYPO_CLIP_FILES, clips: TYPO_CLIPS, stride: TYPO_STRIDE, emotes: false },
+  'pilgrim-red': { file: 'pilgrim-red.glb', height: 1.75, label: 'pilgrim in a plain red tunic and dark trousers, a living man in full colour (Dg-6zsGzvl-)', clipFiles: TYPO_CLIP_FILES, clips: TYPO_CLIPS, stride: TYPO_STRIDE, emotes: false },
+  'pilgrim-blue': { file: 'pilgrim-blue.glb', height: 1.75, label: 'pilgrim in a blue tunic and short breeches, a living man in full colour (Dg-6zsGzvl-)', clipFiles: TYPO_CLIP_FILES, clips: TYPO_CLIPS, stride: TYPO_STRIDE, emotes: false },
   'robed-priest': { file: 'robed-priest.glb', height: 1.9, label: 'robed figure raising its arms to the world tree (Ddn0A49tnW7)', clips: NPC_CLIPS('idle') },
   'spire-city': stat('spire-city.glb', 90, 'city of spires and aqueduct bridges beyond the cliffs (DdwXCyeSsXn)'),
   crystalsentry: { file: 'mail-knight.glb', height: 1.95, faceForward: 0.3, label: 'crystal sentry: knight in faceted blue chain mail and a gold chain with a crystal spear (DeaqHWJBBPw)', held: { model: 'staff', tint: 0x9fd4ff, glow: 0.35, grip: SPEAR_GRIP }, clips: BOSS_CLIPS },

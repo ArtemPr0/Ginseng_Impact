@@ -14,7 +14,7 @@ import { LeanBubble } from '../render/LeanBubble';
 import { patchTrippy } from '../render/Materials';
 import { patchDissolve } from '../render/CombatFx';
 import { easeLean, slopeTarget, type Lean } from '../characters/SlopeLean';
-import type { EnemyDef, OrbitModel } from '../data/enemies';
+import { modelOf, type EnemyDef, type OrbitModel } from '../data/enemies';
 import { OctopusBody } from './OctopusBody';
 import { disposeObject } from '../render/dispose';
 import { PALETTE } from '../render/palette';
@@ -26,6 +26,7 @@ import { KNOCK_DECAY, lungePush, lungeRoom } from './Warnings';
 import { limp, weakness } from './Sever';
 import { attackOf, biteHead, CRAWL, crawlArm, crawlPitch, gaitOf, HOP, hopPose, hopSpeed, kickLeg, wriggle } from './Stance';
 import { flightStep, thrownGround, type Flight } from './Carry';
+import { BURN_LOOK, BURN_SLOW, burnChar, burnGlow, burning } from './Typos';
 
 export type EnemyAction = { kind: 'melee' } | { kind: 'boss'; attack: BossAttackKind } | null;
 
@@ -141,6 +142,7 @@ export function separate(bodies: ReadonlyArray<Separable>, dt: number): void {
 }
 
 const _edge = new Color();
+const _char = new Color(BURN_LOOK.char);
 const _hsl: HSL = { h: 0, s: 0, l: 0 };
 
 /**
@@ -350,6 +352,15 @@ export class Enemy {
 
   /** New Game+ scales this body (1 in a first journey). Respawn and healing use it. */
   hpScale = 1;
+  /**
+   * Its own way to whom it hunts (set by the combat system: the typos round the church street's railings,
+   * Typos.viaStreet): the place to walk to next, or `to` itself when nothing is between them.
+   */
+  route: ((from: { x: number; z: number }, to: Mark) => { x: number; z: number }) | null = null;
+  /** One of a horde off its turn to move its bones (animate's `hold`): the clip time it is owed, paid on its next turn. */
+  private animDebt = 0;
+  /** Seconds it has been alight (Typos.burning), for its char and its flicker; 0 when not. */
+  private burnT = 0;
 
   constructor(readonly def: EnemyDef, readonly spawn: EnemyHome, private readonly world: WorldQuery) {
     this.brain = new EnemyBrain({ ...def.brain });
@@ -367,7 +378,7 @@ export class Enemy {
     // A proxy is the hit body of something the world draws itself (the moon-shell snail): nothing to show.
     if (def.body === 'proxy') return;
     if (def.body === 'bubble') { this.bubble = new LeanBubble(def.bodyRadius); this.object.add(this.bubble.group); return; }
-    void loadModelOrWarn(def.kind, def.name).then((g) => { if (g) this.useModel(def.kind, g); else this.showPlaceholder(); });
+    void loadModelOrWarn(modelOf(def), def.name).then((g) => { if (g) this.useModel(modelOf(def), g); else this.showPlaceholder(); });
   }
 
   /** Starts a leap (the 'hop' move): `seconds` of arc, as high as `height`. */
@@ -405,7 +416,9 @@ export class Enemy {
     if (this.model) this.object.remove(this.model.root);
     this.model = new ModelRig(id, gltf, { cloneMaterials: true });
     if (this.def.trippy) for (const m of this.model.materials) patchTrippy(m);
-    if (this.def.glow) for (const m of this.model.materials) { if (m.map) { m.emissiveMap = m.map; m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = this.def.glow; m.userData.baseEmissive = 0xffffff; m.userData.baseIntensity = this.def.glow; m.needsUpdate = true; } }
+    // A shirt of another colour on a shared body (EnemyDef.tint): on this body's own material copies.
+    if (this.def.tint !== undefined) for (const m of this.model.materials) m.color.setHex(this.def.tint);
+    if (this.def.glow) for (const m of this.model.materials) { if (m.map) { m.emissiveMap = m.map; m.emissive.setHex(this.def.tint ?? 0xffffff); m.emissiveIntensity = this.def.glow; m.userData.baseEmissive = this.def.tint ?? 0xffffff; m.userData.baseIntensity = this.def.glow; m.needsUpdate = true; } }
     if (this.def.eye) {
       // A giant eye: the body hangs in a pivot that tilts to look at the hero, its living iris on the front.
       const box = new Box3().setFromObject(this.model.root);
@@ -442,6 +455,8 @@ export class Enemy {
       }
     }
     this.object.scale.setScalar(1);
+    // One of a horde casts no shadow (EnemyDef.horde): each would be another skinned draw into the moon's shadow map.
+    if (this.def.horde) this.model.root.traverse((o) => { o.castShadow = false; });
     if (!this.alive) this.model.play('death', true);
     const held = MODELS[id]?.held;
     if (held) void loadModelOrWarn(held.model, MODELS[held.model]?.label).then((g) => { if (g) this.hold(held, g); });
@@ -587,7 +602,8 @@ export class Enemy {
   /** Pace of everything it does: 1, or the slow's fraction while slowed. */
   get pace(): number {
     const worn = this.alive ? weakness(this.hp / (this.def.maxHp * this.hpScale)).pace : 1;
-    return (this.status.slow > 0 ? this.status.slowBy : 1) * worn * limp(this.lost);
+    // (Alight, it staggers on at a little over half its pace: Typos.BURN_SLOW.)
+    return (this.status.slow > 0 ? this.status.slowBy : 1) * worn * limp(this.lost) * (burning(this) ? BURN_SLOW : 1);
   }
 
   get state(): EnemyState {
@@ -826,8 +842,14 @@ export class Enemy {
     let mx = 0;
     let mz = 0;
     if (state === 'chase' && dist > 0.01) {
-      const ux = dx / dist;
-      const uz = dz / dist;
+      let ux = dx / dist;
+      let uz = dz / dist;
+      // Its own way to them (`route`): toward the next place on it, facing the way it walks.
+      const via = this.route?.(this.pos, player);
+      if (via && via !== player) {
+        const l = Math.hypot(via.x - this.pos.x, via.z - this.pos.z);
+        if (l > 0.05) { ux = (via.x - this.pos.x) / l; uz = (via.z - this.pos.z) / l; want = Math.atan2(uz, ux); }
+      }
       const pref = this.def.brain.preferredRange ?? 0;
       if (pref > 0) {
         if (dist > pref + 1.5) { mx = ux; mz = uz; }
@@ -1202,7 +1224,8 @@ export class Enemy {
 
   /** Per-frame visuals. */
   /** `far`: beyond animation range, so the skeleton holds its pose (state, position and shrink still update). */
-  animate(dt: number, far = false): void {
+  /** `hold`: one of a horde off its turn this frame (Typos.animStride): its bones and its lean stay as they are. */
+  animate(dt: number, far = false, hold = false): void {
     if (this.hopT >= 0) { this.hopT += dt; if (this.hopT >= this.hopLen) this.hopT = -1; }
     if (this.tauntT > 0) this.tauntT = Math.max(0, this.tauntT - dt);
     this.animateGems(dt);
@@ -1223,9 +1246,18 @@ export class Enemy {
     this.flashLeft = Math.max(0, this.flashLeft - dt);
     if (this.bubble) { this.animateBubble(dt); return; }
     if (this.model) {
+      // Alight (Typos.burning: a flammable body under the blood aura, on every screen; one that fell burning stays
+      // burnt): an orange glow that flickers, its own colours going to char. Uniforms only: no shader is rebuilt.
+      const alight = !!this.def.flammable && (burning(this) || (!this.alive && this.burnT > 0));
+      const was = this.burnT > 0;
+      this.burnT = alight ? this.burnT + dt : 0;
+      const glow = alight ? burnGlow(this.burnT, this.id) : 0;
       for (const m of this.model.materials) {
         if (this.flashLeft > 0) { m.emissive.set(PALETTE.moon); m.emissiveIntensity = hitFlash(m.color); }
+        else if (alight) { m.emissive.setHex(BURN_LOOK.color); m.emissiveIntensity = glow; }
         else { m.emissive.set(m.userData.baseEmissive as number); m.emissiveIntensity = m.userData.baseIntensity as number; }
+        if (alight) m.color.setHex((m.userData.ownColor ??= m.color.getHex()) as number).lerp(_char, burnChar(this.burnT));
+        else if (was && m.userData.ownColor !== undefined) m.color.setHex(m.userData.ownColor as number);
       }
     }
     // How fast and which way the body is actually travelling (drives the gait, not the intended speed).
@@ -1273,7 +1305,7 @@ export class Enemy {
     // On the ground the body tips with the slope and leans into turns, as the heroes do (SlopeLean); a wader, a
     // seated or rooted giant and anything in the air stay upright. The samples straddle the body (a big one reads the
     // ground under its whole footprint) and a giant tips less. Off screen (`far`) the last lean is kept.
-    if (!far) {
+    if (!far && !hold) {
       const grounded = !this.def.flying && !this.def.seated && this.def.speed > 0 && this.def.floatAt === undefined && !this.def.body && !this.def.eye && this.hopT < 0;
       let target: Lean | null = null;
       if (grounded) {
@@ -1323,8 +1355,10 @@ export class Enemy {
     // Worn out under 30 %: bent over at the spine (restored before the mixer, so it never piles up).
     if (this.hunched) { this.hunched.bone.quaternion.copy(this.hunched.q); this.hunched = null; }
     this.unpose();
-    if (!far) m.update(dt * this.pace);
-    else if ((this.farAnim += dt) > 1) { m.update(this.farAnim * this.pace); this.farAnim = 0; }
+    if (far) { if ((this.farAnim += dt) > 1) { m.update(this.farAnim * this.pace); this.farAnim = 0; } }
+    // (One of a horde off its turn: its bones stay, and its clip is owed the time until its next.)
+    else if (hold) this.animDebt += dt * this.pace;
+    else { m.update(dt * this.pace + this.animDebt); this.animDebt = 0; }
     // A torn-off part stays gone whatever the clip does (set, not turned: nothing piles up across frames).
     for (const b of this.severed) b.scale.setScalar(1e-4);
     const hunch = this.alive && !far ? weakness(this.hp / (this.def.maxHp * this.hpScale)).hunch : 0;
@@ -1639,7 +1673,9 @@ export class Enemy {
     this.oneShot = null;
     if (st === 'windup' || st === 'attack') return;
     const v = this.groundSpeed;
-    if (v < 0.35) {
+    // (A slow walker's creep is still a walk: a typo shambles at 0.7 m/s, and at half that alight. Never under 0.1:
+    // a body that cannot walk at all stands.)
+    if (v < Math.max(0.1, Math.min(0.35, this.def.speed * 0.3))) {
       // Calm at home: the relaxed idle; facing the player: the combat stance.
       if (!(st === 'idle' && !this.returning && m.has('idle_02') && m.play('idle_02'))) m.play('idle');
       return;
@@ -1959,7 +1995,9 @@ export function attackClips(kind: BossAttackKind | undefined): string[] {
     case 'summon': case 'blink': case 'matrix': return ['shouting', 'charged_spell_cast', 'mage_s', 'cast', 'attack'];
     case 'breath': case 'roar': return ['zombie_scream', 'shouting', 'roar', 'attack'];
     // A swing or a charge: the plain Attack clip, which boss bodies list under 'heavy' ('attack' is their slam).
-    case 'sweep': case 'lash': case 'bite': case 'charge': return ['heavy', 'attack'];
+    case 'sweep': case 'lash': case 'charge': return ['heavy', 'attack'];
+    // A bite: its own clip where the body has one (the typos' crouched bite), else the swing.
+    case 'bite': return ['bite', 'heavy', 'attack'];
     // A throw: the over-shoulder throw where the body has one (the cyclopes, the log giant), else the swing.
     case 'boulder': case 'logthrow': return ['throw', 'heavy', 'attack'];
     case 'punch': return ['punch', 'attack'];

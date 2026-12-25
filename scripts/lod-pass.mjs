@@ -23,6 +23,8 @@ const BUDGET = {
   'blood-eye.glb': 30000, 'moon-laugh.glb': 12000, 'moon-grin.glb': 12000, 'floating-island.glb': 30000, 'cyclops.glb': 14000,
   // single but far too dense
   'straw-hut.glb': 25000,
+  // The typos (round 11): up to two dozen of them drawn at once, each its own skinned mesh.
+  'typo-stripe.glb': 8000, 'pilgrim-red.glb': 8000, 'pilgrim-blue.glb': 8000,
   'rail-bridge.glb': 6000, 'monster-hut.glb': 25000, 'sky-galleon.glb': 14000, 'marsh-demon.glb': 40000, 'lake-lurker.glb': 40000, 'cathedral.glb': 50000, 'cup-gnome.glb': 30000,
 };
 /** Seen big and close: heroes, bosses, landmarks. Everything else gets 512 px textures. */
@@ -32,7 +34,9 @@ const KEEP_1024 = new Set(['goblin-merchant.glb', 'monster-hut.glb', 'goggle-wiz
   // Round 6 (@returndark): the rigged characters and the big landmarks.
   'bucket-mimic.glb', 'mail-knight.glb', 'galaxy-knight.glb', 'dwarf.glb', 'skeleton-red.glb', 'skeleton-witch.glb', 'gold-knight.glb',
   'candle-head.glb', 'diver.glb', 'crypt-bar.glb', 'yeti.glb', 'fish-guard.glb', 'angler.glb', 'sea-castle.glb', 'grave-cyclops.glb', 'plague-doctor.glb', 'lean-dragon.glb', 'green-dragon.glb', 'dragon-throne.glb', 'sky-bar.glb',
-  'snow-chapel.glb', 'crowned-head.glb', 'floating-castle.glb', 'drowned-house.glb', 'carriage.glb', 'dragon-fountain.glb']);
+  'snow-chapel.glb', 'crowned-head.glb', 'floating-castle.glb', 'drowned-house.glb', 'carriage.glb', 'dragon-fountain.glb',
+  // The pilgrims are seen close and in full colour in the "Typos infect" scene (the striped body, a horde's, keeps 512).
+  'pilgrim-red.glb', 'pilgrim-blue.glb']);
 
 const only = process.argv.slice(2);
 const files = (only.length ? only : readdirSync('public/models').filter((f) => f.endsWith('.glb'))).map((f) => f.replace(/^.*\//, ''));

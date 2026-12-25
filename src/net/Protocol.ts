@@ -160,8 +160,9 @@ export type GameMsg =
   /** Guest → host: I grabbed shared pickup `id`. Host → all: it is `by`'s (gone from every other screen). */
   | { t: 'take'; id: number }
   | { t: 'taken'; id: number; by: number }
-  /** Host → all: a mob came (dynamic spawns: summons, grave risers) or went. */
-  | { t: 'spawn'; id: number; kind: string; at: V3; yaw: number; summoned: 0 | 1 }
+  /** Host → all: a mob came (dynamic spawns: summons, grave risers, a wave's typos; `run`: a runner, Typos.runnerOf) or
+   *  went. Told again to a late joiner for each one still alive. */
+  | { t: 'spawn'; id: number; kind: string; at: V3; yaw: number; summoned: 0 | 1; run?: 1 }
   | { t: 'despawn'; id: number }
   /** Host → one guest: a mob's blow (or the storm wall) on you. */
   | { t: 'hurt'; atk: number; el: string | null; by: string; kb?: [number, number]; pct?: number }
