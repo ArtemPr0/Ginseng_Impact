@@ -242,10 +242,12 @@ def fit(name, segs, raw):
         d, per = (slow, 120) if 'slow' in flags and slow.is_dir() else (raw / shot, 60)
         if not d.is_dir(): continue
         have = len(list(d.glob('*.jpg'))) / per
-        if dur > have: print(f'  {name}: {shot} is {have:.1f} s, the part wants {dur} s: SHORTEN IT')
-        elif start + dur > have - 0.02:
-            g[2] = round(max(0.0, have - dur - 0.04), 2)
-            print(f'  {name}: {shot} start {start} -> {g[2]} (the take is {have:.1f} s)')
+        # (A slow part plays its take at half speed: it uses half its length of the take.)
+        need = dur / 2 if per == 120 else dur
+        if need > have: print(f'  {name}: {shot} is {have:.1f} s, the part wants {need} s: SHORTEN IT')
+        elif start + need > have - 0.02:
+            g[2] = round(max(0.0, have - need - 0.04), 2)
+            if g[2] != start: print(f'  {name}: {shot} start {start} -> {g[2]} (the take is {have:.1f} s)')
 
 
 spec = {}
