@@ -721,12 +721,16 @@ area.hooks.crownSeat = (out) => {
  * townsman of the Sunken City).
  */
 const folkNear: PushBody[] = [];
+/** (The bodies handed out, kept: the same few are filled again every frame.) */
+const folkPool: PushBody[] = [];
 function npcBodies(): PushBody[] {
   folkNear.length = 0;
   const c = controller.pos;
   for (const n of area.npcs) {
-    if (Math.abs(n.pos.x - c.x) > 12 || Math.abs(n.pos.z - c.z) > 12) continue;
-    const b = npcBody(n, (MODELS[n.def.model]?.height ?? 1.8) * (n.object.scale.y || 1));
+    const at = n.object.position;
+    if (Math.abs(at.x - c.x) > 12 || Math.abs(at.z - c.z) > 12) continue;
+    const spare = (folkPool[folkNear.length] ??= { pos: at, r: 0, alive: true });
+    const b = npcBody(n, (MODELS[n.def.model]?.height ?? 1.8) * (n.object.scale.y || 1), spare);
     if (b) folkNear.push(b);
   }
   return folkNear;

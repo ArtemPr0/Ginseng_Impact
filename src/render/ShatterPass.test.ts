@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NoColorSpace, Vector2, type Color } from 'three';
-import { SHATTER, SHATTER_FRAGMENT, ShatterCues, ShatterPass, screenPoint, shardCell, shardShift, shatterCue, shatterOn, wedgeHalf } from './ShatterPass';
+import { SHATTER, SHATTER_FRAGMENT, ShatterCues, ShatterPass, screenPoint, shardCell, shardShift, shatterCue, shatterOn, wedgeHalf, shardFall } from './ShatterPass';
 
 const REST = { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, ink: 0, fall: 0 };
 
@@ -192,5 +192,30 @@ describe('the pass', () => {
     // (Two taps beside the pixel: the difference in brightness is the line.)
     expect(SHATTER_FRAGMENT).toMatch(/uInk > 0\.001/);
     expect(SHATTER_FRAGMENT).toMatch(/float lineArt\(/);
+  });
+});
+
+// The review of 2026-12-26: the tail after the blast ends by dropping the cue, so every shard must be gone by then
+// (`fall` 1), or the last of them pop out of the frame at once. Nothing held the shader's numbers to that.
+describe('shardFall: the shards drop out of the frame after the blast', () => {
+  it('nothing has gone before the fall starts, everything by its end', () => {
+    for (const r of [0, 0.25, 0.5, 0.75, 1]) {
+      expect(shardFall(0, r).keep).toBe(1);
+      expect(shardFall(1, r).keep).toBe(0);
+    }
+  });
+  it('they go one after another: past half way some are gone and some whole, and none comes back', () => {
+    expect(shardFall(0.6, 0).keep).toBeLessThan(0.5);
+    expect(shardFall(0.6, 1).keep).toBeGreaterThan(0.5);
+    for (const r of [0, 0.5, 1]) {
+      let last = 1;
+      for (let f = 0; f <= 1.0001; f += 0.05) { const k = shardFall(Math.min(1, f), r).keep; expect(k).toBeLessThanOrEqual(last + 1e-9); last = k; }
+    }
+  });
+  it('the shader falls by the same numbers', () => {
+    const src = new ShatterPass().material.fragmentShader;
+    expect(src).toContain(`uFall * ${SHATTER.fallRate.toFixed(1)}`);
+    expect(src).toContain(`* ${SHATTER.fallLag.toFixed(1)}, 0.0, 1.0)`);
+    expect(src).toContain(`smoothstep(${SHATTER.fallOut.toFixed(2)}, 1.0, mine)`);
   });
 });

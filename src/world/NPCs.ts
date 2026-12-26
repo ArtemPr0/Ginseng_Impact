@@ -7,6 +7,7 @@ import { PALETTE } from '../render/palette';
 import { SpeechBubble } from './SpeechBubble';
 import { voiceUrl, VOICES } from '../data/voices';
 import { type Moment, reactionFor } from '../models/Emotes';
+import { inTheWay } from '../combat/Solid';
 
 /** Poses that keep an NPC in a seat (their reactions stay seated: Emotes.reactionFor). */
 const SEATED_POSES = new Set<string>(['sit', 'read', 'throne', 'sitSword', 'fish', 'row', 'ride', 'kneel', 'pray']);
@@ -645,6 +646,11 @@ export class Npc {
     } else if (this.rig.model) this.lastPhase = this.rig.model.clipPhase;
   }
 
+  /** Whether the hero stands before him on his way along the unit heading (ux, uz), at his own height (Solid.inTheWay). */
+  private yields(player: Vector3, ux: number, uz: number): boolean {
+    return Math.abs(player.y - this.pos.y) < 2 && inTheWay(this.pos.x, this.pos.z, ux, uz, player.x, player.z);
+  }
+
   /** Distance from the player at which the talk prompt appears. */
   get talkRange(): number {
     if (this.def.talkRange) return this.def.talkRange;
@@ -661,14 +667,17 @@ export class Npc {
       const a = b.path[this.seg];
       const c = b.path[(this.seg + 1) % b.path.length];
       const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
-      this.along += dt * b.speed;
+      // (He waits for a hero standing before him: his body is solid now, Solid.npcBody, and walking on he shoved one
+      // who stood in a talk or a cast along ahead of him. The review of 2026-12-26.)
+      const waits = this.yields(player, (c[0] - a[0]) / (len || 1), (c[1] - a[1]) / (len || 1));
+      if (!waits) this.along += dt * b.speed;
       if (this.along >= len) { this.along = 0; this.seg = (this.seg + 1) % b.path.length; }
       const t = Math.min(1, this.along / len);
       this.pos.x = a[0] + (c[0] - a[0]) * t;
       this.pos.z = a[1] + (c[1] - a[1]) * t;
       const target = Math.atan2(c[1] - a[1], c[0] - a[0]);
       this.yaw += Math.atan2(Math.sin(target - this.yaw), Math.cos(target - this.yaw)) * Math.min(1, dt * 5);
-      moving = true;
+      moving = !waits;
       this.speed = b.speed;
     } else if (b.kind === 'guard') {
       const d = Math.hypot(player.x - this.pos.x, player.z - this.pos.z);
@@ -708,6 +717,8 @@ export class Npc {
         const dz = this.wanderTarget.z - this.pos.z;
         const d = Math.hypot(dx, dz);
         if (d < 0.4) { this.wanderTarget = null; this.wanderWait = 2 + Math.random() * 4; }
+        // (A hero in his way: he thinks of somewhere else to go.)
+        else if (this.yields(player, dx / d, dz / d)) { this.wanderTarget = null; this.wanderWait = 1 + Math.random() * 2; }
         else {
           this.pos.x += (dx / d) * b.speed * dt;
           this.pos.z += (dz / d) * b.speed * dt;

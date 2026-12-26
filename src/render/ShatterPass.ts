@@ -56,11 +56,14 @@ export interface ShatterCue extends ShatterLevels {
  * how much it swells; `fringe`: how far its colours split; `gap`, `lip`: the night between two shards and the lit edge
  * beside it; the wedge climbs `wedgeRise` over the fists (past the frame's top) and hangs `wedgeDrop` under them,
  * `wedgeWide` to a side at its widest, coming to a point over its last `wedgeTip`, with `teeth` saw teeth to a frame
- * height; `stars` to a frame height in its sky.
+ * height; `stars` to a frame height in its sky. After the blast the shards fall out of the frame (shardFall): each is
+ * `fallRate` of the fall along less up to `fallLag` of its own, and fades out over the last of it, from `fallOut` on
+ * (fallRate less fallLag is 1: the last shard is gone as the fall ends).
  */
 export const SHATTER = {
   cells: 2.6, cheapCells: 1.8, slide: 0.11, jitter: 0.02, turn: 0.9, zoom: 0.22, fringe: 0.014, gap: 0.014, lip: 0.005,
   wedgeRise: 1.5, wedgeDrop: 0.1, wedgeWide: 0.72, wedgeTip: 0.14, teeth: 6, stars: 60,
+  fallRate: 1.7, fallLag: 0.7, fallOut: 0.85,
 } as const;
 
 /** A level under this is nothing (a fade's last hair does not keep a whole pass running). */
@@ -111,6 +114,18 @@ export function shardCell(x: number, y: number, seed: number, cells: number): { 
     }
   }
   return { cx, cy, sx: sx / cells, sy: sy / cells, edge: (d2 - d1) / cells };
+}
+
+/**
+ * How far gone the shard whose own number is `r` (0..1, the shader's hash of its cell) is when the fall is `fall`
+ * (0..1) along: `mine`, its own fall, and `keep`, how much of it still shows (it wears away from its edges besides).
+ * At `fall` 1 nothing is kept: the cue is dropped then, and a shard still showing would pop out. Mirrors the shader.
+ */
+export function shardFall(fall: number, r: number): { mine: number; keep: number } {
+  if (fall <= 0.001) return { mine: 0, keep: 1 };
+  const mine = Math.min(1, Math.max(0, fall * SHATTER.fallRate - r * SHATTER.fallLag));
+  const t = Math.min(1, Math.max(0, (mine - SHATTER.fallOut) / (1 - SHATTER.fallOut)));
+  return { mine, keep: 1 - t * t * (3 - 2 * t) };
 }
 
 /**
@@ -368,9 +383,9 @@ export const SHATTER_FRAGMENT = /* glsl */ `
       // Falling away: each shard in its own time wears down from its edges to nothing, the scene as it now is behind it.
       float keep = 1.0;
       if (uFall > 0.001) {
-        float mine = clamp(uFall * 1.7 - h2(cell + 29.0).x * 0.7, 0.0, 1.0);
+        float mine = clamp(uFall * ${f(SHATTER.fallRate)} - h2(cell + 29.0).x * ${f(SHATTER.fallLag)}, 0.0, 1.0);
         float worn = mine * 0.8 / cells;
-        keep = smoothstep(worn, worn + 0.006, edge) * (1.0 - smoothstep(0.85, 1.0, mine));
+        keep = smoothstep(worn, worn + 0.006, edge) * (1.0 - smoothstep(${f(SHATTER.fallOut)}, 1.0, mine));
         shard = mix(shard, shard * vec3(0.55, 0.7, 1.0) + vec3(0.02, 0.04, 0.12), mine * 0.6);
         shard += vec3(0.8, 0.9, 1.0) * (1.0 - smoothstep(worn, worn + 0.012, edge)) * 0.35 * keep;
       }
