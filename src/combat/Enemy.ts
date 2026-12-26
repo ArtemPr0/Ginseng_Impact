@@ -234,6 +234,10 @@ export class Enemy {
   octo: { slamAt(x: number, y: number, z: number, delay: number): void; spinFor(s: number): void; squirt(): void; drive(dt: number, s: ArmsDrive): void } | null = null;
   /** Whom it holds (world; Big Gerald's seize), for its arms to keep hold of; null when nobody. */
   holding: { x: number; y: number; z: number } | null = null;
+  /** While he holds someone: his facing less their bearing from him, as it was when he took them (he turns to keep it). */
+  private holdSide: number | null = null;
+  /** The ground at (x, z) for something at `y` there (Big Gerald's arms lie on it). */
+  private readonly groundAt = (x: number, z: number, y: number): number => this.world.heightAt(x, z, y);
   /** Where whom it fights stood at its last update. */
   private readonly markAt = { x: 0, y: 0, z: 0 };
   private octoPrev = { x: 0, z: 0 };
@@ -901,6 +905,13 @@ export class Enemy {
       want = Math.atan2(mz, mx);
     }
     if (want !== null) this.yaw = turnToward(this.yaw, want, (this.def.boss ? TURN_RATE.boss : TURN_RATE.mob) * dt);
+    // Big Gerald turns with whom he swings (2026-12-26): his arms grow from his body, and the one that took them
+    // cannot reach round behind him; so they stay on the side of him they were seized on, and he goes round with them.
+    if (this.holding && this.def.arms) {
+      const bearing = Math.atan2(this.holding.z - this.pos.z, this.holding.x - this.pos.x);
+      if (this.holdSide === null) this.holdSide = this.yaw - bearing;
+      this.yaw = bearing + this.holdSide;
+    } else this.holdSide = null;
     let nx = this.pos.x + (mx * this.def.speed + this.knock.x) * dt;
     let nz = this.pos.z + (mz * this.def.speed + this.knock.z) * dt;
     {
@@ -1279,7 +1290,10 @@ export class Enemy {
     if (this.octo && this.alive) {
       const moved = dt > 0 ? Math.hypot(this.pos.x - this.octoPrev.x, this.pos.z - this.octoPrev.z) / dt : 0;
       this.octoPrev.x = this.pos.x; this.octoPrev.z = this.pos.z;
-      this.octo.drive(dt, { state: this.brain.state, attack: this.currentAttack?.kind ?? null, mark: this.markAt, moving: moved > 0.5, ground: this.world.heightAt(this.pos.x, this.pos.z, this.pos.y), hold: this.holding });
+      // (His body turned first: his arms are laid in its own space, and solved against last frame's turn they were
+      // drawn a frame's turn ahead of whom they held, most of a metre at the end of a swing: the review of 2026-12-26.)
+      this.object.rotation.y = yawToRotation(this.yaw);
+      this.octo.drive(dt, { state: this.brain.state, attack: this.currentAttack?.kind ?? null, mark: this.markAt, moving: moved > 0.5, ground: this.world.heightAt(this.pos.x, this.pos.z, this.pos.y), groundAt: this.groundAt, hold: this.holding });
     }
     // Blown away by an overkill: the arc, tumbling, until it lands (Yeet.ts).
     if (this.yeet && !this.alive) {

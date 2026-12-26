@@ -8,7 +8,8 @@ import { keepOnDispose } from './dispose';
  */
 
 /** Which axis a mesh is long along (0 x, 1 y, 2 z), which way it runs from its thick end (1: toward +), and how long. */
-export function alongAxis(g: BufferGeometry): { axis: 0 | 1 | 2; sign: 1 | -1; length: number; center: [number, number, number] } {
+/** (`thick`: how far off its long axis its skin is at the thick end, the mean over that end's sixth.) */
+export function alongAxis(g: BufferGeometry): { axis: 0 | 1 | 2; sign: 1 | -1; length: number; center: [number, number, number]; thick: number } {
   g.computeBoundingBox();
   const b = g.boundingBox!;
   const ext = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z];
@@ -25,8 +26,32 @@ export function alongAxis(g: BufferGeometry): { axis: 0 | 1 | 2; sign: 1 | -1; l
     const r = Math.hypot(p[o[0]] - center[o[0]], p[o[1]] - center[o[1]]);
     if (t < 1 / 6) { rLo += r; nLo++; } else if (t > 5 / 6) { rHi += r; nHi++; }
   }
-  const sign = (nLo ? rLo / nLo : 0) >= (nHi ? rHi / nHi : 0) ? 1 : -1;
-  return { axis, sign, length: len, center };
+  const lo6 = nLo ? rLo / nLo : 0, hi6 = nHi ? rHi / nHi : 0;
+  const sign = lo6 >= hi6 ? 1 : -1;
+  return { axis, sign, length: len, center, thick: Math.max(lo6, hi6) };
+}
+
+/** `source` stood up: a copy with its thick end at the origin, running up +y (its own size). */
+export function upright(source: BufferGeometry): BufferGeometry {
+  const g = source.clone();
+  const a = alongAxis(g);
+  g.translate(-a.center[0], -a.center[1], -a.center[2]);
+  const dir = new Vector3().setComponent(a.axis, a.sign);
+  g.applyQuaternion(new Quaternion().setFromUnitVectors(dir, UP));
+  g.translate(0, a.length / 2, 0);
+  return g;
+}
+
+/**
+ * Which side of a stood-up arm its suckers are on (radians round +y, from +x toward +z): where its vertices crowd off
+ * the axis (a sucker is many small faces, the back of the arm a few large ones). Null for a mesh with no such side.
+ */
+export function suckerSide(up: BufferGeometry): number | null {
+  const pos = up.getAttribute('position');
+  let sx = 0, sz = 0, sr = 0;
+  for (let i = 0; i < pos.count; i++) { sx += pos.getX(i); sz += pos.getZ(i); sr += Math.hypot(pos.getX(i), pos.getZ(i)); }
+  if (!pos.count || Math.hypot(sx, sz) < sr * 0.1) return null;
+  return Math.atan2(sz, sx);
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -41,15 +66,12 @@ export class TentacleArm {
   private readonly bones: Bone[] = [];
 
   /** `n` bones, the mesh stretched to `length` from its thick end (at the arm's origin) up its +y. */
-  /** `girth` scales the arm across (1: the mesh's own proportions at `length`). */
-  constructor(source: BufferGeometry, material: Material | Material[], n: number, length: number, girth = 1) {
-    const g = source.clone();
-    const a = alongAxis(g);
+  /** `girth` scales the arm across (1: the mesh's own proportions at `length`); `roll` turns it round its length. */
+  constructor(source: BufferGeometry, material: Material | Material[], n: number, length: number, girth = 1, roll = 0) {
+    const a = alongAxis(source);
     // Thick end to the origin, running up +y, `length` long.
-    g.translate(-a.center[0], -a.center[1], -a.center[2]);
-    const dir = new Vector3().setComponent(a.axis, a.sign);
-    g.applyQuaternion(new Quaternion().setFromUnitVectors(dir, UP));
-    g.translate(0, a.length / 2, 0);
+    const g = upright(source);
+    if (roll) g.rotateY(roll);
     const k = a.length > 1e-6 ? length / a.length : 1;
     g.scale(k * girth, k, k * girth);
     const seg = length / n;

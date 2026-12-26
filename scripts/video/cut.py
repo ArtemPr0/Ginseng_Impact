@@ -13,6 +13,10 @@ A shot is a frame folder under `raw` (NNNNN.jpg at 60 fps, from scripts/video/re
   "lift"  the mid-tones raised (a world drawn as letters on black cells is dark however bright its letters are);
   "slow"  real slow motion: the frames of <shot>-slow (recorded with SLOW=1 at half the game step), so every video
           frame is a new frame; the normal take is used (at normal speed) where no slow take exists.
+A segment's flag 'card:<seconds>' takes its caption away that long into the part (before what it would lie over).
+spec[name]["look"] = "calm" is the first trailer's look (November 2026, which the user likes better than December's):
+its grade (the game's own darkness kept, a stronger vignette), captions that come in a third of a second after their
+shot and fade slowly, a longer fade from and to black.
 A card is a PNG in `cards` (trailer-cards.js), laid over its shot. The sound is the music with the game's own sound
 effects laid on it at the moments scripts/video/cuts.py gives, then brought to one loudness (-15 LUFS). Everything
 is checked before ffmpeg starts: a missing folder, card, frame or sound stops the cut with its name (a short take
@@ -33,6 +37,7 @@ def source(raw: Path, shot: str, flags):
 
 def cut(spec: dict, name: str) -> None:
     s = spec[name]
+    calm = s.get('look') == 'calm'
     W, H = s['size']
     raw, cards, segs = Path(s['raw']), Path(s['cards']), s['segs']
     problems = []
@@ -76,7 +81,9 @@ def cut(spec: dict, name: str) -> None:
             elif w / h > W / H: fit = f'crop=ih*{W}/{H}:ih:(iw-ih*{W}/{H})/2:0,scale={W}:{H}:flags=lanczos,'
             else: fit = f'crop=iw:iw*{H}/{W}:0:(ih-iw*{H}/{W})/2,scale={W}:{H}:flags=lanczos,'
         bars = ',drawbox=x=0:y=0:w=iw:h=ih*0.1:color=black:t=fill,drawbox=x=0:y=ih*0.9:w=iw:h=ih*0.1:color=black:t=fill' if 'bars' in fl else ''
-        if 'dim' in fl: bars += ',lutrgb=r=val*0.45:g=val*0.45:b=val*0.52'
+        # (Under the calm look a card's picture is dimmed by a third, not by half: that trailer had no dimming at all,
+        # and its end card's small lines were lost on the waterfall.)
+        if 'dim' in fl: bars += ',lutrgb=r=val*0.66:g=val*0.66:b=val*0.72' if calm else ',lutrgb=r=val*0.45:g=val*0.45:b=val*0.52'
         if 'lift' in fl: bars += ',eq=gamma=1.5:saturation=1.12'
         chains.append(f'{head},{fit}fps={FPS},format=yuv420p,setsar=1{bars}[v{i}]')
     # Dissolves between shots (xfade offsets are on the joined timeline).
@@ -88,15 +95,22 @@ def cut(spec: dict, name: str) -> None:
         chains.append(f'[{cur}][v{i}]xfade=transition=fade:duration={tr}:offset={off:.3f}[x{i}]')
         cur, t = f'x{i}', off + segs[i][1]
     total = t
-    # Captions: each fades in after its shot starts and out before it ends.
-    n_in, card_inputs = len(segs), []
+    # Captions: each fades in after its shot starts and out before it ends. Parts that follow one another under the
+    # same card share it: the words stay up across the cut (they went out and came back at every one).
+    n_in, card_inputs, spans = len(segs), [], []
+    lead, tail, fin, fout = (0.35, 0.2, 0.45, 0.45) if calm else (0.12, 0.1, 0.25, 0.3)
     for i, (shot, dur, start, card, tr, *fl) in enumerate(segs):
         if not card: continue
+        b = min(starts[i] + dur - tail, total)
+        # ('card:3.2': the words leave that many seconds into the part, for what they would lie over after that.)
+        for f in fl:
+            if f.startswith('card:'): b = min(b, starts[i] + float(f[5:]))
+        if spans and spans[-1][0] == i - 1 and spans[-1][1] == card: spans[-1][0], spans[-1][3] = i, b
+        else: spans.append([i, card, starts[i] + lead, b])
+    for _, card, a, b in spans:
         k = n_in + len(card_inputs)
         card_inputs.append(cards / f'{card}.png')
-        a = starts[i] + 0.12
-        b = min(starts[i] + dur - 0.1, total)
-        chains.append(f'[{k}:v]scale={W}:{H}:flags=lanczos,format=rgba,fade=in:st={a:.2f}:d=0.25:alpha=1,fade=out:st={b - 0.3:.2f}:d=0.3:alpha=1[c{k}]')
+        chains.append(f'[{k}:v]scale={W}:{H}:flags=lanczos,format=rgba,fade=in:st={a:.2f}:d={fin}:alpha=1,fade=out:st={b - fout:.2f}:d={fout}:alpha=1[c{k}]')
         chains.append(f"[{cur}][c{k}]overlay=0:0:enable='between(t,{a:.2f},{b:.2f})'[o{k}]")
         cur = f'o{k}'
     for f in card_inputs:
@@ -104,8 +118,13 @@ def cut(spec: dict, name: str) -> None:
     # The grade: the shadows lifted (the game is lit for a dark room: on a phone half the cut of 2026-12-25 was near
     # black, and its contrast and vignette made that worse), a touch more saturation, a little grain (light: heavy
     # per-frame grain turned to blocks at 60 fps), a faint vignette; fades from and to black.
-    chains.append(f'[{cur}]eq=gamma=1.16:saturation=1.1,colorbalance=bs=0.03:rs=0.015,noise=alls=2:allf=t,'
-                  f'vignette=PI/7,fade=in:st=0:d=0.35,fade=out:st={total - 0.8:.2f}:d=0.8,format=yuv420p[vout]')
+    if calm:
+        # (The first trailer's grade. Its grain was 6 at 30 fps; at 60 fps that much turns to blocks.)
+        chains.append(f'[{cur}]eq=saturation=1.12:contrast=1.04,colorbalance=bs=0.04:rs=0.02,noise=alls=3:allf=t,'
+                      f'vignette=PI/4.8,fade=in:st=0:d=0.6,fade=out:st={total - 1.0:.2f}:d=1.0,format=yuv420p[vout]')
+    else:
+        chains.append(f'[{cur}]eq=gamma=1.16:saturation=1.1,colorbalance=bs=0.03:rs=0.015,noise=alls=2:allf=t,'
+                      f'vignette=PI/7,fade=in:st=0:d=0.35,fade=out:st={total - 0.8:.2f}:d=0.8,format=yuv420p[vout]')
     m = n_in + len(card_inputs)
     args += ['-ss', str(s.get('mstart', 0)), '-i', s['music']]
     chains.append(f"[{m}:a]atrim=0:{total:.2f},asetpts=PTS-STARTPTS,volume={s.get('mvol', 0.8)},afade=in:st=0:d=0.4,afade=out:st={total - 2.0:.2f}:d=2.0[mus]")

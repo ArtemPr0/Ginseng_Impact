@@ -1,7 +1,7 @@
 import { squeezeTurns } from './Squeeze';
 import { type AnimationAction, type Bone, Group, LoopOnce, Matrix4, Quaternion, Vector3, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Sprite } from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { loadModelOrWarn, ModelRig } from '../models/ModelRig';
+import { layerWeight, loadModelOrWarn, ModelRig } from '../models/ModelRig';
 import { MissingModelPlaceholder } from '../models/Placeholder';
 import { PipeSmoke } from '../render/Smoke';
 import { capeKeepAttribute, patchCape, patchRobeWind } from '../render/Materials';
@@ -132,6 +132,13 @@ const CUP_HOLD = { knuckleAt: 0.085, palm: 0.017, inset: 0.018, finger: 0.011, t
 const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'] as const;
 const SIP = { from: 0.3, to: 0.66, slurpAt: 0.45, weight: 30, every: [10, 16] as const, tilt: 1.2 };
 const SIP_BONES = /left(shoulder|arm|forearm|hand)|neck|head/i;
+/**
+ * Wren standing still (the playtest of 2026-12-26: "why is the archer standing weirdly ... they should be standing
+ * straight"). His idle clip stands him wide with a knee bent and a boot out in front, and he is held on its first
+ * frame (SHROOM.frame), so he never shifts off it. On his feet and still, his hips and legs take the upright first
+ * frame of his fall instead: `share` of them a second in and out (the layer's share of those bones, ModelRig.layerWeight).
+ */
+const STAND = { clip: 'death', at: 0, bones: /hips|leg|foot|toe/i, weight: 30, rate: 9 };
 const LEFT_ARM = /left(shoulder|arm|forearm|hand)/i;
 const RIGHT_ARM = /right(shoulder|arm|forearm|hand)/i;
 /**
@@ -292,6 +299,10 @@ export class Rig {
   private readonly flung: Array<{ s: Sprite; v: Vector3; age: number }> = [];
   /** Eased side-on turn of a shot (radians about the vertical). */
   private shotTurn = 0;
+  /** Wren's upright legs (STAND): the layer, its share of his hips and legs now, and whether this frame stands him still. */
+  private stand: AnimationAction | null = null;
+  private stood = 0;
+  private easy = false;
   private shotClip = '';
   private readonly seat = SEAT;
   /** Eased lift that floats a swimming body at the surface (see swimPose). */
@@ -1300,6 +1311,7 @@ export class Rig {
     const v = pose.speed;
     if (!m.hasClips) { this.driveStaticModel(m, pose, dt); return; }
     const hero = this.hero;
+    this.easy = false;
     // The cyclone is spun by hand over the walk; from the air Wren shoots off her bow and Sir Aldric swings one-armed,
     // so the body keeps its flying pose.
     const cyclone = pose.burst?.kind === 'cyclone';
@@ -1432,6 +1444,7 @@ export class Rig {
       const want = pose.attack !== undefined && !airStrike ? SHOT_TURN[this.shotClip] ?? 0 : 0;
       this.shotTurn += (want - this.shotTurn) * Math.min(1, dt * 12);
       m.root.rotation.y = this.shotTurn * (1 - this.flight);
+      this.standEasy(m, dt);
     }
     m.update(dt);
     this.smoke?.update(dt, v > 0.3);
@@ -1439,6 +1452,19 @@ export class Rig {
     this.lastHurt = pose.hurt?.t ?? -1;
     this.lastDodge = pose.dodge?.t ?? -1;
     if (pose.attack === undefined) { this.lastKind = undefined; this.wasCharging = false; }
+  }
+
+  /** Wren's hips and legs eased onto their upright pose while he stands still, and off it the moment he does anything else. */
+  private standEasy(m: ModelRig, dt: number): void {
+    const to = this.easy ? 1 : 0;
+    const step = STAND.rate * dt;
+    this.stood = to > this.stood ? Math.min(to, this.stood + step) : Math.max(to, this.stood - step);
+    if (this.stood <= 0 && !this.stand) return;
+    this.stand ??= m.still(STAND.clip, STAND.bones, STAND.at);
+    if (!this.stand) return;
+    if (this.stood <= 0) { this.stand.stop(); return; }
+    if (!this.stand.isRunning()) this.stand.play();
+    this.stand.setEffectiveWeight(layerWeight(this.stood, STAND.weight));
   }
 
   /** On the ground and doing nothing else: the landing crouch just after a jump, else the gait. */
@@ -1460,7 +1486,7 @@ export class Rig {
       m.play('idle', { fade: 0.12 });
       // Wren's idle clip stretches her arms up and out; she stands easy on its calm first frame (animateSnack adds
       // the breathing and the mushrooms).
-      if (m.id === 'archer') m.freezeAt(SHROOM.frame);
+      if (m.id === 'archer') { m.freezeAt(SHROOM.frame); this.easy = true; }
       this.gait = '';
       return;
     }

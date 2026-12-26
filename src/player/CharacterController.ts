@@ -572,7 +572,13 @@ export function stepController(s: ControllerState, input: ControllerInput, world
       const startX = s.pos.x;
       const startZ = s.pos.z;
       // Vertical motion along the surface.
+      const climbedFrom = s.pos.y;
       s.pos.y += step * up;
+      // (Under a room's roof the climb ends a head below it. A climb begun on a rock with room on top went on up the
+      // pillar beside it, which runs into the vault: at its top the vault's own box was the ground, 80 m up and
+      // outside the hall. Yung Lune's throne room, 2026-12-26.)
+      const roof = world.roofAt?.(s.pos.x, s.pos.z) ?? Infinity;
+      if (s.pos.y + HEAD > roof) s.pos.y = Math.max(Math.min(climbedFrom, s.pos.y), roof - HEAD);
       // Horizontal advance into the surface, only while the surface ahead is not far above us.
       const adv = step * up * cosSlope;
       const ax = s.pos.x + ux * adv;

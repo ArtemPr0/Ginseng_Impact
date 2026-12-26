@@ -666,6 +666,23 @@ export class ModelRig {
   }
 
   /**
+   * A layer that holds a pose: the bones matching `bones` where clip `key` has them at `at` of its length (stillClip),
+   * as its own action (stopped). Played with a large weight it sets those bones whatever the base clip does with them:
+   * the legs of a body whose idle stands it badly.
+   */
+  still(key: ClipKey | string, bones: RegExp, at = 0): AnimationAction | null {
+    const base = this.find(key);
+    if (!base) return null;
+    const id = `${base.getClip().name}#${bones.source}@${at}`;
+    let a = this.layers.get(id);
+    if (!a) {
+      a = this.mixer.clipAction(stillClip(base.getClip(), bones, at, id));
+      this.layers.set(id, a);
+    }
+    return a;
+  }
+
+  /**
    * A layer played once from its start: `key` cut down to the bones matching `bones` (see layer), at `weight` against
    * the base clip's 1 (30 all but replaces those bones), fitted to `fitTo` seconds when given. It switches itself off
    * when it ends; the caller may ease its weight meanwhile (setEffectiveWeight). Null when the clip is not on this body.
@@ -760,6 +777,34 @@ export class ModelRig {
   get object(): Object3D {
     return this.root;
   }
+}
+
+/**
+ * The weight a layer needs to take `share` (0..1) of its bones from a base clip weighing 1 (the mixer averages by
+ * weight), never more than `cap`: easing the share, not the weight, moves the bones evenly (a weight eased down from
+ * 30 still holds three quarters of them at 3).
+ */
+export function layerWeight(share: number, cap: number): number {
+  const s = Math.max(0, Math.min(1, share));
+  return s >= 1 ? cap : Math.min(cap, s / (1 - s));
+}
+
+/**
+ * A held pose for some of a body's bones: the tracks of `clip` whose bone matches `bones` (turns and positions, never
+ * scale), each as a single key at what the clip has at `at` (0..1 of its length). Played as a layer over another clip
+ * it sets those bones and leaves the rest of the body to that clip.
+ */
+export function stillClip(clip: AnimationClip, bones: RegExp, at: number, name: string): AnimationClip {
+  const t = clip.duration * Math.max(0, Math.min(1, at));
+  const tracks = clip.tracks
+    .filter((k) => /\.(quaternion|position)$/.test(k.name) && bones.test(k.name.slice(0, k.name.lastIndexOf('.'))))
+    .map((k) => {
+      const Track = k.constructor as new (name: string, times: number[], values: number[]) => typeof k;
+      // (Every track has this method at run time: three's typings leave it out.)
+      const value = (k as unknown as { createInterpolant(): { evaluate(t: number): ArrayLike<number> } }).createInterpolant().evaluate(t);
+      return new Track(k.name, [0], Array.from(value));
+    });
+  return new AnimationClip(name, 1, tracks);
 }
 
 /**

@@ -275,3 +275,43 @@ describe('a shambler\'s gait (a typo walks at 0.7 m/s, and slower still alight o
     }
   });
 });
+
+describe('Big Gerald turns with whom he swings (2026-12-26: his arms grow from his body now, and one cannot reach round behind him)', () => {
+  it('the one he holds stays on the same side of him all the way round the swing', async () => {
+    const { HOLD, holdAt } = await import('./Gerald');
+    const e = new Enemy(bare(ENEMY_DEFS.octopus), { x: 0, z: 0 }, world);
+    const hero = { x: 3, y: 0, z: 6 };
+    for (let i = 0; i < 20; i++) e.update(1 / 30, [hero]);
+    const side = (p: { x: number; z: number }) => { const d = Math.atan2(p.z - e.pos.z, p.x - e.pos.x) - e.yaw; return Math.atan2(Math.sin(d), Math.cos(d)); };
+    const start = { ...hero };
+    let first: number | null = null, turned = 0, last = e.yaw;
+    for (let t = 0; t < HOLD.lift + HOLD.swing; t += 1 / 30) {
+      const p = holdAt(e.pos, start, t);
+      e.holding = { x: p.x, y: p.y + 1, z: p.z };
+      e.update(1 / 30, [p]);
+      if (first === null) first = side(p);
+      expect(Math.abs(Math.atan2(Math.sin(side(p) - first), Math.cos(side(p) - first)))).toBeLessThan(0.05);
+      turned += Math.atan2(Math.sin(e.yaw - last), Math.cos(e.yaw - last)); last = e.yaw;
+    }
+    // (He has gone round with them: the swing's turn and a quarter.)
+    expect(Math.abs(turned)).toBeGreaterThan(HOLD.turns * Math.PI * 2 * 0.8);
+    // Let go: he turns as any boss does again (no snap back).
+    e.holding = null;
+    const before = e.yaw;
+    e.update(1 / 30, [hero]);
+    expect(Math.abs(Math.atan2(Math.sin(e.yaw - before), Math.cos(e.yaw - before)))).toBeLessThan(0.2);
+  });
+});
+
+describe('Big Gerald\'s arms are laid for the way he faces this frame (the review of 2026-12-26)', () => {
+  it('his body is turned before his arms are driven: turning with whom he swings, they were solved a frame behind it and the coil ran ahead of whom it held', () => {
+    const e = new Enemy(bare(ENEMY_DEFS.octopus), { x: 0, z: 0 }, world);
+    let seen: number | null = null;
+    (e as unknown as { octo: unknown }).octo = { slamAt: () => {}, spinFor: () => {}, squirt: () => {}, drive: () => { seen = e.object.rotation.y; } };
+    e.animate(1 / 60);
+    e.yaw += 0.8;
+    e.animate(1 / 60);
+    expect(seen).not.toBeNull();
+    expect(seen).toBeCloseTo(e.object.rotation.y, 6);
+  });
+});

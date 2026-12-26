@@ -24,6 +24,32 @@ describe('the Moon Throne Hall inside the island castle', async () => {
   link.challenge = challenge;
   const doors = buildCastleHall(api as never, teleport, reward, () => 3, link as never);
 
+  it('seats him with his soles on the throne\'s step, behind its front edge by what his rise counts on', async () => {
+    const { STEP } = await import('./ThroneKeeper');
+    const { THRONE } = await import('./HallShell');
+    const seat = (link as { seat?: { x: number; y: number; z: number } }).seat!;
+    const tz = CASTLE_HALL.z - 6.6;
+    expect(tz + THRONE.step.hd - seat.z).toBeCloseTo(STEP.front, 6);
+    const step = placed.flatMap((l) => l.footprints ?? []).find((f) => f.kind === 'box' && Math.abs((f as { hd?: number }).hd! - THRONE.step.hd) < 1e-6 && Math.abs(f.z - tz) < 1e-6)!;
+    expect(step).toBeDefined();
+    expect(step.top - seat.y).toBeGreaterThan(0);
+    expect(step.top - seat.y).toBeLessThan(0.08);
+  });
+
+  it('what is set down in it stands on the rock one sees there, a body\'s height over it (the review of 2026-12-26: set on the hand-made floor, a brazier\'s top was a 0.4 m step up from the bank it stood in, and a hero walked over it)', async () => {
+    const { hallFloor } = await import('./HallShell');
+    const { CONTROLLER } = await import('../player/CharacterController');
+    const H = CASTLE_HALL;
+    const at = hallFloor(H.x, H.y, H.z);
+    const props = placed.flatMap((l) => l.footprints ?? []).filter((f) => f.kind === 'cyl' && (f as unknown as { r: number }).r < 1.5 && f.top < H.y + 6);
+    expect(props.length).toBeGreaterThanOrEqual(6);
+    for (const f of props) {
+      const over = f.top - at(f.x, f.z);
+      expect(over, `the thing at (${(f.x - H.x).toFixed(1)}, ${(f.z - H.z).toFixed(1)})`).toBeGreaterThan(CONTROLLER.stepHeight + 0.35);
+      expect(over).toBeLessThan(2.2);
+    }
+  });
+
   it('is a realm of its own, indoors', () => {
     expect(REALMS).toContain(CASTLE_HALL);
     expect(CASTLE_HALL.indoors).toBe(true);

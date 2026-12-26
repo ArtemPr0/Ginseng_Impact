@@ -35,6 +35,28 @@ for (const [W, H, tag] of [[1920, 1080, ''], [1080, 1920, 'v-']]) for (const [na
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d');
   g.textAlign = 'center'; g.textBaseline = 'middle';
+  // The trailer's own cards (`t-...`, 2026-12-26: the user likes the November trailer's look better): thin wide-set
+  // capitals in a soft violet glow, no plate, as that trailer had them; with one more dark halo under the words,
+  // which is what they lacked over a bright picture.
+  if (name.startsWith('t-')) {
+    for (const [text, weight, size0, y] of lines) {
+      let size = size0 * (W / 1920) * (tag ? 1.55 : 1);
+      const fit = () => { g.font = `${weight} ${size}px Cinzel`; g.letterSpacing = `${Math.round(size * (weight === 700 ? 0.08 : 0.12))}px`; };
+      fit();
+      while (g.measureText(text).width > W * 0.9) { size *= 0.95; fit(); }
+      g.fillStyle = '#f4ecff';
+      g.shadowColor = 'rgba(6, 3, 28, 0.9)'; g.shadowBlur = size * 0.9;
+      g.fillText(text, W / 2, H * y);
+      g.shadowColor = 'rgba(10, 6, 40, 0.9)'; g.shadowBlur = size * 0.45;
+      g.fillText(text, W / 2, H * y);
+      g.shadowColor = 'rgba(150, 110, 255, 0.55)'; g.shadowBlur = size * 0.25;
+      g.fillText(text, W / 2, H * y);
+    }
+    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+    await fetch(`http://127.0.0.1:4190/cards/${tag}${name}.png`, { method: 'POST', body: blob });
+    out.push(tag + name);
+    continue;
+  }
   const laid = [];
   for (const [text, weight0, size0, y] of lines) {
     // A title keeps its size; a caption is larger on the wide frame, and never lighter than semi-bold.

@@ -180,4 +180,28 @@ describe('brood (the seated keeper, crowned)', () => {
     expect(lifted).toBe(true);
     expect(maxStep).toBeLessThan(0.02);
   });
+  it('gets up onto the step and leaps clear of it: never through the stone (the playtest of 2026-12-26)', async () => {
+    const { risePose, RISE, STEP } = await import('./ThroneKeeper');
+    // (He lands on the floor in front of the step, his feet clear of its edge.)
+    expect(RISE.reach).toBeGreaterThanOrEqual(STEP.front + 0.6);
+    // (He stands on the step, in front of the seat, with room behind his heels and before the edge.)
+    expect(RISE.off).toBeGreaterThan(0.15);
+    expect(RISE.off).toBeLessThan(STEP.front - 0.3);
+    let last = -1;
+    for (let t = 0; t <= RISE.len + 1e-9; t += 0.01) {
+      const p = risePose(t);
+      // Forward only, and not down off the step until he is past its edge.
+      expect(p.forward).toBeGreaterThanOrEqual(last - 1e-9);
+      last = p.forward;
+      expect(p.drop).toBeGreaterThanOrEqual(0);
+      expect(p.drop).toBeLessThanOrEqual(1);
+      if (p.forward < STEP.front + 0.15) expect(p.drop, `over the step at ${t.toFixed(2)} s`).toBe(0);
+    }
+    const stood = risePose(RISE.stand[1] + 0.1), landed = risePose(RISE.len);
+    expect(stood.forward).toBeCloseTo(RISE.off, 6);
+    expect(stood.drop).toBe(0);
+    expect(landed.forward).toBeCloseTo(RISE.reach, 6);
+    expect(landed.drop).toBe(1);
+    expect(landed.lift).toBeCloseTo(0, 6);
+  });
 });
