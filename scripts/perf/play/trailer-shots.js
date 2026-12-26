@@ -33,13 +33,15 @@ let EXPO = 1;
 // letters that small to grey mush. A shot in the Gorge asks for a letter the size a player sees.
 let CELL = 0;
 if (R.ascii?.set) { const set0 = R.ascii.set.bind(R.ascii); R.ascii.set = (mix, green, tear, time, cell) => set0(mix, green, tear, time, CELL || cell); }
-let pins = [], mute = [], muting = false, scan = 0, hide = [];
+let pins = [], mute = [], muting = false, scan = 0, hide = [], each = [];
 const isBubble = (o) => { const im = o.isSprite && o.renderOrder === 20 && o.material?.map?.image; return !!im && im.width === 512 && im.height === 112; };
 R.render = (s, c) => {
   // (An NPC that loads in mid-shot brings its own speech bubble: look again every 20 frames.)
   if (muting && ++scan % 20 === 0) { mute = []; G.scene.traverse((o) => { if (isBubble(o)) mute.push(o); }); }
   for (const b of mute) b.visible = false;
   for (const o of hide) o.visible = false;
+  // (A shot's own word on the scene, after the game has moved everything and before the picture is drawn.)
+  for (const f of each) f();
   const C0 = G.combat;
   if (C0?.active) { C0.hp.set(C0.active.id, C0.maxOf(C0.active)); C0.poisonLeft = 0; }
   for (const [e, x, z] of pins) if (e.alive && !e.held && !e.thrown) { e.pos.x += (x - e.pos.x) * 0.5; e.pos.z += (z - e.pos.z) * 0.5; if (Math.hypot(e.pos.x - x, e.pos.z - z) > 1.5) { e.pos.x = x; e.pos.z = z; e.pos.y = G.world.heightAt(x, z, hero().y + 3); } }
@@ -67,6 +69,10 @@ window.fetch = (u, o) => {
 };
 const settled = async (max = 20000) => { const t0 = rNow(); let calm = 0; while (rNow() - t0 < max && calm < 6) { calm = inflight === 0 ? calm + 1 : 0; await new Promise((r) => setTimeout(r, 100)); } return inflight; };
 const vsleep = async (ms) => { const t = V + ms; while (V < t) await new Promise((r) => rRAF(r)); };
+// A left click the game is sure to see: held for three steps of the game's clock. (Held for two frames of the page,
+// as it was, a click was lost whenever the frames waiting to be saved held the clock still for those two frames: the
+// game reads the button once per step. Found 2026-12-26: a skeleton fell with no swing at it.)
+const click = async (button = 0) => { mouseDown(button); await vsleep(STEP * 3); mouseUp(button); };
 const drain = async () => { while (pending > 0) await new Promise((r) => setTimeout(r, 50)); };
 
 await sleep(6000);
@@ -97,6 +103,42 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const gy = (x, z) => G.world.heightAt(x, z, 200);
 const log = [];
 
+/** The plants (every instanced set but the grass) within `r` of (x, z) taken away: what stood between a camera and its subject. */
+function thin(x, z, r) {
+  const M4 = cam.matrixWorld.constructor, V3 = cam.position.constructor;
+  const m = new M4(), p = new V3(), none = new M4().makeScale(0, 0, 0);
+  let n = 0;
+  G.scene.traverse((o) => {
+    if (!o.isInstancedMesh || o === G.area.grass?.mesh) return;
+    o.updateWorldMatrix(true, false);
+    let changed = false;
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m);
+      p.setFromMatrixPosition(m).applyMatrix4(o.matrixWorld);
+      if (Math.hypot(p.x - x, p.z - z) < r) { o.setMatrixAt(i, none); changed = true; n++; }
+    }
+    if (changed) o.instanceMatrix.needsUpdate = true;
+  });
+  return n;
+}
+
+/**
+ * Where a blow goes. The game aims a swing where the camera looks, and a shot's camera looks at the scene from the
+ * side: so the hero swung past his mark (the playtest of 2026-12-26: "when the soldier attacks he should be facing
+ * the skeleton"). `aim(e)` points the game's aim from the hero at `e` (a mob, or any { x, z }) for as long as the
+ * shot lasts; `aim(null)` gives it back to the camera.
+ */
+const aimRay0 = C.d.aimRay;
+function aim(e) {
+  if (!e) { C.d.aimRay = aimRay0; return; }
+  C.d.aimRay = () => {
+    const h = hero(), t = e.pos ?? e, o = cam.position.clone().set(h.x, h.y + 1.4, h.z);
+    const d = cam.position.clone().set(t.x - h.x, 0, t.z - h.z);
+    if (d.lengthSq() < 1e-6) return aimRay0();
+    return { o, d: d.normalize() };
+  };
+}
+
 /** The nearest living mob of `kind` (or any fighter), set down at (x, z) facing the hero. */
 function mob(kind, x, z) {
   const used = new Set(pins.map((q) => q[0]));
@@ -113,7 +155,7 @@ function mob(kind, x, z) {
 async function shoot(s) {
   if (window.__only && !window.__only.includes(s.name)) return;
   try {
-    pins = []; hide = [];
+    pins = []; hide = []; each = []; aim(null);
     EXPO = (window.__expo ?? 1) * (s.expo ?? 1);
     // (A draft is half the size with no supersampling: its glyph cells are a quarter of the take's device pixels.)
     CELL = (s.cell ?? 0) * (DRAFT ? 0.25 : 1);
@@ -163,8 +205,8 @@ const orbit = (c, r, h, from, to, lookUp = 1) => (k) => {
  * Orlan (hero 3) lifts a vale-knight with Telekinesis and throws him at `to`: `plan()` (run once the place has loaded)
  * gives where Orlan stands, where the knight is set down, where the throw lands and the camera.
  */
-const throwThrough = (name, plan) => ({
-  name, dur: 5.5,
+const throwThrough = (name, plan, more = {}) => ({
+  name, dur: 5.5, ...more,
   setup: async () => {
     await hero_(2);
     let P = plan();
@@ -182,6 +224,7 @@ const throwThrough = (name, plan) => ({
     window.__unaim = () => { H.aimAt = aim0; H.lookDir = look0; };
     await press('Digit7', 60);
     G.renderer.gl.toneMappingExposure = 1.6;
+    more.after?.(P);
     await vsleep(700);
   },
   cam: (k) => window.__P.cam(k),
@@ -191,7 +234,7 @@ const throwThrough = (name, plan) => ({
     [0.5, () => { if (!C.carry.mind) mouseDown(2); }],
     [0.9, () => { pins = []; }],
     [0.95, () => log.push({ lt: C.carry.liftTarget()?.kind, mind: !!C.carry.mind, slot: G.combat.barSlot, hero: G.party.active.id, foe: foe && [foe.def.kind, +foe.pos.x.toFixed(1), +foe.pos.z.toFixed(1), foe.held], aim: [window.__aim.x, window.__aim.z] })],
-    [1.7, async () => { const P = window.__P; window.__aim = new THREE_V(P.to.x, G.world.groundAt(P.to.x, P.to.z) + (P.aimY ?? 0), P.to.z); mouseDown(0); await frames(2); mouseUp(0); await vsleep(150); mouseUp(2); }],
+    [1.7, async () => { const P = window.__P; window.__aim = new THREE_V(P.to.x, G.world.groundAt(P.to.x, P.to.z) + (P.aimY ?? 0), P.to.z); await click(); await vsleep(150); mouseUp(2); }],
     [2.4, () => log.push({ shot: name, foe: foe && [+foe.pos.x.toFixed(1), +foe.pos.y.toFixed(1), +foe.pos.z.toFixed(1), !!foe.thrown, foe.through] })],
     [5.3, () => window.__unaim()],
   ],
@@ -224,25 +267,53 @@ const SHOTS = [
   {
     // Sir Aldric in the graveyard (playtest 2026-11-29): he faces two skeletons, takes a sip, cuts one down into a heap
     // of bones, turns and cuts down the next. The camera stays on his side: neither skeleton turns its back to us.
-    name: 'g1-limbs', dur: 7.5, expo: 1.3,
+    // (The playtest of 2026-12-26: "the skeletons are running on one place ... that looks like a bug. also when the
+    // soldier attacks he should be facing the skeleton". They were held on their marks with their hunt on, so they ran
+    // at him without moving; and his blow went where the camera looked. Now each stands off in the dark until its
+    // cue and walks in on its own feet, and each blow is aimed at the one it is for. November's light: the game's own.)
+    name: 'g1-limbs', dur: 7.5,
     setup: async () => {
       await hero_(0);
       // (Their models load by the graveyard: stand there first, then bring two out onto open ground.)
       await tp(10, -100, 8);
       await waitFor(() => C.enemies.filter((m) => m.def.kind === 'grave-skeleton' && m.model && dist2(m.pos, { x: 10, z: -105 }) < 30).length >= 2, 20000);
       await tp(GRAVE.x, GRAVE.z, 8, GRAVE.x + 3, GRAVE.z);
-      foe = mob('grave-skeleton', GRAVE.x + 2.0, GRAVE.z + 0.5);
-      crowd = [mob('grave-skeleton', GRAVE.x + 2.9, GRAVE.z - 1.7)].filter(Boolean);
-      for (const e of [foe, ...crowd]) { e.brain.p.aggroRange = 14; e.yaw = Math.atan2(GRAVE.z - e.pos.z, GRAVE.x - e.pos.x); }
+      foe = mob('grave-skeleton', GRAVE.x + 7.6, GRAVE.z + 0.4);
+      crowd = [mob('grave-skeleton', GRAVE.x + 11.6, GRAVE.z + 0.7)].filter(Boolean);
+      // (At rest until their cues: no hunt, so they stand and do not run on the spot. On its cue a skeleton's home
+      // becomes this ground: its leash is measured from where it rose, and the second one stopped at the end of it.)
+      for (const e of [foe, ...crowd]) { e.brain.p.aggroRange = 0; e.yaw = Math.atan2(GRAVE.z - e.pos.z, GRAVE.x - e.pos.x); }
+      window.__walkIn = (e) => { if (!e?.alive) return; pins = pins.filter((q) => q[0] !== e); e.brain.p.aggroRange = 30; e.spawn.x = GRAVE.x; e.spawn.z = GRAVE.z; };
       C.rnd = () => 0.999;
+      // (Two times in five a skeleton leaves an old bone, a skull in a green glow that fills this frame: not in this take.)
+      if (!C.loot.__noBone) { const spawn0 = C.loot.spawn.bind(C.loot); C.loot.spawn = (drops, ...rest) => spawn0(drops.filter((d) => (d.itemId ?? d.item ?? d.id) !== 'old-bone'), ...rest); C.loot.__noBone = true; }
       face(GRAVE.x + 3, GRAVE.z);
+      aim(foe);
+      // Each blow is struck when its skeleton has walked into reach (not at a second on the clock: they do not walk
+      // to the frame). `strike` is the player's own click, then the blow made sure of.
+      window.__struck = [];
+      const strike = async (e, push) => {
+        face(e.pos.x, e.pos.z); aim(e);
+        window.__struck.push({ v: V, d: +dist2(e.pos, hero()).toFixed(1) });
+        await click();
+        await vsleep(260);
+        if (!e.alive) return;
+        e.hp = 1;
+        C.hitEnemy(e, 900, 1, null, push, 0.08, { blow: 'heavy', heavy: true });
+      };
+      let stage = 0;
+      each.push(() => {
+        const h = hero(), a = foe, b = crowd[0];
+        if (stage === 0 && a?.alive && a.brain.p.aggroRange > 0 && dist2(a.pos, h) < 2.5) { stage = 1; void strike(a, 0.8); }
+        else if (stage === 1 && a && !a.alive && b?.alive && b.brain.p.aggroRange > 0) { stage = 2; face(b.pos.x, b.pos.z); aim(b); }
+        else if (stage === 2 && b?.alive && dist2(b.pos, h) < 2.5) { stage = 3; void strike(b, 0.3); }
+      });
       // Key lights on the camera's side (the moon behind them left the knight a silhouette).
       let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
       if (PL) {
         const k1 = new PL(0xd6e2ff, 45, 9, 1.4); k1.position.set(GRAVE.x + 1.2, hero().y + 2.6, GRAVE.z + 2.6); G.scene.add(k1);
         const k2 = new PL(0x9fb8ff, 8, 10, 1.4); k2.position.set(GRAVE.x + 4.5, hero().y + 3, GRAVE.z + 3); G.scene.add(k2);
       }
-      G.renderer.gl.toneMappingExposure = 1.4;
       if (G.rigs[0]) G.rigs[0].sipIn = 99;
       await vsleep(500);
     },
@@ -251,29 +322,12 @@ const SHOTS = [
     vert: { fov: 80 },
     vcam: orbit(() => { const h = hero(); return { x: h.x + 1.1, y: h.y, z: h.z + 0.3 }; }, 4.8, 1.6, Math.PI * 0.6, Math.PI * 0.52, 0.8),
     events: [
-      // A sip first, eyes on them.
-      [0.2, () => { if (G.rigs[0]) G.rigs[0].sipIn = 0; }],
-      // Then the first: one heavy blow, and it comes down in a heap of its bones.
-      [2.7, async () => {
-        const e = foe; if (!e?.alive) return;
-        face(e.pos.x, e.pos.z);
-        mouseDown(0); await frames(2); mouseUp(0);
-        await vsleep(260);
-        e.hp = 1;
-        C.hitEnemy(e, 900, 1, null, 0.8, 0.08, { blow: 'heavy', heavy: true });
-        log.push({ g1: 'first', alive: e.alive });
-      }],
-      // He turns to the next as it comes at him.
-      [3.6, () => { const e = crowd[0]; if (!e?.alive) return; pins = pins.filter((q) => q[0] !== e); face(e.pos.x, e.pos.z); }],
-      [5.0, async () => {
-        const e = crowd[0]; if (!e?.alive) return;
-        face(e.pos.x, e.pos.z);
-        mouseDown(0); await frames(2); mouseUp(0);
-        await vsleep(260);
-        e.hp = 1;
-        C.hitEnemy(e, 900, 1, null, 0.3, 0.08, { blow: 'heavy', heavy: true });
-        log.push({ g1: 'second', alive: e.alive, at: [+e.pos.x.toFixed(1), +e.pos.z.toFixed(1)] });
-      }],
+      // A sip first, eyes on the one walking in: it is on him as the cup comes down, and falls to one heavy blow in a
+      // heap of its bones. The next comes out of the dark as the first falls; he turns to it and cuts it down too.
+      [0.2, () => { window.__v02 = V; if (G.rigs[0]) G.rigs[0].sipIn = 0; }],
+      [0.6, () => window.__walkIn(foe)],
+      [2.0, () => window.__walkIn(crowd[0])],
+      [7.3, () => log.push({ g1: 'struck', at: window.__struck.map((k) => [+((k.v - window.__v02) / 1000 + 0.2).toFixed(2), k.d]), alive: [foe?.alive, crowd[0]?.alive] })],
     ],
   },
   {
@@ -543,7 +597,7 @@ const SHOTS = [
       ...[3.2, 4.1, 5.0, 5.9, 6.8, 7.7, 8.6, 9.5, 10.4, 11.3, 12.2, 13.1].map((t) => [t, async () => {
         const h = hero(), near = window.__typos().sort((p, q) => dist2(p.pos, h) - dist2(q.pos, h))[0];
         if (near) face(near.pos.x, near.pos.z);
-        mouseDown(0); await frames(2); mouseUp(0);
+        await click();
       }]),
       [13.5, () => log.push({ left: window.__typos().length, alight: window.__typos().filter((e) => e.status?.aura === 'blood' || e.aura === 'blood').length })],
     ],
@@ -676,7 +730,7 @@ const SHOTS = [
       [0.5, () => { if (!C.carry.mind) mouseUp(2); }],
       [0.6, () => { if (!C.carry.mind) mouseDown(2); }],
       [2.4, () => log.push({ lt: C.carry.liftTarget(), hb: (() => { const b = window.__house; return { st: b.state, pend: b.pending.length, brief: b.target.brief, hide: b.target.hide, par: !!b.target.object.parent, r: b.r }; })(), hero: G.party.active.id, slot: G.combat.barSlot, ready: G.combat.spells?.ready?.('wizard', 4), target: C.carry.liftTarget()?.kind, mind: !!C.carry.mind, lifted: G.area.breakables.lifted.size, whole: !!C.carry.mind?.whole, house: window.__house && { x: window.__house.x, z: window.__house.z, size: window.__house.target.size } })],
-      [3.6, async () => { mouseDown(0); await frames(2); mouseUp(0); await vsleep(150); mouseUp(2); }],
+      [3.6, async () => { await click(); await vsleep(150); mouseUp(2); }],
       [6.3, () => window.__unaim()],
     ],
   },
@@ -684,8 +738,36 @@ const SHOTS = [
   throwThrough('g10-knight-house', () => {
     const b = G.area.breakables.entries.filter((x) => x.state === 'intact' && /village-house/.test(x.target.id ?? '') && Math.hypot(x.x - 1018, x.z - 941) < 6)[0];
     const y = G.world.groundAt(b.x, b.z);
+    // (The playtest of 2026-12-26: "we don't see the person being thrown at the house from the start, we just see how
+    // the house breaks". The camera stood on the house, 12 m off, and the knight was a dark speck that crossed it in
+    // a third of a second. Now from beside Orlan: he at the right with the knight held up before him, large, the
+    // house beyond; as the knight is thrown the camera goes along with him toward the house, and stays on it.)
+    let cxs = null;
     return { tx: b.x, tz: b.z, from: { x: b.x + 15, z: b.z }, knight: { x: b.x + 8.5, z: b.z }, to: { x: b.x - 14, z: b.z }, aimY: -5,
-      cam: (k) => { cam.position.set(b.x + 1.5 - k * 3, y + 5.5, b.z + 12); cam.lookAt(b.x - k * 3, y + 2.4, b.z); } };
+      cam: (k) => {
+        if (VERT) { cam.position.set(b.x + 1.5 - k * 3, y + 5.5, b.z + 12); cam.lookAt(b.x - k * 3, y + 2.4, b.z); return; }
+        // (It keeps its place beside the knight, 7.3 m behind him along his flight, from where Orlan holds him to
+        // the house's wall: he stays the size he was, all the way in.)
+        const A = window.__g10 ?? { cx0: 19, cx1: 10.5, lead: 7.3, cz: 6, up: 2.4, lx0: 4, lx1: 0.5, lz: -0.5, look: 3.0 };
+        const want = Math.max(A.cx1, Math.min(A.cx0, (foe?.thrown || foe?.through ? foe.pos.x - b.x : 99) + A.lead));
+        cxs = cxs === null ? A.cx0 : Math.min(cxs, cxs + (want - cxs) * (1 - Math.pow(0.55, STEP / (1000 / 60))));
+        const u = (A.cx0 - cxs) / (A.cx0 - A.cx1);
+        // (And it closes its lens on the house as it comes: 50 degrees to 42.)
+        cam.fov = 50 - 8 * u; cam.updateProjectionMatrix();
+        cam.position.set(b.x + cxs, y + A.up, b.z + A.cz);
+        cam.lookAt(b.x + A.lx0 + (A.lx1 - A.lx0) * u, y + A.look, b.z + A.lz);
+      } };
+  }, {
+    fov: 50, expo: 1.5,
+    // (A cold key that goes with the knight: dark plate at night, he was lost against the grass.)
+    after: () => {
+      if (VERT) return;
+      let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
+      if (!PL || !foe) return;
+      const k1 = new PL(0xe6dcff, 26, 9, 1.4); G.scene.add(k1);
+      // (Out as he goes in: inside the house it turned the breaking roof white.)
+      each.push(() => { k1.position.set(foe.pos.x + 1.2, foe.pos.y + 2.2, foe.pos.z + 2.6); if (foe.pos.x < window.__P.tx + 5) k1.intensity *= Math.pow(0.7, STEP / (1000 / 60)); });
+    },
   }),
   // ...and into the giant crowned head in the Dragon's Vale.
   throwThrough('g11-knight-head', () => ({ tx: 915, tz: 920, from: { x: 938, z: 927.7 }, knight: { x: 932.5, z: 925.8 }, to: { x: 915, z: 920 }, aimY: 5,
@@ -694,7 +776,7 @@ const SHOTS = [
     // Sir Aldric before the moon-shell snail (playtest 2026-11-18, round 4: "the snail shoots first, then the wall blocks
     // its rings, then the wall is thrown back"): its first volley flies at him, he raises a Stone Wall, the next volley
     // breaks on it, and he throws the wall into the snail.
-    name: 'g12-snail', dur: 8,
+    name: 'g12-snail', dur: 8, fov: 41,
     // (Portrait: straight behind him on the line to the snail, he at the bottom, the wall in the middle, the snail above.)
     vert: { fov: 72, pull: 1 },
     vcam: (k) => {
@@ -731,7 +813,7 @@ const SHOTS = [
       let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
       if (PL) {
         const k1 = new PL(0xbfd4ff, 60, 30, 1.4); k1.position.set(sn.position.x + dx * 8 - dz * 6, sn.position.y + 9, sn.position.z + dz * 8 + dx * 6); G.scene.add(k1);
-        const k2 = new PL(0xbfd4ff, 18, 10, 1.6); k2.position.set(px - dz * 3, hero().y + 3, pz + dx * 3); G.scene.add(k2);
+        const k2 = new PL(0xbfd4ff, VERT ? 18 : 9, 10, 1.6); k2.position.set(px - dz * 3, hero().y + 3, pz + dx * 3); G.scene.add(k2);
       }
       await vsleep(1200);
       for (const p of C.projectiles) if (p.kind === 'ring') p.life = 0;
@@ -742,9 +824,12 @@ const SHOTS = [
     cam: (k) => {
       const h = hero(), sn = window.__sn.position, P = window.__snP, e = ease(k);
       const sx = -P.dz, sz = P.dx;
-      const mx = h.x * 0.55 + sn.x * 0.45, mz = h.z * 0.55 + sn.z * 0.45;
-      cam.position.set(mx + sx * (11.5 - e * 1.2) + P.dx * 4.5, h.y + 2.8 - e * 0.3, mz + sz * (11.5 - e * 1.2) + P.dz * 4.5);
-      cam.lookAt(mx, h.y + 3.2, mz);
+      // (The playtest of 2026-12-26: "have a better angle so we can clearly see that it's a wall facing the snail".
+      // From the side the wall was seen on its edge, a post. Now from behind his shoulder and well off to one side:
+      // the wall's face is wide in the picture, he stands before it, and the snail rises beyond it.)
+      const A = window.__snCam ?? { back: 5.5, side: 7.5, up: 2.6, look: 7.0, lookUp: 2.7 };
+      cam.position.set(h.x + P.dx * (A.back - e * 0.9) + sx * A.side, h.y + A.up - e * 0.2, h.z + P.dz * (A.back - e * 0.9) + sz * A.side);
+      cam.lookAt(h.x - P.dx * A.look, h.y + A.lookUp, h.z - P.dz * A.look);
       const n = C.projectiles.filter((p) => p.kind === 'ring').length;
       window.__rings = Math.max(window.__rings ?? 0, n);
     },
@@ -805,11 +890,15 @@ const SHOTS = [
     name: 'n1-coop', dur: 6.5, expo: 1.25,
     // (The playtest of 2026-11-28: the bots walked backwards and it was too dark.) The squad at rest, side by side,
     // facing the camera, lit: Sir Aldric sips, Orlan blows a pipe ring, Wren eats his mushroom, the camera easing in.
+    // (The playtest of 2026-12-26: "don't have a circle under the characters, and why is the archer standing weirdly,
+    // they should be standing near each other straight". They stood on the slope before the inn, each foot planted on
+    // its own ground: Wren with a boot on a mushroom, in a squat. Now on the level flagstones of the square, the inn
+    // behind them, shoulder to shoulder in one row, the co-op rings under the friends not drawn.)
     setup: async () => {
       await hero_(0);
       await waitFor(() => G.mp?.playing, 20000);
       for (const b of G.mp.bots ?? []) b.n.cast = () => {};
-      const P = window.__coopAt ?? { x: 14, z: 59 }, C0 = window.__coopCam ?? { x: 11, z: 53 };
+      const P = window.__coopAt ?? { x: 12.5, z: 59.75 }, C0 = window.__coopCam ?? { x: 7.9, z: 57.76 };
       const L = Math.hypot(C0.x - P.x, C0.z - P.z), fx = (C0.x - P.x) / L, fz = (C0.z - P.z) / L;
       window.__cd = { x: P.x, z: P.z, fx, fz };
       await tp(P.x, P.z, undefined, C0.x, C0.z);
@@ -817,8 +906,11 @@ const SHOTS = [
       // Wren on the hero's right, Orlan on the left (from the camera), a step back: a squad shot.
       // (Four of them: until 2026-12-25 the third friend was set down inside the second, and "up to four friends" showed three.)
       // (Upright, a row of four does not fit the frame: two beside him and one behind his shoulder.)
-      const spots = VERT ? [[-1.0, 0.35], [1.0, 0.35], [0.5, 1.5]] : [[-1.55, 0.6], [1.55, 0.6], [3.1, 1.2]];
+      const spots = VERT ? [[-1.0, 0.35], [1.0, 0.35], [0.5, 1.5]] : [[-1.15, 0], [1.15, 0], [2.3, 0]];
       (G.mp.bots ?? []).forEach((b, i) => { const [off, back] = spots[i] ?? [4.6, 1.8]; b.w.hold(P.x - fz * off - fx * back, P.z + fx * off - fz * back, yaw); });
+      // (A bot stands at its host's height, not on its own ground (a real friend sends his own): a hand's breadth
+      // under the turf, its feet are planted up from there and its knees bend. Each on the ground under it.)
+      for (const b of G.mp.bots ?? []) { const step0 = b.w.step.bind(b.w); b.w.step = (dt, n) => { step0(dt, n); b.w.y = G.world.heightAt(b.w.x, b.w.z, hero().y + 1.2); }; }
       let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
       if (PL) {
         const k1 = new PL(0xdde6ff, 70, 14, 1.3); k1.position.set(P.x + fx * 4 - fz * 3, hero().y + 3.5, P.z + fz * 4 + fx * 3); G.scene.add(k1);
@@ -827,6 +919,7 @@ const SHOTS = [
       }
       // (No passer-by: the frog who wanders by the inn walked through two takes on 2026-12-25, close to the lens.)
       hide = (G.area.npcs ?? []).filter((n) => Math.hypot(n.pos.x - P.x, n.pos.z - P.z) < 40).map((n) => n.object);
+      for (const r of G.mp.remotes?.values() ?? []) if (r.ring) hide.push(r.ring);
       window.__fov0 = cam.fov;
       // (The tall grass in front hid their legs and hands: not in this shot.)
       if (G.area.grass?.mesh) G.area.grass.mesh.visible = false;
@@ -840,11 +933,11 @@ const SHOTS = [
     },
     cam: (k) => {
       const d = window.__cd, h = hero(), e = ease(k);
-      const dist = 4.0 - e * 0.6;
-      // (A wider lens takes in the fourth friend: further back, a boulder stood in front of the camera.)
-      if (!VERT) { cam.fov = 62; cam.updateProjectionMatrix(); }
-      cam.position.set(d.x + d.fx * dist - d.fz * 0.35, h.y + 1.5 - e * 0.1, d.z + d.fz * dist + d.fx * 0.35);
-      const side = VERT ? 0 : 0.6;
+      const dist = VERT ? 4.0 - e * 0.6 : 5.6 - e * 0.7;
+      // (A longer lens from further back: nobody at the edge of a wide one stands straight.)
+      if (!VERT) { cam.fov = 46; cam.updateProjectionMatrix(); }
+      const side = VERT ? 0 : 0.575;
+      cam.position.set(d.x + d.fx * dist - d.fz * (VERT ? 0.35 : side), h.y + 1.5 - e * 0.1, d.z + d.fz * dist + d.fx * (VERT ? 0.35 : side));
       cam.lookAt(d.x - d.fx * 0.3 - d.fz * side, h.y + 1.05, d.z - d.fz * 0.3 + d.fx * side);
     },
     vert: { fov: 62 },
@@ -858,39 +951,47 @@ const SHOTS = [
   },
   {
     // Big Gerald, enraged, seizes Sir Aldric with a tentacle, swings him and throws him (at the drowned church).
-    name: 'n2-gerald', dur: 10, expo: 1.5,
+    name: 'n2-gerald', dur: 10, expo: 1.15,
     setup: async () => {
       await hero_(0);
       const g = C.enemies.find((e) => e.def.kind === 'octopus');
       window.__g = g;
-      await tp(g.pos.x + 7, g.pos.z + 3, 22, g.pos.x, g.pos.z);
-      await waitFor(() => g.model, 25000);
+      await waitFor(() => g.model && g.octo, 25000);
+      // Out on the open sand north of his church, held there (2026-12-26: left to his patrol he was wherever the load
+      // had let him drift to, once up over the church's roof, once through it: it stood in ruins before the take), the
+      // knight a few strides off to one side of him and the camera square to the two of them, the church behind.
+      const GX = -1000, GZ = -134, gy0 = G.world.heightAt(GX, GZ, -40);
+      g.pos.x = GX; g.pos.z = GZ; g.pos.y = gy0 + 3.2;
+      if (g.home) { g.home.x = GX; g.home.z = GZ; }
+      pins.push([g, GX, GZ]);
+      window.__gf = { x: GX, y: gy0, z: GZ };
+      G.teleport(GX + 7.5, G.world.heightAt(GX + 7.5, GZ + 1, -40), GZ + 1, Math.PI);
+      await frames(4);
       g.hp = g.def.maxHp * g.hpScale * 0.28;
-      g.brain.p.aggroRange = 40;
+      // (Calm until the take is running: with his temper up through the wait he had seized and thrown the knight before it.)
+      g.brain.p.aggroRange = 0;
+      // (The kelp between the camera and the two of them.)
+      log.push({ n2: 'kelp out', n: thin(GX + 4, GZ - 12, 9) });
+      // Until he takes the knight he looks at him (a flyer faces the way it circles, which here was away from us).
+      each.push(() => { if (C.seized || !g.alive) return; g.yaw = Math.atan2(hero().z - g.pos.z, hero().x - g.pos.x); g.object.rotation.y = Math.PI / 2 - g.yaw; });
       // A key light from the camera's side on him (the deep water left him a dark shape).
       { let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
-        const h = hero(), L = Math.hypot(h.x - g.pos.x, h.z - g.pos.z) || 1, nx = -(h.z - g.pos.z) / L, nz = (h.x - g.pos.x) / L;
-        if (PL) { const k1 = new PL(0xbfe0ff, 140, 30, 1.2); k1.position.set(g.pos.x + nx * 9, g.pos.y + 10, g.pos.z + nz * 9); G.scene.add(k1); } }
-      G.renderer.gl.toneMappingExposure = 1.8;
+        if (PL) { const k1 = new PL(0xbfe0ff, 120, 36, 1.2); k1.position.set(GX + 6, gy0 + 13, GZ - 11); G.scene.add(k1); } }
       await vsleep(1500);
     },
-    // (Playtest 2026-11-29: side-on and still, so the grab, the arm winding round him, the ink from the siphon and the
-    // throw all play in one frame; a slow push in. The follow camera lost him behind the arms.)
+    // (Playtest 2026-11-29: side-on and still, so the grab, the arm winding round him, the swing and the throw all play
+    // in one frame; a slow push in. The follow camera lost him behind the arms.)
     cam: (k) => {
-      const g = window.__g, F = window.__gf ?? (() => {
-        const h = hero(), L = Math.hypot(h.x - g.pos.x, h.z - g.pos.z) || 1, dx = (h.x - g.pos.x) / L, dz = (h.z - g.pos.z) / L;
-        const side = window.__gside ?? 1;
-        return (window.__gf = { mx: g.pos.x * 0.7 + h.x * 0.3, mz: g.pos.z * 0.7 + h.z * 0.3, y: g.pos.y, nx: -dz * side, nz: dx * side });
-      })();
-      const e = ease(k), d = 17.5 - e * 2;
-      cam.position.set(F.mx + F.nx * d, F.y + 4.8 - e * 0.6, F.mz + F.nz * d);
-      cam.lookAt(F.mx, F.y + 4.8, F.mz);
+      const F = window.__gf, e = ease(k), d = 18 - e * 2;
+      cam.position.set(F.x + Math.sin(0.32) * d, F.y + 6.6 - e * 0.6, F.z - Math.cos(0.32) * d);
+      cam.lookAt(F.x + 1, F.y + 7.2, F.z);
     },
     vert: { fov: 80 },
     events: [
-      ...[0.4, 1.2, 2.0].map((t) => [t, async () => { const g = window.__g.pos; face(g.x, g.z); mouseDown(0); await frames(2); mouseUp(0); }]),
+      ...[0.4, 1.2, 2.0].map((t) => [t, async () => { const g = window.__g.pos; face(g.x, g.z); await click(); }]),
+      [2.3, () => { window.__g.brain.p.aggroRange = 40; }],
       [3.2, () => { if (!C.seized) { C.seizeBy(window.__g, 3); log.push({ n2: 'forced seize' }); } else log.push({ n2: 'natural seize' }); }],
-      [4.5, () => log.push({ n2: 'mid', seized: !!C.seized, hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
+      [4.5, () => log.push({ n2: 'mid', seized: !!C.seized, hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)), g: [window.__g.pos.x, window.__g.pos.y, window.__g.pos.z].map((v) => +v.toFixed(1)) })],
       [9.0, () => log.push({ n2: 'after', hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
     ],
   },
@@ -929,7 +1030,7 @@ const SHOTS = [
     },
     vert: { fov: 80 },
     events: [
-      ...[0.4, 1.2, 2.0].map((t) => [t, async () => { const g = window.__g.pos; face(g.x, g.z); mouseDown(0); await frames(2); mouseUp(0); }]),
+      ...[0.4, 1.2, 2.0].map((t) => [t, async () => { const g = window.__g.pos; face(g.x, g.z); await click(); }]),
       [3.2, () => { if (!C.seized) { C.seizeBy(window.__g, 3); log.push({ n2: 'forced seize' }); } else log.push({ n2: 'natural seize' }); }],
       [4.5, () => log.push({ n2: 'mid', seized: !!C.seized, hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
       [9.0, () => log.push({ n2: 'after', hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
@@ -968,7 +1069,10 @@ const SHOTS = [
   {
     // Sir Bonesworth (playtest 2026-11-29): he broods on his throne in the dark, then, asked for it, rises ("You're
     // gonna have to take it from me."), and one blow breaks him into his bones; the crown falls.
-    name: 'n5-bones', dur: 10, bubbles: true, expo: 1.2,
+    // (The playtest of 2026-12-26: his legs were in the floor and his bones, crown and loot fell into it: the hall's
+    // floor is the hall's own mesh now, and he sits on the seat, stands on its step, and falls on the floor. A longer
+    // lens and a cold key on him: bone-brown on dark stone, he was hard to find in the frame.)
+    name: 'n5-bones', dur: 10, bubbles: true, expo: 1.2, fov: 42,
     setup: async () => {
       await hero_(0);
       await tp(-1000, 1600, 2);
@@ -976,7 +1080,19 @@ const SHOTS = [
       const s = G.area.crown.seat;
       window.__seat = s;
       await tp(s.x, s.z + 4.2, s.y + 1, s.x, s.z);
-      G.renderer.gl.toneMappingExposure = 1.4;
+      let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
+      if (PL) { const k1 = new PL(0xd6e2ff, 26, 8, 1.4); k1.position.set(s.x + 1.3, s.y + 2.3, s.z + 2.4); G.scene.add(k1); }
+      // (His crown is thrown off him any way round, as loot is: here it comes down on the floor before his throne,
+      // in the picture, and not behind it.)
+      let sent = false;
+      each.push(() => {
+        const p = !sent && C.loot.pickups.find((q) => q.drop.itemId === 'bonesworth-crown');
+        if (!p) return;
+        sent = true;
+        const to = window.__crownTo ?? [0.62, 0.92];
+        p.vel.x = (s.x + to[0] - p.pos.x) / 0.85; p.vel.z = (s.z + to[1] - p.pos.z) / 0.85; p.vel.y = 7;
+        window.__crown = p;
+      });
       await vsleep(2500);
     },
     // (A slow push in on him brooding, low off his right; the knight's shoulder at the left edge.)
@@ -990,12 +1106,13 @@ const SHOTS = [
         for (let i = 0; i < 120 && !G.area.crown.fighter?.alive; i++) await vsleep(DT);
         const f = G.area.crown.fighter, s = window.__seat;
         face(f?.alive ? f.pos.x : s.x, f?.alive ? f.pos.z : s.z);
-        mouseDown(0); await frames(2); mouseUp(0);
+        aim(f?.alive ? f : s);
+        await click();
         await vsleep(260);
         if (f?.alive) { f.hp = 1; C.hitEnemy(f, 900, 1, null, 0.6, 0.08, { blow: 'heavy', heavy: true }); }
-        log.push({ n5: 'blow', alive: f?.alive });
+        log.push({ n5: 'blow', alive: f?.alive, at: f && [+(f.pos.x - s.x).toFixed(2), +(f.pos.y - s.y).toFixed(2), +(f.pos.z - s.z).toFixed(2)], hero: [+(hero().x - s.x).toFixed(2), +(hero().y - s.y).toFixed(2), +(hero().z - s.z).toFixed(2)] });
       }],
-      [9.5, () => log.push({ n5: 'end', alive: G.area.crown.fighter?.alive, state: G.area.crown.keeper.state })],
+      [9.5, () => { const p = window.__crown, s = window.__seat; log.push({ n5: 'end', alive: G.area.crown.fighter?.alive, state: G.area.crown.keeper.state, crown: p && [+(p.pos.x - s.x).toFixed(2), +(p.pos.y - s.y).toFixed(2), +(p.pos.z - s.z).toFixed(2), p.landed] }); }],
     ],
   },
   {

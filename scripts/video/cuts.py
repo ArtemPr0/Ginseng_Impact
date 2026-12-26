@@ -53,13 +53,13 @@ EV = {
     'g17-moonfall': [(0.9, 'whoosh', 0.6), (1.1, 'fire-impact', 0.8), (1.83, 'fire-impact', 0.7), (2.67, 'fire-impact', 0.7), (3.2, 'explosion', 1.0), (3.35, 'earth-rumble', 0.9, 3.0)],
     'g3-castle': [(0.3, 'vortex', 0.6, 3.0), (3.6, 'suction-drone', 0.5, 2.6), (6.2, 'explosion', 1.0), (6.35, 'collapse-stone', 0.9)],
     'g4-house': [(0.5, 'staff-cast', 0.6), (0.7, 'shimmer', 0.45, 2.0), (4.2, 'whoosh', 0.8), (5.0, 'collapse-wood', 1.0)],
-    'g10-knight-house': [(2.0, 'whoosh', 0.8), (2.4, 'collapse-wood', 1.0)],
-    'g12-snail': [(2.0, 'stone-grind', 0.8), (2.8, 'hit-stone', 0.7), (5.6, 'whoosh', 0.7), (6.0, 'rock-impact', 1.0), (6.15, 'collapse-stone', 0.8)],
-    'g1-limbs': [(0.3, 'sip', 0.7), (2.75, 'swing-heavy', 0.8), (2.87, 'hit-bone', 1.0), (3.0, 'bone-clatter', 0.9), (5.05, 'swing-heavy', 0.8), (5.17, 'hit-bone', 1.0), (5.3, 'bone-clatter', 0.9)],
+    'g10-knight-house': [(1.0, 'shimmer', 0.4, 1.2), (1.74, 'whoosh', 0.9), (2.08, 'collapse-wood', 1.0)],
+    'g12-snail': [(1.4, 'stone-grind', 0.8), (3.3, 'hit-stone', 0.7), (5.0, 'whoosh', 0.7), (5.38, 'rock-impact', 1.0), (5.5, 'collapse-stone', 0.8)],
+    'g1-limbs': [(0.3, 'sip', 0.7), (2.25, 'swing-heavy', 0.8), (2.4, 'hit-bone', 1.0), (2.52, 'bone-clatter', 0.9), (5.1, 'swing-heavy', 0.8), (5.25, 'hit-bone', 1.0), (5.37, 'bone-clatter', 0.9)],
     'g2-earth': [(0.6, 'stomp', 0.8), (0.9, 'earth-rumble', 0.9, 2.5), (1.2, 'rock-impact', 0.8)],
     'n2-gerald': [(0.5, 'growl', 0.55), (3.0, 'water-whip', 0.9), (5.5, 'whoosh', 0.8), (6.0, 'bubbles', 0.7, 3.0)],
     'n2-coil': [(2.5, 'wood-break', 0.7), (3.5, 'water-whip', 0.9), (4.5, 'growl', 0.55), (6.0, 'bubbles', 0.8, 2.5)],
-    'n5-bones': [(2.0, 'bone-clatter', 0.7), (5.4, 'swing-heavy', 0.8), (5.5, 'hit-bone', 1.0), (5.7, 'bone-clatter', 0.9), (6.5, 'coins', 0.7)],
+    'n5-bones': [(3.3, 'bone-clatter', 0.5), (5.47, 'swing-heavy', 0.8), (5.6, 'hit-bone', 1.0), (5.75, 'bone-clatter', 0.9), (6.3, 'coins', 0.7)],
     'g24-glyphs': [(1.8, 'shimmer', 0.7, 2.0), (5.3, 'fire-whoosh', 0.8), (6.2, 'explosion', 0.9), (7.5, 'fire-whoosh', 0.8), (8.4, 'explosion', 0.9)],
     'g6-mushrooms': [(0.6, 'grow', 0.8), (2.5, 'grow', 0.6)],
     'n7-fungus': [(0.4, 'grow', 0.8), (3.6, 'grow', 0.6)],
@@ -338,29 +338,61 @@ for name, (mus, mst, segs) in CLIPS.items():
                   'mstart': mst, 'mvol': 0.7, 'segs': cut_segs(segs), 'sfx': sounds(segs, WORK / 'raw-v'),
                   'out': str(OUT / 'build in public' / f'{name}.mp4')}
 
-# The contest trailer (16:9) and the reel (9:16), over HoliznaCC0's "Clouds" (CC0). The trailer opens on its best
-# second (the air breaking like glass, at half speed), names the game, shows three places and the three heroes, then
-# one thing a part: every caption says what that part shows.
+# The contest trailer (16:9) and the reel (9:16), over HoliznaCC0's "Clouds" (CC0).
+#
+# The trailer (2026-12-26) is the first trailer again, the one of 29 November: the user watched both and likes that one
+# better ("i like the trailer more from this folder"). Its order, its words, its unhurried parts with one thing in each
+# and its look (the cutter's "calm"); with what the user asked to be put right in it re-staged and recorded anew (the
+# squad without rings and standing straight, Big Gerald's arms grown from his body, skeletons that run in and a knight
+# who faces them, the throne's king on his seat and his bones on the floor, the snail's wall seen as a wall, the
+# knight seen flying into the house), the Endless Halls and the memory's throne left out as asked, and in their place
+# the two spells of December that show best (two orbs become one; the world breaks like glass). The takes of the
+# parts that did not change are December's (the same shots at 60 fps).
+for name, lines in {
+    't-title': [['COBALT REVERIE', 700, 128, 0.44], [f'THREE HEROES · {SPELLS} SPELLS · {PLACES} PLACES', 500, 34, 0.54]],
+    't-n1': [['Up to four friends, online', 500, 50, 0.86]],
+    't-s2': [['Eyes in the sky that never close', 500, 56, 0.82]],
+    't-s5': [['The Lune Quarter', 500, 56, 0.82]],
+    't-g13': [['The Sunken City', 500, 56, 0.82]],
+    't-n2': [['Big Gerald grabs you. Then throws you.', 500, 50, 0.86]],
+    't-g1': [['A sip, a swing, a heap of bones', 500, 50, 0.86]],
+    't-g2': [['Sir Aldric splits the earth', 500, 50, 0.86]],
+    't-g3': [['Orlan opens a black hole in the castle', 500, 50, 0.86]],
+    't-g21': [['Two orbs become one', 500, 50, 0.86]],
+    't-n5': [['He wants his throne back', 500, 50, 0.86]],
+    't-g8': [['Fire through the fog beasts', 500, 50, 0.86]],
+    't-g12': [['Raise a wall. Throw it back.', 500, 50, 0.86]],
+    't-g4': [['Lift a whole house', 500, 50, 0.86]],
+    't-g10': [['Throw a knight through a house', 500, 50, 0.86]],
+    't-g20': [['Break the world like glass', 500, 50, 0.86]],
+    't-g6': [['Grow a mushroom. Ride it.', 500, 50, 0.86]],
+    't-end': [['COBALT REVERIE', 700, 112, 0.36], ['PLAY FREE IN YOUR BROWSER · 1 TO 4 PLAYERS', 500, 36, 0.5],
+              ['artempr0.itch.io/cobalt-reverie', 500, 46, 0.6], ['Every 3D model made with Meshy', 500, 34, 0.86]],
+}.items():
+    CARDS[name] = lines
 TRAILER = [
-    S('g20-worldbreak', 3.8, 1.1, 'g20', 0.12, 'slow'),
-    S('s1-vortex', 3.0, 1.9, 'title', 0.5, 'dim'),
-    S('s5-lune', 2.2, 0.8, 's5', 0.35),
-    S('s9-starsea', 2.2, 0.8, 's9', 0.35),
-    S('s7-bones', 2.4, 1.0, 's7', 0.35),
-    S('h1-heroes', 1.6, 0.5, 'heroes', 0.1, 'end:3.15'), S('h1-heroes', 1.5, 4.0, 'heroes', 0.1, 'end:6.35'), S('h1-heroes', 1.7, 7.2, 'heroes', 0.25),
-    S('g14-domain', 3.0, 0.9, 'g14', 0.2),
-    S('g16-zenith', 3.6, 0.4, 'g16', 0.2),
-    S('g15-gather', 4.2, 1.7, 'g15', 0.2),
-    S('g21-convergence', 3.4, 0.6, 'g21', 0.2),
-    S('g3-castle', 3.6, 4.2, 'g3', 0.2),
-    S('g4-house', 3.2, 2.2, 'g4', 0.2),
-    S('n2-coil', 2.6, 3.4, 'n2', 0.2, 'end:6.05'),
-    S('g1-limbs', 2.8, 1.9, 'g1', 0.2),
-    *([S('g23-infect', 5.0, 4.6, 'g23', 0.2), S('g22-typo-wave', 4.2, 5.0, 'g22', 0.2)] if TYPOS else
-      [S('g24-glyphs', 4.8, 0.2, 'g24', 0.2)]),
-    S('n1-coop', 3.0, 0.4, 'n1', 0.3),
-    S('g6-mushrooms', 3.0, 1.4, 'g6', 0.5),
-    S('s6-outro', 5.5, 0.3, 'end', 0.0, 'dim'),
+    S('s1-vortex', 3.6, 0.6, 't-title', 0.8),
+    S('n1-coop', 2.8, 0.9, 't-n1', 0.5),
+    S('s2-falls', 2.5, 0.4, 't-s2', 0.6),
+    S('s5-lune', 2.6, 0.4, 't-s5', 0.6),
+    S('g13-sunken', 2.8, 2.4, 't-g13', 0.4),
+    S('n2-gerald', 4.4, 2.6, 't-n2', 0.25),
+    S('g1-limbs', 5.6, 0.5, 't-g1', 0.25),
+    S('g2-earth', 3.0, 0.3, 't-g2', 0.25),
+    S('g3-castle', 5.2, 2.0, 't-g3', 0.25),
+    S('g21-convergence', 4.6, 0.75, 't-g21', 0.25),
+    # (The words leave before the blow: his bones and his crown fall where they stand.)
+    S('n5-bones', 5.8, 2.0, 't-n5', 0.25, 'card:3.3'),
+    S('g8-tornado', 3.1, 0.4, 't-g8', 0.25),
+    # (Its volley, his wall, the next volley breaking on it; then, past a second of nothing, the wall thrown back.)
+    S('g12-snail', 3.6, 0.3, 't-g12', 0.15), S('g12-snail', 2.1, 4.8, 't-g12', 0.25),
+    S('g4-house', 4.2, 1.4, 't-g4', 0.25),
+    # (All of it at half speed, from a take recorded at half the game's step: at full speed the knight is 20 frames
+    # from Orlan's hand to the wall.)
+    S('g10-knight-house', 4.4, 1.05, 't-g10', 0.25, 'slow'),
+    S('g20-worldbreak', 3.8, 1.1, 't-g20', 0.3, 'slow'),
+    S('g6-mushrooms', 4.2, 0.9, 't-g6', 0.8),
+    S('s6-outro', 4.8, 0.4, 't-end', 0.0, 'dim'),
 ]
 REEL = [
     S('g20-worldbreak', 3.6, 1.1, None, 0.12, 'slow'),
@@ -378,7 +410,7 @@ REEL = [
 fit('trailer', TRAILER, WORK / 'raw')
 fit('reel', REEL, WORK / 'raw-v')
 spec['trailer'] = {'size': [1920, 1080], 'raw': str(WORK / 'raw'), 'cards': str(WORK / 'raw' / 'cards'), 'music': str(MUS / 'lean.m4a'),
-                   'mstart': 83, 'mvol': 0.7, 'segs': cut_segs(TRAILER), 'sfx': sounds(TRAILER, WORK / 'raw'),
+                   'mstart': 83, 'mvol': 0.7, 'segs': cut_segs(TRAILER), 'sfx': sounds(TRAILER, WORK / 'raw'), 'look': 'calm',
                    'out': str(OUT / 'cobalt-reverie-trailer.mp4')}
 spec['reel'] = {'size': [1080, 1920], 'raw': str(WORK / 'raw-v'), 'cards': str(WORK / 'raw' / 'cards'), 'music': str(MUS / 'lean.m4a'),
                 'mstart': 97.1, 'mvol': 0.7, 'segs': cut_segs(REEL), 'sfx': sounds(REEL, WORK / 'raw-v'),
