@@ -92,6 +92,18 @@ export function pushOut(p: { x: number; y: number; z: number }, bodies: Iterable
 }
 
 /**
+ * One of the folk as the hero meets him on foot (the playtest of 2026-12-26, the Sunken City: "we are running through
+ * an NPC ... running near him but not physically going through him"; only mobs stood their ground): a body a person
+ * wide for his `height` (0.26 m for 1.8 m, a gnome's a hand, an ogre's no wider than leaves room in a doorway), or
+ * null for one that is not there (out of the world, or with no body of its own: the vale's dragon speaks for a
+ * landmark).
+ */
+export function npcBody(n: { pos: { x: number; y: number; z: number }; hidden: boolean; def: { invisible?: boolean } }, height: number): PushBody | null {
+  if (n.hidden || n.def.invisible) return null;
+  return { pos: n.pos, r: Math.min(0.4, Math.max(0.06, height / 7)), alive: true, height };
+}
+
+/**
  * A mob the hero cannot walk through on foot: alive, on its own feet (not held or in the air from a throw: the one in
  * Sir Aldric's hand shoved him across the plaza), not a flyer, a drifting critter or a standable body.
  */

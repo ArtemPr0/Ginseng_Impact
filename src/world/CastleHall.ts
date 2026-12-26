@@ -10,7 +10,7 @@
  * clear aisle 8 m wide down the middle; pillars in four rows either side, at x ±7.5 and ±11.5 from its middle and
  * z −11.5, −5, 4 and 10.5, each about 2.4 m through.
  */
-import { CROWN } from './Crown';
+import { CROWN, KEEPER_CROWN } from './Crown';
 import { fitCrown } from '../render/CrownFit';
 import { type AnimationAction, Color, Group, type Mesh, type Object3D, type MeshStandardMaterial, PointLight, Vector3 } from 'three';
 import { CASTLE_HALL, LAYOUT, SINK } from '../data/world';
@@ -172,14 +172,15 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     yaw: face(Math.PI / 2), clip: 'sit', collider: 'none',
     update: (_dt, root, model) => { keeperRoot = root; keeperRig = model; link.keeperRig = model; },
   }));
-  const CROWN_H = MODELS['giant-crown'].height * (CROWN.width / CROWN_MODEL_WIDTH);
+  // (His own fit: a bare skull is narrower than a helmeted head. Yours, once it is won, is CROWN_FIT.)
+  const CROWN_H = MODELS['giant-crown'].height * (KEEPER_CROWN.width / CROWN_MODEL_WIDTH);
   const head = new Vector3();
   let laughFor = 0;
   let crownTilt = 0;
   /** The crown on his own skull (seated or rising): fitted to the skull and bowing with it (render/CrownFit). */
   const skullSeat = (root: Object3D, spin: number, tilt: number): void => {
     const rig = keeperRig as ModelRig | null;
-    if (rig && fitCrown(rig.root, root, spin, tilt)) return;
+    if (rig && fitCrown(rig.root, root, spin, tilt, 0.5, KEEPER_CROWN.sink)) return;
     head.set(seat.x, seat.y + 1.1, seat.z);
     root.position.copy(head);
   };
@@ -200,7 +201,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
         // On his skull as he moves (it ducks with his swing), else where a standing skull would be.
         // (Looked for until found, boneIn: his model loads a moment after he becomes an enemy, and the first, empty search
         // was kept, so the crown hung 1.68 m over his feet whatever he did: the playtest of 2026-11-22.)
-        if (!f.object || !fitCrown(f.object, root, 0.4, 0.12)) { root.position.set(f.pos.x, f.pos.y + 1.68, f.pos.z); root.rotation.set(0.08, 0, 0.12); }
+        if (!f.object || !fitCrown(f.object, root, 0.4, 0.12, 0.5, KEEPER_CROWN.sink)) { root.position.set(f.pos.x, f.pos.y + 1.68, f.pos.z); root.rotation.set(0.08, 0, 0.12); }
       } else root.visible = false;
     },
   }));

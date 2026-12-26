@@ -98,16 +98,16 @@ describe('round 11: the quake reels and the twin-orb reels, appended after round
     const w = SPELLS.knight[17], c = SPELLS.wizard[16];
     expect([w.name, w.cooldown, w.color, w.mult, w.radius, w.aimed]).toEqual(['Worldbreaker', 50, 0xfff0c8, 4.2, 6, true]);
     expect([c.name, c.cooldown, c.color, c.mult, c.radius, c.aimed]).toEqual(['Convergence', 55, 0xb45cff, 5, 4, true]);
-    expect(WORLDBREAK).toEqual({ build: 1.66, length: 26, width: 12, wave: 60, step: 3, slabsAt: 0.9, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8 });
+    expect(WORLDBREAK).toEqual({ build: 2.13, length: 26, width: 12, wave: 60, step: 3, slabsAt: 1.1, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8 });
     expect(CONVERGENCE).toEqual({ blue: 0.25, dusk: 0.8, merge: 1.25, black: 1.6, fire: 1.9, speed: 34, reach: 60, radius: 4, step: 2.5, dig: 4, depth: 1.6, glow: 6, fade: 1.5 });
   });
-  it("Worldbreaker's blade ribbon is drawn as the fist comes down, not while it is raised; the older slams keep theirs", async () => {
+  it("Worldbreaker is the two-handed cast (1.95 s of it at 0.65): its blade ribbon is drawn only as his arms sweep down, never over the breaking frame; the older slams keep theirs", async () => {
     const { spellMove } = await import('./CombatSystem');
     const m = spellMove('knight', 'worldbreak')!;
-    expect(m.duration).toBeCloseTo(2.1 / 0.9, 6);
-    // (The slam's hands drive down from 1.44 s of the clip and are on the ground by 1.8.)
-    expect(Math.abs(m.blade![0] - 1.44 / 2.1)).toBeLessThan(0.01);
-    expect(Math.abs(m.blade![1] - 1.8 / 2.1)).toBeLessThan(0.01);
+    expect(m.duration).toBeCloseTo(1.95 / 0.65, 6);
+    // (The cast's own window, as his other bar spells have it: over by 0.8 s, and the frame starts to give at 1.08.)
+    expect(m.blade![0]).toBe(0);
+    expect(m.blade![1] * m.duration).toBeLessThan(WORLDBREAK.build - 1.05);
     const old = spellMove('knight', 'stone-wall')!.blade!;
     expect(Math.abs(old[0] - 0.18)).toBeLessThan(0.01);
     expect(Math.abs(old[1] - 0.62)).toBeLessThan(0.01);
@@ -396,7 +396,7 @@ describe('Sir Aldric: Worldbreaker (DhEHHzEOGeE, DhGN75ANhdA, DhI91CLu9oh)', () 
     expect(build.at(-1)!.n).toBeGreaterThan(30);
     expect(live.at(-1)!.n).toBe(0);
   });
-  it('the screen: its cracks only grow through the build, the frame breaks at the release, and the cue is let go by 0.6 s after', () => {
+  it('the screen: its cracks only grow through the build, the frame breaks at the release, and the cue is let go by 0.9 s after', () => {
     const seen: Array<{ t: number; crack: number; shard: number; flash: number; lines: number; done: boolean; apart: number; near: number }> = [];
     const r = cast('knight', 'worldbreak', AIM, [], W.build + 1, {
       each: (t, h) => { const c = h.shatter!(); seen.push({ t, crack: c.crack, shard: c.shard, flash: c.flash, lines: c.lines, done: c.done, apart: c.a.distanceTo(c.b), near: Math.hypot(c.a.x, c.a.z) }); },
@@ -410,34 +410,52 @@ describe('Sir Aldric: Worldbreaker (DhEHHzEOGeE, DhGN75ANhdA, DhI91CLu9oh)', () 
     // The two fists: two points, apart, on him.
     expect(build.every((s) => s.apart > 0.3 && s.apart < 2.5 && s.near < 1.2)).toBe(true);
     expect(seen.some((s) => s.flash > 0.5 && s.shard > 0.5)).toBe(true);
-    expect(seen.filter((s) => s.t >= W.build + 0.6).every((s) => s.done)).toBe(true);
-    expect(seen.filter((s) => s.t < W.build + 0.5).every((s) => !s.done)).toBe(true);
+    expect(seen.filter((s) => s.t >= W.build + 0.9).every((s) => s.done)).toBe(true);
+    expect(seen.filter((s) => s.t < W.build + 0.8).every((s) => !s.done)).toBe(true);
   });
-  it('worldbreakScreen is that timeline: cracks rising to the release, speed lines just before it, the flash and the shards on it, nothing 0.6 s after', () => {
-    let last = 0;
+  it('worldbreakScreen is that timeline (the reel\'s): cracks struck out as his fists come down and growing; the frame giving into shards and the wedge of night opening through the last second; one beat of line art; the flash; the shards falling away', () => {
+    let last = 0, lastShard = 0;
     for (let t = 0; t < W.build - 1e-6; t += 0.01) {
       const s = worldbreakScreen(t);
       expect(s.crack).toBeGreaterThanOrEqual(last);
-      last = s.crack;
+      expect(s.shard).toBeGreaterThanOrEqual(lastShard);
+      last = s.crack; lastShard = s.shard;
       expect(s.flash).toBe(0);
       expect(s.black).toBe(0);
+      expect(s.fall).toBe(0);
       expect(s.done).toBe(false);
-      for (const v of [s.crack, s.shard, s.wedge, s.lines]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
+      for (const v of [s.crack, s.shard, s.wedge, s.lines, s.ink]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
     }
     expect(worldbreakScreen(0).crack).toBe(0);
-    expect(worldbreakScreen(W.build - 0.001).crack).toBeGreaterThan(0.95);
-    expect(worldbreakScreen(1.5).lines).toBe(0);
-    expect(worldbreakScreen(1.6).lines).toBeGreaterThan(0.9);
-    // Before the release the frame has only begun to give; on it, it is in pieces and white.
-    expect(worldbreakScreen(W.build - 0.01).shard).toBeLessThan(0.4);
+    // (Struck, not drawn: a third of their length in the first tenth of a second.)
+    expect(worldbreakScreen(0.3).crack).toBeGreaterThan(0.3);
+    expect(worldbreakScreen(W.build - 0.2).crack).toBeGreaterThan(0.95);
+    // The frame is whole for the first second, plainly broken for most of the last one, and not yet flown apart.
+    expect(worldbreakScreen(W.build - 1.1).shard).toBe(0);
+    expect(worldbreakScreen(W.build - 0.5).shard).toBeGreaterThan(0.3);
+    expect(worldbreakScreen(W.build - 0.01).shard).toBeLessThan(0.8);
+    expect(worldbreakScreen(W.build - 0.8).wedge).toBe(0);
+    expect(worldbreakScreen(W.build - 0.12).wedge).toBeGreaterThan(0.6);
+    // The impact frame: the last tenth of a second before the blast (six frames at sixty a second), and no more.
+    expect(worldbreakScreen(W.build - 0.15).ink).toBe(0);
+    expect(worldbreakScreen(W.build - 0.05).ink).toBe(1);
+    expect(worldbreakScreen(W.build - 0.05).lines).toBeGreaterThan(0.9);
+    expect(worldbreakScreen(W.build + 0.01).ink).toBe(0);
+    // On the release it is in pieces and white.
     const at = worldbreakScreen(W.build + 0.01);
     expect(at.shard).toBeGreaterThan(0.9);
     expect(at.flash).toBeGreaterThan(0.85);
     expect(at.wedge).toBeGreaterThan(0.5);
-    expect(worldbreakScreen(W.build + 0.3).flash).toBeLessThan(0.2);
-    const gone = worldbreakScreen(W.build + 0.6);
-    expect(gone).toEqual({ crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, done: true });
-    expect(worldbreakScreen(W.build + 0.59).done).toBe(false);
+    expect(at.fall).toBeLessThan(0.1);
+    expect(worldbreakScreen(W.build + 0.5).flash).toBeLessThan(0.2);
+    // Then the shards fall away, and nothing is left 0.9 s after.
+    let fell = 0;
+    for (let t = W.build; t < W.build + 0.9 - 1e-6; t += 0.01) { const f = worldbreakScreen(t).fall; expect(f).toBeGreaterThanOrEqual(fell); fell = f; }
+    expect(worldbreakScreen(W.build + 0.5).fall).toBeGreaterThan(0.4);
+    expect(worldbreakScreen(W.build + 0.84).fall).toBeGreaterThan(0.95);
+    const gone = worldbreakScreen(W.build + 0.9);
+    expect(gone).toEqual({ crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, ink: 0, fall: 0, done: true });
+    expect(worldbreakScreen(W.build + 0.89).done).toBe(false);
   });
   it('the ground shakes harder as he builds, and hardest at the release', () => {
     const r = cast('knight', 'worldbreak', AIM, [], RUN + 0.3);
@@ -622,7 +640,7 @@ describe('Orlan: Convergence (DhDfL5aPBKW, DhGU7qWOhUU)', () => {
     expect(fired.black).toBe(0);
     expect(fired.flash).toBeGreaterThan(0.85);
     expect(fired.lines).toBeGreaterThan(0.8);
-    expect(convergenceScreen(C.fire + 0.5)).toEqual({ crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, done: true });
+    expect(convergenceScreen(C.fire + 0.5)).toEqual({ crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, ink: 0, fall: 0, done: true });
   });
   it('nothing is struck before it is let go; then each mob on its lane once, none beside it, none behind him', () => {
     const a = mob(0.5, 10), b = mob(-0.5, 45), c = mob(0, 58), side = mob(6, 30), behind = mob(0, -1);

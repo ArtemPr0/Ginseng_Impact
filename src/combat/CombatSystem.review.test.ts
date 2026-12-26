@@ -11,6 +11,22 @@ function self<T extends object>(props: T): T & Record<string, any> {
 const proto = CombatSystem.prototype as any;
 
 describe('CombatSystem review fixes (round 10)', () => {
+  it('the folk stand their ground as mobs do: a hero who walks into one is put back at his side (the playtest of 2026-12-26: he ran through a townsman)', () => {
+    const run = (others?: Array<{ pos: { x: number; y: number; z: number }; r: number; alive: boolean; height: number }>) => {
+      const pos = { x: 0.1, y: 0, z: 0 }, vel = { x: -3, y: 0, z: 0 };
+      const s = self({ grab: null, downed: false, enemies: [] as unknown[], bodies: [] as unknown[], d: { controller: { pos, vel, dashLeft: 0, dashPlant: false }, world: { heightAt: () => 0 } } });
+      proto.blockHero.call(s, others);
+      return { pos, vel };
+    };
+    const man = { pos: { x: 0, y: 0, z: 0 }, r: 0.26, alive: true, height: 1.8 };
+    const hit = run([man]);
+    expect(Math.hypot(hit.pos.x, hit.pos.z)).toBeCloseTo(0.26 + 0.4, 6);
+    expect(hit.vel.x).toBe(0);
+    // One across the square is not looked at, and with nobody about he walks on.
+    expect(run([{ ...man, pos: { x: 30, y: 0, z: 0 } }]).pos.x).toBe(0.1);
+    expect(run().pos.x).toBe(0.1);
+  });
+
   it('a wipe brings every hero back at their full health, gear and level included (C2)', () => {
     const knight = { id: 'knight', maxHp: 1000 }, archer = { id: 'archer', maxHp: 800 };
     const hp = new Map([['knight', 0], ['archer', 0]]);

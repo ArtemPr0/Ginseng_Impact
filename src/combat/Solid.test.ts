@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HeightWorld } from '../world/Colliders';
-import { HERO_R, pushOut, SolidBodies, type PushBody, type SolidBody, blocksHero } from './Solid';
+import { HERO_R, npcBody, pushOut, SolidBodies, type PushBody, type SolidBody, blocksHero } from './Solid';
 
 const flat = { heightAt: () => 0 };
 
@@ -124,5 +124,31 @@ describe('blocksHero: which mobs the hero cannot walk through', () => {
     expect(blocksHero({ alive: false, held: false, thrown: null, def })).toBe(false);
     expect(blocksHero({ alive: true, held: false, thrown: null, def: { ...def, flying: true } })).toBe(false);
     expect(blocksHero({ alive: true, held: false, thrown: null, def: { ...def, solid: true } })).toBe(false);
+  });
+});
+
+// The playtest of 2026-12-26 (the Sunken City): "here we are running through an NPC. Instead we should be running near
+// him but not physically going through him". Only mobs stood their ground; the folk of every town were air.
+describe('npcBody: the folk stand their ground too', () => {
+  const at = { x: 3, y: 0, z: 4 };
+  it('a person is a body a person wide, as tall as he is', () => {
+    const b = npcBody({ pos: at, hidden: false, def: {} }, 1.8)!;
+    expect(b.pos).toBe(at);
+    expect(b.alive).toBe(true);
+    expect(b.height).toBe(1.8);
+    expect(b.r).toBeGreaterThan(0.2);
+    expect(b.r).toBeLessThan(0.35);
+    // The hero is put back at his side, not through him.
+    const p = { x: 3.1, y: 0, z: 4 };
+    pushOut(p, [b], () => false);
+    expect(Math.hypot(p.x - 3, p.z - 4)).toBeCloseTo(b.r + HERO_R, 6);
+  });
+  it('a gnome on a table is a hand wide, an ogre no wider than a doorway leaves room for', () => {
+    expect(npcBody({ pos: at, hidden: false, def: {} }, 0.4)!.r).toBeLessThan(0.15);
+    expect(npcBody({ pos: at, hidden: false, def: {} }, 4)!.r).toBeLessThanOrEqual(0.4);
+  });
+  it('one that is out of the world, or has no body of its own (the vale\'s dragon speaks for a landmark), is nothing', () => {
+    expect(npcBody({ pos: at, hidden: true, def: {} }, 1.8)).toBeNull();
+    expect(npcBody({ pos: at, hidden: false, def: { invisible: true } }, 1.8)).toBeNull();
   });
 });

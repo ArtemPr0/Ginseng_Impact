@@ -3005,9 +3005,10 @@ export class CombatSystem {
    * The hero cannot walk through a body on foot (Solid.pushOut): run right after the controller's step, so no frame
    * shows them inside one. A dodge rolls through; held or down, nothing to push; flyers, drifting critters (koi,
    * jellyfish) and standable bodies (their collider does it) are left out. The way out never goes into a wall or over a
-   * drop, measured from the ground under the hero (a jump is not a drop).
+   * drop, measured from the ground under the hero (a jump is not a drop). `others`: the bodies that are not mobs (the
+   * folk, Solid.npcBody).
    */
-  blockHero(): void {
+  blockHero(others?: Iterable<PushBody>): void {
     const c = this.d.controller;
     if (this.grab || this.downed || rolling(c)) return;
     const bodies = this.bodies;
@@ -3017,6 +3018,7 @@ export class CombatSystem {
       const sc = e.def.scale ?? 1;
       bodies.push({ pos: e.pos, r: e.def.bodyRadius * sc, alive: true, height: e.def.height * sc });
     }
+    if (others) for (const b of others) if (Math.abs(b.pos.x - c.pos.x) <= 12 && Math.abs(b.pos.z - c.pos.z) <= 12) bodies.push(b);
     if (!bodies.length) return;
     const w = this.d.world;
     const feet = w.heightAt(c.pos.x, c.pos.z, c.pos.y + 0.5);

@@ -254,8 +254,8 @@ export class Rocks {
 
 // --- slabs ------------------------------------------------------------------------------------------------------------
 
-/** The slabs' turf (the island's moss, lit) and the earth under it (the craters' own, BreakMaterial's `earth`). */
-const TURF = 0x2a6a52, EARTH = 0x4a3a2c;
+/** The slabs' turf (the island's moss by night: 2026-12-26, lit moss stood out of the cobalt ground as a bright teal card) and the earth under it (the craters' own, BreakMaterial's `earth`). */
+const TURF = 0x1b4458, EARTH = 0x4a3a2c;
 const HIDDEN = new Matrix4().makeScale(0, 0, 0);
 const _e = new Euler();
 const _s = new Vector3();

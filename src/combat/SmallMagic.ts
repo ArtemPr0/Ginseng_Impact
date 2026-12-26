@@ -58,7 +58,7 @@ export const RIFT = { reach: 45, open: 0.35, life: 7, width: 2.4, height: 4.4, a
  * it every `step` m. `slabs` plates of turf tilt up at `slabsAt` s; each step digs `dig` m round, `depth` deep; leaving
  * `leash` m of where he cast calls it off; the rubble lies `rest` s.
  */
-export const WORLDBREAK = { build: 1.66, length: 26, width: 12, wave: 60, step: 3, slabsAt: 0.9, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8 } as const;
+export const WORLDBREAK = { build: 2.13, length: 26, width: 12, wave: 60, step: 3, slabsAt: 1.1, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8 } as const;
 /**
  * Convergence: the blue orb joins the red at `blue` s, the world's colours turn violet at `dusk`, the two are one at
  * `merge`, the world goes black from `black` to
@@ -81,10 +81,14 @@ const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 // --- Worldbreaker's pieces --------------------------------------------------------------------------------------------
 
-/** The screen is whole again this long after Worldbreaker's release (s): the cue is let go then. */
-const BREAK_TAIL = 0.6;
+/** The screen is whole again this long after Worldbreaker's release (s): its shards have fallen away, and the cue is let go. */
+const BREAK_TAIL = 0.9;
+/** The impact frame: the picture as line art for this long before the release (s; six frames at sixty a second). */
+const INK = 0.1;
 /** How far ahead of him the pane of cracked air hangs, its middle's height, and its reach to a side, up and down (m). */
 const PANE = { ahead: 1.2, height: 1.4, side: 1.7, up: 1.45, down: 1.1 } as const;
+/** How far outside each fist its knot of light is struck (m). */
+const KNOT_OUT = 0.3;
 /** A crack grows by one piece every this many seconds, each this long (m). */
 const CRACK = { every: 0.028, min: 0.16, more: 0.2 } as const;
 /** Pebbles that hop off the ground while he builds, and the chunks of rubble the blast throws (Rocks, one draw). */
@@ -96,20 +100,20 @@ const PEBBLES = 14, RUBBLE = 26;
 const FRONT = { hit: 6, low: 5.5, high: 4.5, tear: 5 } as const;
 
 /**
- * Sir Aldric's hands through his ground slam (knight.glb, Charged_Ground_Slam), measured every 0.1 s with clip-strike's
- * loader (each hand bone's place off the hips' rest, in metres at his 1.95 m): seconds into the clip, then to his
- * right, up, ahead. The right fist is over his head by 0.4 s, held there, and driven into the ground from 1.44 (the
- * blow at 1.63, down by 1.8); the left stays by his chest. Worldbreaker's knots of light ride them, and the screen's
- * cracks start from them.
+ * Sir Aldric's hands through his two-handed cast (knight.glb, Charged_Spell_Cast), measured headless every 0.1 s (each
+ * hand bone's place off his feet, in metres at his 1.95 m): seconds into the clip, then to his right, up, ahead. Both
+ * hands sweep down and out from over his head into a crouch (there by 0.8 s, a fist to each side at his hips, held
+ * to 1.5), then are thrown up over his head (from 1.6, up by 1.9, held to 2.0) and come down again. Worldbreaker's
+ * knots of light ride them, and the screen's cracks start from them.
  */
 type HandKey = readonly [number, number, number, number];
 const SLAM_RIGHT: readonly HandKey[] = [
-  [0, 0.4, 1.02, -0.22], [0.2, 0.43, 0.96, 0], [0.3, 0.57, 1.3, 0.24], [0.4, 0.52, 1.67, 0.31], [0.5, 0.48, 1.74, 0.29], [1.3, 0.45, 1.81, 0.15],
-  [1.5, 0.35, 1.71, 0.22], [1.6, 0.31, 1.25, 0.55], [1.7, 0.18, 0.5, 0.58], [1.8, 0.15, 0.22, 0.36], [2.1, 0.14, 0.21, 0.32],
+  [0.5, 0.3, 1.61, 0.01], [0.6, 0.61, 1.16, 0.02], [0.7, 0.55, 0.76, 0.24], [0.8, 0.47, 0.74, 0.36], [1.5, 0.46, 0.8, 0.31], [1.6, 0.46, 0.9, 0.35],
+  [1.7, 0.44, 1.31, 0.41], [1.8, 0.41, 1.79, 0.19], [1.9, 0.39, 1.93, 0.1], [2.0, 0.44, 1.93, 0.14], [2.2, 0.52, 1.73, 0.16], [2.4, 0.52, 1.44, 0], [2.6, 0.46, 1.38, -0.14],
 ];
 const SLAM_LEFT: readonly HandKey[] = [
-  [0, 0.11, 1.07, 0.45], [0.3, -0.17, 1.13, 0.41], [0.4, -0.4, 0.99, 0.23], [0.5, -0.4, 0.97, 0.13], [1.3, -0.53, 0.97, 0.16], [1.4, -0.57, 1.01, 0.37],
-  [1.5, -0.29, 1.05, 0.54], [1.6, -0.46, 0.98, 0.33], [1.7, -0.59, 1.13, -0.14], [1.8, -0.31, 1.2, -0.32], [2.1, -0.24, 1.3, -0.27],
+  [0.5, -0.23, 1.54, 0.14], [0.6, -0.37, 1.13, 0.24], [0.7, -0.32, 0.77, 0.32], [0.8, -0.23, 0.73, 0.39], [1.5, -0.26, 0.78, 0.35], [1.6, -0.32, 0.93, 0.41],
+  [1.7, -0.33, 1.47, 0.43], [1.8, -0.22, 1.88, 0.26], [1.9, -0.25, 1.96, 0.22], [2.0, -0.27, 1.97, 0.25], [2.2, -0.25, 1.76, 0.45], [2.4, -0.13, 1.23, 0.62], [2.6, -0.08, 0.98, 0.52],
 ];
 const SLAM_CUT = spellCut('knight', 'worldbreak'), SLAM_TIMING = spellTiming('knight', 'worldbreak');
 /** Seconds into the slam clip `t` seconds after Worldbreaker is cast (the cast comes `strike` of the way into its cut). */
@@ -125,32 +129,37 @@ function handAt(keys: readonly HandKey[], at: number, out: Vector3): Vector3 {
 }
 
 /**
- * The screen's break `t` seconds after Worldbreaker is cast (what its cue is set to each frame): the cracks run out of
- * his fists all through the build; in its last half second the frame begins to give and the wedge of night opens;
- * speed lines for the last tenth; on the release the frame is in shards under a white-gold flash, and over BREAK_TAIL
- * it comes back whole. `done`: the cue is let go.
+ * The screen's break `t` seconds after Worldbreaker is cast (what its cue is set to each frame), as the reel has it:
+ * the cracks are struck out of his fists as they come down (a third of their length at once) and grow through the
+ * build; through its last second the frame gives into shards that slide and turn further and further, and the wedge
+ * of night opens upward between his fists; for its last tenth the picture is line art on the dark, speed lines
+ * pulling in (the impact frame); on the release the frame is in pieces under a white-gold flash, and over BREAK_TAIL
+ * the shards fall away off the scene as it is now. `done`: the cue is let go.
  */
 export function worldbreakScreen(t: number): ShatterLevels & { done: boolean } {
   const B = WORLDBREAK.build, after = t - B;
-  // (A hair of slack: 1.66 + 0.6 - 1.66 is not quite 0.6.)
+  // (A hair of slack: 2.13 + 0.9 - 2.13 is not quite 0.9.)
   const over = after >= BREAK_TAIL - 1e-9;
-  if (t <= 0 || over) return { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, done: over };
+  if (t <= 0 || over) return { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, ink: 0, fall: 0, done: over };
   if (after < 0) {
+    const ink = t >= B - INK ? 1 : 0;
     return {
-      crack: Math.pow(t / B, 1.3),
-      shard: 0.25 * smooth(clamp01((t - (B - 0.5)) / 0.5)),
-      wedge: 0.45 * smooth(clamp01((t - (B - 0.4)) / 0.4)),
-      lines: t >= B - 0.09 ? 1 : 0,
-      flash: 0, black: 0, done: false,
+      crack: Math.min(1, 0.32 * clamp01((t - 0.14) / 0.1) + 0.68 * Math.pow(clamp01((t - 0.24) / (B - 0.5)), 0.9)),
+      shard: 0.72 * smooth(clamp01((t - (B - 1.05)) / 0.95)),
+      wedge: 0.8 * smooth(clamp01((t - (B - 0.75)) / 0.6)),
+      lines: ink,
+      flash: 0, black: 0, ink, fall: 0, done: false,
     };
   }
   return {
-    crack: 1 - smooth(clamp01(after / 0.25)),
-    shard: 1 - smooth(clamp01((after - 0.12) / (BREAK_TAIL - 0.12))),
-    wedge: (0.45 + 0.55 * clamp01(after / 0.06)) * (1 - smooth(clamp01((after - 0.3) / (BREAK_TAIL - 0.3)))),
-    lines: clamp01(1 - after / 0.2),
-    flash: Math.exp(-after * 9),
-    black: 0, done: false,
+    crack: 1 - smooth(clamp01(after / 0.2)),
+    shard: 1,
+    wedge: (0.8 + 0.2 * clamp01(after / 0.06)) * (1 - smooth(clamp01((after - 0.25) / 0.5))),
+    lines: clamp01(1 - after / 0.25),
+    flash: Math.exp(-after * 6),
+    black: 0, ink: 0,
+    fall: smooth(clamp01((after - 0.06) / (BREAK_TAIL - 0.12))),
+    done: false,
   };
 }
 
@@ -179,9 +188,9 @@ const FIRE_TINT = 0xd9b3ff;
 export function convergenceScreen(t: number): ShatterLevels & { done: boolean } {
   const C = CONVERGENCE, after = t - C.fire;
   const over = after >= FIRE_TAIL - 1e-9;
-  if (t < C.black || over) return { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, done: over };
-  if (after < 0) return { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: clamp01((t - C.black) / 0.05), done: false };
-  return { crack: 0, shard: 0, wedge: 0, lines: clamp01(1 - after / 0.3), flash: Math.exp(-after * 8), black: 0, done: false };
+  if (t < C.black || over) return { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, ink: 0, fall: 0, done: over };
+  if (after < 0) return { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: clamp01((t - C.black) / 0.05), ink: 0, fall: 0, done: false };
+  return { crack: 0, shard: 0, wedge: 0, lines: clamp01(1 - after / 0.3), flash: Math.exp(-after * 8), black: 0, ink: 0, fall: 0, done: false };
 }
 
 // --- loose stones -----------------------------------------------------------------------------------------------------
@@ -1039,10 +1048,11 @@ export class SmallMagic {
   // --- round 11 -----------------------------------------------------------------------------------------------------
 
   /**
-   * (DhEHHzEOGeE, DhGN75ANhdA, DhI91CLu9oh) He raises his fist, a knot of white light at each hand, and the air before
-   * him cracks like a pane of glass, the cracks branching and growing; pebbles hop off the ground, plates of turf tilt
-   * up down the lane ahead, the ground shakes harder. Then the fist comes down: the screen shatters, and a blast front
-   * runs the lane, striking each mob in it once and throwing it on, breaking what stands, and leaving a trench.
+   * (DhEHHzEOGeE, DhGN75ANhdA, DhI91CLu9oh) He drops into a crouch, a fist to each side, a knot of white light at each
+   * hand, and the air before him cracks like a pane of glass, the cracks branching and growing; pebbles hop off the
+   * ground, plates of turf tilt up down the lane ahead, the ground shakes harder, the view itself breaks into shards.
+   * Then he throws both fists up: the screen shatters, and a blast front runs the lane, striking each mob in it once
+   * and throwing it on, breaking what stands, and leaving a trench.
    *
    * The build is his own: his turn ending, or his leaving the spot (a dodge frees him without ending his turn), calls
    * it off with nothing broken. Once the front is away it runs on by itself.
@@ -1071,17 +1081,20 @@ export class SmallMagic {
       if (cue) cue.done = true;
     });
 
-    // His fists (the slam's own, SLAM_RIGHT and SLAM_LEFT), in the world.
+    // His fists (the cast's own, SLAM_RIGHT and SLAM_LEFT), in the world.
     const fists = [new Vector3(), new Vector3()];
+    // (Each knot of light, and the cracks struck from it, a hand's breadth outside its fist: the two a stride and more
+    // apart, either side of him, as the reel has them.)
     const hand = (keys: readonly HandKey[], at: number, out: Vector3): void => {
       handAt(keys, at, _v);
-      out.set(c.pos.x + right.x * _v.x + way.x * _v.z, c.pos.y + _v.y, c.pos.z + right.z * _v.x + way.z * _v.z);
+      const side = _v.x + Math.sign(_v.x) * KNOT_OUT;
+      out.set(c.pos.x + right.x * side + way.x * _v.z, c.pos.y + _v.y, c.pos.z + right.z * side + way.z * _v.z);
     };
     const hands = (t: number): void => { const at = slamAt(t); hand(SLAM_RIGHT, at, fists[0]); hand(SLAM_LEFT, at, fists[1]); };
     const screen = (t: number): void => {
       if (!cue || cue.done) return;
       const at = worldbreakScreen(t);
-      cue.crack = at.crack; cue.shard = at.shard; cue.wedge = at.wedge; cue.lines = at.lines; cue.flash = at.flash; cue.black = at.black;
+      cue.crack = at.crack; cue.shard = at.shard; cue.wedge = at.wedge; cue.lines = at.lines; cue.flash = at.flash; cue.black = at.black; cue.ink = at.ink; cue.fall = at.fall;
       cue.a.copy(fists[0]); cue.b.copy(fists[1]);
       if (at.done) cue.done = true;
     };
@@ -1171,7 +1184,7 @@ export class SmallMagic {
       hands(t);
       knots.forEach((kn, i) => {
         kn.group.position.copy(fists[i]);
-        kn.group.scale.setScalar((0.07 + 0.17 * u) * (1 + 0.12 * Math.sin(t * 38 + i * 2)));
+        kn.group.scale.setScalar((0.05 + 0.08 * u) * (1 + 0.12 * Math.sin(t * 38 + i * 2)));
         kn.update(dt);
       });
       if (light) { light.pos.copy(fists[0]); light.intensity = 2 + 12 * u; }
