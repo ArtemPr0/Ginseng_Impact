@@ -19,6 +19,20 @@ describe('the moonsap castle\'s throne room', async () => {
   const doors = buildLuneCastle(api as never, teleport);
   const all = placed.flatMap((l) => l.footprints ?? []);
 
+  it('what is set down in it stands on the rock one sees there, a body\'s height over it (the review of 2026-12-26: set on the hand-made floor, a brazier\'s top was a 0.4 m step up from the bank it stood in, and a hero walked over it)', async () => {
+    const { hallFloor } = await import('./HallShell');
+    const { CONTROLLER } = await import('../player/CharacterController');
+    const H = LUNE_CASTLE;
+    const at = hallFloor(H.x, H.y, H.z);
+    const props = all.filter((f) => f.kind === 'cyl' && (f as unknown as { r: number }).r < 1.5 && f.top < H.y + 6);
+    expect(props.length).toBeGreaterThanOrEqual(6);
+    for (const f of props) {
+      const over = f.top - at(f.x, f.z);
+      expect(over, `the thing at (${(f.x - H.x).toFixed(1)}, ${(f.z - H.z).toFixed(1)})`).toBeGreaterThan(CONTROLLER.stepHeight + 0.35);
+      expect(over).toBeLessThan(2.2);
+    }
+  });
+
   it('is a realm of its own, indoors', () => {
     expect(REALMS).toContain(LUNE_CASTLE);
     expect(LUNE_CASTLE.indoors).toBe(true);

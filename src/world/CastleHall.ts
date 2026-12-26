@@ -21,7 +21,7 @@ import { patchRetint } from '../render/Materials';
 import { faceMoon } from '../render/MoonFace';
 import type { ModelRig } from '../models/ModelRig';
 import type { Footprint } from './Colliders';
-import { hallFloorAt, hallShell, THRONE, throneSolid } from './HallShell';
+import { hallFloor, hallFloorAt, hallShell, THRONE, throneSolid } from './HallShell';
 import { fire } from './Fire';
 import type { Interactable, Teleport } from './Interact';
 import { modelLandmark } from './ModelLandmark';
@@ -207,10 +207,14 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
 
   // Blue flames in braziers along the aisle, between the inner pillars, and two chandeliers of candles.
   const flames: Array<{ group: Group; update: (dt: number) => void }> = [];
+  const at = hallFloor(x, y, z);
   for (const side of [-1, 1]) for (const pz of [-8.2, -0.5, 7.2]) {
     const bx = x + side * 5.2, bz = z + pz;
-    api.place(modelLandmark('brazier', bx, bz, floor, { footprints: [{ kind: 'cyl', x: bx, z: bz, r: 0.55, top: floor + 1.2 }], collider: 'manual' }));
-    const f = fire(bx, floor + 1.35, bz, 0.5, 8, BLUE_FIRE);
+    // (On the rock one sees under it: set on the hand-made floor they stood in the banks to their bowls, and their
+    // colliders ended a step over the rock, so a hero walked onto them: the review of 2026-12-26.)
+    const on = at(bx, bz);
+    api.place(modelLandmark('brazier', bx, bz, on, { footprints: [{ kind: 'cyl', x: bx, z: bz, r: 0.55, top: on + 1.2 }], collider: 'manual' }));
+    const f = fire(bx, on + 1.35, bz, 0.5, 8, BLUE_FIRE);
     flames.push(f);
     api.vfx(f);
   }

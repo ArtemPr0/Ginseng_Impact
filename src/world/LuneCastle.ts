@@ -22,7 +22,7 @@ import { glowSprite } from '../render/Glow';
 import { patchRetint } from '../render/Materials';
 import type { ModelRig } from '../models/ModelRig';
 import type { Footprint } from './Colliders';
-import { hallShell, throneSolid } from './HallShell';
+import { hallFloor, hallShell, throneSolid } from './HallShell';
 import { cascade } from './Falls';
 import { fire, PURPLE_FIRE } from './Fire';
 import type { Placement } from './Flora';
@@ -97,24 +97,30 @@ export function buildLuneCastle(api: RealmApi, teleport: Teleport): Interactable
     ['skeleton-red', -3.4, 0.6, 0], ['skeleton-red', 3.4, -1.6, Math.PI],
     ['blue-knight', -3.4, 6.2, 0], ['blue-knight', 3.4, 4.8, Math.PI],
   ];
+  // (Each of these stands on the rock one sees under it: set on the hand-made floor they stood knee-deep in the
+  // banks, and their colliders ended a step over the rock, so a hero walked onto them: the review of 2026-12-26.)
+  const at = hallFloor(x, y, z);
   for (const [id, dx, dz, yaw] of court) {
     const t0 = api.rnd() * 4;
-    api.place(modelLandmark(id, x + dx, z + dz, floor, { yaw: face(yaw), clip: 'drink', collider: 'manual',
-      footprints: [{ kind: 'cyl', x: x + dx, z: z + dz, r: 0.4, top: floor + 1.8 }], onLoad: (m) => m.update(t0) }));
+    const on = at(x + dx, z + dz);
+    api.place(modelLandmark(id, x + dx, z + dz, on, { yaw: face(yaw), clip: 'drink', collider: 'manual',
+      footprints: [{ kind: 'cyl', x: x + dx, z: z + dz, r: 0.4, top: on + 1.8 }], onLoad: (m) => m.update(t0) }));
   }
   // Two black dragons lying at the foot of the dais, either side of the falls' streams, watching the door.
   const DRAGON = 0.5;
   for (const side of [-1, 1]) {
     const dx = x + side * 5.6, dz = z - 8.2;
-    api.place(modelLandmark('lean-dragon', dx, dz, floor, { yaw: face(Math.PI / 2), scale: DRAGON, collider: 'manual',
-      footprints: [{ kind: 'cyl', x: dx, z: dz, r: 1.3, top: floor + MODELS['lean-dragon'].height * DRAGON * 0.8 }] }));
+    const on = at(dx, dz);
+    api.place(modelLandmark('lean-dragon', dx, dz, on, { yaw: face(Math.PI / 2), scale: DRAGON, collider: 'manual',
+      footprints: [{ kind: 'cyl', x: dx, z: dz, r: 1.3, top: on + MODELS['lean-dragon'].height * DRAGON * 0.8 }] }));
   }
 
   // Purple braziers between the inner pillars, two chandeliers over the river.
   for (const side of [-1, 1]) for (const pz of [-0.5, 7.2]) {
     const bx = x + side * 5.2, bz = z + pz;
-    api.place(modelLandmark('brazier', bx, bz, floor, { footprints: [{ kind: 'cyl', x: bx, z: bz, r: 0.55, top: floor + 1.2 }], collider: 'manual' }));
-    api.vfx(fire(bx, floor + 1.35, bz, 0.5, 8, PURPLE_FIRE));
+    const on = at(bx, bz);
+    api.place(modelLandmark('brazier', bx, bz, on, { footprints: [{ kind: 'cyl', x: bx, z: bz, r: 0.55, top: on + 1.2 }], collider: 'manual' }));
+    api.vfx(fire(bx, on + 1.35, bz, 0.5, 8, PURPLE_FIRE));
   }
   for (const cz of [-2.5, 5.5]) {
     api.place(modelLandmark('chandelier', x, z + cz, y + 6.8, { collider: 'none' }));
@@ -126,8 +132,9 @@ export function buildLuneCastle(api: RealmApi, teleport: Teleport): Interactable
   // The side aisles: tables heaped with gold, purple crystals growing along the walls.
   for (const side of [-1, 1]) for (const pz of [-1.5, 7.2]) {
     const tx = x + side * 9.5, tz = z + pz;
-    api.place(modelLandmark('coin-table', tx, tz, floor, { collider: 'manual', footprints: [{ kind: 'cyl', x: tx, z: tz, r: 0.8, top: floor + 0.9 }] }));
-    glow(0xffd070, 1.4, tx, floor + 1.1, tz, 0.3);
+    const on = at(tx, tz);
+    api.place(modelLandmark('coin-table', tx, tz, on, { collider: 'manual', footprints: [{ kind: 'cyl', x: tx, z: tz, r: 0.8, top: on + 0.9 }] }));
+    glow(0xffd070, 1.4, tx, on + 1.1, tz, 0.3);
   }
   const crystals: Placement[] = [];
   for (const side of [-1, 1]) for (let k = 0; k < 7; k++) crystals.push({ x: x + side * 12.9, y: floor, z: z - 11 + k * 3.6 + (api.rnd() - 0.5), yaw: api.rnd() * 6, scale: 0.8 + api.rnd() * 0.9 });

@@ -46,11 +46,16 @@ export function hallRoof(x: number, y: number, z: number): [number, number, numb
   return [x - h, z - h, x + h, z + h, y + HALL.vault];
 }
 
-/** The floor one sees at (px, pz) in a hall placed at (x, y, z): where something set down there by hand should stand. */
-export function hallFloorAt(x: number, y: number, z: number, px: number, pz: number): number {
+/** The floor one sees in a hall placed at (x, y, z), at any (px, pz) in it: where something set down there by hand should stand. */
+export function hallFloor(x: number, y: number, z: number): (px: number, pz: number) => number {
   const w = new HeightWorld({ heightAt: () => y });
   w.add(...hallShell(x, y, z));
-  return w.heightAt(px, pz, y + 1);
+  return (px, pz) => w.heightAt(px, pz, y + 1);
+}
+
+/** The same at one spot. */
+export function hallFloorAt(x: number, y: number, z: number, px: number, pz: number): number {
+  return hallFloor(x, y, z)(px, pz);
 }
 
 /** marble-throne.glb at its registry height, measured from its mesh over its base (m; z forward of its middle). */

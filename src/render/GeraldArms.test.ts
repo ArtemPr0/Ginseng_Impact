@@ -255,6 +255,61 @@ describe('Big Gerald\'s arms grow out of his body\'s own stumps (the user, 2026-
     expect(worst).toBeLessThan(0.6);
   });
 
+  it('the arm that took someone comes onto its coil along it: no fold where its reach meets the coil (the review of 2026-12-26: it turned back on itself there, 85 to 120 degrees)', () => {
+    const body = new Group(); const a = new GeraldArms(tentacle()); body.add(a.object);
+    drive(a, body, { ground: -3.2 }, 1);
+    const start = { x: 1, y: -3.2, z: 7 };
+    const b0 = Math.atan2(start.z, start.x);
+    let worst = 0, seen = 0;
+    for (let t = 0; t < HOLD.lift + HOLD.swing; t += 1 / 30) {
+      const at = holdAt({ x: 0, y: 0, z: 0 }, start, t);
+      const hold = { x: at.x, y: at.y + 1, z: at.z };
+      body.rotation.y = -(Math.atan2(at.z, at.x) - b0);
+      body.updateMatrixWorld(true);
+      a.drive(1 / 30, { ...REST, hold });
+      if (t < 0.5) continue;
+      const local = a.object.worldToLocal(new Vector3(hold.x, hold.y, hold.z));
+      const near = a.chains.map((c) => Math.min(...c.x.map((_x, j) => Math.hypot(c.x[j] - local.x, c.y[j] - local.y, c.z[j] - local.z))));
+      const c = a.chains[near.indexOf(Math.min(...near))];
+      seen++;
+      // (Every joint past the stiff start: the reach, where it meets the coil, and the coil's own winding, which turns
+      // a little under a radian a joint. Where they meet it may turn more than that, coming up from under whom it
+      // holds to wind level round them (1.35 at the most here); turned back the way it came it was 1.83.)
+      for (let j = ARMS.lead + 1; j < ARMS.bones; j++) {
+        const u = new Vector3(c.x[j] - c.x[j - 1], c.y[j] - c.y[j - 1], c.z[j] - c.z[j - 1]).normalize();
+        const v = new Vector3(c.x[j + 1] - c.x[j], c.y[j + 1] - c.y[j], c.z[j + 1] - c.z[j]).normalize();
+        worst = Math.max(worst, u.angleTo(v));
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
+    expect(worst).toBeLessThan(1.5);
+  });
+
+  it('a slam comes down onto its mark where the ground there is lower than under him (the review of 2026-12-26: over a roof, the arm stopped in mid-water at the roof\'s height and the blow still landed)', () => {
+    const body = new Group(); const a = new GeraldArms(tentacle()); body.add(a.object);
+    const over = { ...REST, ground: -1.5 };
+    for (let t = 0; t < 1.5; t += 1 / 30) a.drive(1 / 30, over);
+    const mark = new Vector3(2.5, -4.6, 6);
+    a.slamAt(mark.x, mark.y, mark.z, 0.3);
+    for (let t = 0; t < 0.75; t += 1 / 30) a.drive(1 / 30, over);
+    body.updateMatrixWorld(true);
+    const best = Math.min(...a.chains.map((_c, i) => tipWorld(a, i).distanceTo(mark)));
+    expect(best).toBeLessThan(0.6);
+  });
+
+  it('an arm lies on the ground under itself, not on a plane at the height under his middle (over a roof or a raised wall the arms beside it floated)', () => {
+    const body = new Group(); const a = new GeraldArms(tentacle()); body.add(a.object);
+    // He hovers over something 3 m across and 1.7 m high; the seabed round it is at -3.2.
+    const groundAt = (x: number, z: number): number => (Math.hypot(x, z) < 1.5 ? -1.5 : -3.2);
+    for (let t = 0; t < 4; t += 1 / 30) a.drive(1 / 30, { ...REST, ground: -1.5, groundAt });
+    for (let i = 0; i < ARMS.count; i++) {
+      const ys = a.chains[i].y.slice(ARMS.lead + 1);
+      // (Down on the seabed for a good part of its length, and never under it.)
+      expect(Math.min(...ys)).toBeGreaterThan(-3.2);
+      expect(ys.filter((y) => y < -2.6).length).toBeGreaterThan(ARMS.bones * 0.25);
+    }
+  });
+
   it('an arm shoots out to whom he seizes: on them within a third of a second, never jumped onto them in one frame', () => {
     const body = new Group(); const a = new GeraldArms(tentacle()); body.add(a.object);
     drive(a, body, { ground: -3.2 }, 1);

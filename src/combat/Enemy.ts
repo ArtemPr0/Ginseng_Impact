@@ -236,6 +236,8 @@ export class Enemy {
   holding: { x: number; y: number; z: number } | null = null;
   /** While he holds someone: his facing less their bearing from him, as it was when he took them (he turns to keep it). */
   private holdSide: number | null = null;
+  /** The ground at (x, z) for something at `y` there (Big Gerald's arms lie on it). */
+  private readonly groundAt = (x: number, z: number, y: number): number => this.world.heightAt(x, z, y);
   /** Where whom it fights stood at its last update. */
   private readonly markAt = { x: 0, y: 0, z: 0 };
   private octoPrev = { x: 0, z: 0 };
@@ -1288,7 +1290,10 @@ export class Enemy {
     if (this.octo && this.alive) {
       const moved = dt > 0 ? Math.hypot(this.pos.x - this.octoPrev.x, this.pos.z - this.octoPrev.z) / dt : 0;
       this.octoPrev.x = this.pos.x; this.octoPrev.z = this.pos.z;
-      this.octo.drive(dt, { state: this.brain.state, attack: this.currentAttack?.kind ?? null, mark: this.markAt, moving: moved > 0.5, ground: this.world.heightAt(this.pos.x, this.pos.z, this.pos.y), hold: this.holding });
+      // (His body turned first: his arms are laid in its own space, and solved against last frame's turn they were
+      // drawn a frame's turn ahead of whom they held, most of a metre at the end of a swing: the review of 2026-12-26.)
+      this.object.rotation.y = yawToRotation(this.yaw);
+      this.octo.drive(dt, { state: this.brain.state, attack: this.currentAttack?.kind ?? null, mark: this.markAt, moving: moved > 0.5, ground: this.world.heightAt(this.pos.x, this.pos.z, this.pos.y), groundAt: this.groundAt, hold: this.holding });
     }
     // Blown away by an overkill: the arc, tumbling, until it lands (Yeet.ts).
     if (this.yeet && !this.alive) {

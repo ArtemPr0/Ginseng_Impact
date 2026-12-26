@@ -104,6 +104,8 @@ const SLAM = { down: 0.25, rest: 0.4, raise: 6 };
 export interface ArmsDrive extends OctoDrive {
   /** The ground's height under him (world). */
   ground: number;
+  /** The ground's height at (x, z) (world) for something at height `y` there; without it every arm lies at `ground`. */
+  groundAt?: (x: number, z: number, y: number) => number;
   /** Whom he holds (world), or null. */
   hold: { x: number; y: number; z: number } | null;
 }
@@ -131,6 +133,8 @@ export class GeraldArms {
   private legArm = -1;
   /** The seabed under him, in the arms' space: no joint goes under it. */
   private floor = -Infinity;
+  /** The same for each arm this frame (drive). */
+  private readonly floors: number[] = new Array<number>(ARMS.count).fill(-Infinity);
   /** A resting arm's shape this frame (rest), before the arm eases into it. */
   private readonly lie = new Chain(ARMS.bones);
   /** Not driven yet: the first frame sets every arm down as it rests (they are built straight out of their stumps). */
@@ -278,6 +282,17 @@ export class GeraldArms {
     this.place();
     const ground = this.local(0, s.ground, 0).y;
     this.floor = ground;
+    // What each arm may not go under: the ground under its own tip where that is lower than under his middle (one
+    // plane at his middle's height held the arms up in mid-water beside a roof or a raised wall he hovered over, and
+    // stopped a slam short of a mark on the seabed below: the review of 2026-12-26). Never higher than under his
+    // middle: a rock under one tip does not lift the whole arm.
+    for (let i = 0; i < ARMS.count; i++) {
+      this.floors[i] = ground;
+      if (!s.groundAt || this.fresh) continue;
+      _a.copy(this.tips[i]).applyMatrix4(this.object.matrixWorld);
+      const under = this.local(_a.x, s.groundAt(_a.x, _a.z, _a.y + 1), _a.z).y;
+      if (under < ground) this.floors[i] = under;
+    }
     this.wave += dt * (REST.speed + this.spinVel * 1.2);
     // The whirlpool: his arm tips trail round behind the spin (their roots stay on their stumps).
     if (this.whirl > 0 || (s.attack === 'whirlpool' && s.state === 'windup')) { this.whirl = Math.max(0, this.whirl - dt); this.spinVel = Math.min(7, this.spinVel + dt * 9); }
@@ -298,13 +313,17 @@ export class GeraldArms {
       let goal: Vector3;
       let rate = QUICK;
       const sl = this.slam && this.slam.arm === i ? this.slam : null;
+      // (An arm that comes down on a mark goes as low as the mark is.)
+      this.floor = Math.min(this.floors[i], sl ? sl.at.y : Infinity, i === raised && mark ? mark.y : Infinity);
       if (hold && (i === this.holdArm || i === this.legArm)) {
         // Wound round whom he holds: the coil turns a little as he squeezes; the tip eases in from where it was.
         const w = i === this.holdArm ? WRAP.body : WRAP.legs;
         if (this.took[i] < TAKE) for (let j = 0; j <= n; j++) { _was.x[j] = c.x[j]; _was.y[j] = c.y[j]; _was.z[j] = c.z[j]; }
-        // (It starts a quarter turn back from the side that faces the arm's root, so the arm comes in along the coil and
-        // winds on; the coil works to and fro a little as he squeezes.)
-        const got = coil(c, hold, { ...w, phase: Math.atan2(c.z[0] - hold.z, c.x[0] - hold.x) - Math.PI / 2 + Math.sin(this.time * WRAP.squeeze * 4) * 0.25 });
+        // (It starts a quarter turn on from the side that faces the arm's root: the coil winds the way its angle rises,
+        // so there the arm comes in along it and winds on. A quarter turn back, as it was until the review of
+        // 2026-12-26, its first step on the coil headed back toward the root: a fold of 85 to 120 degrees. The coil
+        // works to and fro a little as he squeezes.)
+        const got = coil(c, hold, { ...w, phase: Math.atan2(c.z[0] - hold.z, c.x[0] - hold.x) + Math.PI / 2 + Math.sin(this.time * WRAP.squeeze * 4) * 0.25 });
         // It cannot get to them any more (they are round the far side of him): the arms nearest them now take over.
         if (!got) lost = true;
         // Shooting out to them: from where it was toward its hold, faster as it closes, each bone kept its length.

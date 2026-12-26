@@ -302,3 +302,16 @@ describe('Big Gerald turns with whom he swings (2026-12-26: his arms grow from h
     expect(Math.abs(Math.atan2(Math.sin(e.yaw - before), Math.cos(e.yaw - before)))).toBeLessThan(0.2);
   });
 });
+
+describe('Big Gerald\'s arms are laid for the way he faces this frame (the review of 2026-12-26)', () => {
+  it('his body is turned before his arms are driven: turning with whom he swings, they were solved a frame behind it and the coil ran ahead of whom it held', () => {
+    const e = new Enemy(bare(ENEMY_DEFS.octopus), { x: 0, z: 0 }, world);
+    let seen: number | null = null;
+    (e as unknown as { octo: unknown }).octo = { slamAt: () => {}, spinFor: () => {}, squirt: () => {}, drive: () => { seen = e.object.rotation.y; } };
+    e.animate(1 / 60);
+    e.yaw += 0.8;
+    e.animate(1 / 60);
+    expect(seen).not.toBeNull();
+    expect(seen).toBeCloseTo(e.object.rotation.y, 6);
+  });
+});
