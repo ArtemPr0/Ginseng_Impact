@@ -319,8 +319,10 @@ const SHOTS = [
     },
     // (From behind his left shoulder, sweeping round: the skeletons face him, so they face us.)
     cam: orbit(() => { const h = hero(); return { x: h.x + 1.3, y: h.y, z: h.z + 0.3 }; }, 4.2, 1.2, Math.PI * 0.6, Math.PI * 0.5, 0.85),
-    vert: { fov: 80 },
-    vcam: orbit(() => { const h = hero(); return { x: h.x + 1.1, y: h.y, z: h.z + 0.3 }; }, 4.8, 1.6, Math.PI * 0.6, Math.PI * 0.52, 0.8),
+    // (Upright: closer and level with them. From 4.8 m through a wide lens, looking down, they were small figures in
+    // the top of a frame that was half ground.)
+    vert: { fov: 74 },
+    vcam: orbit(() => { const h = hero(); return { x: h.x + 0.55, y: h.y, z: h.z + 0.3 }; }, 4.1, 1.35, Math.PI * 0.6, Math.PI * 0.52, 1.25),
     events: [
       // A sip first, eyes on the one walking in: it is on him as the cup comes down, and falls to one heavy blow in a
       // heap of its bones. The next comes out of the dark as the first falls; he turns to it and cuts it down too.
@@ -777,12 +779,16 @@ const SHOTS = [
     // its rings, then the wall is thrown back"): its first volley flies at him, he raises a Stone Wall, the next volley
     // breaks on it, and he throws the wall into the snail.
     name: 'g12-snail', dur: 8, fov: 41,
-    // (Portrait: straight behind him on the line to the snail, he at the bottom, the wall in the middle, the snail above.)
-    vert: { fov: 72, pull: 1 },
+    // (Portrait: from above and behind his shoulder, off to the side the landscape camera stands on. He is low in
+    // the frame, the wall across the middle seen at an angle, the snail over its top. Straight behind him, as it was
+    // until 2026-12-26, the wall hid the snail it faces.)
+    vert: { fov: 76, pull: 1 },
     vcam: (k) => {
-      const h = hero(), sn = window.__sn.position, P = window.__snP, e = ease(k);
-      cam.position.set(h.x + P.dx * (6.5 - e) + P.dz * 1.2, h.y + 4.2 - e * 0.6, h.z + P.dz * (6.5 - e) - P.dx * 1.2);
-      cam.lookAt(sn.x + P.dx * 5, h.y + 2.6, sn.z + P.dz * 5);
+      const h = hero(), P = window.__snP, e = ease(k);
+      const sx = -P.dz, sz = P.dx;
+      const A = window.__snVCam ?? { back: 5.5, side: 5.0, up: 5.6, look: 5.5, lookUp: 2.3 };
+      cam.position.set(h.x + P.dx * (A.back - e * 0.8) + sx * A.side, h.y + A.up - e * 0.4, h.z + P.dz * (A.back - e * 0.8) + sz * A.side);
+      cam.lookAt(h.x - P.dx * A.look, h.y + A.lookUp, h.z - P.dz * A.look);
       window.__rings = Math.max(window.__rings ?? 0, C.projectiles.filter((p) => p.kind === 'ring').length);
     },
     setup: async () => {
@@ -905,8 +911,9 @@ const SHOTS = [
       const yaw = Math.atan2(fz, fx);
       // Wren on the hero's right, Orlan on the left (from the camera), a step back: a squad shot.
       // (Four of them: until 2026-12-25 the third friend was set down inside the second, and "up to four friends" showed three.)
-      // (Upright, a row of four does not fit the frame: two beside him and one behind his shoulder.)
-      const spots = VERT ? [[-1.0, 0.35], [1.0, 0.35], [0.5, 1.5]] : [[-1.15, 0], [1.15, 0], [2.3, 0]];
+      // (Upright too they stand in one row since 2026-12-26, closer together and seen from further back: with one
+      // behind a shoulder the fourth was hidden, and "they should be standing near each other straight".)
+      const spots = VERT ? [[-0.9, 0], [0.9, 0], [1.8, 0]] : [[-1.15, 0], [1.15, 0], [2.3, 0]];
       (G.mp.bots ?? []).forEach((b, i) => { const [off, back] = spots[i] ?? [4.6, 1.8]; b.w.hold(P.x - fz * off - fx * back, P.z + fx * off - fz * back, yaw); });
       // (A bot stands at its host's height, not on its own ground (a real friend sends his own): a hand's breadth
       // under the turf, its feet are planted up from there and its knees bend. Each on the ground under it.)
@@ -933,12 +940,13 @@ const SHOTS = [
     },
     cam: (k) => {
       const d = window.__cd, h = hero(), e = ease(k);
-      const dist = VERT ? 4.0 - e * 0.6 : 5.6 - e * 0.7;
+      const dist = VERT ? 6.1 - e * 0.5 : 5.6 - e * 0.7;
       // (A longer lens from further back: nobody at the edge of a wide one stands straight.)
       if (!VERT) { cam.fov = 46; cam.updateProjectionMatrix(); }
-      const side = VERT ? 0 : 0.575;
-      cam.position.set(d.x + d.fx * dist - d.fz * (VERT ? 0.35 : side), h.y + 1.5 - e * 0.1, d.z + d.fz * dist + d.fx * (VERT ? 0.35 : side));
-      cam.lookAt(d.x - d.fx * 0.3 - d.fz * side, h.y + 1.05, d.z - d.fz * 0.3 + d.fx * side);
+      // (The row's middle. Upright the camera looks above their heads: they stand in the lower half, the inn over them.)
+      const side = VERT ? 0.45 : 0.575;
+      cam.position.set(d.x + d.fx * dist - d.fz * side, h.y + 1.5 - e * 0.1, d.z + d.fz * dist + d.fx * side);
+      cam.lookAt(d.x - d.fx * 0.3 - d.fz * side, h.y + (VERT ? 2.3 : 1.05), d.z - d.fz * 0.3 + d.fx * side);
     },
     vert: { fov: 62 },
     events: [
@@ -1003,14 +1011,26 @@ const SHOTS = [
       await hero_(0);
       const g = C.enemies.find((e) => e.def.kind === 'octopus');
       window.__g = g;
-      await tp(g.pos.x + 7, g.pos.z + 3, 22, g.pos.x, g.pos.z);
-      await waitFor(() => g.model, 25000);
+      await waitFor(() => g.model && g.octo, 25000);
+      // Staged as n2-gerald is (2026-12-26): on the open sand north of his church, held there and calm until the take
+      // runs. Left to himself with his temper up he seized the knight when he pleased, once before the take began, and
+      // the part the cuts use (3.4 to 6 s) showed the throw and the ink instead of the coil.
+      const GX = -1000, GZ = -134, gy0 = G.world.heightAt(GX, GZ, -40);
+      g.pos.x = GX; g.pos.z = GZ; g.pos.y = gy0 + 3.2;
+      if (g.home) { g.home.x = GX; g.home.z = GZ; }
+      pins.push([g, GX, GZ]);
+      G.teleport(GX + 7.5, G.world.heightAt(GX + 7.5, GZ + 1, -40), GZ + 1, Math.PI);
+      await frames(4);
       g.hp = g.def.maxHp * g.hpScale * 0.28;
-      g.brain.p.aggroRange = 40;
+      g.brain.p.aggroRange = 0;
+      // (The camera stands east of the knight and looks west along the church's front: he is held against open
+      // water. With the church behind him he was a blue-grey figure on a blue-grey wall.)
+      window.__gf = { nx: 1, nz: 0 };
+      log.push({ n2: 'kelp out', n: thin(GX + 8, GZ + 3, 10) });
+      each.push(() => { if (C.seized || !g.alive) return; g.yaw = Math.atan2(hero().z - g.pos.z, hero().x - g.pos.x); g.object.rotation.y = Math.PI / 2 - g.yaw; });
       // A key light from the camera's side on him (the deep water left him a dark shape).
       { let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
-        const h = hero(), L = Math.hypot(h.x - g.pos.x, h.z - g.pos.z) || 1, nx = -(h.z - g.pos.z) / L, nz = (h.x - g.pos.x) / L;
-        if (PL) { const k1 = new PL(0xbfe0ff, 140, 30, 1.2); k1.position.set(g.pos.x + nx * 9, g.pos.y + 10, g.pos.z + nz * 9); G.scene.add(k1); } }
+        if (PL) { const k1 = new PL(0xbfe0ff, 140, 36, 1.2); k1.position.set(GX + 6, gy0 + 13, GZ - 11); G.scene.add(k1); } }
       G.renderer.gl.toneMappingExposure = 1.8;
       await vsleep(1500);
     },
@@ -1019,18 +1039,23 @@ const SHOTS = [
     cam: (k) => {
       const g = window.__g.pos, h = hero();
       const F = window.__gf ?? (() => { const L = Math.hypot(h.x - g.x, h.z - g.z) || 1; return (window.__gf = { nx: -(h.z - g.z) / L, nz: (h.x - g.x) / L }); })();
-      // Close off his side, following him up into the coil (eased: the hold sways).
-      const want = [h.x + F.nx * 5.2, h.y + 1.4, h.z + F.nz * 5.2];
+      // Close off his side, following him up into the coil (eased: the hold sways). Eased by the take's own time, so
+      // a draft at 30 fps follows as a take at 60 does; upright the frame is narrow, so from further and held tighter
+      // (he swung out of it to either side).
+      const dt = Math.max(0, (k - (window.__gk ?? k)) * 7); window.__gk = k;
+      const back = VERT ? 6.4 : 5.2, ap = 1 - Math.exp(-dt * (VERT ? 10 : 6.3)), at = 1 - Math.exp(-dt * (VERT ? 18 : 9.75));
+      const want = [h.x + F.nx * back, h.y + 1.4, h.z + F.nz * back];
       const c = window.__gc ?? (window.__gc = want.slice());
-      for (let i = 0; i < 3; i++) c[i] += (want[i] - c[i]) * 0.1;
+      for (let i = 0; i < 3; i++) c[i] += (want[i] - c[i]) * ap;
       cam.position.set(...c);
       const t = window.__gt ?? (window.__gt = [h.x, h.y + 1, h.z]);
-      for (const [i, v] of [h.x, h.y + 1, h.z].entries()) t[i] += (v - t[i]) * 0.15;
+      for (const [i, v] of [h.x, h.y + 1, h.z].entries()) t[i] += (v - t[i]) * at;
       cam.lookAt(t[0], t[1], t[2]);
     },
     vert: { fov: 80 },
     events: [
       ...[0.4, 1.2, 2.0].map((t) => [t, async () => { const g = window.__g.pos; face(g.x, g.z); await click(); }]),
+      [2.3, () => { window.__g.brain.p.aggroRange = 40; }],
       [3.2, () => { if (!C.seized) { C.seizeBy(window.__g, 3); log.push({ n2: 'forced seize' }); } else log.push({ n2: 'natural seize' }); }],
       [4.5, () => log.push({ n2: 'mid', seized: !!C.seized, hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
       [9.0, () => log.push({ n2: 'after', hero: [hero().x, hero().y, hero().z].map((v) => +v.toFixed(1)) })],
