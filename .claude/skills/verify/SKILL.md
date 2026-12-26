@@ -22,8 +22,9 @@ npx vite preview --host 127.0.0.1 --port 4173 --strictPort &     # often already
 CH="$HOME/Library/Caches/ms-playwright/chromium-1228/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
 "$CH" --headless=new --no-first-run --user-data-dir=/tmp/gi-headless --use-angle=metal --enable-gpu \
   --ignore-gpu-blocklist --disable-gpu-vsync --disable-frame-rate-limit --autoplay-policy=no-user-gesture-required \
-  --window-size=960,540 --remote-debugging-port=9333 about:blank &   # audio runs only with the autoplay flag
+  --mute-audio --window-size=960,540 --remote-debugging-port=9333 about:blank &   # audio runs only with the autoplay flag
 ```
+`--mute-audio` always (the user works on this Mac and heard the game: 2026-12-26). Takes are frames only, nothing is lost.
 
 `?at=x,z` spawns there and keeps the game running without pointer lock; `window.__ginseng` exposes scene, camera,
 controller, combat (enemies), area (World), world (HeightWorld), tpc (camera rig), party, renderer.

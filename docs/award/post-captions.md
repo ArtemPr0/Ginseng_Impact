@@ -32,8 +32,8 @@ Game link: https://artempr0.itch.io/cobalt-reverie
    4-player online co-op in a browser tab, no install 🎮 Bring 3 friends with a 5-letter code. 3D models by @MeshyAI
    #ZAxisAwards #ad #indiegame #coop https://artempr0.itch.io/cobalt-reverie
 4. `bip-04-skeletons.mp4`
-   My skeletons fall to pieces 💀 A sip, one blow, a heap of bones. Then their king rises from his throne. No gore:
-   bones burst in a gold puff. Models by @MeshyAI #ZAxisAwards #ad #gamedev
+   My skeletons fall to pieces 💀 Five rush in, two swings, a heap of bones. Then their king rises from his throne.
+   No gore: bones burst in a gold puff. Models by @MeshyAI #ZAxisAwards #ad #gamedev
    https://artempr0.itch.io/cobalt-reverie
 5. `bip-05-mushroom-walk.mp4`
    My archer grows a mushroom and rides it into the sky 🍄 Built from playtest notes. @MeshyAI #ZAxisAwards #ad

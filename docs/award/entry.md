@@ -7,7 +7,10 @@ third-party franchises, characters or brands anywhere in the entry; every tool u
 
 It describes the build that is live on itch (17.3, with the typos). Since 2026-12-26 the live build is 17.4: the same
 game with both throne rooms made solid (nothing sinks into their floors), Big Gerald's arms grown from his body and the
-archer standing upright. No field of the entry changes with it.
+archer standing upright; and since that evening 17.5: the Worldbreaker redrawn after its reel (the view breaks into
+big glass shards round a starry wedge, a line-drawn impact frame, then the blast), the townsfolk solid (a hero walks
+round them, and a walker waits for a hero in his way), the skeleton king's crown the size of his skull. No field of
+the entry changes with either.
 
 ## Step 1: About the project
 - Title: Cobalt Reverie
@@ -22,15 +25,24 @@ Empty until the trailer is on YouTube (the form takes a YouTube or Bilibili link
 File: `~/Movies/Cobalt Reverie trailer/cobalt-reverie-trailer.mp4`. Since 2026-12-26 this is the November trailer
 re-made (its calm look and thin captions, the staging faults of that cut put right, the Endless Halls and the memory
 scene left out, Worldbreaker and Convergence added); the cut of 25 December is kept in `old/2026-12-25-evening/`.
+Since the evening of 2026-12-26 it runs 90 s (the rules set no length for the video): the 66 s cut, kept in
+`old/2026-12-26-afternoon/`, with the user's second list put right (the Worldbreaker of 17.5; five skeletons at once
+and a blow on the knight; "Play with friends" over the three heroes; the archer running beside the fishguard, not
+through him; "Beat the king. Take his crown.") and eight scenes added: the Star Sea, the Bone Quarter, the knight
+crowned before the throne ("The throne is yours"), a sun hurled (Zenith), the Crimson Domain, the Glyph Gorge, the
+typos overwriting a man into text, the typo wave burning. Its thumbnail is a frame of the new Worldbreaker under
+the title.
 
 ### Images (18 of 20)
 `~/Movies/Cobalt Reverie trailer/gallery/`, 01 to 18: Worldbreaker, Convergence, Big Gerald, the Bone Quarter, the
-black hole over the castle, the Star Sea, the Glyph Gorge, the Crimson Domain, Moonfall, co-op (four heroes), the
+black hole over the castle, the Star Sea, the Glyph Gorge, the Crimson Domain, Moonfall, co-op (the three heroes), the
 island, the Lune Quarter, Gather, Goblin Hollow, the Sunken City, the ice snail, the typo wave, the typos infecting.
 (The form shows them in the order its uploads finished, not this one.)
-Waiting to go into the draft (2026-12-26): new frames of Big Gerald (`gallery/03`), co-op (`gallery/10`) and the game
-side of pairs 1 to 3 in `meshy-pairs/`, taken after the fixes of 17.4. The draft still holds the frames of 25 December
-(the files are kept in `old/2026-12-25-evening/`): uploads from that folder are not open to Claude's session.
+Waiting to go into the draft (2026-12-26): new frames of the Worldbreaker (`gallery/01`, the spell as 17.5 draws it),
+Big Gerald (`gallery/03`), co-op (`gallery/10`, one hero of each kind) and the game side of pairs 1 to 3 in
+`meshy-pairs/` (3, the skeleton king, with his smaller crown), taken after the fixes of 17.4 and 17.5. The draft still
+holds the frames of 25 December (the files are kept in `old/2026-12-25-evening/`, and those of the afternoon of the
+26th in `old/2026-12-26-afternoon/`): uploads from that folder are not open to Claude's session.
 
 ### What it is (`zaxis-overview`, 612 / 4000)
 Cobalt Reverie is a free action RPG for up to 4 players online that runs in any desktop browser (itch.io, no install). It is set in a glowing cobalt night kingdom of floating islands, rainbow eye vortexes, a drowned city and moonlit castles, built from 220+ Meshy-generated 3D models. Three heroes have lost their memories, and nine bosses guard them. Everything breaks: tear a house out of the ground with telekinesis and throw it through a castle, or get grabbed by a giant octopus and thrown through a church. One gorge is drawn entirely in letters, and its zombies, the typos, overwrite travellers into text.
