@@ -5,7 +5,9 @@ it is never again only in the draft. Numbers come from the code (see "Facts" at 
 each update of the draft. Rules read on 2026-12-25: entries can be edited until 24 January 2027 23:59 UTC; no
 third-party franchises, characters or brands anywhere in the entry; every tool used must be declared.
 
-It describes the build that is live on itch (17.3, with the typos).
+It describes the build that is live on itch (17.3, with the typos). Since 2026-12-26 the live build is 17.4: the same
+game with both throne rooms made solid (nothing sinks into their floors), Big Gerald's arms grown from his body and the
+archer standing upright. No field of the entry changes with it.
 
 ## Step 1: About the project
 - Title: Cobalt Reverie
@@ -17,13 +19,18 @@ It describes the build that is live on itch (17.3, with the typos).
 
 ### Video
 Empty until the trailer is on YouTube (the form takes a YouTube or Bilibili link).
-File: `~/Movies/Cobalt Reverie trailer/cobalt-reverie-trailer.mp4`.
+File: `~/Movies/Cobalt Reverie trailer/cobalt-reverie-trailer.mp4`. Since 2026-12-26 this is the November trailer
+re-made (its calm look and thin captions, the staging faults of that cut put right, the Endless Halls and the memory
+scene left out, Worldbreaker and Convergence added); the cut of 25 December is kept in `old/2026-12-25-evening/`.
 
 ### Images (18 of 20)
 `~/Movies/Cobalt Reverie trailer/gallery/`, 01 to 18: Worldbreaker, Convergence, Big Gerald, the Bone Quarter, the
 black hole over the castle, the Star Sea, the Glyph Gorge, the Crimson Domain, Moonfall, co-op (four heroes), the
 island, the Lune Quarter, Gather, Goblin Hollow, the Sunken City, the ice snail, the typo wave, the typos infecting.
 (The form shows them in the order its uploads finished, not this one.)
+Waiting to go into the draft (2026-12-26): new frames of Big Gerald (`gallery/03`), co-op (`gallery/10`) and the game
+side of pairs 1 to 3 in `meshy-pairs/`, taken after the fixes of 17.4. The draft still holds the frames of 25 December
+(the files are kept in `old/2026-12-25-evening/`): uploads from that folder are not open to Claude's session.
 
 ### What it is (`zaxis-overview`, 612 / 4000)
 Cobalt Reverie is a free action RPG for up to 4 players online that runs in any desktop browser (itch.io, no install). It is set in a glowing cobalt night kingdom of floating islands, rainbow eye vortexes, a drowned city and moonlit castles, built from 220+ Meshy-generated 3D models. Three heroes have lost their memories, and nine bosses guard them. Everything breaks: tear a house out of the ground with telekinesis and throw it through a castle, or get grabbed by a giant octopus and thrown through a church. One gorge is drawn entirely in letters, and its zombies, the typos, overwrite travellers into text.

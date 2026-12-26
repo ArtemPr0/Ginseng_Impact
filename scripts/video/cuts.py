@@ -58,7 +58,7 @@ EV = {
     'g1-limbs': [(0.3, 'sip', 0.7), (2.25, 'swing-heavy', 0.8), (2.4, 'hit-bone', 1.0), (2.52, 'bone-clatter', 0.9), (5.1, 'swing-heavy', 0.8), (5.25, 'hit-bone', 1.0), (5.37, 'bone-clatter', 0.9)],
     'g2-earth': [(0.6, 'stomp', 0.8), (0.9, 'earth-rumble', 0.9, 2.5), (1.2, 'rock-impact', 0.8)],
     'n2-gerald': [(0.5, 'growl', 0.55), (3.0, 'water-whip', 0.9), (5.5, 'whoosh', 0.8), (6.0, 'bubbles', 0.7, 3.0)],
-    'n2-coil': [(2.5, 'wood-break', 0.7), (3.5, 'water-whip', 0.9), (4.5, 'growl', 0.55), (6.0, 'bubbles', 0.8, 2.5)],
+    'n2-coil': [(0.45, 'swing-heavy', 0.5), (1.25, 'swing-heavy', 0.5), (2.05, 'swing-heavy', 0.5), (3.2, 'water-whip', 0.9), (4.2, 'growl', 0.55), (5.35, 'bubbles', 0.8, 2.5), (5.6, 'whoosh', 0.8)],
     'n5-bones': [(3.3, 'bone-clatter', 0.5), (5.47, 'swing-heavy', 0.8), (5.6, 'hit-bone', 1.0), (5.75, 'bone-clatter', 0.9), (6.3, 'coins', 0.7)],
     'g24-glyphs': [(1.8, 'shimmer', 0.7, 2.0), (5.3, 'fire-whoosh', 0.8), (6.2, 'explosion', 0.9), (7.5, 'fire-whoosh', 0.8), (8.4, 'explosion', 0.9)],
     'g6-mushrooms': [(0.6, 'grow', 0.8), (2.5, 'grow', 0.6)],
@@ -135,14 +135,17 @@ CLIPS = {
     OUTRO,
   ]),
   'bip-02-octopus-boss': ('boss', 80, [
-    S('g13-sunken', 4.0, 1.8, card('b0', 'My octopus boss', 'grabs you and throws you', 'Big Gerald · the Sunken City')),
-    S('n2-coil', 2.6, 3.4, card('b1', 'He winds an arm round you', 'and lifts you off the seabed'), 0.3, 'end:6.05'),
+    # (2026-12-26: he is in the first frame and takes the knight within two seconds of it, then the same again slowly.
+    # The clip used to open on the city's street and show his one wide take three times over, two seconds of each
+    # part a repeat of the one before; now the wide take runs once through, its grab slowed.)
+    S('n2-coil', 4.2, 1.0, card('b0', 'My octopus boss', 'grabs you and throws you', 'Big Gerald · the Sunken City'), 0.3, 'end:6.3'),
+    S('n2-coil', 4.5, 3.05, card('b1', 'He winds an arm round you', 'and lifts you off the seabed'), 0.3, 'slow', 'end:6.3'),
     still('octopus', 4.2, card('b2', 'Step 1: the body', 'Meshy, from a text prompt', 'a crowned deep-sea octopus king')),
     still('gerald-tentacle', 4.2, card('b3', 'Step 2: ONE tentacle', 'also Meshy, copied 8 times round him')),
-    S('n2-gerald', 4.4, 0.2, card('b4', 'Step 3: bones in code', 'twelve bones an arm, so each can reach')),
-    S('n2-gerald', 4.6, 2.6, card('b5', 'Problem: grabs through walls', None, 'fix: a line-of-sight check before every grab')),
-    S('n2-gerald', 4.0, 5.9, card('b7', 'Then he inks', 'out of his siphon, never inside him')),
-    S('g13-sunken', 3.0, 4.0, card('b8', 'The Sunken City', 'lantern fish light the road to him')),
+    S('n2-gerald', 3.2, 0.2, card('b4', 'Step 3: bones in code', 'twelve bones an arm, so each can reach'), 0.3, 'end:3.6'),
+    S('n2-gerald', 4.6, 3.2, card('b5', 'Problem: grabs through walls', None, 'fix: a line-of-sight check before every grab'), 0.3, 'slow', 'end:5.9'),
+    S('n2-gerald', 4.3, 5.3, card('b7', 'Then he inks', 'out of his siphon, never inside him')),
+    S('g13-sunken', 4.4, 1.2, card('b8', 'The Sunken City', 'lantern fish light the road to him')),
     OUTRO,
   ]),
   'bip-03-online-coop': ('lean-2', 30, [
@@ -150,20 +153,24 @@ CLIPS = {
     S('h1-heroes', 4.2, 0.3, card('c1', 'Everyone picks a hero', 'knight, archer or wizard')),
     S('s1-vortex', 3.6, 1.2, card('c2', 'One glowing world', 'the same for everyone in the room')),
     S('g1-limbs', 4.2, 1.4, card('c3', 'Fight side by side', 'skeletons fall into heaps of bones')),
-    S('n2-coil', 2.6, 3.4, card('c4', 'A boss grabs your friend?', 'hit the arm to free them'), 0.3, 'end:6.05'),
-    S('n5-bones', 4.2, 2.4, card('c5', 'Bosses fall for the whole squad', 'and everyone shares the loot'), 0.3, 'end:6.9'),
+    S('n2-coil', 2.6, 3.0, card('c4', 'A boss grabs your friend?', 'hit the arm to free them'), 0.3, 'end:6.3'),
+    S('n5-bones', 4.2, 3.4, card('c5', 'Bosses fall for the whole squad', 'and everyone shares the loot'), 0.3, 'end:8.4'),
     S('n3-memory', 4.0, 11.6, card('c6', 'Win back lost memories', 'the whole squad watches them')),
     S('g3-castle', 4.4, 3.6, card('c7', 'Or tear the world apart', 'together')),
     OUTRO,
   ]),
   'bip-04-skeletons': ('graveyard', 20, [
-    S('g1-limbs', 4.2, 1.6, card('d0', 'My skeletons', 'fall to pieces', 'Cobalt Reverie · free in your browser')),
-    S('g1-limbs', 4.4, 2.2, card('d2', 'Watch again, slower', None, 'no gore: bones burst in a gold puff'), 0.3, 'slow'),
+    # (The first one only: the second is the part after next. Slower, from the swing's start: the blow lands at 2.33.)
+    S('g1-limbs', 3.6, 0.9, card('d0', 'My skeletons', 'fall to pieces', 'Cobalt Reverie · free in your browser'), 0.3, 'end:5.0'),
+    S('g1-limbs', 4.4, 1.95, card('d2', 'Watch again, slower', None, 'no gore: bones burst in a gold puff'), 0.3, 'slow', 'end:4.5'),
     S('g1-limbs', 3.2, 4.2, card('d3', 'He turns to the next', 'a heap of bones each')),
+    # (The clip is the fight shown once and once slowly, no part of it twice: the model itself fills what that left.)
+    still('skeleton', 4.0, card('d9', 'One Meshy model', 'rigged and animated in Meshy', 'walk · slash · die')),
     S('s3-cathedral', 3.4, 0.0, card('d1', 'They guard a cathedral', 'of glass and moonlight')),
     S('g17-moonfall', 3.0, 0.5, card('d4', 'Or drop a moon on them', "Sir Aldric's Moonfall"), 0.3, 'end:3.6'),
-    S('n5-bones', 4.4, 0.2, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne'), 0.3, 'end:4.8'),
-    S('n5-bones', 2.4, 4.4, card('d6', 'One hit and he breaks', 'and drops his crown'), 0.3, 'end:6.9'),
+    # (He rises at 4.8 and steps down; the blow is at 5.65, his crown on the stone from 6.3.)
+    S('n5-bones', 4.4, 0.6, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne'), 0.3, 'end:5.5'),
+    S('n5-bones', 2.4, 5.2, card('d6', 'One hit and he breaks', 'and drops his crown'), 0.3, 'end:8.4'),
     S('s7-bones', 3.4, 0.2, card('d8', 'They have a quarter of their own', 'under a moon in sunglasses')),
     S('g9-spider', 4.4, 1.2, card('d7', 'Stranger things walk the snow', 'the Spider Chapel')),
     OUTRO,
@@ -224,7 +231,7 @@ CLIPS = {
       [S('h1-heroes', 3.8, 0.2, card('h6', 'Every Meshy biped shares a skeleton', 'animate one, play it on all')),
        S('g1-limbs', 3.0, 4.4, card('h7', 'So 51 kinds of enemy share their moves', None, 'one rig · many bodies'))]),
     still('octopus', 3.4, card('h8', 'Or from one line of text', 'a crowned octopus king')),
-    S('n2-coil', 2.6, 3.4, card('h9', 'And now he grabs players', None, 'Meshy · Three.js · Claude Code'), 0.3, 'end:6.05'),
+    S('n2-coil', 2.6, 3.0, card('h9', 'And now he grabs players', None, 'Meshy · Three.js · Claude Code'), 0.3, 'end:6.3'),
     OUTRO,
   ]),
   'bip-09-three-heroes': ('island', 20, [
@@ -242,7 +249,7 @@ CLIPS = {
   'bip-10-story': ('ending', 0, [
     S('s1-vortex', 4.2, 0.6, card('j0', 'Three heroes woke up', 'with no memory', 'Cobalt Reverie · "Who We Were"')),
     S('s2-falls', 3.6, 0.0, card('j1', 'A Stone Head tells them', 'the bosses stole their past')),
-    S('n2-coil', 2.6, 3.4, card('j2', 'Nine memories', 'each guarded by a boss'), 0.3, 'end:6.05'),
+    S('n2-coil', 2.6, 0.6, card('j2', 'Nine memories', 'each guarded by a boss'), 0.3, 'end:6.3'),
     S('n5-bones', 4.4, 4.4, card('j3', 'Beat one...', None, 'and the squad sees a flashback')),
     S('n3-memory', 4.4, 0.6, card('j4', "Sir Aldric's throne", 'Wren and the Frog King', 'Orlan who painted the moon')),
     S('n3-memory', 4.2, 11.4, card('j8', 'Each one is a piece', 'of who they were')),
@@ -400,7 +407,7 @@ REEL = [
     S('g16-zenith', 3.0, 0.5, None, 0.2),
     S('g14-domain', 2.6, 0.9, None, 0.2),
     S('g21-convergence', 3.2, 0.7, None, 0.2),
-    S('n2-coil', 2.5, 3.5, None, 0.2, 'end:6.05'),
+    S('n2-coil', 2.5, 3.05, None, 0.2, 'end:6.3'),
     S('g15-gather', 3.6, 2.0, None, 0.2),
     *([S('g23-infect', 3.4, 6.0, 'v-g23', 0.2), S('g22-typo-wave', 3.0, 5.8, None, 0.2)] if TYPOS else
       [S('g24-glyphs', 3.8, 0.4, 'v-g24', 0.2)]),

@@ -103,11 +103,13 @@ def cut(spec: dict, name: str) -> None:
         if not card: continue
         b = min(starts[i] + dur - tail, total)
         # ('card:3.2': the words leave that many seconds into the part, for what they would lie over after that.)
+        early = False
         for f in fl:
-            if f.startswith('card:'): b = min(b, starts[i] + float(f[5:]))
-        if spans and spans[-1][0] == i - 1 and spans[-1][1] == card: spans[-1][0], spans[-1][3] = i, b
-        else: spans.append([i, card, starts[i] + lead, b])
-    for _, card, a, b in spans:
+            if f.startswith('card:'): b, early = min(b, starts[i] + float(f[5:])), True
+        # (Words cut short in one part are not carried into the next, even under the same card: they come up again.)
+        if spans and spans[-1][0] == i - 1 and spans[-1][1] == card and not spans[-1][4]: spans[-1][0], spans[-1][3], spans[-1][4] = i, b, early
+        else: spans.append([i, card, starts[i] + lead, b, early])
+    for _, card, a, b, _early in spans:
         k = n_in + len(card_inputs)
         card_inputs.append(cards / f'{card}.png')
         chains.append(f'[{k}:v]scale={W}:{H}:flags=lanczos,format=rgba,fade=in:st={a:.2f}:d={fin}:alpha=1,fade=out:st={b - fout:.2f}:d={fout}:alpha=1[c{k}]')
