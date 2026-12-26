@@ -122,15 +122,17 @@ describe('v12 Meshy presets (2026-11-16)', () => {
     expect(spellTiming('witch', 'x').strike).toBeGreaterThan(0);
   });
 
-  it('Worldbreaker (round 11) is the whole slam, slowed: the fist comes down as the build ends, and he stands through it', () => {
+  it('Worldbreaker is the two-handed cast, slowed (2026-12-26, the reel\'s pose): he crouches with both fists charged while the air cracks, and throws them up as the build ends', () => {
     const cut = spellCut('knight', 'worldbreak')!;
-    expect(cut).toMatchObject({ key: 'slam', from: 0, to: 2.1, strike: 0.06, speed: 0.9 });
+    expect(cut).toMatchObject({ key: 'spell', from: 0.55, to: 2.5, speed: 0.65 });
     const t = spellTiming('knight', 'worldbreak');
-    // The spell is cast at `strike` of the cut and builds for WORLDBREAK.build; the slam's blow is 1.63 s into the
-    // source clip (clip-strike.mjs: the hand's peak speed, driving down from 1.47).
+    // The spell is cast at `strike` of the cut and builds for WORLDBREAK.build; both fists are over his head 2.0 s
+    // into the source clip (measured headless: the hands 1.93 m up from 1.9 to 2.0, on their way from 1.6).
     const release = t.duration * t.strike + WORLDBREAK.build;
-    const blow = (1.63 - cut.from!) / cut.speed!;
-    expect(Math.abs(release - blow)).toBeLessThan(0.04);
+    const up = (2.0 - cut.from!) / cut.speed!;
+    expect(Math.abs(release - up)).toBeLessThan(0.04);
+    // He is down in his crouch, a fist to each side (0.8 s of the clip), a third of a second after the cast.
+    expect((0.8 - cut.from!) / cut.speed! - t.duration * t.strike).toBeLessThan(0.35);
     // (Rooted while the cast lasts: past the release, so the blast leaves a man still standing where he struck.)
     expect(t.duration).toBeGreaterThan(release + 0.3);
     // The older slams are as they were.

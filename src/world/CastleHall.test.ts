@@ -84,6 +84,15 @@ describe('the Moon Throne Hall inside the island castle', async () => {
     expect(treads.at(-1)!.top).toBeCloseTo(3 - SINK.castle + CASTLE_DOOR.rise, 6);
   });
 
+  it("his crown is his skull's size (the playtest of 2026-12-26: it ringed his skull like a hoop at the heroes' 0.34 m)", async () => {
+    const { KEEPER_CROWN } = await import('./Crown');
+    const { MODELS } = await import('../data/models');
+    const crown = (placed as unknown as Array<{ root?: Group }>).find((l) => l.root?.name === 'lm:giant-crown')!;
+    expect(crown).toBeDefined();
+    // (The model is 0.649 m across its points at 0.4 m tall.)
+    expect(crown.root!.scale.x * 0.649 * (MODELS['giant-crown'].height / 0.4)).toBeCloseTo(KEEPER_CROWN.width, 5);
+  });
+
   it('has Sir Bonesworth on the throne: F talks to him; asked for his crown, he rises to fight for it (2026-11-22)', () => {
     const throne = doors.find((d) => /bonesworth/i.test(d.label() ?? ''))!;
     expect(throne.zone).toBe(CASTLE_HALL.id);

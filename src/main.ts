@@ -64,6 +64,7 @@ import { Hud } from './ui/Hud';
 import { Minimap } from './ui/Minimap';
 import { Companion } from './world/Companion';
 import { Npc } from './world/NPCs';
+import { npcBody, type PushBody } from './combat/Solid';
 import { Terrain } from './world/Terrain';
 import { World } from './world/World';
 import { Adventures } from './game/Adventures';
@@ -715,6 +716,25 @@ area.hooks.crownSeat = (out) => {
   out.y += CROWN.hatRest * r.root.scale.y;
   return true;
 };
+/**
+ * The folk near the hero, as bodies he cannot walk through (Solid.npcBody; the playtest of 2026-12-26: he ran through a
+ * townsman of the Sunken City).
+ */
+const folkNear: PushBody[] = [];
+/** (The bodies handed out, kept: the same few are filled again every frame.) */
+const folkPool: PushBody[] = [];
+function npcBodies(): PushBody[] {
+  folkNear.length = 0;
+  const c = controller.pos;
+  for (const n of area.npcs) {
+    const at = n.object.position;
+    if (Math.abs(at.x - c.x) > 12 || Math.abs(at.z - c.z) > 12) continue;
+    const spare = (folkPool[folkNear.length] ??= { pos: at, r: 0, alive: true });
+    const b = npcBody(n, (MODELS[n.def.model]?.height ?? 1.8) * (n.object.scale.y || 1), spare);
+    if (b) folkNear.push(b);
+  }
+  return folkNear;
+}
 /** NPCs and ordinary mobs near the camera, as standing capsules (bosses stay solid: they are what you look at). */
 const occluderList: Occluder[] = [];
 function occluderBodies(): Occluder[] {
@@ -1627,7 +1647,7 @@ function step(dt: number): void {
       standOnIce();
       }
       // Bodies on foot stand their ground (CombatSystem.blockHero), after the step so no frame shows the hero inside one.
-      if (!adventures.riding && !CARRIAGE.aboard) combat.blockHero();
+      if (!adventures.riding && !CARRIAGE.aboard) combat.blockHero(npcBodies());
       // A walled realm (the dream) holds the hero inside its wall: a throw, a dash or a carry past it used to leave the
       // whole realm hidden and the frame an empty navy fog (the playtest of 2026-11-18, round 4).
       keepInRealm(controller.pos, REALMS.find((r) => r.id === area.realm));

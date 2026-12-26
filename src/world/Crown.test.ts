@@ -39,3 +39,33 @@ describe('crownPose', () => {
     expect(t.pos[0]).toBeCloseTo((0.2 - CROWN.sink) * Math.SQRT1_2);
   });
 });
+
+// The playtest of 2026-12-26: "make the crown a bit smaller to fit the skeletons head better". Measured headless on the
+// throne: his skull is 0.17 m across and 0.25 front to back where the rim sat, the crown 0.34 across: a hoop round it.
+describe("the keeper's own fit", () => {
+  it('is sized to his bare skull, not to a helmeted head: its rim (0.85 of its width) just clears the skull', async () => {
+    const { KEEPER_CROWN, CROWN } = await import('./Crown');
+    expect(KEEPER_CROWN.width).toBeLessThan(CROWN.width - 0.05);
+    // (0.2 m front to back where the rim sits; at 0.27 it still stood a hand clear of his temples.)
+    expect(KEEPER_CROWN.width * 0.85).toBeGreaterThan(0.2);
+    expect(KEEPER_CROWN.width).toBeLessThan(0.26);
+    // Higher on the skull, where it is narrower (the rim 0.07 m down cut through his brow).
+    expect(KEEPER_CROWN.sink).toBeLessThan(CROWN.sink);
+    expect(KEEPER_CROWN.sink).toBeGreaterThan(0.03);
+  });
+  it('crownPose puts the rim a given sink under the top (the keeper\'s), CROWN.sink when none is given', async () => {
+    const { crownPose, CROWN } = await import('./Crown');
+    expect(crownPose([0, 0, 0], [0, 1, 0], 0.2, 0.05).pos[1]).toBeCloseTo(0.15);
+    expect(crownPose([0, 0, 0], [0, 1, 0], 0.2).pos[1]).toBeCloseTo(0.2 - CROWN.sink);
+  });
+  it('falls from his skull the crown it was: on the ground it is no wider than a hero wears it, not a hoop wider than both fits', async () => {
+    const { KEEPER_CROWN, CROWN } = await import('./Crown');
+    const { ITEM_LOOKS } = await import('../items/ItemLooks');
+    const look = ITEM_LOOKS['bonesworth-crown'];
+    if (!('model' in look)) throw new Error('the crown is a model on the ground');
+    // (It lay 0.4 m across beside the bones of a king who wore it at 0.24: two thirds wider the moment it fell.)
+    // (No smaller than 0.35 either: ItemLooks.test, "a size you can see".)
+    expect(look.size).toBeLessThanOrEqual(CROWN.width + 0.011);
+    expect(look.size).toBeGreaterThanOrEqual(KEEPER_CROWN.width);
+  });
+});

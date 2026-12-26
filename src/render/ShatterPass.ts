@@ -1,9 +1,14 @@
 /**
- * The screen itself breaking (round 11, the quake reels DhEHHzEOGeE / DhGN75ANhdA / DhI91CLu9oh): cracks struck out of
- * Sir Aldric's two fists across the picture, the frame broken into shards that slide apart and turn (each still showing
- * its piece of the scene, its colours split at the edges), a jagged saw-toothed wedge of deep-blue starry sky rising
- * from between the fists, speed lines, a white-gold flash. And the beat of black before Orlan's Convergence is let go
- * (the twin-orb reels DhDfL5aPBKW / DhGU7qWOhUU): the picture gone but for one bright point and a thin streak.
+ * The screen itself breaking (round 11, the quake reels DhEHHzEOGeE / DhGN75ANhdA / DhI91CLu9oh): long cracks struck
+ * out of Sir Aldric's two fists across the picture, the frame broken into a dozen or two big shards that slide apart,
+ * turn and swell (each still showing its piece of the world, askew, its colours split into a rainbow at its edges, the
+ * night showing between them), a jagged saw-toothed V of deep-blue starry sky opening upward from between the fists,
+ * one beat of the picture as white line art on the dark (the impact frame), a white-gold flash, and the shards
+ * falling away off the scene as it is now. And the beat of black before Orlan's Convergence is let go (the twin-orb
+ * reels DhDfL5aPBKW / DhGU7qWOhUU): the picture gone but for one bright point and a thin streak.
+ *
+ * (The playtest of 2026-12-26: "this animation looks terrible and nothing like the spell from instagram reel". It was
+ * a honeycomb of sixty small cells that barely moved, thin sparkler lines and a spike of sky tapering upward.)
  *
  * It has no clock: the spell writes a cue (ShatterCue) every frame and the pass draws exactly that, so the timeline
  * lives in combat/SmallMagic (worldbreakScreen, convergenceScreen) where it is tested. Everything is laid out in
@@ -27,6 +32,10 @@ export interface ShatterLevels {
   flash: number;
   /** The picture gone to black, but for a bright point and a streak at `a`. */
   black: number;
+  /** The impact frame: the picture as white line art on the dark, the wedge a bolt of light. */
+  ink: number;
+  /** The shards falling away, each in its own time, off the scene as it now is. */
+  fall: number;
 }
 
 /** What a spell holds on the screen's break: it writes the levels every frame, and sets `done` when it is over. */
@@ -43,28 +52,32 @@ export interface ShatterCue extends ShatterLevels {
 
 /**
  * The break's shape. Lengths are in frame heights. `cells`: shards up the frame (`cheapCells` on Low); `slide`,
- * `jitter`, `turn`: how far a shard is thrown from the blow, how far astray, and its turn end to end (radians);
- * `fringe`: how far its colours split; `gap`, `lip`: the dark between two shards and the lit edge beside it; the wedge
- * rises `wedgeRise` over the fists and hangs `wedgeDrop` under them, `wedgeWide` to a side at its widest, with `teeth`
- * saw teeth to a frame height; `stars` to a frame height in its sky.
+ * `jitter`, `turn`, `zoom`: how far a shard is thrown from the blow, how far astray, its turn end to end (radians) and
+ * how much it swells; `fringe`: how far its colours split; `gap`, `lip`: the night between two shards and the lit edge
+ * beside it; the wedge climbs `wedgeRise` over the fists (past the frame's top) and hangs `wedgeDrop` under them,
+ * `wedgeWide` to a side at its widest, coming to a point over its last `wedgeTip`, with `teeth` saw teeth to a frame
+ * height; `stars` to a frame height in its sky. After the blast the shards fall out of the frame (shardFall): each is
+ * `fallRate` of the fall along less up to `fallLag` of its own, and fades out over the last of it, from `fallOut` on
+ * (fallRate less fallLag is 1: the last shard is gone as the fall ends).
  */
 export const SHATTER = {
-  cells: 6, cheapCells: 3.5, slide: 0.05, jitter: 0.016, turn: 0.35, fringe: 0.008, gap: 0.01, lip: 0.004,
-  wedgeRise: 0.95, wedgeDrop: 0.14, wedgeWide: 0.16, teeth: 7, stars: 55,
+  cells: 2.6, cheapCells: 1.8, slide: 0.11, jitter: 0.02, turn: 0.9, zoom: 0.22, fringe: 0.014, gap: 0.014, lip: 0.005,
+  wedgeRise: 1.5, wedgeDrop: 0.1, wedgeWide: 0.72, wedgeTip: 0.14, teeth: 6, stars: 60,
+  fallRate: 1.7, fallLag: 0.7, fallOut: 0.85,
 } as const;
 
 /** A level under this is nothing (a fade's last hair does not keep a whole pass running). */
 const ON = 0.002;
-const LEVELS = ['crack', 'shard', 'wedge', 'lines', 'flash', 'black'] as const;
+const LEVELS = ['crack', 'shard', 'wedge', 'lines', 'flash', 'black', 'ink', 'fall'] as const;
 
 /** Whether there is anything to draw. */
 export function shatterOn(c: ShatterLevels): boolean {
-  return c.crack > ON || c.shard > ON || c.wedge > ON || c.lines > ON || c.flash > ON || c.black > ON;
+  return c.crack > ON || c.shard > ON || c.wedge > ON || c.lines > ON || c.flash > ON || c.black > ON || c.ink > ON || c.fall > ON;
 }
 
 /** A cue at rest. */
 export function shatterCue(): ShatterCue {
-  return { a: new Vector3(), b: new Vector3(), crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, tint: 0xffffff, seed: Math.random() * 64, done: false };
+  return { a: new Vector3(), b: new Vector3(), crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, ink: 0, fall: 0, tint: 0xffffff, seed: Math.random() * 64, done: false };
 }
 
 /** Where a projected point (normalised device coordinates, Vector3.project) is on the screen, 0..1 from its lower left; the middle for one behind the camera. */
@@ -104,34 +117,49 @@ export function shardCell(x: number, y: number, seed: number, cells: number): { 
 }
 
 /**
- * How the shard of cell (cx, cy), its own point at (sx, sy), is thrown by a blow at (ox, oy) when the frame is `amount`
- * (0..1) broken: its slide (dx, dy), out from the blow, further for some, a little astray; and its turn (radians).
- * Mirrors the shader.
+ * How far gone the shard whose own number is `r` (0..1, the shader's hash of its cell) is when the fall is `fall`
+ * (0..1) along: `mine`, its own fall, and `keep`, how much of it still shows (it wears away from its edges besides).
+ * At `fall` 1 nothing is kept: the cue is dropped then, and a shard still showing would pop out. Mirrors the shader.
  */
-export function shardShift(cx: number, cy: number, sx: number, sy: number, ox: number, oy: number, seed: number, amount: number): { dx: number; dy: number; turn: number } {
-  if (amount === 0) return { dx: 0, dy: 0, turn: 0 };
+export function shardFall(fall: number, r: number): { mine: number; keep: number } {
+  if (fall <= 0.001) return { mine: 0, keep: 1 };
+  const mine = Math.min(1, Math.max(0, fall * SHATTER.fallRate - r * SHATTER.fallLag));
+  const t = Math.min(1, Math.max(0, (mine - SHATTER.fallOut) / (1 - SHATTER.fallOut)));
+  return { mine, keep: 1 - t * t * (3 - 2 * t) };
+}
+
+/**
+ * How the shard of cell (cx, cy), its own point at (sx, sy), is thrown by a blow at (ox, oy) when the frame is `amount`
+ * (0..1) broken: its slide (dx, dy), out from the blow, further for some, a little astray; its turn (radians); and how
+ * much it swells (`zoom`, 1 at rest). Mirrors the shader.
+ */
+export function shardShift(cx: number, cy: number, sx: number, sy: number, ox: number, oy: number, seed: number, amount: number): { dx: number; dy: number; turn: number; zoom: number } {
+  if (amount === 0) return { dx: 0, dy: 0, turn: 0, zoom: 1 };
   const r = h2(cx + 17, cy + 17, seed);
   const ax = sx - ox, ay = sy - oy, l = Math.max(Math.hypot(ax, ay), 0.0001);
-  const k = (0.4 + r[0]) * SHATTER.slide;
+  const k = (0.35 + r[0]) * SHATTER.slide;
   return {
     dx: ((ax / l) * k + (r[0] - 0.5) * SHATTER.jitter) * amount,
     dy: ((ay / l) * k + (r[1] - 0.5) * SHATTER.jitter) * amount,
     turn: (r[1] - 0.5) * SHATTER.turn * amount,
+    zoom: 1 + (r[0] - 0.35) * SHATTER.zoom * amount,
   };
 }
 
 /**
  * Half the wedge's width at height `y` over the fists (frame heights; negative under them) when it is `open` (0..1):
- * a spike whose tip climbs as it opens, tapering to a point above and below, its edge saw-toothed (each tooth a barb
- * pointing up: widest at its foot, narrowing, then out again at the next; big teeth with smaller ones across them, so
- * no two are alike), the left edge (`side` -1) and the right (+1) with teeth of their own. Mirrors the shader.
+ * a V that opens upward (the reel: narrow between his fists, the top of the frame across over his head), its tip
+ * climbing as it opens and coming to a point, a short point under the fists too; its edge saw-toothed (each tooth a
+ * barb pointing up: widest at its foot, narrowing, then out again at the next; big teeth with smaller ones across
+ * them, so no two are alike), the left edge (`side` -1) and the right (+1) with teeth of their own. Mirrors the shader.
  */
 export function wedgeHalf(y: number, open: number, side: number, seed: number): number {
   const rise = open * SHATTER.wedgeRise, drop = open * SHATTER.wedgeDrop;
-  if (y >= rise || y <= -drop) return 0;
-  const taper = y >= 0 ? Math.pow(1 - y / rise, 0.6) : 1 + y / drop;
+  if (open <= 0 || y >= rise || y <= -drop) return 0;
+  const body = y >= 0 ? 0.12 + 0.88 * Math.pow(y / SHATTER.wedgeRise, 0.85) : 0.12 * (1 + y / drop);
+  const tip = y >= 0 ? Math.min(1, (rise - y) / SHATTER.wedgeTip) : 1;
   const saw = 0.6 * (1 - fract(y * SHATTER.teeth + side * 0.37 + seed)) + 0.4 * (1 - fract(y * SHATTER.teeth * 2.3 + side * 0.61 + seed * 1.7));
-  return SHATTER.wedgeWide * open * taper * (0.5 + 0.5 * saw);
+  return SHATTER.wedgeWide * open * body * tip * (0.5 + 0.5 * saw);
 }
 
 // --- the cues ---------------------------------------------------------------------------------------------------------
@@ -139,7 +167,7 @@ export function wedgeHalf(y: number, open: number, side: number, seed: number): 
 /** The cues spells hold (Renderer.shatterHold), folded into one picture each frame. */
 export class ShatterCues {
   private readonly list: ShatterCue[] = [];
-  private readonly levels: ShatterLevels = { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0 };
+  private readonly levels: ShatterLevels = { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, ink: 0, fall: 0 };
 
   /** Cues not yet done. */
   get held(): number { return this.list.length; }
@@ -186,12 +214,15 @@ export const SHATTER_FRAGMENT = /* glsl */ `
   uniform float uFlash;
   uniform vec3 uFlashColor;
   uniform float uBlack;
+  uniform float uInk;
+  uniform float uFall;
   uniform float uSeed;
   uniform float uCheap;
   varying vec2 vUv;
 
   float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
   vec2 h2(vec2 c) { return fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3))) + uSeed) * 43758.5453); }
+  float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
   // Screen space with the frame's height as the unit and its middle at (0, 0): the same layout at any resolution.
   vec2 toP(vec2 uv, float asp) { return vec2((uv.x - 0.5) * asp, uv.y - 0.5); }
@@ -218,42 +249,74 @@ export const SHATTER_FRAGMENT = /* glsl */ `
     return (d2 - d1) / cells;
   }
 
-  // How a shard is thrown by a blow at o when the frame is amount broken: xy its slide, z its turn.
-  vec3 thrownBy(vec2 cell, vec2 site, vec2 o, float amount) {
+  // How a shard is thrown by a blow at o when the frame is amount broken: xy its slide, z its turn, w its swell.
+  vec4 thrownBy(vec2 cell, vec2 site, vec2 o, float amount) {
     vec2 r = h2(cell + 17.0);
     vec2 away = site - o;
     float l = max(length(away), 0.0001);
-    vec2 slide = away / l * (0.4 + r.x) * ${f(SHATTER.slide)} + (r - 0.5) * ${f(SHATTER.jitter)};
-    return vec3(slide * amount, (r.y - 0.5) * ${f(SHATTER.turn)} * amount);
+    vec2 slide = away / l * (0.35 + r.x) * ${f(SHATTER.slide)} + (r - 0.5) * ${f(SHATTER.jitter)};
+    return vec4(slide * amount, (r.y - 0.5) * ${f(SHATTER.turn)} * amount, 1.0 + (r.x - 0.35) * ${f(SHATTER.zoom)} * amount);
   }
 
-  // The frame at p, its red and blue pulled apart along fr (one plain tap on Low).
+  // What shows through the wedge, between the shards and past the frame's edge: a deep-blue night, darker overhead,
+  // a pale cloud across it, with stars (none on Low).
+  vec3 night(vec2 p) {
+    vec3 c = mix(vec3(0.005, 0.03, 0.16), vec3(0.04, 0.1, 0.42), clamp(0.5 - p.y, 0.0, 1.0));
+    if (uCheap < 0.5) {
+      float cloud = 0.5 + 0.5 * sin(p.x * 5.0 + sin(p.y * 7.0 + uSeed) * 1.4 + uSeed);
+      c += vec3(0.07, 0.16, 0.4) * cloud * cloud * (0.4 + 0.6 * clamp(p.y + 0.5, 0.0, 1.0));
+      vec2 g = p * ${f(SHATTER.stars)};
+      vec2 cell = floor(g);
+      vec2 r = h2(cell + 41.0);
+      vec2 at = fract(g) - 0.5 - (r - 0.5) * 0.6;
+      float lit = step(0.82, h1(cell.x * 7.7 + cell.y * 131.3 + uSeed));
+      c += lit * (1.0 - smoothstep(0.0, 0.22, length(at))) * vec3(0.9, 0.95, 1.0) * (0.5 + 0.5 * r.x);
+    }
+    return c;
+  }
+
+  // The frame at p, its red and blue pulled apart along fr (one plain tap on Low); the night where p is off the frame.
   vec3 frameAt(vec2 p, vec2 fr, float asp) {
-    if (uCheap > 0.5) return texture2D(tDiffuse, toUv(p, asp)).rgb;
-    return vec3(texture2D(tDiffuse, toUv(p + fr, asp)).r, texture2D(tDiffuse, toUv(p, asp)).g, texture2D(tDiffuse, toUv(p - fr, asp)).b);
+    vec2 uv = toUv(p, asp);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return night(p);
+    if (uCheap > 0.5) return texture2D(tDiffuse, uv).rgb;
+    return vec3(texture2D(tDiffuse, clamp(toUv(p + fr, asp), 0.0, 1.0)).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, clamp(toUv(p - fr, asp), 0.0, 1.0)).b);
+  }
+
+  // The picture's own lines at uv: how sharply its brightness changes to the right and upward (the impact frame).
+  float lineArt(vec2 uv, float px, float asp) {
+    float l0 = luma(texture2D(tDiffuse, uv).rgb);
+    float lx = luma(texture2D(tDiffuse, uv + vec2(1.5 * px / asp, 0.0)).rgb);
+    float ly = luma(texture2D(tDiffuse, uv + vec2(0.0, 1.5 * px)).rgb);
+    return clamp((abs(lx - l0) + abs(ly - l0)) * 5.0 - 0.06, 0.0, 1.0);
   }
 
   // Cracks struck out of o: n rays at bearings of their own, each bent in straight runs, each grown to its own length
-  // times grow; here and there a cross-crack joins two of them, as in struck glass. px: one pixel, in frame heights.
+  // times grow, a soft light along each; here and there a cross-crack joins two of them, as in struck glass. px: one
+  // pixel, in frame heights.
   float cracks(vec2 p, vec2 o, float n, float grow, float salt, float px) {
     vec2 d = p - o;
     float r = length(d);
     float a = r > 0.00001 ? atan(d.y, d.x) / 6.2831853 + 0.5 : 0.0;
     float sector = a * n;
     float id = mod(floor(sector), n);
-    float k = r * 16.0;
+    float k = r * 11.0;
     float k0 = floor(k);
     float bend = mix(h1(k0 + id * 7.31 + salt), h1(k0 + 1.0 + id * 7.31 + salt), k - k0) - 0.5;
-    float mid = 0.5 + (h1(id * 3.17 + salt) - 0.5) * 0.5 + bend * 0.45 * smoothstep(0.0, 0.08, r);
+    float mid = 0.5 + (h1(id * 3.17 + salt) - 0.5) * 0.5 + bend * 0.5 * smoothstep(0.0, 0.08, r);
     float off = abs(fract(sector) - mid) / n * 6.2831853 * r;
-    float len = (0.2 + 0.55 * h1(id * 5.3 + salt + 1.0)) * grow;
-    float wide = max(0.0032 * (1.0 - 0.6 * clamp(r / max(len, 0.001), 0.0, 1.0)), 1.25 * px);
-    float ray = (1.0 - smoothstep(0.0, wide, off)) * (1.0 - smoothstep(len * 0.9, len + 0.0005, r));
-    float q = r * 9.0;
-    float has = step(0.62, h1(floor(q) * 2.9 + id * 11.7 + salt));
-    float across = abs(fract(q) - 0.5) / 9.0;
-    float web = has * (1.0 - smoothstep(0.0, max(0.002, px), across)) * (1.0 - smoothstep(len * 0.6, len * 0.75 + 0.0005, r));
-    return max(ray, web * 0.7);
+    float len = (0.35 + 0.75 * h1(id * 5.3 + salt + 1.0)) * grow;
+    float along = clamp(r / max(len, 0.001), 0.0, 1.0);
+    float wide = max(0.0048 * (1.0 - 0.7 * along), 1.5 * px);
+    float live = 1.0 - smoothstep(len * 0.92, len + 0.0005, r);
+    float ray = (1.0 - smoothstep(0.0, wide, off)) * live;
+    float glow = exp(-off * off / (0.00012 + 0.0004 * (1.0 - along))) * live * 0.3 * smoothstep(0.02, 0.12, r);
+    float q = r * 6.0;
+    float has = step(0.6, h1(floor(q) * 2.9 + id * 11.7 + salt));
+    float across = abs(fract(q) - 0.5) / 6.0;
+    // (Only near the blow: further out an arc reads as a ring drawn round it, not as glass.)
+    float web = has * (1.0 - smoothstep(0.0, max(0.0028, 1.25 * px), across)) * (1.0 - smoothstep(len * 0.22, len * 0.3 + 0.0005, r));
+    return max(ray, web * 0.5) + glow;
   }
 
   // Speed lines: thin wedges of light pointing at o, from a way out to the frame's edge.
@@ -269,28 +332,15 @@ export const SHATTER_FRAGMENT = /* glsl */ `
     return on * (1.0 - smoothstep(0.15, 0.9, x)) * smoothstep(from, from + 0.35, r);
   }
 
-  // Half the wedge's width at height y over the fists: a spike, saw-toothed, each side with teeth of its own.
+  // Half the wedge's width at height y over the fists: a V opening upward, saw-toothed, each side with teeth of its own.
   float wedgeHalf(float y, float open, float side) {
     float rise = open * ${f(SHATTER.wedgeRise)};
     float drop = open * ${f(SHATTER.wedgeDrop)};
-    if (y >= rise || y <= -drop) return 0.0;
-    float taper = y >= 0.0 ? pow(1.0 - y / rise, 0.6) : 1.0 + y / drop;
+    if (open <= 0.0 || y >= rise || y <= -drop) return 0.0;
+    float body = y >= 0.0 ? 0.12 + 0.88 * pow(y / ${f(SHATTER.wedgeRise)}, 0.85) : 0.12 * (1.0 + y / drop);
+    float tip = y >= 0.0 ? min(1.0, (rise - y) / ${f(SHATTER.wedgeTip)}) : 1.0;
     float saw = 0.6 * (1.0 - fract(y * ${f(SHATTER.teeth)} + side * 0.37 + uSeed)) + 0.4 * (1.0 - fract(y * ${f(SHATTER.teeth * 2.3)} + side * 0.61 + uSeed * 1.7));
-    return ${f(SHATTER.wedgeWide)} * open * taper * (0.5 + 0.5 * saw);
-  }
-
-  // What shows through the wedge: a deep-blue night, darker overhead, with stars (none on Low).
-  vec3 night(vec2 p) {
-    vec3 c = mix(vec3(0.0, 0.012, 0.075), vec3(0.03, 0.07, 0.3), clamp(0.5 - p.y, 0.0, 1.0));
-    if (uCheap < 0.5) {
-      vec2 g = p * ${f(SHATTER.stars)};
-      vec2 cell = floor(g);
-      vec2 r = h2(cell + 41.0);
-      vec2 at = fract(g) - 0.5 - (r - 0.5) * 0.6;
-      float lit = step(0.86, h1(cell.x * 7.7 + cell.y * 131.3 + uSeed));
-      c += lit * (1.0 - smoothstep(0.0, 0.16, length(at))) * vec3(0.75, 0.85, 1.0) * (0.35 + 0.65 * r.x);
-    }
-    return c;
+    return ${f(SHATTER.wedgeWide)} * open * body * tip * (0.5 + 0.5 * saw);
   }
 
   void main() {
@@ -300,41 +350,77 @@ export const SHATTER_FRAGMENT = /* glsl */ `
     vec2 a = toP(uA, asp);
     vec2 b = toP(uB, asp);
     vec2 o = (a + b) * 0.5;
-    vec3 col;
+    vec3 scene = texture2D(tDiffuse, vUv).rgb;
+    vec3 col = scene;
+    // How much of a line of the picture's own this pixel is on (the impact frame draws them); a shard's edge is one too.
+    float lines = 0.0;
     if (uShard > 0.001) {
-      // The frame in shards: each shows the scene as it lay before the shard slid and turned.
+      // The frame in shards: each shows the scene as it lay before the shard slid, turned and swelled.
       vec2 cell;
       vec2 site;
-      float edge = shardOf(p, uCheap > 0.5 ? ${f(SHATTER.cheapCells)} : ${f(SHATTER.cells)}, cell, site);
-      vec3 t = thrownBy(cell, site, o, uShard);
-      vec2 rel = p - site;
+      float cells = uCheap > 0.5 ? ${f(SHATTER.cheapCells)} : ${f(SHATTER.cells)};
+      float edge = shardOf(p, cells, cell, site);
+      vec4 t = thrownBy(cell, site, o, uShard);
+      vec2 rel = (p - site) / t.w;
       float cs = cos(t.z);
       float sn = sin(t.z);
       vec2 q = site + vec2(rel.x * cs + rel.y * sn, rel.y * cs - rel.x * sn) - t.xy;
-      vec2 fr = normalize(t.xy + vec2(0.00001, 0.0)) * ${f(SHATTER.fringe)} * uShard;
-      col = frameAt(q, fr, asp);
-      // Between two shards: the dark that opens as they part, and the lit lip of the glass beside it.
+      // Between two shards: the night that opens as they part, and the lit lip of the glass beside it, its light split
+      // into its colours (the reel's rainbow edges).
       float gap = ${f(SHATTER.gap)} * uShard;
       float dark = 1.0 - smoothstep(gap * 0.5, gap, edge);
       float lip = (1.0 - smoothstep(gap, gap + ${f(SHATTER.lip)}, edge)) * (1.0 - dark);
-      col = mix(col, vec3(0.0, 0.008, 0.04), dark);
-      col += vec3(1.0, 0.96, 0.85) * lip * 0.45 * min(1.0, uShard * 3.0);
-    } else {
-      col = texture2D(tDiffuse, vUv).rgb;
+      float rim = 1.0 - smoothstep(gap, gap + 0.035, edge);
+      vec2 fr = normalize(t.xy + vec2(0.00001, 0.0)) * ${f(SHATTER.fringe)} * uShard * (1.0 + 2.5 * rim);
+      vec3 shard = frameAt(q, fr, asp);
+      if (uCheap < 0.5) {
+        vec3 hue = 0.5 + 0.5 * cos(6.2831853 * (edge * 55.0 + h2(cell + 3.0).x + vec3(0.0, 0.33, 0.67)));
+        shard += hue * rim * rim * 0.28 * min(1.0, uShard * 2.5);
+      }
+      shard = mix(shard, night(p), dark);
+      shard += vec3(1.0, 0.97, 0.9) * lip * 0.55 * min(1.0, uShard * 3.0);
+      lines = max(lip, dark * 0.6);
+      // Falling away: each shard in its own time wears down from its edges to nothing, the scene as it now is behind it.
+      float keep = 1.0;
+      if (uFall > 0.001) {
+        float mine = clamp(uFall * ${f(SHATTER.fallRate)} - h2(cell + 29.0).x * ${f(SHATTER.fallLag)}, 0.0, 1.0);
+        float worn = mine * 0.8 / cells;
+        keep = smoothstep(worn, worn + 0.006, edge) * (1.0 - smoothstep(${f(SHATTER.fallOut)}, 1.0, mine));
+        shard = mix(shard, shard * vec3(0.55, 0.7, 1.0) + vec3(0.02, 0.04, 0.12), mine * 0.6);
+        shard += vec3(0.8, 0.9, 1.0) * (1.0 - smoothstep(worn, worn + 0.012, edge)) * 0.35 * keep;
+      }
+      col = mix(scene, shard, keep);
     }
+    float inWedge = 0.0;
     if (uWedge > 0.001) {
       float dx = p.x - o.x;
       float hw = wedgeHalf(p.y - o.y, uWedge, dx < 0.0 ? -1.0 : 1.0);
       if (hw > 0.0) {
-        float within = 1.0 - smoothstep(hw - 1.5 * px, hw, abs(dx));
-        col = mix(col, night(p), within);
-        col += vec3(1.0, 0.95, 0.8) * (1.0 - smoothstep(0.0, 0.006, abs(abs(dx) - hw))) * 0.8;
+        inWedge = 1.0 - smoothstep(hw - 1.5 * px, hw, abs(dx));
+        col = mix(col, night(p), inWedge);
+        float rimW = 1.0 - smoothstep(0.0, 0.007, abs(abs(dx) - hw));
+        col += vec3(0.85, 0.93, 1.0) * rimW * 0.9;
+        lines = max(lines, rimW);
       }
     }
     if (uCrack > 0.001) {
-      float k = cracks(p, a, 9.0, uCrack, uSeed, px) + 0.7 * cracks(p, a, 17.0, uCrack * 0.55, uSeed + 7.0, px)
-        + cracks(p, b, 9.0, uCrack, uSeed + 13.0, px) + 0.7 * cracks(p, b, 17.0, uCrack * 0.55, uSeed + 23.0, px);
-      col += vec3(1.0, 0.98, 0.92) * min(k, 1.0) * 0.9;
+      float k = cracks(p, a, 7.0, uCrack, uSeed, px) + 0.6 * cracks(p, a, 11.0, uCrack * 0.5, uSeed + 7.0, px)
+        + cracks(p, b, 7.0, uCrack, uSeed + 13.0, px) + 0.6 * cracks(p, b, 11.0, uCrack * 0.5, uSeed + 23.0, px);
+      // The knot of light at each fist the cracks are struck from.
+      vec2 da = p - a;
+      vec2 db = p - b;
+      float knot = (exp(-dot(da, da) * 2600.0) + exp(-dot(db, db) * 2600.0)) * 1.1 + (exp(-dot(da, da) * 320.0) + exp(-dot(db, db) * 320.0)) * 0.16;
+      col += vec3(1.0, 0.98, 0.92) * (min(k, 1.2) * 0.95 + knot * min(1.0, uCrack * 4.0));
+      lines = max(lines, min(k, 1.0));
+    }
+    if (uInk > 0.001) {
+      // The impact frame: the picture as white line art on the dark, the wedge a bolt of pale blue light, lines
+      // pulling in to the blow.
+      float art = max(lineArt(vUv, px, asp), lines);
+      vec3 ink = vec3(0.012, 0.02, 0.06) + vec3(0.86, 0.93, 1.0) * art;
+      ink = mix(ink, vec3(0.5, 0.86, 1.0), inWedge);
+      ink += vec3(0.75, 0.88, 1.0) * streaks(p, o) * 0.22;
+      col = mix(col, ink, uInk);
     }
     if (uLines > 0.001) {
       col += vec3(1.0, 0.97, 0.9) * streaks(p, o) * uLines * 0.5;
@@ -366,6 +452,8 @@ const SHADER = {
     uFlash: { value: 0 },
     uFlashColor: { value: new Color(0xffffff) },
     uBlack: { value: 0 },
+    uInk: { value: 0 },
+    uFall: { value: 0 },
     uSeed: { value: 0 },
     uCheap: { value: 0 },
   },
@@ -389,6 +477,7 @@ export class ShatterPass extends ShaderPass {
     const u = this.uniforms;
     u.uCrack.value = l.crack; u.uShard.value = l.shard; u.uWedge.value = l.wedge;
     u.uLines.value = l.lines; u.uFlash.value = l.flash; u.uBlack.value = l.black;
+    u.uInk.value = l.ink; u.uFall.value = l.fall;
     (u.uA.value as Vector2).set(a[0], a[1]);
     (u.uB.value as Vector2).set(b[0], b[1]);
     // (The pass is drawn on the finished frame, in the screen's own colour space: the colour goes in as written.)

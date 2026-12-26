@@ -29,6 +29,15 @@ describe('fitCrown', () => {
     expect(over2 + CROWN.sink).toBeCloseTo((over1 + CROWN.sink) * 2, 4);
   });
 
+  it('sits a given sink under the skull top (the keeper\'s crown rides higher on his narrow skull)', () => {
+    const a = body(), b = body();
+    const c1 = new Object3D(), c2 = new Object3D();
+    a.root.updateWorldMatrix(true, true); b.root.updateWorldMatrix(true, true);
+    fitCrown(a.root, c1, 0, 0.06, 0.5);
+    fitCrown(b.root, c2, 0, 0.06, 0.5, 0.04);
+    expect(c2.position.y - c1.position.y).toBeCloseTo(CROWN.sink - 0.04, 5);
+  });
+
   it('a model with no head bone is no fit, every time', () => {
     const crown = new Object3D();
     const hat = new Group();

@@ -72,7 +72,9 @@ export const ITEM_LOOKS: Record<string, ItemLook> = {
   'tide-hook': { model: 'staff', size: 1.1, tint: 0x3ab8ff },
   // Charms and keys.
   'hollow-crown': { model: 'giant-crown', size: 0.45, tint: 0xb8a8ff },
-  'bonesworth-crown': { model: 'giant-crown', size: 0.4 },
+  // (The smallest a thing on the ground may be, and what a hero wears it at: at 0.4 it fell from the keeper's skull,
+  // where it is 0.24 across (world/Crown KEEPER_CROWN), two thirds wider.)
+  'bonesworth-crown': { model: 'giant-crown', size: 0.35 },
   'grave-crown': { model: 'giant-crown', size: 0.5, tint: 0x9affb0 },
   'third-eye': { icon: 'eye', tint: 0x7affc0 },
   'signed-cup': { model: 'lean-cup', size: 0.45, glow: 0xb36bff },

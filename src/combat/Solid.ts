@@ -92,6 +92,39 @@ export function pushOut(p: { x: number; y: number; z: number }, bodies: Iterable
 }
 
 /**
+ * One of the folk as the hero meets him on foot (the playtest of 2026-12-26, the Sunken City: "we are running through
+ * an NPC ... running near him but not physically going through him"; only mobs stood their ground): a body a person
+ * wide for his `height` (0.26 m for 1.8 m, a gnome's a hand, an ogre's no wider than leaves room in a doorway), or
+ * null for one that is not there (out of the world, or with no body of its own: the vale's dragon speaks for a
+ * landmark). He is where he is drawn (`object.position`: a step back from a swing, or run from a falling house, he was
+ * air there and an unseen post at home). `into`: a body to fill, kept by the caller from frame to frame.
+ */
+export function npcBody(n: { object: { position: { x: number; y: number; z: number } }; hidden: boolean; def: { invisible?: boolean } }, height: number, into?: PushBody): PushBody | null {
+  if (n.hidden || n.def.invisible) return null;
+  const b = into ?? { pos: n.object.position, r: 0, alive: true };
+  b.pos = n.object.position;
+  b.r = Math.min(0.4, Math.max(0.06, height / 7));
+  b.alive = true;
+  b.height = height;
+  b.flying = false;
+  return b;
+}
+
+/** How near before him a walking townsman lets nobody be (m): his body and the hero's (0.4 + 0.4 at most) and a hand. */
+const WAY = 0.95;
+
+/**
+ * Whether the hero at (px, pz) stands in the way of one of the folk at (nx, nz) walking along (ux, uz) (a unit heading):
+ * within a step of him and before him, a third of a turn to either side. He waits then (world/NPCs): his body is solid
+ * (npcBody), and walking on he shoved a hero who stood in a talk or a cast along ahead of him.
+ */
+export function inTheWay(nx: number, nz: number, ux: number, uz: number, px: number, pz: number): boolean {
+  const dx = px - nx, dz = pz - nz, d = Math.hypot(dx, dz);
+  if (d > WAY) return false;
+  return d < 1e-4 || (dx * ux + dz * uz) / d > 0.5;
+}
+
+/**
  * A mob the hero cannot walk through on foot: alive, on its own feet (not held or in the air from a throw: the one in
  * Sir Aldric's hand shoved him across the plaza), not a flyer, a drifting critter or a standable body.
  */

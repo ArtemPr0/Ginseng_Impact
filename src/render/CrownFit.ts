@@ -1,5 +1,5 @@
 import { Object3D, Quaternion, SkinnedMesh, Vector3, type Bone } from 'three';
-import { crownPose, skullTopAlong } from '../world/Crown';
+import { CROWN, crownPose, skullTopAlong } from '../world/Crown';
 
 /**
  * The lost crown on a rigged head (the playtest of 2026-11-28: "align the crown to sit well on the heads"). The skull's
@@ -76,9 +76,10 @@ function measureTop(model: Object3D, head: Bone, top: Bone | null): number | nul
 
 /**
  * Seats `crown` (positioned in world space: its parent must have no transform of its own) on `model`'s head, spun
- * `spin` about its up with a slight `tilt`, its up `follow` of the way from world up to the head's axis. False when the model has no head bone (Orlan: his hat).
+ * `spin` about its up with a slight `tilt`, its up `follow` of the way from world up to the head's axis, its rim `sink`
+ * under the skull's top. False when the model has no head bone (Orlan: his hat).
  */
-export function fitCrown(model: Object3D, crown: Object3D, spin = 0, tilt = 0.06, follow = 0.5): boolean {
+export function fitCrown(model: Object3D, crown: Object3D, spin = 0, tilt = 0.06, follow = 0.5, sink: number = CROWN.sink): boolean {
   let f = fits.get(model);
   if (f === undefined) {
     // (No head yet: an enemy's model loads a moment after it spawns, the playtest of 2026-11-22. Looked for again then.)
@@ -109,7 +110,7 @@ export function fitCrown(model: Object3D, crown: Object3D, spin = 0, tilt = 0.06
   }
   headFrame(head, top);
   const d = f.d * headScale(head);
-  const p = crownPose([headAt.x, headAt.y, headAt.z], [axis.x, axis.y, axis.z], d);
+  const p = crownPose([headAt.x, headAt.y, headAt.z], [axis.x, axis.y, axis.z], d, sink);
   crown.position.set(p.pos[0], p.pos[1], p.pos[2]);
   // (Tilting all the way with a bowed skull it showed its inside to the camera like a halo: half the head's tilt.)
   v.copy(Y).lerp(axis, follow).normalize();

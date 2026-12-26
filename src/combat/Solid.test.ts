@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HeightWorld } from '../world/Colliders';
-import { HERO_R, pushOut, SolidBodies, type PushBody, type SolidBody, blocksHero } from './Solid';
+import { HERO_R, inTheWay, npcBody, pushOut, SolidBodies, type PushBody, type SolidBody, blocksHero } from './Solid';
 
 const flat = { heightAt: () => 0 };
 
@@ -124,5 +124,67 @@ describe('blocksHero: which mobs the hero cannot walk through', () => {
     expect(blocksHero({ alive: false, held: false, thrown: null, def })).toBe(false);
     expect(blocksHero({ alive: true, held: false, thrown: null, def: { ...def, flying: true } })).toBe(false);
     expect(blocksHero({ alive: true, held: false, thrown: null, def: { ...def, solid: true } })).toBe(false);
+  });
+});
+
+// The playtest of 2026-12-26 (the Sunken City): "here we are running through an NPC. Instead we should be running near
+// him but not physically going through him". Only mobs stood their ground; the folk of every town were air.
+describe('npcBody: the folk stand their ground too', () => {
+  const at = { x: 3, y: 0, z: 4 };
+  it('a person is a body a person wide, as tall as he is', () => {
+    const b = npcBody({ object: { position: at }, hidden: false, def: {} }, 1.8)!;
+    expect(b.pos).toBe(at);
+    expect(b.alive).toBe(true);
+    expect(b.height).toBe(1.8);
+    expect(b.r).toBeGreaterThan(0.2);
+    expect(b.r).toBeLessThan(0.35);
+    // The hero is put back at his side, not through him.
+    const p = { x: 3.1, y: 0, z: 4 };
+    pushOut(p, [b], () => false);
+    expect(Math.hypot(p.x - 3, p.z - 4)).toBeCloseTo(b.r + HERO_R, 6);
+  });
+  it('a gnome on a table is a hand wide, an ogre no wider than a doorway leaves room for', () => {
+    expect(npcBody({ object: { position: at }, hidden: false, def: {} }, 0.4)!.r).toBeLessThan(0.15);
+    expect(npcBody({ object: { position: at }, hidden: false, def: {} }, 4)!.r).toBeLessThanOrEqual(0.4);
+  });
+  // (The review of 2026-12-26: a man who had stepped back from a swing, or run from a falling house, was air where he
+  // stood and an unseen post where he had been: his body was read from his home spot, not from where he is drawn.)
+  it('is where he is seen: a man startled a metre back is solid there, and his empty spot is not', () => {
+    const drawn = { x: 4, y: 0, z: 4 };
+    const b = npcBody({ object: { position: drawn }, hidden: false, def: {} }, 1.8)!;
+    expect(b.pos).toBe(drawn);
+    const home = { x: 3.05, y: 0, z: 4 };
+    pushOut(home, [b], () => false);
+    expect(home.x).toBe(3.05);
+  });
+  it('fills the body it is handed (one a townsman a step is not made new every frame)', () => {
+    const mine: PushBody = { pos: { x: 0, y: 0, z: 0 }, r: 9, alive: false, height: 9 };
+    const b = npcBody({ object: { position: at }, hidden: false, def: {} }, 1.8, mine)!;
+    expect(b).toBe(mine);
+    expect(b.pos).toBe(at);
+    expect(b.alive).toBe(true);
+    expect(b.height).toBe(1.8);
+    expect(b.r).toBeLessThan(0.35);
+  });
+  it('one that is out of the world, or has no body of its own (the vale\'s dragon speaks for a landmark), is nothing', () => {
+    expect(npcBody({ object: { position: at }, hidden: true, def: {} }, 1.8)).toBeNull();
+    expect(npcBody({ object: { position: at }, hidden: false, def: { invisible: true } }, 1.8)).toBeNull();
+  });
+});
+
+// The review of 2026-12-26: a townsman walking his round never yielded, so a hero standing in a talk, a menu or a cast
+// was shoved along ahead of him (off a ledge, or out of the Worldbreaker's stand). He waits for a hero in his way.
+describe('inTheWay: a walker waits for the hero standing before him', () => {
+  it('the hero a step ahead, on his line, is in the way', () => {
+    expect(inTheWay(0, 0, 1, 0, 0.8, 0.1)).toBe(true);
+  });
+  it('one at his side, behind him, or a few steps off is not', () => {
+    expect(inTheWay(0, 0, 1, 0, 0.1, 0.8)).toBe(false);
+    expect(inTheWay(0, 0, 1, 0, -0.8, 0)).toBe(false);
+    expect(inTheWay(0, 0, 1, 0, 1.6, 0)).toBe(false);
+  });
+  it('the reach covers both bodies: where pushOut would put the hero is still in the way, so he is never pushed', () => {
+    const b = npcBody({ object: { position: { x: 0, y: 0, z: 0 } }, hidden: false, def: {} }, 1.8)!;
+    expect(inTheWay(0, 0, 1, 0, b.r + HERO_R + 0.05, 0)).toBe(true);
   });
 });
