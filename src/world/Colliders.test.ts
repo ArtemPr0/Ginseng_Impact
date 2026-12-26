@@ -56,7 +56,8 @@ describe('HeightWorld — moving footprints', () => {
 
 describe('baked model colliders', () => {
   it('only exist for models whose file is present', () => {
-    for (const id of Object.keys(COLLIDER_GRIDS)) expect(PRESENT_MODELS.has(id)).toBe(true);
+    // (`<id>:inside` is a hall's second grid, of what stands under its roof: the same model's.)
+    for (const id of Object.keys(COLLIDER_GRIDS)) expect(PRESENT_MODELS.has(id.split(':')[0])).toBe(true);
     // A registry id with no baked grid (and no dressed stand-in) stays null.
     expect(gridFootprint('__no-such-model__', 0, 0, 0)).toBeNull();
   });

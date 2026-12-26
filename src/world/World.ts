@@ -4,7 +4,7 @@ import { blunt } from '../render/Blunt';
 import { PipeSmoke } from '../render/Smoke';
 import { REALM_SCULPTS } from '../data/sculpts';
 import { FOLK } from '../data/folk';
-import { ANCHORS, CARRIAGE_STAND, CRYPT_ROOM, GALAXY, ISLAND_PORTALS, LANDMARKS, LAYOUT, realmAt, REALMS, SINK, SKY_EYES, SUNKEN, TAVERN_ROOM, TREEHOUSE_ROOM, VILLAGE } from '../data/world';
+import { ANCHORS, CARRIAGE_STAND, CASTLE_HALL, CRYPT_ROOM, GALAXY, ISLAND_PORTALS, LANDMARKS, LAYOUT, LUNE_CASTLE, realmAt, REALMS, SINK, SKY_EYES, SUNKEN, TAVERN_ROOM, TREEHOUSE_ROOM, VILLAGE } from '../data/world';
 import { ENEMY_DEFS, ENEMY_SPAWNS } from '../data/enemies';
 import type { Events, Zone } from '../game/Events';
 import { PALETTE } from '../render/palette';
@@ -38,6 +38,7 @@ import { buildCryptRoom, buildTavernRoom, CHAPEL_DOOR, VALE_TAVERN_DOOR } from '
 import { buildCastleHall, type CrownLink } from './CastleHall';
 import { buildHalls } from './Backrooms';
 import { buildLuneCastle } from './LuneCastle';
+import { hallRoof } from './HallShell';
 import { buildPit } from './Pit';
 import { buildAscii } from './AsciiRealm';
 import { buildLeanBranch } from './LeanBranch';
@@ -937,6 +938,8 @@ export class World {
     this.interactables.push(...buildTavernRoom(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }));
     // Inside the island castle, by its gate: the Moon Throne Hall.
     this.interactables.push(...buildCastleHall(realmApi, (x, y, z, yaw, name) => this.hooks.teleport?.(x, y, z, yaw, name), (what, line) => this.hooks.reward?.(what, line), h, this.crown));
+    // (Both throne rooms stand in the pillared vault: its pillars and walls end in the roof, so they are not climbed.)
+    for (const hall of [CASTLE_HALL, LUNE_CASTLE]) this.heights.addCeiling(...hallRoof(hall.x, hall.y, hall.z));
     // The Endless Halls under the castle's rock (the Backrooms, kept cobalt: round 2 of the co-op playtest, 2026-11-21).
     this.interactables.push(...buildHalls(realmApi, (x, y, z, yaw, name) => { this.hooks.door?.(); this.hooks.teleport?.(x, y, z, yaw, name); }, h, (x0, z0, x1, z1, y) => this.heights.addCeiling(x0, z0, x1, z1, y)));
     // Yung Lune's throne room inside the Lune Quarter's moonsap castle.

@@ -55,14 +55,24 @@ export const RISE = {
   /** A lunge off the throne's step, landing where he fights. */
   leap: [3.0, 3.5] as const,
   len: 3.5,
-  /** How far forward of the seat he lands (m). */
-  reach: 1.1,
+  /** How far forward of his seat he stands on the step, off the seat's front (m). */
+  off: 0.3,
+  /** How far forward of the seat he lands (m): on the floor, clear of the step's edge (STEP.front). */
+  reach: 1.6,
   /** How high the lunge goes (m). */
   hop: 0.45,
 } as const;
 
-/** How he looks at `t` seconds into the rise: eyes 0..1, stand 0..1 through the clip, neck twist (rad), lunge. */
-export function risePose(t: number): { eyes: number; stand: number; neck: number; forward: number; lift: number; shake: number } {
+/** The throne's stone step under his feet, from where he sits: how far ahead of them its front edge is (m; HallShell.THRONE). */
+export const STEP = { front: 0.75 } as const;
+
+/**
+ * How he looks at `t` seconds into the rise: eyes 0..1, stand 0..1 through the clip, neck twist (rad), and where his feet
+ * are: `forward` of his seat (m), `drop` 0..1 from the step's top down to the floor before it, `lift` over that (m).
+ * He stands up ONTO the step, a stride off the seat, and comes down only once past its edge: he was lowered to the floor
+ * where he sat, through the stone, his legs in it to the knee (the playtest of 2026-12-26).
+ */
+export function risePose(t: number): { eyes: number; stand: number; neck: number; forward: number; drop: number; lift: number; shake: number } {
   const k = (r: readonly [number, number]) => Math.max(0, Math.min(1, (t - r[0]) / (r[1] - r[0])));
   const ease = (x: number) => x * x * (3 - 2 * x);
   const eyes = ease(k(RISE.eyes));
@@ -71,11 +81,13 @@ export function risePose(t: number): { eyes: number; stand: number; neck: number
   // (A crack to the side and back: two quick jerks.)
   const neck = n > 0 && n < 1 ? Math.sin(n * Math.PI * 2) * 0.45 : 0;
   const l = k(RISE.leap);
-  const forward = ease(l) * RISE.reach;
+  const forward = stand * RISE.off + ease(l) * (RISE.reach - RISE.off);
+  // (Down in the lunge's second half: by then he is over the floor.)
+  const drop = ease(Math.max(0, l * 2 - 1));
   const lift = Math.sin(Math.PI * l) * RISE.hop;
   // The floor answers him: a rumble while he stands, a thump as he lands.
   const shake = t >= RISE.stand[0] && t < RISE.stand[1] ? 0.12 : l >= 1 && t < RISE.len + 0.2 ? 0.5 : 0;
-  return { eyes, stand, neck, forward, lift, shake };
+  return { eyes, stand, neck, forward, drop, lift, shake };
 }
 
 export class ThroneKeeper {

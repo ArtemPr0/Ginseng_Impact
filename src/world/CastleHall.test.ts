@@ -24,6 +24,18 @@ describe('the Moon Throne Hall inside the island castle', async () => {
   link.challenge = challenge;
   const doors = buildCastleHall(api as never, teleport, reward, () => 3, link as never);
 
+  it('seats him with his soles on the throne\'s step, behind its front edge by what his rise counts on', async () => {
+    const { STEP } = await import('./ThroneKeeper');
+    const { THRONE } = await import('./HallShell');
+    const seat = (link as { seat?: { x: number; y: number; z: number } }).seat!;
+    const tz = CASTLE_HALL.z - 6.6;
+    expect(tz + THRONE.step.hd - seat.z).toBeCloseTo(STEP.front, 6);
+    const step = placed.flatMap((l) => l.footprints ?? []).find((f) => f.kind === 'box' && Math.abs((f as { hd?: number }).hd! - THRONE.step.hd) < 1e-6 && Math.abs(f.z - tz) < 1e-6)!;
+    expect(step).toBeDefined();
+    expect(step.top - seat.y).toBeGreaterThan(0);
+    expect(step.top - seat.y).toBeLessThan(0.08);
+  });
+
   it('is a realm of its own, indoors', () => {
     expect(REALMS).toContain(CASTLE_HALL);
     expect(CASTLE_HALL.indoors).toBe(true);

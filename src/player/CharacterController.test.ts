@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTROLLER, createControllerState, downedInput, fallDown, haltController, startDash, startLeap, startLunge, stepController, type ControllerInput, type WorldQuery } from './CharacterController';
+import { CONTROLLER, HEAD, createControllerState, downedInput, fallDown, haltController, startDash, startLeap, startLunge, stepController, type ControllerInput, type WorldQuery } from './CharacterController';
 
 const flat: WorldQuery = { heightAt: () => 0 };
 const idle = (): ControllerInput => ({ move: { x: 0, z: 0 }, sprint: false, jump: false, jumpHeld: false, fly: false });
@@ -308,6 +308,17 @@ describe('stepController — walls that meet a ceiling (the Endless Halls)', () 
     const ledge: WorldQuery = { heightAt: (x) => (x >= 3 ? 8 : 0), ceilingAt: () => 0.5 };
     const s = run({ ...idle(), move: { x: 1, z: 0 } }, 60, ledge);
     expect(s.mode).toBe('climb');
+  });
+
+  it('a climb begun on a rock beside a pillar ends a head under the roof, not on the pillar (Yung Lune\'s hall, 2026-12-26)', () => {
+    // A 2 m rock at x in [3, 4) with room on top, then a pillar that runs up into the roof at 8 m: from the rock's face
+    // the climb went on up the pillar, and at its top the hero stood on the vault's own box, outside the hall.
+    const hall: WorldQuery = { heightAt: (x) => (x >= 4 ? 8 : x >= 3 ? 2 : 0), ceilingAt: () => 8, roofAt: () => 8 };
+    const s = createControllerState({ x: 2.2, y: 0, z: 0 });
+    let top = 0;
+    for (let i = 0; i < 60 * 8; i++) { stepController(s, { ...idle(), move: { x: 1, z: 0 } }, hall, 1 / 60); s.stamina = 100; top = Math.max(top, s.pos.y); }
+    expect(top).toBeGreaterThan(1.9);
+    expect(top).toBeLessThanOrEqual(8 - HEAD + 1e-6);
   });
 
   it('jumping at it does not grab it', () => {

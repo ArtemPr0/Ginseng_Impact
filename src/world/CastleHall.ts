@@ -21,6 +21,7 @@ import { patchRetint } from '../render/Materials';
 import { faceMoon } from '../render/MoonFace';
 import type { ModelRig } from '../models/ModelRig';
 import type { Footprint } from './Colliders';
+import { hallFloorAt, hallShell, THRONE, throneSolid } from './HallShell';
 import { fire } from './Fire';
 import type { Interactable, Teleport } from './Interact';
 import { modelLandmark } from './ModelLandmark';
@@ -94,15 +95,10 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     return s;
   };
   api.group.add(darkHollow(x, y, z, 40, R.fog.color));
-  // The hall (its roof would be its floor in a baked grid: hand-made colliders below).
+  // The hall (its roof would be its floor in its plain baked grid: HallShell has its inside, by the mesh).
   api.place(modelLandmark('galaxy-hall', x, z, y, { collider: 'none', onLoad: (m) => restyle(m, (mat) => { patchRetint(mat, new Color(0.42, 0.52, 1.05)); mat.roughness = Math.max(0.85, mat.roughness); mat.metalness = 0; }) }));
   const floor = y + 0.15;
-  const solid: Footprint[] = [
-    { kind: 'box', x, z, hw: 13.6, hd: 13.6, top: y },
-    { kind: 'box', x: x - 13.9, z, hw: 0.4, hd: 14.2, top: y + 80 }, { kind: 'box', x: x + 13.9, z, hw: 0.4, hd: 14.2, top: y + 80 },
-    { kind: 'box', x, z: z - 13.9, hw: 14.2, hd: 0.4, top: y + 80 }, { kind: 'box', x, z: z + 13.9, hw: 14.2, hd: 0.4, top: y + 80 },
-    { kind: 'box', x, z, hw: 14.2, hd: 14.2, top: y + 80, bottom: y + 11 },
-  ];
+  const solid: Footprint[] = hallShell(x, y, z);
   for (const px of PILLAR_X) for (const pz of PILLAR_Z) solid.push({ kind: 'cyl', x: x + px, z: z + pz, r: 1.2, top: y + 11 });
 
   // The hall model's own throne at the far end: a pedestal 2.1 m high with a tall back (measured by rays down its mesh).
@@ -120,8 +116,10 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   river.push([x, T.z + 1.5, floor - 0.05]);
   api.place(waterRibbon(river, 1.1, [0x0a1a6a, 0x4a8cff, 0xe0ecff], 1.2));
 
-  api.place(modelLandmark('marble-throne', T.x, T.z, floor + 0.3, { yaw: face(Math.PI / 2), collider: 'manual', footprints: [{ kind: 'box', x: T.x, z: T.z - 0.2, hw: 1.0, hd: 0.8, top: floor + 0.8 }] }));
-  solid.push({ kind: 'box', x: T.x, z: T.z, hw: 2.6, hd: 1.8, top: floor + 0.3 });
+  // (Its step and seat solid where the stone is, HallShell.THRONE: the step's collider was a quarter of a metre under
+  // its top, so what fell on it lay half inside it.)
+  const throneBase = floor + 0.3;
+  api.place(modelLandmark('marble-throne', T.x, T.z, throneBase, { yaw: face(Math.PI / 2), collider: 'manual', footprints: throneSolid(T.x, throneBase, T.z) }));
   api.place({ object: new Group(), footprints: solid });
 
   // Over it, the island's moon held captive, grinning (moon-grin); when something funny happens it laughs (moon-laugh).
@@ -143,7 +141,12 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   link.keeper = keeper;
   // (Measured headless: the seat's top is 0.97 m over the floor and its front edge 0.45 m in front of the throne's middle;
   // seated 0.25 m further back his shins and feet were inside its front, the playtest of 2026-11-18 round 4.)
-  const seat = { x: T.x, y: floor + 0.5, z: T.z + 0.55 };
+  // His soles rest on the step (a finger's width in it, his hips on the seat).
+  const stepTop = throneBase + THRONE.step.top;
+  const seat = { x: T.x, y: stepTop - 0.05, z: T.z + 0.55 };
+  /** The floor where he lands off the step, and where he stands beside the throne once his crown is worn. */
+  const landY = hallFloorAt(x, y, z, seat.x, seat.z + RISE.reach);
+  const asideY = hallFloorAt(x, y, z, keeperSpot(seat, 0, true).x, seat.z);
   link.seat = seat;
   let keeperRig: ModelRig | null = null;
   let keeperRoot: Group | null = null;
@@ -266,8 +269,9 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
           // (This frame's blend now, not next frame's: his crown and eyes are set on this pose.)
           rig.update(0);
         }
-        // (Seated his feet hang off the seat: they come down to the floor as he stands.)
-        const y = seat.y + (floor - seat.y) * pose.stand + pose.lift;
+        // (He stands up on the step, a stride off the seat, and comes down to the floor only in the lunge, past its edge:
+        // lowered to the floor where he sat he went through the stone, the playtest of 2026-12-26.)
+        const y = seat.y + (stepTop - seat.y) * pose.stand + (landY - stepTop) * pose.drop + pose.lift;
         kr.position.set(keeperBase.x, keeperBase.y + y - seat.y, keeperBase.z + pose.forward);
         const head = rig.bone(/head$/i);
         if (head && pose.neck !== 0) bend.bend(head, UP, pose.neck);
@@ -278,7 +282,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
         if (wasRising) { wasRising = false; bend.release(); keeperUp = !worn; sitAction = standAction = null; }
         // (His crown on a hero's head: he gets up and stands beside the throne, cold, and the seat is theirs.)
         if (worn !== keeperUp) { keeperUp = worn; bend.release(); rig.play(worn ? 'idle' : 'sit'); }
-        const at = keeperSpot(seat, floor, worn);
+        const at = keeperSpot(seat, asideY, worn);
         kr.position.set(keeperBase.x + at.x - seat.x, keeperBase.y + at.y - seat.y, keeperBase.z + at.z - seat.z);
         // Crownless on his throne: slumped, his skull hung, sighing (the playtest of 2026-11-22: "sad, depressed").
         const sad = !worn && keeper.sad(link.owns?.() ?? false);
