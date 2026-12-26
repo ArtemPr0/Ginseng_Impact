@@ -44,7 +44,8 @@ SPELLS, MODELS, PLACES, BOSSES = 52, 220, 17, 23
 # What makes a noise in each take: (second of the take, sound kind, gain[, longest it may ring]). The flashes were
 # timed from the frames' brightness (a rise of the mean over a tenth of a second), the rest from the shots' events.
 EV = {
-    'g20-worldbreak': [(0.9, 'charge', 0.55, 1.4), (1.75, 'ice-shatter', 1.0), (2.2, 'explosion', 1.0), (2.35, 'collapse-stone', 0.9), (2.5, 'earth-rumble', 0.8, 3.0)],
+    # (Cast 0.6 s in: the cracks struck at 0.75, the frame giving from 1.7, the line-art beat at 2.63, the release at 2.73.)
+    'g20-worldbreak': [(0.6, 'charge', 0.55, 2.0), (0.75, 'ice-shatter', 0.6), (1.7, 'ice-shatter', 0.8), (2.63, 'ice-shatter', 1.0), (2.73, 'explosion', 1.0), (2.9, 'collapse-wood', 0.9), (3.0, 'earth-rumble', 0.8, 3.0)],
     'g21-convergence': [(0.93, 'staff-cast', 0.6), (1.83, 'lightning', 0.9), (2.5, 'explosion', 1.0), (2.65, 'earth-rumble', 0.9, 3.0), (3.2, 'collapse-wood', 0.7)],
     'g25-glyph-spell': [(0.93, 'staff-cast', 0.6), (1.83, 'lightning', 0.9), (2.5, 'explosion', 0.9), (2.65, 'earth-rumble', 0.8, 3.0)],
     'g15-gather': [(0.5, 'earth-rumble', 0.6, 2.5), (1.3, 'charge', 0.5, 1.5), (4.37, 'fire-whoosh', 0.8), (5.07, 'explosion', 1.0), (5.3, 'collapse-wood', 0.7)],
@@ -55,7 +56,6 @@ EV = {
     'g4-house': [(0.5, 'staff-cast', 0.6), (0.7, 'shimmer', 0.45, 2.0), (4.2, 'whoosh', 0.8), (5.0, 'collapse-wood', 1.0)],
     'g10-knight-house': [(1.0, 'shimmer', 0.4, 1.2), (1.74, 'whoosh', 0.9), (2.08, 'collapse-wood', 1.0)],
     'g12-snail': [(1.4, 'stone-grind', 0.8), (3.3, 'hit-stone', 0.7), (5.0, 'whoosh', 0.7), (5.38, 'rock-impact', 1.0), (5.5, 'collapse-stone', 0.8)],
-    'g1-limbs': [(0.3, 'sip', 0.7), (2.25, 'swing-heavy', 0.8), (2.4, 'hit-bone', 1.0), (2.52, 'bone-clatter', 0.9), (5.1, 'swing-heavy', 0.8), (5.25, 'hit-bone', 1.0), (5.37, 'bone-clatter', 0.9)],
     'g2-earth': [(0.6, 'stomp', 0.8), (0.9, 'earth-rumble', 0.9, 2.5), (1.2, 'rock-impact', 0.8)],
     'n2-gerald': [(0.5, 'growl', 0.55), (3.0, 'water-whip', 0.9), (5.5, 'whoosh', 0.8), (6.0, 'bubbles', 0.7, 3.0)],
     'n2-coil': [(0.45, 'swing-heavy', 0.5), (1.25, 'swing-heavy', 0.5), (2.05, 'swing-heavy', 0.5), (3.2, 'water-whip', 0.9), (4.2, 'growl', 0.55), (5.35, 'bubbles', 0.8, 2.5), (5.6, 'whoosh', 0.8)],
@@ -67,6 +67,7 @@ EV = {
     'g13-sunken': [(0.2, 'bubbles', 0.5, 3.0)],
     'h1-heroes': [(0.95, 'swing-heavy', 0.8), (4.35, 'bow-release', 0.8), (7.55, 'staff-cast', 0.8)],
     'n1-coop': [(0.4, 'sip', 0.7)],
+    'n8-crowned': [(1.3, 'sip', 0.7)],
     'g23-infect': [(1.2, 'step-grass', 0.7), (2.0, 'growl', 0.6), (4.6, 'body-fall', 0.9), (5.4, 'munch', 0.8), (8.0, 'munch', 0.7), (10.8, 'munch', 0.7), (13.3, 'rustle', 0.6), (16.6, 'roar', 0.6)],
     'g22-typo-wave': [(0.3, 'growl', 0.6), (2.2, 'growl', 0.5), (3.25, 'swing-heavy', 0.8), (3.4, 'fire-whoosh', 0.8), (4.15, 'swing-heavy', 0.8), (4.3, 'hit-flesh', 0.7), (5.05, 'swing-heavy', 0.8), (5.2, 'fire-whoosh', 0.7),
                       (5.95, 'swing-heavy', 0.7), (6.3, 'fire-loop', 0.6, 5.0), (6.85, 'swing-heavy', 0.7), (7.75, 'swing-heavy', 0.7), (8.0, 'growl', 0.5), (8.65, 'swing-heavy', 0.7), (9.55, 'swing-heavy', 0.7), (10.6, 'body-fall', 0.7)],
@@ -105,6 +106,20 @@ def still(name, dur, c=None):
 END = 'v-bend'
 CARDS['bend'] = [['COBALT REVERIE', 700, 110, 0.4], ['Free in your browser · 1 to 4 players', 500, 44, 0.48],
                  ['Every 3D model made with Meshy', 500, 42, 0.545], ['#ZAxisAwards', 500, 42, 0.61]]
+def pack(hurt, first, second):
+    """The skeletons' fight (g1-limbs): five run in, one lands its blow on him at `hurt`, his swing breaks three at
+    `first` and the next the last two at `second`."""
+    return [(0.3, 'sip', 0.7), (1.6, 'bone-clatter', 0.3), (hurt, 'hit-metal', 0.8), (hurt + 0.05, 'hurt-male', 0.6), (first - 0.15, 'swing-heavy', 0.8), (first, 'hit-bone', 1.0),
+            (first + 0.1, 'bone-clatter', 1.0), (first + 0.22, 'bone-clatter', 0.7), (second - 0.15, 'swing-heavy', 0.8), (second, 'hit-bone', 1.0), (second + 0.12, 'bone-clatter', 0.9)]
+
+
+# (That fight is the game's own: the first swing waits for a skeleton's blow to land, so no two takes of it keep the
+# same time. Each take's moments are read from its frames, the red of his hurt and the white of the blows landing; a
+# key 'v:' is the upright take's, '-slow' the half-speed one's. sounds() looks for a take's own before the shot's.)
+EV['g1-limbs'] = pack(2.93, 3.4, 4.25)
+EV['v:g1-limbs'] = pack(3.33, 3.6, 4.6)
+EV['v:g1-limbs-slow'] = pack(3.12, 3.4, 4.35)
+
 # The trailer's own words (they replace the first trailer's, which trailer-cards.js still holds).
 for name, text, size, y in [
     ('g20', 'Break the world like glass', 50, 0.86), ('s5', 'The Lune Quarter', 50, 0.86), ('s9', 'The Star Sea', 50, 0.86),
@@ -113,18 +128,21 @@ for name, text, size, y in [
     ('g15', 'Lift the ground. Drop it burning.', 50, 0.86), ('g21', 'Two orbs become one', 50, 0.86),
     ('g3', 'Open a black hole in a castle', 50, 0.86), ('g4', 'Lift a whole house', 50, 0.86),
     ('n2', 'Big Gerald grabs you', 50, 0.86), ('g1', 'Skeletons fall to pieces', 50, 0.86),
-    ('g24', 'A world rewritten as text', 50, 0.86), ('n1', 'Up to four friends, online', 50, 0.86),
+    ('g24', 'A world rewritten as text', 50, 0.86), ('n1', 'Play with friends', 50, 0.86),
     ('g6', 'Grow a mushroom. Ride it.', 50, 0.86),
     ('g22', 'Then burn the whole horde', 50, 0.86), ('g23', 'The typos overwrite people into text', 50, 0.86),
 ]:
     CARDS[name] = [[text, 500, size, y]]
 CARDS['title'] = [['COBALT REVERIE', 700, 128, 0.44], ['A FREE ACTION RPG IN YOUR BROWSER', 500, 34, 0.56]]
+# The words on the YouTube thumbnail (a frame of the Worldbreaker under them: see docs/award/entry.md, "Video").
+CARDS['thumb'] = [['COBALT REVERIE', 700, 150, 0.2], ['THREE HEROES · NINE LOST MEMORIES', 500, 40, 0.31]]
 
 OUTRO = S('s6-outro', 5.0, 0.6, END, 0, 'dim')
 
 CLIPS = {
   'bip-01-everything-breaks': ('lean', 83, [
-    S('g20-worldbreak', 4.2, 0.5, card('a0', 'I made a game where', 'everything breaks', 'Cobalt Reverie · free in your browser')),
+    # (The remade spell, 2026-12-26: cast 0.5 s in, the blast at 2.73, cream dust and nothing else from 4.7.)
+    S('g20-worldbreak', 4.2, 0.5, card('a0', 'I made a game where', 'everything breaks', 'Cobalt Reverie · free in your browser'), 0.3, 'end:4.7'),
     S('g3-castle', 4.6, 3.4, card('a1', 'A black hole in a castle', 'it swallows the stones, then blasts them out')),
     S('g21-convergence', 4.2, 0.5, card('a3', 'Two orbs become one', 'and carve a road through everything')),
     S('g4-house', 4.6, 1.2, card('a4', 'Lift a whole house', "Orlan's telekinesis", 'every house is a real Meshy 3D model')),
@@ -149,7 +167,8 @@ CLIPS = {
     OUTRO,
   ]),
   'bip-03-online-coop': ('lean-2', 30, [
-    S('n1-coop', 4.4, 0.4, card('c0', 'Bring 3 friends', 'online co-op in a browser', 'no install · a 5-letter room code')),
+    # (Three stand there since 2026-12-26, one of each hero: the words no longer count four.)
+    S('n1-coop', 4.4, 0.4, card('c0', 'Play with friends', 'online co-op for up to four', 'no install · a 5-letter room code')),
     S('h1-heroes', 4.2, 0.3, card('c1', 'Everyone picks a hero', 'knight, archer or wizard')),
     S('s1-vortex', 3.6, 1.2, card('c2', 'One glowing world', 'the same for everyone in the room')),
     S('g1-limbs', 4.2, 1.4, card('c3', 'Fight side by side', 'skeletons fall into heaps of bones')),
@@ -160,10 +179,12 @@ CLIPS = {
     OUTRO,
   ]),
   'bip-04-skeletons': ('graveyard', 20, [
-    # (The first one only: the second is the part after next. Slower, from the swing's start: the blow lands at 2.33.)
-    S('g1-limbs', 3.6, 0.9, card('d0', 'My skeletons', 'fall to pieces', 'Cobalt Reverie · free in your browser'), 0.3, 'end:5.0'),
-    S('g1-limbs', 4.4, 1.95, card('d2', 'Watch again, slower', None, 'no gore: bones burst in a gold puff'), 0.3, 'slow', 'end:4.5'),
-    S('g1-limbs', 3.2, 4.2, card('d3', 'He turns to the next', 'a heap of bones each')),
+    # (Five at once since 2026-12-26: they run in, one lands its blow at 3.33 of the upright take, his swing breaks
+    # three at 3.6 and the next the last two at 4.6 (3.12, 3.4 and 4.35 in the slow one). The run and the first swing;
+    # both swings again, slowly; then what is left.)
+    S('g1-limbs', 3.4, 0.9, card('d0', 'My skeletons', 'fall to pieces', 'Cobalt Reverie · free in your browser'), 0.3, 'end:4.3'),
+    S('g1-limbs', 4.4, 2.9, card('d2', 'Watch again, slower', None, 'no gore: bones burst in a gold puff'), 0.3, 'slow', 'end:5.1'),
+    S('g1-limbs', 3.0, 4.7, card('d3', 'Five skeletons', 'two swings')),
     # (The clip is the fight shown once and once slowly, no part of it twice: the model itself fills what that left.)
     still('skeleton', 4.0, card('d9', 'One Meshy model', 'rigged and animated in Meshy', 'walk · slash · die')),
     S('s3-cathedral', 3.4, 0.0, card('d1', 'They guard a cathedral', 'of glass and moonlight')),
@@ -219,7 +240,7 @@ CLIPS = {
     OUTRO,
   ]),
   'bip-08-meshy-workflow': ('lean', 120, [
-    S('g20-worldbreak', 3.4, 0.9, card('h0', 'From Meshy model', 'to game in under an hour', f'{MODELS}+ models · one person')),
+    S('g20-worldbreak', 3.4, 0.9, card('h0', 'From Meshy model', 'to game in under an hour', f'{MODELS}+ models · one person'), 0.3, 'end:4.7'),
     still('skeleton', 3.6, card('h1', '1. Image-to-3D', 'a reference cropped onto plain ground')),
     S('g1-limbs', 3.8, 1.4, card('h2', '2. Rig + animate in Meshy', 'biped auto-rig, presets: walk, slash, die')),
     still('village-house', 3.6, card('h3', '3. Texture + Remesh', '~30k triangles for the web')),
@@ -236,7 +257,7 @@ CLIPS = {
   ]),
   'bip-09-three-heroes': ('island', 20, [
     S('h1-heroes', 3.0, 0.2, card('i0', 'Three heroes', f'{SPELLS} spells', 'which one do you play?'), 0.3, 'end:3.15'),
-    S('g20-worldbreak', 4.2, 0.5, card('i2', 'Sir Aldric breaks the world like glass', 'Worldbreaker')),
+    S('g20-worldbreak', 4.2, 0.5, card('i2', 'Sir Aldric breaks the world like glass', 'Worldbreaker'), 0.3, 'end:4.7'),
     S('g14-domain', 3.8, 0.8, card('i3', 'Or paints it red and black', 'Crimson Domain')),
     S('h1-heroes', 2.8, 6.7, card('i4', 'Orlan', 'fire and astral magic')),
     S('g21-convergence', 4.2, 0.5, card('i5', 'Two orbs become one', 'Convergence')),
@@ -321,7 +342,8 @@ def sounds(segs, raw):
         start_on = t - ((segs[i - 1][4] or 0.04) if i else 0)
         tk = take(g, raw)
         rate = tk[1] if tk else 1.0
-        for ev in EV.get(g[0], []):
+        own = ('v:' if Path(raw).name == 'raw-v' else '') + g[0] + ('-slow' if 'slow' in g[5:] else '')
+        for ev in EV.get(own) or EV.get(own.removesuffix('-slow')) or EV.get(g[0], []):
             at, kind, gain, longest = ev[0], ev[1], ev[2], (ev[3] if len(ev) > 3 else 3.5)
             if g[2] - 0.05 <= at < g[2] + g[1] * rate - 0.15:
                 files = sorted((SFX / kind).glob('*.m4a')) or sorted(f for f in (SFX / kind).glob('*.*'))
@@ -355,18 +377,37 @@ for name, (mus, mst, segs) in CLIPS.items():
 # knight seen flying into the house), the Endless Halls and the memory's throne left out as asked, and in their place
 # the two spells of December that show best (two orbs become one; the world breaks like glass). The takes of the
 # parts that did not change are December's (the same shots at 60 fps).
+#
+# The evening of 2026-12-26, the user's second look: the Worldbreaker "looks terrible and nothing like the spell from
+# instagram reel" (the spell itself was remade, and is seen from behind him as the reel is); "a few of them running at
+# him instead of one at a time ... many bones getting broken at once and looks like the player also take a bit of
+# damage" (five skeletons, one lands its blow, two swings break them all); "play with friends and show 3 characters";
+# "running near him but not physically going through him" (the folk are solid now, and Wren's run is beside the
+# fishguard's walk); "conquer and earn your throne ... to show you can become king" (the king beaten and his crown
+# taken, then the crown worn before the throne) with a crown his skull's size. And "if the video time limit allows,
+# can you add more scenes ... to show how impressive, unique and creative it is": the contest's rules give the entry
+# video no length limit (read 2026-12-26), so two more places (the Star Sea, the Bone Quarter), two more spells
+# (the sun, the red domain) and the text world with its typos are in, each one thing to a part as before.
 for name, lines in {
     't-title': [['COBALT REVERIE', 700, 128, 0.44], [f'THREE HEROES · {SPELLS} SPELLS · {PLACES} PLACES', 500, 34, 0.54]],
-    't-n1': [['Up to four friends, online', 500, 50, 0.86]],
+    't-n1': [['Play with friends', 500, 50, 0.86]],
     't-s2': [['Eyes in the sky that never close', 500, 56, 0.82]],
     't-s5': [['The Lune Quarter', 500, 56, 0.82]],
     't-g13': [['The Sunken City', 500, 56, 0.82]],
     't-n2': [['Big Gerald grabs you. Then throws you.', 500, 50, 0.86]],
-    't-g1': [['A sip, a swing, a heap of bones', 500, 50, 0.86]],
+    't-g1': [['They come in packs. They leave in pieces.', 500, 50, 0.86]],
     't-g2': [['Sir Aldric splits the earth', 500, 50, 0.86]],
     't-g3': [['Orlan opens a black hole in the castle', 500, 50, 0.86]],
     't-g21': [['Two orbs become one', 500, 50, 0.86]],
-    't-n5': [['He wants his throne back', 500, 50, 0.86]],
+    't-n5': [['Beat the king. Take his crown.', 500, 50, 0.86]],
+    't-n8': [['The throne is yours', 500, 50, 0.86]],
+    't-s9': [['The Star Sea', 500, 56, 0.82]],
+    't-s7': [['The Bone Quarter', 500, 56, 0.82]],
+    't-g16': [['Hurl a sun', 500, 50, 0.86]],
+    't-g14': [['Paint the world red and black', 500, 50, 0.86]],
+    't-g24': [['A world rewritten as text', 500, 50, 0.86]],
+    't-g23': [['Typos overwrite people into text', 500, 50, 0.86]],
+    't-g22': [['Burn the whole horde', 500, 50, 0.86]],
     't-g8': [['Fire through the fog beasts', 500, 50, 0.86]],
     't-g12': [['Raise a wall. Throw it back.', 500, 50, 0.86]],
     't-g4': [['Lift a whole house', 500, 50, 0.86]],
@@ -380,16 +421,23 @@ for name, lines in {
 TRAILER = [
     S('s1-vortex', 3.6, 0.6, 't-title', 0.8),
     S('n1-coop', 2.8, 0.9, 't-n1', 0.5),
+    # The places.
     S('s2-falls', 2.5, 0.4, 't-s2', 0.6),
     S('s5-lune', 2.6, 0.4, 't-s5', 0.6),
     S('g13-sunken', 2.8, 2.4, 't-g13', 0.4),
+    S('s9-starsea', 2.6, 0.6, 't-s9', 0.6),
+    S('s7-bones', 2.8, 1.2, 't-s7', 0.5),
+    # The fights.
     S('n2-gerald', 4.4, 2.6, 't-n2', 0.25),
-    S('g1-limbs', 5.6, 0.5, 't-g1', 0.25),
+    # (The five come in, one lands its blow, his swing breaks three; the two behind them fall to the next.)
+    S('g1-limbs', 5.4, 1.0, 't-g1', 0.25),
     S('g2-earth', 3.0, 0.3, 't-g2', 0.25),
     S('g3-castle', 5.2, 2.0, 't-g3', 0.25),
     S('g21-convergence', 4.6, 0.75, 't-g21', 0.25),
     # (The words leave before the blow: his bones and his crown fall where they stand.)
     S('n5-bones', 5.8, 2.0, 't-n5', 0.25, 'card:3.3'),
+    S('n8-crowned', 3.2, 0.3, 't-n8', 0.4),
+    # What the heroes can do.
     S('g8-tornado', 3.1, 0.4, 't-g8', 0.25),
     # (Its volley, his wall, the next volley breaking on it; then, past a second of nothing, the wall thrown back.)
     S('g12-snail', 3.6, 0.3, 't-g12', 0.15), S('g12-snail', 2.1, 4.8, 't-g12', 0.25),
@@ -397,12 +445,21 @@ TRAILER = [
     # (All of it at half speed, from a take recorded at half the game's step: at full speed the knight is 20 frames
     # from Orlan's hand to the wall.)
     S('g10-knight-house', 4.4, 1.05, 't-g10', 0.25, 'slow'),
-    S('g20-worldbreak', 3.8, 1.1, 't-g20', 0.3, 'slow'),
+    # (The sun grown over the house, let fall, and the fire: not the smoke after.)
+    S('g16-zenith', 3.8, 0.5, 't-g16', 0.25, 'end:4.4'),
+    S('g14-domain', 3.0, 0.5, 't-g14', 0.25),
+    # The text world: the world as it is, rewritten; one of its people bitten into text; the horde burned.
+    S('g24-glyphs', 3.6, 0.4, 't-g24', 0.4),
+    S('g23-infect', 3.6, 5.0, 't-g23', 0.3),
+    S('g22-typo-wave', 4.0, 6.4, 't-g22', 0.3),
+    # (At its own speed since the spell was remade: he crouches, the air cracks, the frame breaks, the blast.)
+    S('g20-worldbreak', 4.2, 0.4, 't-g20', 0.3, 'end:4.7'),
     S('g6-mushrooms', 4.2, 0.9, 't-g6', 0.8),
     S('s6-outro', 4.8, 0.4, 't-end', 0.0, 'dim'),
 ]
 REEL = [
-    S('g20-worldbreak', 3.6, 1.1, None, 0.12, 'slow'),
+    # (Half speed, from the frame starting to give to the shards fallen away: the blast is at 2.73 of the take.)
+    S('g20-worldbreak', 3.8, 1.45, None, 0.12, 'slow'),
     S('s1-vortex', 2.4, 2.2, 'v-title', 0.4, 'dim'),
     S('g16-zenith', 3.0, 0.5, None, 0.2),
     S('g14-domain', 2.6, 0.9, None, 0.2),

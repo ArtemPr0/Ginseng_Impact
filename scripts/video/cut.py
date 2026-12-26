@@ -84,7 +84,9 @@ def cut(spec: dict, name: str) -> None:
         # (Under the calm look a card's picture is dimmed by a third, not by half: that trailer had no dimming at all,
         # and its end card's small lines were lost on the waterfall.)
         if 'dim' in fl: bars += ',lutrgb=r=val*0.66:g=val*0.66:b=val*0.72' if calm else ',lutrgb=r=val*0.45:g=val*0.45:b=val*0.52'
-        if 'lift' in fl: bars += ',eq=gamma=1.5:saturation=1.12'
+        # (1.9 since the 90 s trailer: at 1.5 its three text-world parts in a row measured a mean luminance of 28 to
+        # 33 against the cut's 50, and read as a dull stretch.)
+        if 'lift' in fl: bars += ',eq=gamma=1.9:saturation=1.12'
         chains.append(f'{head},{fit}fps={FPS},format=yuv420p,setsar=1{bars}[v{i}]')
     # Dissolves between shots (xfade offsets are on the joined timeline).
     cur, t, starts = 'v0', segs[0][1], [0.0]
