@@ -233,8 +233,9 @@ const orbit = (c, r, h, from, to, lookUp = 1) => (k) => {
 };
 
 /**
- * Orlan (hero 3) lifts a vale-knight with Telekinesis and throws him at `to`: `plan()` (run once the place has loaded)
- * gives where Orlan stands, where the knight is set down, where the throw lands and the camera.
+ * Orlan (hero 3) lifts a mob (`more.kind`, a vale-knight unless said) with Telekinesis and throws him at `to`: `plan()`
+ * (run once the place has loaded) gives where Orlan stands, where the mob is set down, where the throw lands and the
+ * camera.
  */
 const throwThrough = (name, plan, more = {}) => ({
   name, dur: 5.5, ...more,
@@ -242,10 +243,11 @@ const throwThrough = (name, plan, more = {}) => ({
     await hero_(2);
     let P = plan();
     await tp(P.from.x, P.from.z, undefined, P.tx, P.tz);
-    await waitFor(() => C.enemies.some((m) => m.def.kind === 'vale-knight' && m.model && m.alive), 20000);
+    const kind = more.kind ?? 'vale-knight';
+    await waitFor(() => C.enemies.some((m) => m.def.kind === kind && m.model && m.alive), 20000);
     P = plan();
     window.__P = P; window.__g11hit = false;
-    foe = mob('vale-knight', P.knight.x, P.knight.z);
+    foe = mob(kind, P.knight.x, P.knight.z);
     face(P.tx, P.tz);
     const H = C.carry.h, aim0 = H.aimAt.bind(H), look0 = H.lookDir.bind(H);
     window.__aim = new THREE_V(P.knight.x, gy(P.knight.x, P.knight.z), P.knight.z);
@@ -274,7 +276,7 @@ const throwThrough = (name, plan, more = {}) => ({
     [1.7, async () => { const P = window.__P; window.__aim = new THREE_V(P.to.x, G.world.groundAt(P.to.x, P.to.z) + (P.aimY ?? 0), P.to.z); await click(); await vsleep(150); mouseUp(2); await press('Digit1', 60); }],
     [2.4, () => log.push({ shot: name, foe: foe && [+foe.pos.x.toFixed(1), +foe.pos.y.toFixed(1), +foe.pos.z.toFixed(1), !!foe.thrown, foe.through] })],
     // (Where he came down, from the middle of what he was thrown at: beyond a house, at the foot of the stone head.)
-    [4.6, () => log.push({ shot: name, landed: foe && [+(foe.pos.x - window.__P.tx).toFixed(1), +(foe.pos.z - window.__P.tz).toFixed(1)] })],
+    [4.6, () => log.push({ shot: name, landed: foe && [+(foe.pos.x - window.__P.tx).toFixed(1), +(foe.pos.z - window.__P.tz).toFixed(1)], y: foe && +foe.pos.y.toFixed(1), alive: foe?.alive, head: window.__head && [window.__head.state, window.__head.chunks?.filter((c) => c.standing).length, window.__head.chunks?.length] })],
     [5.3, () => window.__unaim()],
   ],
 });
@@ -298,7 +300,10 @@ const SHOTS = [
   // The Bone Quarter: the moon in sunglasses over the lowrider and its crowd.
   vista('s7-bones', 4.2, [1010, -1836], [1016, 1.3, -1844], [1010, 1.25, -1842.5], [1000, 7.5, -1840], [1000, 6, -1840], 4500),
   // The Glyph Gorge: the falls, the hut's fire and the river, all drawn as text.
-  { ...vista('s8-gorge', 4.2, [-1004, 2985], [-1001, 3.5, 2984], [-1000.5, 3.2, 2972], [-1000, 6.5, 2934], [-1000, 7.5, 2934], 4500), expo: 3, cell: 12 },
+  // (The fourth look, 2026-12-27: "every single animation and pixel is an ascii character". The text world's takes are
+  // drawn in cells of 16 device pixels, 8 in the finished 1080p frame: at 12 the letters were specks after the video's
+  // compression, and the world read as noise, not as writing.)
+  { ...vista('s8-gorge', 4.2, [-1004, 2985], [-1001, 3.5, 2984], [-1000.5, 3.2, 2972], [-1000, 6.5, 2934], [-1000, 7.5, 2934], 4500), expo: 3, cell: 16 },
   // The Star Sea: galleons and towers under the red nebula, the rail bridge running out.
   // (The playtest of 2026-12-26, the third: "some of the rocks with castles on top kind of go off land. expand the
   // land and have lava going off the edges". The land is wider and lava pours off both its long edges: seen from out
@@ -484,7 +489,11 @@ const SHOTS = [
     // Round 10, Orlan's Zenith (DgW6VFjhHy_): a sun swells over his staff and is hurled down on the fog beasts.
     // (The playtest of 2026-12-26, the third: every scene in its own place, and more bosses. It was the lily pool,
     // where the fire tornado is shown. Now in the snow of the kingdom's far quarter, hurled at the Spider Chapel.)
-    name: 'g16-zenith', dur: 7.5, expo: 1.3,
+    // (The fourth look, 2026-12-27: "the spider house boss should be facing our direction and should throw spider webs
+    // at the same time as we throw the sun at him". It stood calmed, its back to Orlan. Now it has seen him: it turns
+    // on him, holds its ground, and spits its three webs as the sun leaves his staff; they cross in the air, and the
+    // webs catch him as the sun bursts on it.)
+    name: 'g16-zenith', dur: 7.5, expo: 1.3, fov: 64,
     setup: async () => {
       await hero_(2);
       await waitFor(() => C.enemies.some((e) => e.def.kind === 'spiderchapel' && e.model), 25000);
@@ -493,23 +502,38 @@ const SHOTS = [
       const A = window.__g16 ?? { dx: -10, dz: -15 };
       await tp(sp.pos.x + A.dx, sp.pos.z + A.dz, undefined, sp.pos.x, sp.pos.z); face(sp.pos.x, sp.pos.z);
       window.__g16h = { x: hero().x, y: hero().y, z: hero().z, sx: sp.pos.x, sy: sp.pos.y, sz: sp.pos.z };
-      // (It holds its ground for the take: a walker that strode off left the sun nothing to fall on.)
-      if (sp.brain) sp.brain.p.aggroRange = 0;
+      // (It holds its ground for the take: a walker that strode off left the sun nothing to fall on. It keeps the
+      // range it stands at, and waits with its webs for the sun: `cooldown` is the brain's own wait between attacks.)
+      const d0 = Math.hypot(hero().x - sp.pos.x, hero().z - sp.pos.z);
+      sp.brain.p.aggroRange = 60; sp.brain.p.preferredRange = d0; sp.brain.p.attackRange = 40;
+      sp.brain.cooldown = 99;
+      for (const a of sp.def.attacks) a.weight = a.kind === 'web' ? 10 : 0.001;
+      sp.provoked = true; if (sp.brain.state === 'idle') { sp.brain.state = 'chase'; sp.brain.stateTime = 0; }
       pins = [[sp, sp.pos.x, sp.pos.z]];
       log.push({ chapel: [+sp.pos.x.toFixed(1), +sp.pos.y.toFixed(1), +sp.pos.z.toFixed(1)], hero: [+hero().x.toFixed(1), +hero().y.toFixed(1), +hero().z.toFixed(1)], h: sp.def.height });
       await vsleep(1000);
     },
-    // Low at his back and off to the left, the Chapel over him; going sideways and up a little as the sun flies.
+    // Low on the snow, back and well off to his left: he at the frame's right with the sun over him, the Chapel whole
+    // and face on at the left, and the air between them clear for the webs. (It was at his back: the sun, swelling
+    // over his staff, hid the Chapel and its webs behind it.)
     cam: (k) => {
-      const h = window.__g16h, e = ease(k), A = window.__g16cam ?? { back: 6.5, side: -3.2, up: 1.5, look: 0.5, lookUp: 0.42 };
+      const h = window.__g16h, e = ease(k), A = window.__g16cam ?? { back: 3.2, side: -5.6, up: 0.55, look: 0.58, lookY: 7.6 };
       const dx = h.sx - h.x, dz = h.sz - h.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
-      cam.position.set(h.x - ux * (A.back + e * 1.5) - uz * (A.side - e * 2.5), h.y + A.up + e * 1.2, h.z - uz * (A.back + e * 1.5) + ux * (A.side - e * 2.5));
-      cam.lookAt(h.x + ux * L * A.look, h.y + (h.sy - h.y) * A.lookUp + 2, h.z + uz * L * A.look);
+      cam.position.set(h.x - ux * (A.back + e * 1.0) - uz * (A.side - e * 1.2), h.y + A.up + e * 0.5, h.z - uz * (A.back + e * 1.0) + ux * (A.side - e * 1.2));
+      cam.lookAt(h.x + ux * L * A.look, h.y + A.lookY, h.z + uz * L * A.look);
+    },
+    // (Upright the frame is narrow: nearer his back, the Chapel over him.)
+    vcam: (k) => {
+      const h = window.__g16h, e = ease(k), A = window.__g16vcam ?? { back: 8, side: -5, up: 0.7, look: 0.6, lookY: 12 };
+      const dx = h.sx - h.x, dz = h.sz - h.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+      cam.position.set(h.x - ux * (A.back + e * 1.0) - uz * A.side, h.y + A.up + e * 0.5, h.z - uz * (A.back + e * 1.0) + ux * A.side);
+      cam.lookAt(h.x + ux * L * A.look, h.y + A.lookY, h.z + uz * L * A.look);
     },
     events: [
       [0.3, () => { const h = window.__g16h; C.caster.cast('wizard', 12, new THREE_V(h.sx, G.world.heightAt(h.sx, h.sz, hero().y + 3), h.sz)); }],
+      [window.__g16web ?? 0.7, () => { window.__sp.brain.cooldown = 0; }],
       [5.5, () => log.push({ chapelHp: Math.round(window.__sp.hp), of: window.__sp.def.maxHp })],
-    ],
+    ].concat([0.2, 1.0, 1.6, 2.2, 2.6, 3.0, 3.4, 4.0, 5.0].map((t) => [t, () => { const sp = window.__sp; log.push({ t, st: sp.brain.state, atk: sp.currentAttack?.kind ?? null, yaw: +(sp.yaw ?? 0).toFixed(2), webs: C.projectiles.filter((q) => q.kind === 'web').length, at: [+(sp.pos.x - window.__g16h.sx).toFixed(1), +(sp.pos.z - window.__g16h.sz).toFixed(1)], snared: !!(C.snared > 0 || C.webbed > 0) }); }])),
   },
   {
     // Sir Aldric's Moonfall: a red moon comes down on the graveyard with its meteors, and he splits it.
@@ -643,7 +667,7 @@ const SHOTS = [
     // Round 11, the Glyph Gorge as it is made: the church street drawn plainly, then the frame is rewritten into text
     // and Orlan walks on down it, his fire drawn in letters too. (In the game the place is always text: the plain
     // beginning is held for this shot only, to show what is under the letters.)
-    name: 'g24-glyphs', dur: 10, expo: 3.0, cell: 12,
+    name: 'g24-glyphs', dur: 10, expo: 3.0, cell: 16,
     setup: async () => {
       await hero_(2);
       await tp(-1000, 3024, undefined, -1000, 3047);
@@ -672,7 +696,7 @@ const SHOTS = [
   {
     // Round 11: Convergence fired down the church street of the Glyph Gorge, the orbs, the blackout and the scarred
     // trail all drawn in letters. (The realm is sealed: nothing breaks and nothing is dug here.)
-    name: 'g25-glyph-spell', dur: 9, expo: 3.0, cell: 12,
+    name: 'g25-glyph-spell', dur: 9, expo: 3.0, cell: 16,
     setup: async () => {
       await hero_(2);
       await tp(-1000, 3041, undefined, -1000, 2990);
@@ -692,7 +716,7 @@ const SHOTS = [
     // Round 11, "The typo wave" (DhGcxAGzOlX): the third wave pours down the church street at Sir Aldric, his blade
     // sets alight the ones it hits, and the fire passes from typo to typo. (Orlan's fire spells were tried first: one
     // cast filled the frame with a single yellow haze for the rest of the take, the horde gone behind it.)
-    name: 'g22-typo-wave', dur: 14, expo: 3.0, cell: 12, fov: 36, vert: { fov: 50 },
+    name: 'g22-typo-wave', dur: 14, expo: 3.0, cell: 16, fov: 36, vert: { fov: 50 },
     setup: async () => {
       await hero_(0);
       await tp(-1000, 3030, undefined, -1000, 3047);
@@ -720,7 +744,7 @@ const SHOTS = [
   {
     // Round 11, "Typos infect" (Dg-6zsGzvl-): full-colour pilgrims run into the yard by the dark pond, the typos pull
     // them down, red letters spill, and they are overwritten into text and get up as typos.
-    name: 'g23-infect', dur: 21, expo: 3.0, cell: 12, fov: 40, vert: { fov: 52 },
+    name: 'g23-infect', dur: 21, expo: 3.0, cell: 16, fov: 40, vert: { fov: 52 },
     setup: async () => {
       await hero_(0);
       await tp(-1002, 3028, undefined, -1014, 3040);
@@ -801,53 +825,88 @@ const SHOTS = [
     events: [0.4, 1.6, 2.8, 4.0, 5.2].map((t) => [t, () => { const sp = window.__sp; face(sp.pos.x, sp.pos.z); C.caster.cast('archer', 1, new THREE_V(sp.pos.x, sp.pos.y + 3, sp.pos.z)); }]),
   },
   {
-    // The Log Giant, who carries the forest ("show more bosses and fights", the third look): Sir Aldric and he by the
-    // glowing stream. He minds his own business until he is struck, as in the game: the split earth reaches him, he
-    // throws a log, the knight charges him. Seen from the side, the camera going along the bank with the fight.
-    // (The Blood Eye was tried first: it keeps 14 m over whoever it fights, a dot in the sky from anywhere a hero
-    // can stand.)
-    name: 'b2-giant', dur: 6, expo: 1.5,
+    // The Log Giant, who carries the forest ("show more bosses and fights", the third look).
+    // (The fourth look, 2026-12-27: "the log thrower boss should throw the log from further distance and the log should
+    // break what it hits, so if we're behind a ruin or a building it should hit that object and break it (to show the
+    // entire world is destructable)". He stood eight metres from the knight by the stream and his log came down on the
+    // grass. Now he throws from his bank, twenty metres off, at Sir Aldric behind the mushroom observatory: the log
+    // comes down on its dome and the dome breaks; then the knight comes out round it at him. Two pictures: the giant
+    // from near by as he heaves the log up and lets go, then, the log in the air, from behind the knight and off to
+    // his left: he at the right in the hut's lee, the hut over him, the giant beyond its other side at the left, the
+    // log coming over the dome at us. (Square on to the throw from the west, as first taken, the three were twenty
+    // metres apart across the frame and the knight a dark speck; from behind the knight alone the giant was small.)
+    name: 'b2-giant', dur: 6.5, expo: 1.4, fov: 48,
     setup: async () => {
       await hero_(0);
       await waitFor(() => C.enemies.some((e) => e.def.kind === 'loggiant' && e.model && e.alive), 25000);
       const gi = C.enemies.find((e) => e.def.kind === 'loggiant' && e.alive);
       window.__gi = gi; foe = gi;
-      const A = window.__b2 ?? { gx: -40, gz: 33, dx: -8.4, dz: 0 };
-      gi.pos.x = A.gx; gi.pos.z = A.gz; gi.pos.y = gy(A.gx, A.gz); if (gi.home) { gi.home.x = A.gx; gi.home.z = A.gz; }
+      const B = G.area.breakables, hut = B.entries.find((e) => e.target.id === 'observatory');
+      const A = window.__b2 ?? { north: 15.5, west: 6, back: 5.4, side: -0.8 };
+      // (The hut's own gnome and the street's watchman stand where the knight shelters, and two beasts graze on the
+      // open ground beside it: out of the picture for the take.)
+      for (const n of G.area.npcs) if (Math.hypot(n.pos.x - hut.x, n.pos.z - hut.z) < 13) hide.push(n.object);
+      for (const e of C.enemies) if (e.def.kind === 'beast' && Math.hypot(e.pos.x - hut.x, e.pos.z - hut.z) < 30) hide.push(e.object);
+      // (He holds his bank: gone a few strides to either side as he made ready, the hut hid him or his log missed it.)
+      const gx = hut.x - A.west, gz = hut.z - A.north;
+      gi.pos.x = gx; gi.pos.z = gz; gi.pos.y = gy(gx, gz); if (gi.home) { gi.home.x = gx; gi.home.z = gz; }
       gi.patrol = null;
-      await tp(A.gx + A.dx, A.gz + A.dz, undefined, A.gx, A.gz); face(A.gx, A.gz);
+      pins.push([gi, gx, gz]);
+      await tp(hut.x + A.side, hut.z + A.back, undefined, hut.x, hut.z); face(hut.x, hut.z);
       await vsleep(400);
-      window.__b2h = { x: hero().x, y: hero().y, z: hero().z, gx: A.gx, gz: A.gz, gy: gi.pos.y };
-      gi.brain.p.aggroRange = 30;
-      window.__b2w = (throwing) => { for (const a of gi.def.attacks) a.weight = a.kind === (throwing ? 'logthrow' : 'punch') ? 10 : 0.001; };
-      window.__b2w(true);
+      // (The hut cut into its blocks before the take: a blow on a building not yet cut waits for the cut, and the log
+      // would land a moment before anything fell.)
+      for (let i = 0; i < 150 && !B.cut.get(hut); i++) { B.prefetch({ x: hut.x, z: hut.z }, 30); await vsleep(100); }
+      window.__b2h = { x: hero().x, y: hero().y, z: hero().z, gx, gz, gy: gi.pos.y, ux: hut.x, uz: hut.z };
+      window.__b2cut = null; window.__b2seen = false; window.__b2hit = null;
+      gi.brain.p.aggroRange = 34;
+      for (const a of gi.def.attacks) a.weight = a.kind === 'logthrow' ? 10 : 0.001;
+      // (The graves and toadstools of the plot beside the hut, between the camera and the knight.)
+      // (And the white crystal tree by the giant's bank: under his key it burned out a quarter of the frame, he a
+      // shadow before it.)
+      const cut = thin(hut.x - 7, hut.z + 8, 8.5) + thin(hut.x - 8, hut.z - 9, 4.5);
       let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
       if (PL) {
-        // (At night he was a dark shape before a bright stream: a cold key on him and one on the knight, as the moon would give.)
-        const k1 = new PL(0xcfdcff, window.__b2key ?? 140, 24, 1.3); k1.position.set(A.gx - 2, gi.pos.y + 7, A.gz + 6); G.scene.add(k1);
-        const k2 = new PL(0xd6e2ff, 44, 10, 1.4); k2.position.set(hero().x + 1, hero().y + 2.8, hero().z + 2.4); G.scene.add(k2);
+        // (At night he was a dark shape: a cold key on him, one on the hut's dome and one on the knight, as the moon would give.)
+        const k1 = new PL(0xcfdcff, window.__b2key ?? 200, 22, 1.3); k1.position.set(gx + 2.5, gi.pos.y + 5.5, gz + 6.5); G.scene.add(k1);
+        const k2 = new PL(0xd6e2ff, 60, 20, 1.3); k2.position.set(hut.x - 7, hero().y + 8, hut.z + 3); G.scene.add(k2);
+        const k3 = new PL(0xd6e2ff, 60, 11, 1.4); k3.position.set(hero().x - 2.6, hero().y + 2.6, hero().z + 3.0); G.scene.add(k3);
       }
-      const row = []; for (let t = -0.4; t <= 1.4; t += 0.2) row.push(+gy(A.gx + A.dx * t, A.gz + A.dz * t).toFixed(1));
-      log.push({ giant: [+gi.pos.x.toFixed(1), +gi.pos.y.toFixed(1), +gi.pos.z.toFixed(1)], hero: [+hero().x.toFixed(1), +hero().y.toFixed(1), +hero().z.toFixed(1)], ground: row, yaw: +(gi.yaw ?? 0).toFixed(2) });
+      // (Where his log ends, and what of the hut is left standing after it.)
+      const left = () => hut.chunks?.filter((c) => c.standing).length ?? -1;
+      each.push(() => {
+        const lg = C.projectiles.find((q) => q.kind === 'log' && q.owner === 'enemy');
+        if (lg) { window.__b2seen = true; window.__b2last = [+lg.pos.x.toFixed(1), +lg.pos.y.toFixed(1), +lg.pos.z.toFixed(1)]; window.__b2lz = lg.pos.z; }
+        else if (window.__b2seen && !window.__b2hit) { window.__b2hit = window.__b2last; log.push({ b2: 'log ended', at: window.__b2last, v: Math.round(V), hut: [+hut.x.toFixed(1), +hut.z.toFixed(1)], state: hut.state, left: left(), of: hut.chunks?.length }); }
+      });
+      log.push({ giant: [+gi.pos.x.toFixed(1), +gi.pos.y.toFixed(1), +gi.pos.z.toFixed(1)], hero: [+hero().x.toFixed(1), +hero().y.toFixed(1), +hero().z.toFixed(1)], hut: [+hut.x.toFixed(1), +hut.z.toFixed(1), hut.state, !!B.cut.get(hut)], thinned: cut, d: +Math.hypot(hero().x - gx, hero().z - gz).toFixed(1) });
       await vsleep(600);
     },
-    cam: (k) => {
-      const h = window.__b2h, gi = window.__gi, e = ease(k), A = window.__b2cam ?? { dist: 7.0, up: 1.0, slide: 3.0, push: 1.4, lookUp: 2.3 };
-      // (Square on to the line between them from its south side; it starts nearer the knight and ends nearer the giant.)
-      const mx = (h.x + h.gx) / 2, mz = (h.z + h.gz) / 2, dx = h.gx - h.x, dz = h.gz - h.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
-      const nx = -uz, nz = ux, sgn = nz > 0 ? 1 : -1, sl = (e - 0.5) * A.slide, d = A.dist - e * A.push;
-      cam.position.set(mx + ux * sl + nx * sgn * d, Math.max(h.y, h.gy) + A.up, mz + uz * sl + nz * sgn * d);
-      cam.lookAt(mx + ux * sl * 0.6, (h.y + h.gy) / 2 + A.lookUp, mz + uz * sl * 0.6);
+    cam: (k, t) => {
+      const h = window.__b2h, A = window.__b2cam ?? { west: 6.5, south: 9.8, up: 2.3, in: 1.4, look: [1.95, 3.5, -6.1], cutAt: 2.5, near: [3.6, 1.5, 7.8, 3.0, 0.9] };
+      // (The cut: once the log is two strides out of his hands.)
+      if (window.__b2cut === null && window.__b2seen && window.__b2lz > h.gz + A.cutAt) window.__b2cut = t;
+      if (window.__b2cut === null) {
+        const n = A.near, e = ease(Math.min(1, t / 1.4));
+        cam.position.set(h.gx + n[0], h.gy + n[1], h.gz + n[2] - e * n[4]);
+        cam.lookAt(h.gx, h.gy + n[3], h.gz);
+        return;
+      }
+      const e = ease(Math.min(1, (t - window.__b2cut) / 4));
+      const px = h.ux - A.west, pz = h.uz + A.south, lx = h.ux + A.look[0], lz = h.uz + A.look[2], L = Math.hypot(lx - px, lz - pz);
+      // (A slow push toward the hut as the log comes.)
+      cam.position.set(px + ((lx - px) / L) * A.in * e, h.y + A.up + e * 0.3, pz + ((lz - pz) / L) * A.in * e);
+      cam.lookAt(lx, h.y + A.look[1], lz);
     },
     events: [
-      // (Struck already, as a fight under way: he throws; the log lands by the knight; the knight charges him and
-      // they trade blows, his fists now and not his logs.)
+      // (Struck already, as a fight under way: he throws.)
       [0.1, () => { const gi = window.__gi; gi.provoked = true; if (gi.brain.state === 'idle') { gi.brain.state = 'chase'; gi.brain.stateTime = 0; } }],
-      [2.5, () => { const gi = window.__gi; window.__b2w(false); face(gi.pos.x, gi.pos.z); C.caster.cast('knight', 1, new THREE_V(gi.pos.x, gi.pos.y, gi.pos.z)); }],
-      [3.7, async () => { const gi = window.__gi; face(gi.pos.x, gi.pos.z); await click(); }],
-      [4.5, async () => { const gi = window.__gi; face(gi.pos.x, gi.pos.z); await click(); }],
-      [5.3, async () => { const gi = window.__gi; face(gi.pos.x, gi.pos.z); await click(); }],
-    ].concat([0.6, 1.2, 1.8, 2.4, 3.0, 3.6, 4.4, 5.4].map((t) => [t, () => { const gi = window.__gi; log.push({ t, st: gi.brain?.state, hp: Math.round(gi.hp), atk: gi.currentAttack?.kind ?? null, g: [+gi.pos.x.toFixed(1), +gi.pos.z.toFixed(1)], h: [+hero().x.toFixed(1), +hero().z.toFixed(1)] }); }])),
+      // (The dome broken over him, the knight comes out round the hut on the camera's side and goes for the giant.)
+      [3.4, () => { const h = window.__b2h; face(h.ux - 6.5, h.uz + 1.5); keyDown('KeyW'); }],
+      [4.3, () => { const gi = window.__gi; face(gi.pos.x - 2, gi.pos.z); }],
+      [6.4, () => keyUp('KeyW')],
+      [6.45, () => log.push({ b2: 'cut at', t: window.__b2cut })],
+    ].concat([0.6, 1.2, 1.8, 2.4, 3.0, 3.6, 4.4, 5.4, 6.2].map((t) => [t, () => { const gi = window.__gi, hut = G.area.breakables.entries.find((e) => e.target.id === 'observatory'); log.push({ t, st: gi.brain?.state, atk: gi.currentAttack?.kind ?? null, log: window.__b2last ?? null, hut: hut?.state, left: hut?.chunks?.filter((c) => c.standing).length, h: [+hero().x.toFixed(1), +hero().z.toFixed(1)] }); }])),
   },
   {
     name: 'b1-cyclops', dur: 8.5, expo: 1.5, fov: 46,
@@ -888,6 +947,76 @@ const SHOTS = [
     // the Cyclops lit his eye under it, unseen.)
     events: [0.4, 1.6, 5.4, 6.8].map((t, i) => [t, async () => { const cy = window.__cy; face(cy.pos.x, cy.pos.z); if (i % 2) await click(); else C.caster.cast('archer', 0, new THREE_V(cy.pos.x, cy.pos.y + 3.5, cy.pos.z)); }])
       .concat([2.6, 4.0, 6.0].map((t) => [t, () => { const cy = window.__cy; log.push({ t, cyState: cy.brain?.state, hp: Math.round(cy.hp), atk: cy.currentAttack?.kind ?? null }); }])),
+  },
+  {
+    // The Marsh Sovereign in his mud pool east of the cathedral, his Fog Beasts round him, and Wren's burst: the Trip
+    // Volley, ten arrows that go up in a fan and wander in swaying and changing colour, each on a mob of its own.
+    // (The fourth look, 2026-12-27: "here instead of fighting the cyclops, show the fight of the boss that is under
+    // the mud pond with other creatures around it, and make it fight it with the archers multi arrow ultimate ability
+    // of psychodelic arrows". The beasts are his own: he summons them, two at a cast, before the take.)
+    name: 'b3-marsh', dur: 8, expo: 1.4, fov: 50,
+    setup: async () => {
+      await hero_(1);
+      await waitFor(() => C.enemies.some((e) => e.def.kind === 'marshdemon' && e.model && e.alive), 25000);
+      const md = C.enemies.find((e) => e.def.kind === 'marshdemon' && e.alive);
+      window.__md = md; foe = md;
+      // On the pool's rim, the mud and its lord below him.
+      const A = window.__b3 ?? { dx: 7.6, dz: -7.6 };
+      await tp(md.pos.x + A.dx, md.pos.z + A.dz, undefined, md.pos.x, md.pos.z); face(md.pos.x, md.pos.z);
+      await vsleep(500);
+      const h = window.__b3h = { x: hero().x, y: hero().y, z: hero().z };
+      const d0 = Math.hypot(h.x - md.pos.x, h.z - md.pos.z), th = Math.atan2(h.z - md.pos.z, h.x - md.pos.x);
+      // (He has seen Wren, and keeps to his mud: the range he stands at is the range he likes.)
+      md.brain.p.aggroRange = 30; md.brain.p.preferredRange = d0;
+      md.provoked = true; if (md.brain.state === 'idle') { md.brain.state = 'chase'; md.brain.stateTime = 0; }
+      pins = [[md, md.pos.x, md.pos.z]];
+      for (const a of md.def.attacks) a.weight = a.kind === 'summon' ? 10 : 0.001;
+      const pack = () => (C.summoned.get(md.id) ?? []).filter((m) => m.alive);
+      const calm = (m) => { m.brain.p.aggroRange = 0; m.provoked = false; if (m.brain.state !== 'idle') { m.brain.state = 'idle'; m.brain.stateTime = 0; } };
+      for (let i = 0; i < 220 && pack().length < 4; i++) { if (md.brain.cooldown > 0.15) md.brain.cooldown = 0.15; pack().forEach(calm); await vsleep(100); }
+      // (His breath next, and not before its cue.)
+      for (const a of md.def.attacks) a.weight = a.kind === 'breath' ? 10 : 0.001;
+      for (let i = 0; i < 40 && md.brain.state !== 'chase'; i++) { md.brain.cooldown = 99; pack().forEach(calm); await vsleep(100); }
+      md.brain.cooldown = 99;
+      // The beasts at the mud's edge round him, ankle-deep: two before him, two at his sides.
+      const P = window.__b3pack = pack();
+      const B = window.__b3at ?? [[52, 0], [-52, 0], [112, 0], [-112, 0]];
+      P.forEach((m, i) => {
+        const a = th + (B[i % B.length][0] * Math.PI) / 180;
+        let r = 3.5; while (r < 8 && G.world.heightAt(md.pos.x + Math.cos(a) * r, md.pos.z + Math.sin(a) * r, h.y + 3) < (window.__b3deep ?? 3.1)) r += 0.2;
+        const x = md.pos.x + Math.cos(a) * r, z = md.pos.z + Math.sin(a) * r;
+        m.pos.x = x; m.pos.z = z; m.pos.y = G.world.heightAt(x, z, h.y + 3); if (m.home) { m.home.x = x; m.home.z = z; }
+        m.yaw = Math.atan2(h.z - z, h.x - x); calm(m);
+      });
+      await press('Digit2', 60);
+      let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
+      if (PL) {
+        // (A rainy night in a hollow: a cold key over the pool, and one on Wren's back.)
+        const k1 = new PL(0xcfdcff, window.__b3key ?? 90, 26, 1.3); k1.position.set(md.pos.x + Math.cos(th) * 4.5, md.pos.y + 8.5, md.pos.z + Math.sin(th) * 4.5); G.scene.add(k1);
+        const k2 = new PL(0xd6e2ff, 22, 8, 1.4); k2.position.set(h.x + Math.cos(th) * 2.4, h.y + 2.8, h.z + Math.sin(th) * 2.4); G.scene.add(k2);
+      }
+      log.push({ others: C.enemies.filter((e) => e.alive && e !== md && !P.includes(e) && Math.hypot(e.pos.x - h.x, e.pos.z - h.z) < 40).map((e) => [e.def.kind, +e.pos.x.toFixed(0), +e.pos.y.toFixed(0), +e.pos.z.toFixed(0), +Math.hypot(e.pos.x - h.x, e.pos.z - h.z).toFixed(0)]) });
+      log.push({ marsh: [+md.pos.x.toFixed(1), +md.pos.y.toFixed(1), +md.pos.z.toFixed(1)], hero: [+h.x.toFixed(1), +h.y.toFixed(1), +h.z.toFixed(1)], d: +d0.toFixed(1), pack: P.map((m) => [m.def.kind, +m.pos.x.toFixed(1), +m.pos.y.toFixed(1), +m.pos.z.toFixed(1)]), slot: C.barSlot });
+      await vsleep(600);
+    },
+    // Over Wren's shoulder from the rim, the pool below, as the breath comes; then out to his right and up the bank,
+    // the whole pool and the sky over it in frame for the arrows' fan and their way down.
+    cam: (k, t) => {
+      const h = window.__b3h, md = window.__md;
+      const A = window.__b3cam ?? { back: 4.3, side: 1.9, up: 2.0, look: 0.8, lookY: 3.2, back2: 6.2, side2: 6.0, up2: 3.2, look2: 0.62, lookY2: 5.6, from: 1.45, over: 1.3 };
+      const dx = md.pos.x - h.x, dz = md.pos.z - h.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+      const e = ease(Math.min(1, Math.max(0, (t - A.from) / A.over))), f = ease(Math.min(1, Math.max(0, (t - 3.4) / 3)));
+      const back = A.back + (A.back2 - A.back) * e, side = A.side + (A.side2 - A.side) * e + f * 0.8, up = A.up + (A.up2 - A.up) * e - f * 0.7;
+      const look = A.look + (A.look2 - A.look) * e, lookY = A.lookY + (A.lookY2 - A.lookY) * e - f * 1.6;
+      cam.position.set(h.x - ux * back - uz * side, h.y + up, h.z - uz * back + ux * side);
+      cam.lookAt(h.x + ux * L * look, md.pos.y + lookY, h.z + uz * L * look);
+    },
+    events: [
+      // His breath on Wren first; then the volley, down on him and his beasts in the mud; then they come up the bank.
+      [0.25, () => { window.__md.brain.cooldown = 0; }],
+      [window.__b3go ?? 3.7, () => { for (const m of window.__b3pack) { m.brain.p.aggroRange = 40; m.provoked = true; m.brain.state = 'chase'; m.brain.stateTime = 0; } }],
+      [window.__b3q ?? 1.95, () => { const md = window.__md; C.burstEnergy = 100; face(md.pos.x, md.pos.z); G.spellBuffer.push(C.barSlot); }],
+    ].concat([0.2, 1.0, 1.5, 1.9, 2.4, 3.0, 3.6, 4.2, 5.0, 6.0, 7.0].map((t) => [t, () => { const md = window.__md; log.push({ t, st: md.brain.state, atk: md.currentAttack?.kind ?? null, hp: Math.round(md.hp), trip: C.projectiles.filter((q) => q.kind === 'trip').length, burst: C.burstCast?.kind ?? null, pack: window.__b3pack.map((m) => (m.alive ? Math.round(m.hp) : 'x') + ':' + +Math.hypot(m.pos.x - hero().x, m.pos.z - hero().z).toFixed(0)).join(' '), h: [+hero().x.toFixed(1), +hero().z.toFixed(1)] }); }])),
   },
   {
     // Telekinesis: a whole house lifted and thrown.
@@ -1015,38 +1144,53 @@ const SHOTS = [
   }),
   // ...and into the giant crowned head in the Dragon's Vale.
   // (Back in the trailer, the playtest of 2026-12-26, the third: "we had a scene before where we throw a mob into a
-  // stone head, bring that scene back". From the side, as every throw: square on to his flight, the camera going
-  // along with him from Orlan's hold to the head's face, where he stops in a crater.)
-  throwThrough('g11-knight-head', () => {
-    const H = { x: 915, z: 920 }, K = { x: 932.5, z: 925.8 };
-    const L = Math.hypot(H.x - K.x, H.z - K.z), ux = (H.x - K.x) / L, uz = (H.z - K.z) / L, sx = uz, sz = -ux;
-    let cs = null;
-    return { tx: H.x, tz: H.z, from: { x: 938, z: 927.7 }, knight: K, to: H, aimY: 5,
-      cam: (k) => {
-        if (VERT) { cam.position.set(935 - k * 1.5, 10, 938.5 - k * 1.5); cam.lookAt(922.5 - k, 9.5 + k * 1.5, 922); return; }
-        // (A pan, not the house's truck: the camera stands off to the side where the head is seen in profile, nose
-        // and lips against the sky, Orlan and the knight in his hold at the right. It turns with the knight as he
-        // flies and ends on the face he lands in. Going along beside him, 14 m off, the head was a dark wall that
-        // filled the frame.)
-        const A = window.__g11 ?? { pos: [931.5, 7.4, 945], look0: [930, 6.4, 926], look1: [921.5, 8.8, 922.5], reach: 7.5, ease: 0.94 };
+  // stone head, bring that scene back".)
+  // (The fourth look, 2026-12-27: "the camera should be facing the stone head and the mob that we throw should be
+  // another mob from that biome. it should clearly show how when we throw them in the statue, the area of where it hit
+  // the statue breaks and the mob goes inside the statue as if it went through it and created a hole". It was a
+  // vale-knight, seen from the side with the head in profile at the frame's edge, and he stopped in a shallow crater.
+  // Now a Crystal Sentry of the Vale, from behind Orlan with the king's face before us whole; the camera goes in after
+  // the sentry and ends on the hole it went in by. In the game a thrown body bores on into the stone now.)
+  throwThrough('g11-sentry-head', () => {
+    const H = { x: 915, z: 920 }, K = { x: 932.5, z: 925.8 }, F = { x: 938, z: 927.7 };
+    const L = Math.hypot(H.x - K.x, H.z - K.z), ux = (H.x - K.x) / L, uz = (H.z - K.z) / L;
+    // (Off to Orlan's north side: the face looks east-north-east, and from there it is seen nearly square on.)
+    const sx = -uz, sz = ux;
+    let cs = null, hit = null;
+    return { tx: H.x, tz: H.z, from: F, knight: K, to: H, aimY: window.__g11aim ?? 7,
+      cam: () => {
+        const A = window.__g11 ?? { back: 5.6, side: 2.3, up: 1.25, look: [923.6, 11.0, 922.7], near: 11.5, reach: 9, ease: 0.95 };
+        const y0 = gy(F.x, F.z);
+        if (!hit && foe && foe.through > 0) { hit = [foe.pos.x, foe.pos.y + 1, foe.pos.z]; window.__g11hit = true; log.push({ g11: 'in at', at: hit.map((v) => +v.toFixed(1)), v: Math.round(V) }); }
+        const at = hit ?? A.look;
         const fu = foe ? (foe.pos.x - K.x) * ux + (foe.pos.z - K.z) * uz : 0;
-        const want = foe?.thrown || window.__g11hit ? Math.max(0, Math.min(1, fu / A.reach)) : 0;
-        if (want >= 1) window.__g11hit = true;
-        cs = cs === null ? 0 : Math.max(cs, cs + ((window.__g11hit ? 1 : want) - cs) * (1 - Math.pow(A.ease, STEP / (1000 / 60))));
-        const m = (i) => A.look0[i] + (A.look1[i] - A.look0[i]) * cs;
-        cam.position.set(A.pos[0] - cs * 1.5, A.pos[1] + cs * 0.6, A.pos[2] - cs * 2.5);
-        cam.lookAt(m(0), m(1), m(2));
+        const want = hit ? 1 : foe?.thrown ? Math.max(0, Math.min(1, fu / A.reach)) * 0.8 : 0;
+        cs = cs === null ? 0 : Math.max(cs, cs + (want - cs) * (1 - Math.pow(A.ease, STEP / (1000 / 60))));
+        const e = ease(cs);
+        const p0 = [F.x - ux * A.back + sx * A.side, y0 + A.up, F.z - uz * A.back + sz * A.side];
+        const p1 = [at[0] - ux * A.near + sx * 1.2, at[1] - 0.6, at[2] - uz * A.near + sz * 1.2];
+        const l0 = A.look;
+        cam.position.set(p0[0] + (p1[0] - p0[0]) * e, p0[1] + (p1[1] - p0[1]) * e, p0[2] + (p1[2] - p0[2]) * e);
+        cam.lookAt(l0[0] + (at[0] - l0[0]) * e, l0[1] + (at[1] - l0[1]) * e, l0[2] + (at[2] - l0[2]) * e);
       } };
   }, {
-    fov: 52, expo: 2.0,
+    kind: 'crystalsentry', fov: 50, expo: 2.0, vert: { fov: 74, pull: 1 },
     after: () => {
-      if (VERT) return;
       let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
       if (!PL || !foe) return;
+      // (A cold key that goes with the sentry, and one on the king's face: at night it was a dark shape, and nobody
+      // could tell what was thrown into what.)
       const k1 = new PL(0xe6dcff, 30, 10, 1.4); G.scene.add(k1);
-      each.push(() => { k1.position.set(foe.pos.x - 0.3 + 0.95 * 1.0, foe.pos.y + 2.4, foe.pos.z + 3.0); });
-      // (And one on the head's face: at night it was a dark shape, and nobody could tell what he was thrown into.)
-      const k2 = new PL(0xcfdcff, window.__g11key ?? 90, 15, 1.4); k2.position.set(930, 15, 929); G.scene.add(k2);
+      // (Out as it goes in: inside the head it lit the bore's end as a flat pale patch.)
+      each.push(() => { k1.position.set(foe.pos.x + 1.6, foe.pos.y + 2.4, foe.pos.z + 0.4); if (window.__g11hit) k1.intensity *= Math.pow(0.6, STEP / (1000 / 60)); });
+      const k2 = new PL(0xcfdcff, window.__g11key ?? 150, 34, 1.3); k2.position.set(934, 17, 918); G.scene.add(k2);
+      // (The head cut into its blocks before the take: a blow on stone not yet cut waits for the cut.)
+      const B = G.area.breakables, head = B.entries.find((e) => e.target.id === 'crowned-head');
+      window.__head = head;
+      let tries = 0;
+      each.push(() => { if (head && !B.cut.get(head) && tries++ < 600) B.prefetch({ x: head.x, z: head.z }, 40); });
+      const line = []; for (let d = 0; d <= 12; d += 1.5) line.push(+G.world.heightAt(932.5 + (915 - 932.5) * d / 18.44, 925.8 + (920 - 925.8) * d / 18.44, 200).toFixed(1));
+      log.push({ g11: 'plan', head: head && [head.state, !!B.cut.get(head), head.target.solid], line, sentry: foe && [foe.def.kind, +foe.pos.x.toFixed(1), +foe.pos.y.toFixed(1), +foe.pos.z.toFixed(1)] });
     },
   }),
   {
@@ -1386,11 +1530,14 @@ const SHOTS = [
     // knight and try to punch him but the knight breaks him in one swing". The game's rise ends in a walk down off the
     // step now; the knight waits six metres off, the king comes to him on his own feet and draws his fist back, and
     // the blow lands in his wind-up. Seen from their side once he walks: both in profile, the hall's length between.)
+    // (The fourth look, 2026-12-27: "the skeleton walks too far, he should make a few steps after standing up from
+    // the throne and then the knight breaks him". The knight waited 6.2 m from the seat and the king crossed four of
+    // them; now he waits 4.7 m off, and the king is down off his step and three strides on when the blow lands.)
     name: 'n5-bones', dur: 11, bubbles: true, expo: 1.2, fov: 42,
     vcam: (k, t) => {
       const s = window.__seat, b = ease(Math.max(0, Math.min(1, (t - 3.4) / 1.6))), m = (p, q) => p + (q - p) * b;
-      cam.position.set(m(s.x + 1.2, s.x + 1.9), m(s.y + 1.3, s.y + 1.75), m(s.z + 4.6, s.z + 8.8));
-      cam.lookAt(m(s.x, s.x - 0.1), m(s.y + 1.0, s.y + 1.05), m(s.z, s.z + 3.6));
+      cam.position.set(m(s.x + 1.2, s.x + 1.9), m(s.y + 1.3, s.y + 1.75), m(s.z + 4.6, s.z + 7.4));
+      cam.lookAt(m(s.x, s.x - 0.1), m(s.y + 1.0, s.y + 1.05), m(s.z, s.z + 2.6));
     },
     setup: async () => {
       await hero_(0);
@@ -1398,7 +1545,7 @@ const SHOTS = [
       await waitFor(() => G.area.crown?.seat && G.area.crown.keeper, 15000);
       const s = G.area.crown.seat;
       window.__seat = s;
-      await tp(s.x, s.z + 6.2, s.y + 1, s.x, s.z);
+      await tp(s.x, s.z + (window.__n5stand ?? 4.7), s.y + 1, s.x, s.z);
       let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
       if (PL) { const k1 = new PL(0xd6e2ff, 26, 8, 1.4); k1.position.set(s.x + 1.3, s.y + 2.3, s.z + 2.4); G.scene.add(k1); }
       // (His crown is thrown off him any way round, as loot is: here it comes down on the floor before his throne,
@@ -1413,7 +1560,7 @@ const SHOTS = [
         const p = !sent && C.loot.pickups.find((q) => q.drop.itemId === 'bonesworth-crown');
         if (!p) return;
         sent = true;
-        const to = window.__crownTo ?? [1.0, 2.6];
+        const to = window.__crownTo ?? [1.0, 1.9];
         p.vel.x = (s.x + to[0] - p.pos.x) / 0.85; p.vel.z = (s.z + to[1] - p.pos.z) / 0.85; p.vel.y = 7;
         window.__crown = p;
       });
@@ -1422,8 +1569,10 @@ const SHOTS = [
     // (A slow push in on him brooding and rising, low off his right; then round to their side as he walks.)
     cam: (k, t) => {
       const s = window.__seat, a = ease(Math.min(1, t / 3.6)), b = ease(Math.max(0, Math.min(1, (t - 3.4) / 1.6))), m = (p, q) => p + (q - p) * b;
-      cam.position.set(m(s.x + 2.7 - a * 0.9, s.x + 4.8), m(s.y + 0.95 - a * 0.1, s.y + 1.25), m(s.z + 4.8 - a * 1.4, s.z + 4.4));
-      cam.lookAt(m(s.x - 0.4, s.x - 0.3), m(s.y + 0.85, s.y + 1.0), m(s.z + 0.4, s.z + 3.6));
+      // (Where it stood for the longer walk, turned toward the throne: a stride nearer the seat it is inside a pillar.)
+      const B = window.__n5cam ?? { x: 4.8, z: 4.4, lz: 2.9 };
+      cam.position.set(m(s.x + 2.7 - a * 0.9, s.x + B.x), m(s.y + 0.95 - a * 0.1, s.y + 1.25), m(s.z + 4.8 - a * 1.4, s.z + B.z));
+      cam.lookAt(m(s.x - 0.4, s.x - 0.3), m(s.y + 0.85, s.y + 1.0), m(s.z + 0.4, s.z + B.lz));
     },
     events: [
       [0.8, () => G.adventures.challengeKeeper()],

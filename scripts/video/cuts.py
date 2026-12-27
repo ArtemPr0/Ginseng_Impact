@@ -39,6 +39,7 @@ TYPOS = all((WORK / d / t).is_dir() for d in ('raw', 'raw-v') for t in ('g22-typ
 if os.environ.get('TYPOS') in ('0', '1'): TYPOS = os.environ['TYPOS'] == '1'
 
 # Numbers said on screen, from the code (docs/award/entry.md "Facts"): recompute before a re-cut.
+# (On screen the places are "biomes": the fourth look, 2026-12-27, "you should say biomes instead of places".)
 SPELLS, MODELS, PLACES, BOSSES = 52, 220, 17, 23
 
 # What makes a noise in each take: (second of the take, sound kind, gain[, longest it may ring]). The flashes were
@@ -49,28 +50,37 @@ EV = {
     'g21-convergence': [(0.93, 'staff-cast', 0.6), (1.83, 'lightning', 0.9), (2.5, 'explosion', 1.0), (2.65, 'earth-rumble', 0.9, 3.0), (3.2, 'collapse-wood', 0.7)],
     'g25-glyph-spell': [(0.93, 'staff-cast', 0.6), (1.83, 'lightning', 0.9), (2.5, 'explosion', 0.9), (2.65, 'earth-rumble', 0.8, 3.0)],
     'g15-gather': [(0.5, 'earth-rumble', 0.6, 2.5), (1.3, 'charge', 0.5, 1.5), (4.37, 'fire-whoosh', 0.8), (5.07, 'explosion', 1.0), (5.3, 'collapse-wood', 0.7)],
-    # (At the Spider Chapel since the third look: cast 0.3 s in, the sun let fall at 2.75, its burst at 3.1.)
-    'g16-zenith': [(0.35, 'fire-whoosh', 0.7), (0.6, 'charge', 0.45, 2.0), (2.75, 'whoosh', 0.8), (3.1, 'explosion', 1.0), (3.3, 'fire-impact', 0.8)],
+    # (At the Spider Chapel since the third look: cast 0.3 s in, the sun let fall at 2.75, its burst at 3.1. Since the
+    # fourth it has turned on him: its three webs spat at 2.55, on him at 3.75.)
+    'g16-zenith': [(0.35, 'fire-whoosh', 0.7), (0.6, 'charge', 0.45, 2.0), (1.7, 'growl', 0.5), (1.8, 'water-whip', 0.6), (2.75, 'whoosh', 0.8), (3.1, 'explosion', 1.0), (3.3, 'fire-impact', 0.8),
+                   (2.85, 'rustle', 0.8), (2.95, 'hurt-male', 0.5)],
     # (In the cathedral: cast 0.5 s in, the nave goes red at 1.4, the cuts at 2.75, 4.1 and 4.6.)
     'g14-domain': [(0.5, 'staff-cast', 0.6), (1.4, 'lightning', 0.8), (1.5, 'earth-rumble', 0.6, 2.5), (2.75, 'slice', 0.7), (4.1, 'slice', 0.7), (4.6, 'slice', 0.7)],
     'g17-moonfall': [(0.9, 'whoosh', 0.6), (1.1, 'fire-impact', 0.8), (1.83, 'fire-impact', 0.7), (2.67, 'fire-impact', 0.7), (3.2, 'explosion', 1.0), (3.35, 'earth-rumble', 0.9, 3.0)],
     'g3-castle': [(0.3, 'vortex', 0.6, 3.0), (3.6, 'suction-drone', 0.5, 2.6), (6.2, 'explosion', 1.0), (6.35, 'collapse-stone', 0.9)],
     # (In the Bone Quarter, thrown 2 s in: lifted from 0.3, let go at 2.3, into the next house at 3.05.)
     'g4-house': [(0.3, 'staff-cast', 0.6), (0.5, 'shimmer', 0.45, 1.6), (2.2, 'whoosh', 0.8), (3.05, 'collapse-wood', 1.0), (3.3, 'debris', 0.6)],
-    # (The stone king: the mob let go at 1.85, into his chin at 2.3, down at 2.9.)
-    'g11-knight-head': [(1.0, 'shimmer', 0.4, 0.8), (1.85, 'whoosh', 0.9), (2.3, 'rock-impact', 1.0), (2.42, 'hit-stone', 0.7), (2.9, 'body-fall', 0.6)],
+    # (The stone king, face on: the Crystal Sentry let go at 1.8, into his cheek at 2.25 and on inside, the blocks
+    # round the hole down after it.)
+    'g11-sentry-head': [(0.9, 'shimmer', 0.4, 0.9), (1.76, 'whoosh', 0.9), (2.22, 'rock-impact', 1.0), (2.32, 'collapse-stone', 0.8), (2.9, 'debris', 0.6)],
     # (In at the near wall, out of the far one, and down on the grass beyond.)
     'g10-knight-house': [(1.0, 'shimmer', 0.4, 1.2), (1.76, 'whoosh', 0.9), (2.08, 'collapse-wood', 1.0), (2.4, 'hit-wood', 0.9), (2.58, 'body-fall', 0.7)],
     'g12-snail': [(1.4, 'stone-grind', 0.8), (3.3, 'hit-stone', 0.7), (5.0, 'whoosh', 0.7), (5.38, 'rock-impact', 1.0), (5.5, 'collapse-stone', 0.8)],
     'g2-earth': [(0.6, 'stomp', 0.8), (0.9, 'earth-rumble', 0.9, 2.5), (1.2, 'rock-impact', 0.8)],
     'n2-gerald': [(0.5, 'growl', 0.55), (3.0, 'water-whip', 0.9), (5.5, 'whoosh', 0.8), (6.0, 'bubbles', 0.7, 3.0)],
     'n2-coil': [(0.45, 'swing-heavy', 0.5), (1.25, 'swing-heavy', 0.5), (2.05, 'swing-heavy', 0.5), (3.2, 'water-whip', 0.9), (4.2, 'growl', 0.55), (5.35, 'bubbles', 0.8, 2.5), (5.6, 'whoosh', 0.8)],
-    # (He walks to the knight now: up from his throne at 3.6, his own swing at 6.45, the knight's blow at 6.85.)
-    'n5-bones': [(3.6, 'bone-clatter', 0.5), (6.45, 'swing-light', 0.6), (6.7, 'swing-heavy', 0.8), (6.85, 'hit-bone', 1.0), (7.0, 'bone-clatter', 0.9), (7.4, 'coins', 0.7)],
+    # (A few steps from his throne, no more: up at 3.6, the knight's blow at 6.0, his crown down by the throne at 7.2.)
+    'n5-bones': [(3.6, 'bone-clatter', 0.5), (5.85, 'swing-heavy', 0.8), (6.08, 'hit-bone', 1.0), (6.2, 'bone-clatter', 0.9), (6.4, 'coins', 0.5), (7.2, 'coins', 0.7)],
     # (Wren's moonbomb and an arrow after it; the Cyclops's eye lit, its fire swung round the pool onto him.)
     'b1-cyclops': [(0.55, 'bow-release', 0.8), (1.05, 'explosion', 0.7), (1.85, 'bow-release', 0.8), (2.08, 'hit-stone', 0.6), (2.2, 'roar', 0.6), (2.3, 'charge', 0.45, 1.0), (2.75, 'fire-whoosh', 0.6), (3.3, 'hurt-male', 0.6)],
-    # (The Log Giant: his log thrown at 1.15, on the knight at 1.75; the knight's charge from 2.5, into him at 2.62.)
-    'b2-giant': [(0.75, 'growl', 0.6), (1.15, 'swing-heavy', 0.8), (1.75, 'hit-wood', 0.9), (1.8, 'hurt-male', 0.6), (2.5, 'whoosh', 0.8), (2.62, 'hit-metal', 0.9), (2.65, 'thud', 0.9), (3.1, 'hit-metal', 0.6), (3.45, 'swing-heavy', 0.8)],
+    # (The Log Giant, from twenty metres: his log thrown at 1.1, through the dome of the hut the knight stands behind
+    # at 2.3; the next one thrown at 3.5.)
+    'b2-giant': [(0.3, 'growl', 0.6), (1.05, 'swing-heavy', 0.8), (1.2, 'whoosh', 0.6), (2.18, 'collapse-wood', 1.0), (2.32, 'debris', 0.7), (3.3, 'swing-heavy', 0.7), (3.45, 'whoosh', 0.5),
+                 (4.72, 'collapse-wood', 1.0), (4.85, 'debris', 0.8), (5.4, 'debris', 0.5)],
+    # (The Marsh Sovereign: his breath at 1.45, on Wren at 1.9; the Trip Volley's ten arrows from 2.25, a tenth of a
+    # second apart, down on him and his beasts from 3.1.)
+    'b3-marsh': [(1.4, 'roar', 0.6), (1.5, 'fire-whoosh', 0.6), (1.9, 'hurt-male', 0.6), (2.0, 'charge', 0.4, 0.8), (2.28, 'bow-release', 0.8), (2.48, 'bow-release', 0.7), (2.68, 'bow-release', 0.8),
+                 (2.88, 'bow-release', 0.7), (3.08, 'bow-release', 0.8), (3.1, 'arrow-hit', 0.8), (3.3, 'shimmer', 0.5, 1.5), (3.5, 'arrow-hit', 0.8), (3.7, 'growl', 0.5), (3.9, 'arrow-hit', 0.7), (4.2, 'arrow-hit', 0.7)],
     'g24-glyphs': [(1.8, 'shimmer', 0.7, 2.0), (5.3, 'fire-whoosh', 0.8), (6.2, 'explosion', 0.9), (7.5, 'fire-whoosh', 0.8), (8.4, 'explosion', 0.9)],
     'g6-mushrooms': [(0.4, 'grow', 0.8), (3.6, 'grow', 0.6)],
     'n7-fungus': [(0.4, 'grow', 0.8), (3.6, 'grow', 0.6)],
@@ -143,7 +153,7 @@ for name, text, size, y in [
     ('n2', 'Big Gerald grabs you', 50, 0.86), ('g1', 'Skeletons fall to pieces', 50, 0.86),
     ('g24', 'A world rewritten as text', 50, 0.86), ('n1', 'Play with friends', 50, 0.86),
     ('g6', 'Grow a mushroom. Ride it.', 50, 0.86),
-    ('g22', 'Then burn the whole horde', 50, 0.86), ('g23', 'The typos overwrite people into text', 50, 0.86),
+    ('g22', 'Then burn the whole horde', 50, 0.86), ('g23', 'One bite, and you are a typo too', 50, 0.86),
 ]:
     CARDS[name] = [[text, 500, size, y]]
 CARDS['title'] = [['COBALT REVERIE', 700, 128, 0.44], ['A FREE ACTION RPG IN YOUR BROWSER', 500, 34, 0.56]]
@@ -203,8 +213,8 @@ CLIPS = {
     S('s3-cathedral', 3.4, 0.0, card('d1', 'They guard a cathedral', 'of glass and moonlight')),
     S('g17-moonfall', 3.0, 0.5, card('d4', 'Or drop a moon on them', "Sir Aldric's Moonfall"), 0.3, 'end:3.6'),
     # (He rises at 4.8 and steps down; the blow is at 5.65, his crown on the stone from 6.3.)
-    S('n5-bones', 4.2, 2.4, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne'), 0.3, 'end:6.7'),
-    S('n5-bones', 2.4, 6.5, card('d6', 'One hit and he breaks', 'and drops his crown'), 0.3, 'end:9.6'),
+    S('n5-bones', 4.0, 1.9, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne'), 0.3, 'end:5.95'),
+    S('n5-bones', 2.6, 5.75, card('d6', 'One hit and he breaks', 'and drops his crown'), 0.3, 'end:9.6'),
     S('s7-bones', 3.4, 0.2, card('d8', 'They have a quarter of their own', 'under a moon in sunglasses')),
     S('g9-spider', 4.4, 1.2, card('d7', 'Stranger things walk the snow', 'the Spider Chapel')),
     OUTRO,
@@ -235,10 +245,10 @@ CLIPS = {
     S('s8-gorge', 4.0, 0.2, card('k0', 'I turned part of my game', 'into TEXT', 'the Glyph Gorge · Cobalt Reverie')),
     # (By the take as it is now: they run in, he is caught at 4 s and down at 5, green from the bite by 10, lies, and
     # is up at 17. The parts were timed to the take before it: "overwritten" came up over a body already text.)
-    S('g23-infect', 4.2, 0.2, card('k1', 'Every pixel is a letter', 'except these two pilgrims')),
+    S('g23-infect', 4.2, 0.2, card('k1', 'Every pixel is a letter', 'even the pilgrims running in')),
     S('g23-infect', 3.6, 4.0, card('k2', 'Then the typos catch them', 'and red letters spill')),
-    S('g23-infect', 4.6, 7.4, card('k3', 'They are overwritten into text', 'from the bite outward')),
-    S('g23-infect', 4.8, 14.8, card('k4', '...and get up as typos', None, 'one shader pass + a mask of who is still plain')),
+    S('g23-infect', 4.6, 7.4, card('k3', 'The bite rewrites them', 'letter by letter')),
+    S('g23-infect', 4.8, 14.8, card('k4', '...and get up as typos', None, 'one shader pass + a mask of who is still human')),
     still('typo-stripe', 4.0, card('k5', 'One Meshy body', 'one set of zombie animations', 'shared by every zombie and victim')),
     S('g22-typo-wave', 5.0, 0.4, card('k6', 'Knock on the church door', 'three waves: 5, 15, 40')),
     S('g22-typo-wave', 5.0, 5.4, card('k7', "Sir Aldric's blade lights the first", 'then fire jumps zombie to zombie')),
@@ -289,7 +299,7 @@ CLIPS = {
     S('n5-bones', 4.4, 5.0, card('j3', 'Beat one...', None, 'and the squad sees a flashback')),
     S('n3-memory', 4.4, 0.6, card('j4', "Sir Aldric's throne", 'Wren and the Frog King', 'Orlan who painted the moon')),
     S('n3-memory', 4.2, 11.4, card('j8', 'Each one is a piece', 'of who they were')),
-    S('s7-bones', 4.0, 0.2, card('j5', f'{PLACES} places', 'each with its own sky')),
+    S('s7-bones', 4.0, 0.2, card('j5', f'{PLACES} biomes', 'each with its own sky')),
     S('s9-starsea', 4.0, 0.2, card('j6', 'A sea of stars, a gorge of text', 'a harbour under a moon in sunglasses')),
     S('g13-sunken', 4.0, 1.8, card('j7', 'One way home', 'win back who you were')),
     OUTRO,
@@ -404,7 +414,7 @@ for name, (mus, mst, segs) in CLIPS.items():
 # video no length limit (read 2026-12-26), so two more places (the Star Sea, the Bone Quarter), two more spells
 # (the sun, the red domain) and the text world with its typos are in, each one thing to a part as before.
 for name, lines in {
-    't-title': [['COBALT REVERIE', 700, 128, 0.44], [f'THREE HEROES · {SPELLS} SPELLS · {BOSSES} BOSSES · {PLACES} PLACES', 500, 34, 0.54]],
+    't-title': [['COBALT REVERIE', 700, 128, 0.44], [f'THREE HEROES · {SPELLS} SPELLS · {BOSSES} BOSSES · {PLACES} BIOMES', 500, 34, 0.54]],
     't-n1': [['Play with friends', 500, 50, 0.86]],
     't-meshy': [[f'{MODELS} models. Every one made with Meshy.', 500, 50, 0.9]],
     't-s2': [['Eyes in the sky that never close', 500, 56, 0.82]],
@@ -417,13 +427,14 @@ for name, lines in {
     't-g21': [['Two orbs become one', 500, 50, 0.86]],
     't-n5': [['Beat the king. Take his crown.', 500, 50, 0.86]],
     't-b1': [['The Cyclops stares back', 500, 50, 0.86]],
-    't-b2': [['The Log Giant throws the forest at you', 500, 50, 0.86]],
+    't-b3': [['Ten arrows for the Marsh Sovereign', 500, 50, 0.86]],
+    't-b2': [['The Log Giant breaks whatever you hide behind', 500, 50, 0.86]],
     't-s9': [['The Star Sea', 500, 56, 0.82]],
     't-s7': [['The Bone Quarter', 500, 56, 0.82]],
     't-g16': [['Hurl a sun at the Spider Chapel', 500, 50, 0.86]],
     't-g14': [['Paint the world red and black', 500, 50, 0.86]],
     't-g24': [['A world rewritten as text', 500, 50, 0.86]],
-    't-g23': [['Typos bite people into text', 500, 50, 0.86]],
+    't-g23': [['Typos pull the pilgrims down', 500, 50, 0.86]],
     't-g23b': [['...and they get up as typos', 500, 50, 0.86]],
     't-g22': [['Burn the whole horde', 500, 50, 0.86]],
     't-g8': [['Fire through the fog beasts', 500, 50, 0.86]],
@@ -456,14 +467,17 @@ TRAILER = [
     S('n2-gerald', 4.2, 2.6, 't-n2', 0.25),
     # (The five come in, one lands its blow, his swing breaks three; the two behind them fall to the next.)
     S('g1-limbs', 5.4, 1.0, 't-g1', 0.25),
-    # (Wren on the bank, upright: he floated on his back in the pool before, under the caption. His moonbomb and an
-    # arrow strike the Cyclops, the eye lights, and its fire comes round the pool onto him.)
-    S('b1-cyclops', 3.7, 0.5, 't-b1', 0.25),
-    # (His log through the air and onto the knight, the knight up again and into him.)
-    S('b2-giant', 3.2, 0.7, 't-b2', 0.25),
-    # (The king comes down from his throne and across to him, swings and misses; the words leave before the blow,
-    # and his bones and his crown fall where they stand.)
-    S('n5-bones', 5.4, 3.7, 't-n5', 0.25, 'card:3.0', 'end:9.6'),
+    # (The fourth look, 2026-12-27: "instead of fighting the cyclops, show the fight of the boss that is under the mud
+    # pond with other creatures around it ... with the archers multi arrow ultimate". The Marsh Sovereign's breath on
+    # Wren, then the Trip Volley up in its fan and down on him and his four Fog Beasts.)
+    S('b3-marsh', 4.0, 1.2, 't-b3', 0.25),
+    # ("The log thrower boss should throw the log from further distance and the log should break what it hits": he
+    # heaves it from twenty metres, it goes through the dome of the hut the knight shelters behind, the knight comes
+    # out round it as the next one flies, and that one brings the whole hut down.)
+    S('b2-giant', 5.5, 0.3, 't-b2', 0.25),
+    # ("He should make a few steps after standing up from the throne and then the knight breaks him": up, three
+    # strides, the blow; the words leave before it, and his bones and his crown fall by the throne.)
+    S('n5-bones', 5.2, 3.3, 't-n5', 0.25, 'card:2.5', 'end:9.6'),
     # What the heroes can do.
     # (From 3.5 s: the hole hangs over the keep unchanged for its first five seconds, and bursts at 6.)
     S('g3-castle', 4.0, 3.5, 't-g3', 0.25),
@@ -478,11 +492,13 @@ TRAILER = [
     # (All of it at half speed, from a take recorded at half the game's step: at full speed the knight is 20 frames
     # from Orlan's hand to the wall.)
     S('g10-knight-house', 4.4, 1.05, 't-g10', 0.25, 'slow'),
-    # ("We had a scene before where we throw a mob into a stone head, bring that scene back": from his hand to the
-    # carved face, and down by its braziers.)
-    S('g11-knight-head', 2.7, 1.0, 't-g11', 0.25),
-    # (The sun grown over the Spider Chapel, let fall, and the fire: not the smoke after.)
-    S('g16-zenith', 3.9, 0.4, 't-g16', 0.25, 'end:4.5'),
+    # ("The camera should be facing the stone head and the mob that we throw should be another mob from that biome
+    # ... the area of where it hit the statue breaks and the mob goes inside the statue": a Crystal Sentry of the
+    # Vale from Orlan's hand into the king's cheek, the camera in after it to the hole it left.)
+    S('g11-sentry-head', 3.6, 0.8, 't-g11', 0.25),
+    # (The sun grown over the Spider Chapel, which has turned on him: its webs spat as the sun is let fall, the fire,
+    # and the webs on him.)
+    S('g16-zenith', 4.1, 0.4, 't-g16', 0.25, 'end:4.7'),
     S('g14-domain', 3.4, 0.5, 't-g14', 0.25),
     # The text world: the world as it is, rewritten; one of its people bitten into text, and up again as one of them;
     # the horde burned.

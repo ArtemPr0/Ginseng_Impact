@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NoColorSpace, Vector2, type Color } from 'three';
-import { SHATTER, SHATTER_FRAGMENT, ShatterCues, ShatterPass, screenPoint, shardCell, shardShift, shatterCue, shatterOn, fissure, splitGap, splitAt, shardFall } from './ShatterPass';
+import { SHATTER, SHATTER_FRAGMENT, ShatterCues, ShatterPass, screenPoint, shardCell, shardShift, shatterCue, shatterOn, fissure, splitGap, splitAt, shardFall, breakReach, shardNear, shardCells } from './ShatterPass';
 
 const REST = { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, ink: 0, fall: 0 };
 
@@ -285,5 +285,126 @@ describe('shardFall: the shards drop out of the frame after the blast', () => {
     expect(src).toContain(`uFall * ${SHATTER.fallRate.toFixed(1)}`);
     expect(src).toContain(`* ${SHATTER.fallLag.toFixed(1)}, 0.0, 1.0)`);
     expect(src).toContain(`smoothstep(${SHATTER.fallOut.toFixed(2)}, 1.0, mine)`);
+  });
+});
+
+// The playtest of 2026-12-27: "this spell cracks the entire screen, but instead it should crack just near the area
+// where the spell is cast". Every shard of the frame slid and turned, corner to corner, the ground at his feet too.
+describe('the frame breaks where the spell is cast, not all over the screen', () => {
+  it('reaches a few metres of the world round his fists: less of the frame the farther off it is seen, and never all of it', () => {
+    const near = breakReach(6, 44), far = breakReach(30, 44);
+    expect(near).toBeGreaterThan(far);
+    expect(near).toBeLessThanOrEqual(SHATTER.reachMax);
+    expect(far).toBeGreaterThanOrEqual(SHATTER.reachMin);
+    // (The frame is half its height up from its middle and 0.89 across: the most it reaches leaves the sides whole.)
+    expect(SHATTER.reachMax).toBeLessThan(0.6);
+    // The same metres through a wider lens take less of the frame.
+    expect(breakReach(12, 70)).toBeLessThan(breakReach(12, 40));
+    expect(breakReach(12, 40)).toBeCloseTo(SHATTER.reachM / (2 * 12 * Math.tan((20 * Math.PI) / 180)), 9);
+    // (Seen from nowhere, or through no lens: the most it may be, never a number that is none.)
+    for (const [d, f] of [[0, 44], [NaN, 44], [6, 0], [6, NaN], [-3, 44]]) expect(breakReach(d, f), `${d} ${f}`).toBe(SHATTER.reachMax);
+  });
+  it('a shard by the blow breaks whole and one past the reach lies still, with a soft edge between', () => {
+    expect(shardNear(0.05, 0.1, 0, 0, 0.5)).toBe(1);
+    expect(shardNear(0.6, 0.1, 0, 0, 0.5)).toBe(0);
+    expect(shardNear(-0.7, 0.4, 0, 0, 0.5)).toBe(0);
+    let last = 1;
+    for (let d = 0; d <= 0.7; d += 0.01) { const k = shardNear(0.1 + d, -0.2, 0.1, -0.2, 0.5); expect(k).toBeLessThanOrEqual(last + 1e-12); expect(k).toBeGreaterThanOrEqual(0); last = k; }
+    const mid = shardNear(0.1 + 0.5 * (SHATTER.reachSoft + 1) / 2, -0.2, 0.1, -0.2, 0.5);
+    expect(mid).toBeGreaterThan(0.2);
+    expect(mid).toBeLessThan(0.8);
+  });
+  it('reaches less far down under his fists than up: he and the ground at his feet stay whole, as in the reel', () => {
+    expect(shardNear(0, 0.3, 0, 0, 0.5)).toBe(1);
+    expect(shardNear(0, -0.3, 0, 0, 0.5)).toBe(0);
+    expect(SHATTER.reachDown).toBeGreaterThan(1.5);
+  });
+  it('seen from behind his shoulder the corners of the frame are whole: no shard there is moved at all', () => {
+    for (const seed of [1, 5, 23.5]) for (const [x, y] of [[-0.86, -0.48], [0.86, -0.48], [-0.86, 0.48], [0.86, 0.48], [-0.88, -0.2], [0.88, -0.2]]) {
+      const c = shardCell(x, y, seed, SHATTER.cells);
+      const near = shardNear(c.sx, c.sy, 0, -0.1, SHATTER.reachMax);
+      expect(near, `${x} ${y}`).toBe(0);
+      expect(shardShift(c.cx, c.cy, c.sx, c.sy, 0, -0.1, seed, 1 * near)).toEqual({ dx: 0, dy: 0, turn: 0, zoom: 1 });
+    }
+  });
+  it('the pass is told the reach, and the shader breaks by the same numbers', () => {
+    const p = new ShatterPass();
+    expect(SHATTER_FRAGMENT).toMatch(/uniform [^;]*\buReach\b/);
+    expect(p.uniforms.uReach.value).toBe(SHATTER.reachMax);
+    p.set({ ...REST, shard: 1 }, [0.5, 0.4], [0.5, 0.4], 0xffffff, 1, false, 0.31);
+    expect(p.uniforms.uReach.value).toBe(0.31);
+    // (Not told: the most it may be.)
+    p.set({ ...REST, shard: 1 }, [0.5, 0.4], [0.5, 0.4], 0xffffff, 1, false);
+    expect(p.uniforms.uReach.value).toBe(SHATTER.reachMax);
+    expect(SHATTER_FRAGMENT).toContain(`smoothstep(uReach * ${SHATTER.reachSoft}, uReach, `);
+    expect(SHATTER_FRAGMENT).toContain(`d.y * ${SHATTER.reachDown.toFixed(1)}`);
+    // A shard's slide, turn, swell, gap and lit lip all go by its own share of the break, none by the whole frame's.
+    const open = 'if (uShard > 0.001) {';
+    const shards = SHATTER_FRAGMENT.slice(SHATTER_FRAGMENT.indexOf(open) + open.length, SHATTER_FRAGMENT.indexOf('} else if (uWedge > 0.001 && uFall > 0.001)'));
+    expect(shards).toMatch(/float am = uShard \* nearBlow\(site, o\)/);
+    expect(shards.replace(/float am = uShard \* nearBlow\(site, o\);/, '')).not.toMatch(/uShard/);
+  });
+  // The review of 2026-12-27: a shard's slide, turn, gap and lip went by its own share of the break, but the fall
+  // after the blast did not: every shard of the frame wore away from its edges, tinted blue with a lit rim, so for
+  // most of a second the whole screen was a mosaic again, corner to corner.
+  it('after the blast a shard that never broke has no edges to wear from: it gives way whole, as the halves do with no shards', () => {
+    // One that broke goes in its own time, by its own number, and wears; one that did not goes with the frame.
+    for (const f of [0.2, 0.4, 0.6, 0.8]) {
+      const first = shardFall(f, 0, 0), last = shardFall(f, 1, 0);
+      expect(first.keep).toBe(last.keep);
+      expect(first.wear).toBe(0);
+      expect(last.wear).toBe(0);
+      expect(shardFall(f, 0.3)).toEqual(shardFall(f, 0.3, 1));
+    }
+    expect(shardFall(0.6, 0).wear).toBeGreaterThan(0.5);
+    expect(shardFall(0.6, 0).keep).not.toBe(shardFall(0.6, 1).keep);
+    // Whole until the frame starts to give way, gone by its end, and never back.
+    expect(shardFall(0.08, 0.5, 0).keep).toBe(1);
+    expect(shardFall(0.4, 0.5, 0).keep).toBeCloseTo(0.5, 9);
+    expect(shardFall(1, 0.5, 0).keep).toBe(0);
+    let last = 1;
+    for (let f = 0; f <= 1.0001; f += 0.05) { const k = shardFall(Math.min(1, f), 0.5, 0).keep; expect(k).toBeLessThanOrEqual(last + 1e-9); last = k; }
+    // The shader: the same, by the shard's own share of the break (`live`).
+    const open = 'if (uShard > 0.001) {';
+    const shards = SHATTER_FRAGMENT.slice(SHATTER_FRAGMENT.indexOf(open) + open.length, SHATTER_FRAGMENT.indexOf('} else if (uWedge > 0.001 && uFall > 0.001)'));
+    expect(shards).toContain('keep = mix(1.0 - smoothstep(0.1, 0.7, uFall), ');
+    expect(shards).toMatch(/keep = mix\([^;]*, live\);/);
+    expect(shards).toContain('mine * 0.6 * live');
+    expect(shards).toContain('* 0.35 * keep * live');
+  });
+  // (The same review: a shard past the reach has no gap at all, and smoothstep between two edges alike is undefined
+  // in GLSL: black or garbage over the far frame on a driver that makes a NaN of it.)
+  it('no shard\'s gap is nothing: the night between two shards is never asked for between two edges alike', () => {
+    expect(SHATTER_FRAGMENT).toContain(`float gap = max(${SHATTER.gap} * am, 0.00001);`);
+  });
+  // (And: the reel's frame is 9:16. Half its height reaches from its middle past both its sides, and a shard of a
+  // wide frame is two thirds of its width: the whole reel broke, side to side and most of the way up.)
+  it('in a frame taller than it is wide (the reel) the break goes by its width: its top and its foot stay whole', () => {
+    const tall = 9 / 16, wide = 16 / 9;
+    // A wide frame: as it was.
+    expect(breakReach(3, 44, wide)).toBe(breakReach(3, 44));
+    expect(breakReach(30, 44, wide)).toBe(breakReach(30, 44));
+    expect(shardCells(wide)).toBe(SHATTER.cells);
+    expect(shardCells(wide, true)).toBe(SHATTER.cheapCells);
+    expect(shardCells(1)).toBe(SHATTER.cells);
+    // A tall one: never past its sides from its middle (they are aspect / 2 frame heights off) ...
+    expect(breakReach(3, 44, tall)).toBeCloseTo(SHATTER.reachMax * tall, 9);
+    expect(breakReach(3, 44, tall)).toBeLessThanOrEqual(tall / 2 + 1e-9);
+    expect(breakReach(300, 44, tall)).toBeLessThanOrEqual(breakReach(3, 44, tall));
+    // ... and as many shards across its width as a wide frame has up its height.
+    expect(shardCells(tall) * tall).toBeCloseTo(SHATTER.cells, 9);
+    expect(shardCells(tall, true) * tall).toBeCloseTo(SHATTER.cheapCells, 9);
+    for (const a of [0, NaN, -1]) expect(shardCells(a), `${a}`).toBe(SHATTER.cells);
+    // His fists a little under its middle: no shard along its top or its foot is moved.
+    for (const seed of [1, 5, 23.5]) for (const [x, y] of [[-0.27, 0.46], [0, 0.46], [0.27, 0.46], [-0.27, -0.46], [0, -0.46], [0.27, -0.46]]) {
+      const c = shardCell(x, y, seed, shardCells(tall));
+      expect(shardNear(c.sx, c.sy, 0, -0.05, breakReach(3, 44, tall)), `${x} ${y}`).toBe(0);
+    }
+    expect(SHATTER_FRAGMENT).toContain('* max(1.0, 1.0 / asp)');
+  });
+  it('the cracks struck out of his fists stop within the break too', () => {
+    expect(SHATTER.crackOf).toBeGreaterThan(1);
+    expect((0.35 + 0.75) * SHATTER.crackOf * SHATTER.reachMax).toBeLessThan(0.8);
+    expect(SHATTER_FRAGMENT).toContain(`uReach * ${SHATTER.crackOf}`);
   });
 });

@@ -1,5 +1,6 @@
 import {
   ACESFilmicToneMapping, Camera, HalfFloatType, PCFShadowMap, Scene, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  type PerspectiveCamera,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -8,7 +9,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { PLAIN_SCALE, PlainMaskPass, plainEnabled, readableDepth, type PlainMask } from './PlainMask';
 import { AsciiPass, matrixState } from './AsciiPass';
-import { ShatterCues, ShatterPass, screenPoint, type ShatterCue } from './ShatterPass';
+import { ShatterCues, ShatterPass, breakReach, screenPoint, type ShatterCue } from './ShatterPass';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { guardHighPass, guardOutput } from './HdrGuard';
 import { WIND } from './Materials';
@@ -136,6 +137,7 @@ export function frameLook(place: Look, spell: Look | null): Look {
 }
 
 const _p = new Vector3();
+const _q = new Vector3();
 
 /** Pixel-ratio range for the adaptive resolution governor and the frame-time band it keeps. */
 const MAX_RATIO = 1.25;
@@ -262,7 +264,11 @@ export class Renderer {
     const a = screenPoint(_p.x, _p.y, _p.z);
     _p.copy(f.lead.b).project(camera);
     const b = screenPoint(_p.x, _p.y, _p.z);
-    this.shatter.set(f.levels, a, b, f.lead.tint, f.lead.seed, this.shatterCheap);
+    // How far round the points the frame breaks: a few metres of the world there, as this camera sees them (the
+    // playtest of 2026-12-27: it broke the whole screen, corner to corner).
+    const dist = _p.copy(f.lead.a).add(f.lead.b).multiplyScalar(0.5).distanceTo(camera.getWorldPosition(_q));
+    const reach = breakReach(dist, (camera as PerspectiveCamera).fov ?? 0, (camera as PerspectiveCamera).aspect ?? 1);
+    this.shatter.set(f.levels, a, b, f.lead.tint, f.lead.seed, this.shatterCheap, reach);
   }
 
   /** Matrix vision for `seconds` (the dokkaebi's power): the frame tears, turns to green text, and tears back. */
@@ -449,6 +455,14 @@ export class Renderer {
   /** Plain bodies cut out by their own outline (true) instead of by whole glyph cells (false, the default): AsciiPass.setOutline. */
   setPlainOutline(on: boolean): void {
     this.ascii.setOutline(on);
+  }
+
+  /**
+   * Marked bodies (plainMask) drawn as characters like the rest of the text world (true, the default), or as the
+   * scene's own pixels, lifted (false: the reel's people in full colour, cut out as setPlainOutline says).
+   */
+  setPlainText(on: boolean): void {
+    this.ascii.setPlainText(on);
   }
 
   render(scene: Scene, camera: Camera): void {

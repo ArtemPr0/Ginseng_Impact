@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
-import { Breakables, breakHp, canBreak, collapseDelay, POWER, rebuildDue, standingReach, trimGrid, unheld, type BreakTarget } from './Breakables';
+import { Breakables, breakHp, canBreak, collapseDelay, POWER, rebuildDue, standingReach, stopsHero, trimGrid, unheld, type BreakTarget } from './Breakables';
 import { HeightWorld, type GridFootprint } from './Colliders';
 import { blockCount, chunkCount } from './Fracture';
 
@@ -501,10 +501,10 @@ describe('impact (playtest 2026-11-18, second round: "the thing that breaks is t
     new Group().add(root);
     return { id: 'crowned-head', object: root, footprints: [], size: 21, solid: true };
   }
-  it('a body thrown into a monolith (the crowned head) knocks a crater just where it struck and stops there', () => {
+  it('a body thrown into a monolith (the crowned head) knocks a crater just where it struck: carved stone, which a thrown mob may bore on into', () => {
     const b = new Breakables(world());
     b.register(head());
-    expect(b.impact(-10, 6, 0, 1.1)).toBe('stop');
+    expect(b.impact(-10, 6, 0, 1.1)).toBe('bore');
     const e = b.entries[0];
     expect(e.state).not.toBe('rubble');
     const gone = e.chunks.filter((c) => !c.standing);
@@ -615,12 +615,67 @@ describe('impact (playtest 2026-11-18, second round: "the thing that breaks is t
     let ready = false;
     b.fracturer = { get: (...a) => (ready ? sync.get(...a) : null) };
     b.register(head());
+    // (Not cut yet, it stops the body ('stop'): nothing is to fly on through stone that still stands whole.)
     for (let x = -10; x <= -4; x += 0.4) expect(b.impact(x, 6, 0, 1.1)).toBe('stop');
     ready = true;
     b.update(0.016, { x: -30, z: 0 });
     const gone = b.entries[0].chunks.filter((c) => !c.standing && !c.fell);
     expect(gone.length).toBeGreaterThan(0);
     for (const c of gone) expect(c.x).toBeLessThan(-10 + 1.1 + Math.min(c.r, 0.8) + 0.4);
+    // Cut, it is stone to bore into.
+    expect(b.impact(-9, 6, 0, 1.1, 1, 0)).toBe('bore');
+  });
+  // The review of 2026-12-27: every breakable 15 m across said 'stop', and a thrown mob now bores through whatever
+  // says that: it flew level through a keep or a cathedral from wall to wall.
+  it('only carved stone is bored: a big building that is not one stone (a keep, a cathedral) stops a thrown body at its wall, as it did', () => {
+    const b = new Breakables(world());
+    b.register({ ...head(), id: 'castle', solid: undefined });
+    expect(b.impact(-10, 6, 0, 1.1, 1, 0)).toBe('stop');
+    expect(b.entries[0].chunks.some((c) => !c.standing)).toBe(true);
+  });
+  it('the hero thrown at the head stops there, as at any wall that size: only a thrown mob bores in', () => {
+    expect(stopsHero('bore')).toBe(true);
+    expect(stopsHero('stop')).toBe(true);
+    expect(stopsHero('through')).toBe(false);
+    expect(stopsHero('none')).toBe(false);
+  });
+  // (The same review: a body boring through strikes on every frame of its way, some ninety of them, and each strike
+  // blasted the loose rubble round it, a lift with each blast: the pieces left over the crown, and higher the faster
+  // the game ran. DebrisSim.sweep was written to end just that in a house.)
+  it('a body boring through the head lifts no rubble with every frame of its way: none goes higher however many frames it is in the stone for', () => {
+    const bore = (frames: number) => {
+      const b = new Breakables(world());
+      b.register(head());
+      let up = 0, high = 0, back = 0;
+      const look = () => { for (const q of b.sim.pieces) { up = Math.max(up, q.vy); high = Math.max(high, q.y); back = Math.min(back, q.vx); } };
+      // In at its west face 6 m up and on east through it, 20 m of stone in 2.4 s: a strike on every frame of the way.
+      for (let i = 0; i < frames; i++) {
+        expect(b.impact(-10 + (20 * i) / frames, 6, 0, 1.1, 1, 0)).toBe('bore');
+        look();
+        b.update(2.4 / frames, { x: -30, z: 0 });
+        look();
+      }
+      return { up, high, back };
+    };
+    const a = bore(144), c = bore(288);
+    // Its rubble comes back out of the hole, at whoever threw the body.
+    expect(a.back).toBeLessThan(-1.5);
+    for (const r of [a, c]) {
+      expect(r.up, 'nothing goes up fast').toBeLessThan(6);
+      expect(r.high, 'nothing is thrown over the crown').toBeLessThan(12);
+    }
+    expect(c.up, 'and no faster for more frames').toBeLessThan(a.up * 1.25 + 0.5);
+  });
+  it('a blow into the head with no heading (a friend\'s, sent without one) blasts where it struck, as it did', () => {
+    const b = new Breakables(world());
+    b.register(head());
+    const blasts: number[][] = [];
+    const blast0 = b.sim.blast.bind(b.sim);
+    b.sim.blast = (...a: Parameters<typeof blast0>) => { blasts.push(a.slice(0, 4) as number[]); return blast0(...a); };
+    expect(b.impact(-10, 6, 0, 1.1)).toBe('bore');
+    expect(blasts).toEqual([[-10, 6, 0, 2.1]]);
+    b.impact(-9.8, 6, 0, 1.1, 1, 0);
+    expect(blasts.length).toBe(1);
   });
 });
 

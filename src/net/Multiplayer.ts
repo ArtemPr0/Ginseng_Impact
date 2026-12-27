@@ -34,6 +34,7 @@ import { Session, type EndReason } from './Session';
 import { LoopbackHub, type Transport } from './Transport';
 import { Match, ROUND_TIME, stormRadius, type MatchState } from './Match';
 import { Victory } from './Victory';
+import { impactDue, type ImpactMark } from './ImpactPace';
 
 type Pt = { x: number; y: number; z: number };
 type BlowKind = Parameters<MpDeps['breakables']['damageAt']>[4];
@@ -831,8 +832,16 @@ export class Multiplayer {
   }
 
   // ---- outgoing world changes (main.ts's combat deps call these) ----
+  /** The last strike of a thrown body sent to the others (ImpactPace: not one a frame). */
+  private lastImpact: ImpactMark | null = null;
+
   breakAt(x: number, y: number, z: number, r: number, kind: string, dx?: number, dz?: number): void {
     if (!this.playing) return;
+    if (kind === 'impact') {
+      const now = performance.now() / 1000;
+      if (!impactDue(this.lastImpact, x, y, z, now)) return;
+      this.lastImpact = { x, y, z, at: now };
+    }
     this.net?.breakAt({ t: 'break', at: [r2(x), r2(y), r2(z)], r: r2(r), kind, ...(dx !== undefined ? { dir: [r2(dx), r2(dz ?? 0)] as [number, number] } : {}) });
   }
 

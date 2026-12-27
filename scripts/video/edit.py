@@ -39,7 +39,7 @@ FULL = [
     ('g12-snail', 6.0, 0.3, 'g12', 0.25),
     ('g4-house', 3.9, 1.2, 'g4', 0.25),
     ('g10-knight-house', 3.8, 1.2, 'g10', 0.25),
-    ('g11-knight-head', 3.8, 1.2, 'g11', 0.25),
+    ('g11-sentry-head', 3.8, 1.2, 'g11', 0.25),
     ('g6-mushrooms', 4.0, 0.9, 'g6', 0.8),
     ('s6-outro', 4.6, 0.0, 'end', 0.0),
 ]
@@ -49,7 +49,7 @@ SHORT = [
     ('g2-earth', 2.4, 0.3, None, 0.2),
     ('g10-knight-house', 2.6, 1.5, None, 0.2),
     ('g3-castle', 2.8, 3.6, None, 0.2),
-    ('g11-knight-head', 2.6, 1.5, None, 0.2),
+    ('g11-sentry-head', 2.6, 1.5, None, 0.2),
     ('g12-snail', 5.2, 0.4, None, 0.2),
     ('g4-house', 3.0, 3.2, None, 0.6),
     ('s6-outro', 3.2, 2.0, 'end', 0.0),

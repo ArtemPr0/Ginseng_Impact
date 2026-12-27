@@ -10,7 +10,7 @@
 import { Vector3 } from 'three';
 import type { Enemy } from './Enemy';
 import type { DebrisSim, Piece } from '../world/Debris';
-import type { BlowKind } from '../world/Breakables';
+import type { BlowKind, Impact } from '../world/Breakables';
 import { aimedVelocity, canHandGrab, canLift, handHold, impactDamage, massOf, mindHold, steerTo, THROW_G, type Flight } from './Carry';
 import { Dangle } from './Dangle';
 
@@ -24,8 +24,8 @@ export interface CarryHost {
   lookDir(): Vector3;
   debris(): DebrisSim[];
   breakAt(x: number, y: number, z: number, r: number, kind: BlowKind): number;
-  /** A thrown body flying into what stands there (Breakables.impact): through it, stopped in a crater, or nothing. */
-  impact?(x: number, y: number, z: number, r: number, dx: number, dz: number): 'none' | 'through' | 'stop';
+  /** A thrown body flying into what stands there (Breakables.impact): through it, boring into carved stone, stopped in a crater, or nothing. */
+  impact?(x: number, y: number, z: number, r: number, dx: number, dz: number): Impact;
   /** Is there something breakable and small enough to tear up at (x, z)? Its centre and reach. */
   building(x: number, z: number): { x: number; y: number; z: number; r: number } | null;
   /** Hurts `e` for `share` of the hero's attack, knocked along (kx, kz). */
@@ -87,6 +87,13 @@ function handHoldGrip(me: { pos: Vector3; yaw: number }, h: number): [number, nu
   const p = handHold(me.pos, me.yaw, h);
   return [p.x, p.y + h * 0.85, p.z];
 }
+
+/**
+ * A thrown body boring into carved stone (the crowned head): it keeps `keep` of its speed as it breaks in (a house
+ * wall takes a sixteenth), then goes on through. Under `least` m/s across the ground a body breaks nothing at all: one
+ * the stone would slow to less than that does not go in.
+ */
+export const BORE = { keep: 0.6, least: 6 } as const;
 
 export class CarrySystem {
   /** The knight's fist: the mob he holds. */
@@ -523,14 +530,30 @@ export class CarrySystem {
     this.h.sound.land(mass);
   }
 
+  /** The thrown bodies that are inside carved stone they bored into: the stone has had its share of their speed. */
+  private readonly boring = new WeakSet<Enemy>();
+
   /**
    * A thrown body about to fly into a wall (playtest 2026-11-18, "like in action marvel movies"): it breaks a hole
    * about its own size where it hits, at its body's height, and flies on through; rock that will not break stops it,
-   * and it drops at its foot (never onto the top of the wall).
+   * and it drops at its foot (never onto the top of the wall). Carved stone (the crowned head: Breakables.impact's
+   * 'bore') does not stop it either: it bores in where it struck and goes on through the stone, much slower (BORE),
+   * out of the far side (the playtest of 2026-12-27: "the area of where it hit the statue breaks and the mob goes
+   * inside the statue as if it went through it and created a hole"; it knocked a crater in the face and dropped at
+   * the head's foot). A wall that big which is not one stone, and a head not cut yet ('stop'), stop it as they did.
    */
   private punch(e: Enemy, f: Flight): void {
     const sp = Math.hypot(f.vx, f.vz);
-    if (sp < 6) return;
+    if (!(e.through > 0)) this.boring.delete(e);
+    // (Its middle still under what it broke into, though the way ahead of it is clear: the far face. Nothing built
+    // catches it until it is out, and it keeps level. The way ahead is looked at a body's width in front, and the
+    // quarter second left was not enough for a wide body at boring speed: it was set down on the crown after all.
+    // The second review of 2026-12-27.)
+    else if (this.h.groundAt(e.pos.x, e.pos.z, e.pos.y + 0.5) > e.pos.y + 0.8) {
+      e.through = 0.25;
+      if (f.vy < 0 && sp >= 1) f.vy = 0;
+    }
+    if (sp < BORE.least) return;
     const sc = e.def.scale ?? 1;
     const ux = f.vx / sp, uz = f.vz / sp;
     const ahead = Math.max(0.6, sp * 0.06) + e.def.bodyRadius * sc;
@@ -539,29 +562,42 @@ export class CarrySystem {
     const r = Math.min(1.9, Math.max(0.9, e.def.bodyRadius * sc * 1.8, e.def.height * sc * 0.45));
     const mid = e.pos.y + e.def.height * sc * 0.5;
     const res = this.h.impact ? this.h.impact(px, mid, pz, r, ux, uz) : this.h.breakAt(px, mid, pz, r, 'punch') > 0 ? 'through' : 'none';
-    if (res === 'stop') {
-      // Solid stone: a crater where it struck, and it drops out of it (nothing else on the head breaks).
+    // (Stone that would slow it under the speed a body must have to break anything does not let it in: it struck no
+    // more, coasted on inside, and was set down on the crown. The review of 2026-12-27.)
+    // (Inside the stone already, it goes on. One just out of a hut's wall is not inside it: the stone takes its share
+    // of that body's speed too, and stops one too slow. The same review.)
+    const inStone = this.boring.has(e);
+    const stone = res === 'bore' && (inStone || sp * BORE.keep >= BORE.least);
+    if (res === 'stop' || (res === 'bore' && !stone)) {
+      // A wall that stops it (a keep's, a head not cut into blocks yet): a crater where it struck, and it drops out
+      // of it (nothing else there breaks).
       const at = _v.set(px, mid, pz);
       this.h.fx.dust(at, 2.5 + r);
       this.h.fx.sparks(at, _w.set(-ux, 0.5, -uz), 22, 0xc8c0b0, 7);
       this.h.shake(0.6);
       this.h.sound.land(3);
       e.through = 0;
+      this.boring.delete(e);
       f.vx *= -0.12; f.vz *= -0.12;
       if (f.vy > 0) f.vy = 0;
-    } else if (res === 'through') {
-      if (!(e.through > 0)) {
+    } else if (stone || res === 'through') {
+      if (stone ? !inStone : !(e.through > 0)) {
         const at = _v.set(px, mid, pz);
-        this.h.fx.dust(at, 1.5 + r);
-        this.h.fx.sparks(at, _w.set(ux, 0.3, uz), 14, 0xc8c0b0, 6);
-        this.h.shake(0.35);
-        this.h.sound.land(2);
+        // (Stone: its rubble comes back out of the hole at whoever threw the body, in a cloud of dust.)
+        this.h.fx.dust(at, (stone ? 2.5 : 1.5) + r);
+        this.h.fx.sparks(at, stone ? _w.set(-ux, 0.5, -uz) : _w.set(ux, 0.3, uz), stone ? 22 : 14, 0xc8c0b0, stone ? 7 : 6);
+        this.h.shake(stone ? 0.6 : 0.35);
+        this.h.sound.land(stone ? 3 : 2);
         // (The wall takes its speed once, as it breaks. It was taken on every frame the body was under the building's
         // roof: a 16th each, so the faster the game ran the sooner it stopped, always inside. The playtest of
         // 2026-12-26, the third: "we throw the mob into the middle of the house, but for some reason the top of the
         // house breaks": it landed in there, and its landing blew the house out from within, the roof first.)
-        f.vx *= 0.94; f.vz *= 0.94;
+        const keep = stone ? BORE.keep : 0.94;
+        f.vx *= keep; f.vz *= keep;
+        // (Into stone it goes in level: a body still climbing would bore up through the crown.)
+        if (stone && f.vy > 0) f.vy = 0;
       }
+      if (stone) this.boring.add(e); else this.boring.delete(e);
       e.through = 0.25;
       // Under the roof it ploughs on level, at the height it broke in at, and out of the far wall; it falls from there.
       if (f.vy < 0 && this.h.groundAt(e.pos.x, e.pos.z, e.pos.y + 0.5) > e.pos.y + 0.8) f.vy = 0;

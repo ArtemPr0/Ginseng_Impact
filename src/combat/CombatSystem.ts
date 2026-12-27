@@ -3,7 +3,7 @@ import { MATRIX, followHero, matrixDashes } from './MatrixDash';
 import { onlineIds } from '../net/NetIds';
 import { allyThrowable, armBlow, bossPhase, canGrab, canSeize, SEIZE_INK_AT, seizeInks, HOLD_TIME, holdAt, Seize, SEIZE_RADIUS, throwDir } from './Gerald';
 import { summonKind } from './summon';
-import { BoxGeometry, IcosahedronGeometry, BufferGeometry, CircleGeometry, Color, Float32BufferAttribute, Group, LineBasicMaterial, LineSegments, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Material, type Object3D, type Camera, type WebGLRenderTarget } from 'three';
+import { BoxGeometry, IcosahedronGeometry, CircleGeometry, Color, Group, Mesh, PerspectiveCamera, Scene, Vector3, ConeGeometry, CylinderGeometry, TorusGeometry, MeshBasicMaterial, AdditiveBlending, DoubleSide, Sprite, SpriteMaterial, type Material, type Object3D, type Camera, type WebGLRenderTarget } from 'three';
 import { CoinStreak, Hype, isOverkill } from '../game/Hype';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Audio } from '../audio/Audio';
@@ -20,6 +20,7 @@ import { ITEMS } from '../items/Items';
 import type { ControllerState, WorldQuery } from '../player/CharacterController';
 import type { Party } from '../player/Party';
 import { PALETTE } from '../render/palette';
+import { webDisc } from '../render/WebDisc';
 import type { CombatFx } from '../render/CombatFx';
 import { crescentShot, starShot } from '../render/ShotFx';
 import { InkClouds, siphonAt, swirlDisc } from '../render/OctoFx';
@@ -73,7 +74,7 @@ import { barState, spellPress } from './SpellBar';
 import { SpellCast, type CasterStamp, type SpellLook } from './SpellCast';
 import type { ShatterCue } from '../render/ShatterPass';
 import { turnBack } from './Deflect';
-import type { BlowKind } from '../world/Breakables';
+import { stopsHero, type BlowKind, type Impact } from '../world/Breakables';
 import { CONTROLLER, fallDown, rolling, startLeap, startLunge } from '../player/CharacterController';
 import { animStride, BURN_LOOK, burning, burnTick, EMBERS, isTypo, runnerOf, spawnGate, spreadTargets, viaStreet, type SpawnGate } from './Typos';
 
@@ -270,7 +271,7 @@ export interface CombatDeps {
   /** A blow breaks the world there (World.breakables): returns how many things it broke. */
   breakAt?: (x: number, y: number, z: number, radius: number, kind: BlowKind) => number;
   /** A thrown body into what stands there (Breakables.impact). */
-  impact?: (x: number, y: number, z: number, radius: number, dx: number, dz: number) => 'none' | 'through' | 'stop';
+  impact?: (x: number, y: number, z: number, radius: number, dx: number, dz: number) => Impact;
   /** A vortex tears up to `count` standing blocks loose within `radius` of (x, z) (Breakables.tear). */
   tear?: (x: number, z: number, radius: number, count: number) => number;
   /** A blow digs the ground (World.craters): a bowl `r` metres across, `depth` deep, burnt or frozen around it. */
@@ -4298,7 +4299,7 @@ export class CombatSystem {
         this.fx.dust(_v.set(c.pos.x, c.pos.y + 1, c.pos.z), 3);
         this.d.onShake?.(0.9);
         this.d.audio.stomp();
-        if (r === 'stop') { this.hurled = 0; c.vel.x *= -0.2; c.vel.z *= -0.2; }
+        if (stopsHero(r)) { this.hurled = 0; c.vel.x *= -0.2; c.vel.z *= -0.2; }
       }
     }
   }
@@ -4909,31 +4910,6 @@ export class CombatSystem {
       this.d.hud.lockMarker((this.screen.x + 1) / 2 * window.innerWidth, (1 - this.screen.y) / 2 * window.innerHeight, on);
     } else this.d.hud.lockMarker(0, 0, false);
   }
-}
-
-/** A spider's web: spokes and rings of pale silk in the xy plane, `r` metres across the middle. */
-function webDisc(r: number, opacity: number): Group {
-  const g = new Group();
-  const pts: number[] = [];
-  const spokes = 10;
-  for (let i = 0; i < spokes; i++) {
-    const a = (i / spokes) * Math.PI * 2;
-    pts.push(0, 0, 0, Math.cos(a) * r, Math.sin(a) * r, 0);
-  }
-  for (const k of [0.3, 0.55, 0.8, 1]) {
-    for (let i = 0; i < spokes; i++) {
-      const a0 = (i / spokes) * Math.PI * 2;
-      const a1 = ((i + 1) / spokes) * Math.PI * 2;
-      // Sagging between the spokes, as silk does.
-      const sag = 0.9;
-      pts.push(Math.cos(a0) * r * k, Math.sin(a0) * r * k, 0, Math.cos((a0 + a1) / 2) * r * k * sag, Math.sin((a0 + a1) / 2) * r * k * sag, 0);
-      pts.push(Math.cos((a0 + a1) / 2) * r * k * sag, Math.sin((a0 + a1) / 2) * r * k * sag, 0, Math.cos(a1) * r * k, Math.sin(a1) * r * k, 0);
-    }
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new Float32BufferAttribute(pts, 3));
-  g.add(new LineSegments(geo, new LineBasicMaterial({ color: PALETTE.moon, transparent: true, opacity, depthWrite: false, toneMapped: false })));
-  return g;
 }
 
 /**
