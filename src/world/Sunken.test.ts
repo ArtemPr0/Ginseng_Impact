@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DROWNED_RESERVED, drownedLayout, FISH_MOUTH, hangLantern, STREET, SUNKEN_FLOOR, SUNKEN_SURFACE, surfaceExit, TABLE_SPOTS } from './Sunken';
+import { DROWNED_RESERVED, drownedLayout, FISH_MOUTH, hangLantern, STREET, SUNKEN_FLOOR, SUNKEN_LIGHT, SUNKEN_SURFACE, surfaceExit, TABLE_SPOTS } from './Sunken';
+import { SEABED_FALL, SEABED_R } from '../data/sculpts';
+import { SUNKEN } from '../data/world';
 import { Vector3 } from 'three';
 import type { PortalLink } from './Portal';
 import { ISLAND_PORTALS } from '../data/world';
@@ -90,5 +92,21 @@ describe('the lantern fish swim low enough to be seen', () => {
     }
     expect(JELLY.halo).toBeGreaterThanOrEqual(4);
     expect(JELLY.emissive).toBeGreaterThan(1.2);
+  });
+});
+
+describe("the drowned city's floor has no edge to see (the playtest of 2026-12-27)", () => {
+  it('is lit past the walkable slab, over the whole sea bed and down its fall into the deep', () => {
+    const [x0, x1, z0, z1] = SUNKEN_FLOOR;
+    const corner = Math.max(...[x0, x1].flatMap((x) => [z0, z1].map((z) => Math.hypot(x - SUNKEN.x, z - SUNKEN.z))));
+    expect(SUNKEN_LIGHT.r, 'past the slab').toBeGreaterThan(corner + 40);
+    expect(SUNKEN_LIGHT.r, 'past the land').toBeGreaterThan(SEABED_R + 30);
+    expect(SUNKEN_LIGHT.r, 'not past the fall: nothing to light out there').toBeLessThanOrEqual(SEABED_R + SEABED_FALL);
+  });
+  it('and from the slab\'s edge the light goes on farther than the murk lets one see', () => {
+    // (Fog 0.024, squared: a hundredth of a thing's light is left at 90 m.)
+    const seen = Math.sqrt(-Math.log(0.01)) / SUNKEN.fog!.density;
+    const [x0, x1] = SUNKEN_FLOOR;
+    expect(SUNKEN_LIGHT.r * 0.7 - Math.max(Math.abs(x0 - SUNKEN.x), Math.abs(x1 - SUNKEN.x))).toBeGreaterThan(seen);
   });
 });

@@ -25,31 +25,94 @@ float caustic(vec2 p, float t) {
   return pow(clamp(1.0 - a, 0.0, 1.0), 6.0) + pow(clamp(1.0 - b, 0.0, 1.0), 7.0);
 }`;
 
-/** Caustic light over a floor: an additive sheet `w` × `d` metres just above `y`, faded at its edges. */
-export function causticFloor(x: number, z: number, w: number, d: number, y: number, color = new Color(0.35, 0.95, 1.0)): Mesh {
-  const mat = new ShaderMaterial({
+/**
+ * The caustic sheet's material. Its strength at a point is `aFade` where the mesh carries one (a sea bed's sheet, lit
+ * by its distance from the middle), else 1 inside a flat sheet and 0 at its edges.
+ */
+function causticMaterial(color: Color, bed: boolean): ShaderMaterial {
+  return new ShaderMaterial({
     transparent: true, depthWrite: false, blending: AdditiveBlending, fog: true,
     uniforms: { uTime: clock, uColor: { value: color }, fogColor: { value: new Color() }, fogNear: { value: 1 }, fogFar: { value: 1000 }, fogDensity: { value: 0.03 } },
     vertexShader: /* glsl */ `
-      varying vec2 vP; varying vec2 vUv;
+      varying vec2 vP; varying vec2 vUv; varying float vFade;
+      ${bed ? 'attribute float aFade;' : ''}
       #include <fog_pars_vertex>
-      void main() { vUv = uv; vP = (modelMatrix * vec4(position, 1.0)).xz; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
+      void main() { vUv = uv; vFade = ${bed ? 'aFade' : '1.0'}; vP = (modelMatrix * vec4(position, 1.0)).xz; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uTime; uniform vec3 uColor; varying vec2 vP; varying vec2 vUv;
+      uniform float uTime; uniform vec3 uColor; varying vec2 vP; varying vec2 vUv; varying float vFade;
       #include <fog_pars_fragment>
       ${CAUSTIC}
       void main() {
-        vec2 e = min(vUv, 1.0 - vUv);
-        float edge = smoothstep(0.0, 0.06, min(e.x, e.y));
+        ${bed ? 'float edge = vFade;' : 'vec2 e = min(vUv, 1.0 - vUv); float edge = smoothstep(0.0, 0.06, min(e.x, e.y));'}
         gl_FragColor = vec4(uColor * caustic(vP, uTime) * 0.16 * edge, 1.0);
         #include <fog_fragment>
       }`,
   });
-  const m = new Mesh(new PlaneGeometry(w, d), mat);
+}
+
+/** Caustic light over a floor: an additive sheet `w` × `d` metres just above `y`, faded at its edges. */
+export function causticFloor(x: number, z: number, w: number, d: number, y: number, color = new Color(0.35, 0.95, 1.0)): Mesh {
+  const m = new Mesh(new PlaneGeometry(w, d), causticMaterial(color, false));
   m.rotation.x = -Math.PI / 2;
   m.position.set(x, y + 0.04, z);
+  m.renderOrder = 3;
+  return m;
+}
+
+/**
+ * A sea bed's caustic sheet: its grid's step (m; twice the realms' ground cell, on its lines), how far it lies over
+ * the ground, and the share of its radius over which it fades to nothing.
+ */
+export const CAUSTIC_BED = { step: 3, lift: 0.08, fade: 0.3 } as const;
+
+/**
+ * The grid a sea bed's caustic sheet is drawn on: `n` × `n` vertices on the world's own `step`-metre lines out past
+ * `r` from (x, z). Each is as high as the highest ground (`h`) within half a step of it, so between two vertices the
+ * sheet is never under a dune's crest; `fade` is the light's strength there (1, falling to 0 at `r` over the last
+ * CAUSTIC_BED.fade of it); a triangle with no light at any corner is left out.
+ */
+export function causticBedGrid(x: number, z: number, r: number, h: (x: number, z: number) => number): { n: number; positions: Float32Array; fade: Float32Array; index: Uint32Array } {
+  const s = CAUSTIC_BED.step, half = s / 2;
+  const x0 = Math.floor((x - r) / s) * s, z0 = Math.floor((z - r) / s) * s;
+  const n = Math.ceil((2 * r) / s) + 2;
+  const positions = new Float32Array(n * n * 3), fade = new Float32Array(n * n);
+  const from = r * (1 - CAUSTIC_BED.fade);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const px = x0 + i * s, pz = z0 + j * s, k = j * n + i;
+    let top = -Infinity;
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) top = Math.max(top, h(px + dx * half, pz + dz * half));
+    positions[k * 3] = px; positions[k * 3 + 1] = top + CAUSTIC_BED.lift; positions[k * 3 + 2] = pz;
+    const d = Math.hypot(px - x, pz - z);
+    const t = Math.min(1, Math.max(0, (r - d) / (r - from)));
+    fade[k] = t * t * (3 - 2 * t);
+  }
+  const index: number[] = [];
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+    const a = j * n + i, b = a + 1, c = a + n, e = c + 1;
+    if (fade[a] > 0 || fade[c] > 0 || fade[b] > 0) index.push(a, c, b);
+    if (fade[b] > 0 || fade[c] > 0 || fade[e] > 0) index.push(b, c, e);
+  }
+  return { n, positions, fade, index: new Uint32Array(index) };
+}
+
+/**
+ * Caustic light over a whole sea bed (the playtest of 2026-12-27: "the floor looks like it's got edges, it should look
+ * like it's infinite biome instead of a rectangle"): the sheet follows the ground out to `r` from (x, z) and fades
+ * out there, in the murk. The flat sheet it replaces lit the walkable slab alone, and its edge was a straight line
+ * across the sand.
+ */
+export function causticBed(x: number, z: number, r: number, h: (x: number, z: number) => number, color = new Color(0.35, 0.95, 1.0)): Mesh {
+  const g = causticBedGrid(x, z, r, h);
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(g.positions, 3));
+  geo.setAttribute('aFade', new BufferAttribute(g.fade, 1));
+  // (The material reads a uv, as the flat sheet's does: none is needed here, the pattern is laid by world position.)
+  geo.setAttribute('uv', new BufferAttribute(new Float32Array(g.n * g.n * 2), 2));
+  geo.setIndex(new BufferAttribute(g.index, 1));
+  geo.computeBoundingSphere();
+  const m = new Mesh(geo, causticMaterial(color, true));
   m.renderOrder = 3;
   return m;
 }
