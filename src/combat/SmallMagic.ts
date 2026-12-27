@@ -890,6 +890,8 @@ export class SmallMagic {
       }
       if (!hit) {
         hit = true;
+        // (It bursts on the target: the last frame of its flight left it short of it, by more the slower the frame.)
+        sun.group.position.set(at.x, at.y + ZENITH.size * 0.4, at.z);
         sun.group.name = 'zenith-burst';
         if (light) light.done = true;
         h.pulse?.(1);

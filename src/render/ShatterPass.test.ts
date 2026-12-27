@@ -179,6 +179,13 @@ describe('the split (the reel at 8.3 s: one jagged crack down the whole frame, t
     expect(SHATTER_FRAGMENT).not.toMatch(/wedgeHalf|teeth/);
     expect(SHATTER_FRAGMENT).toMatch(/gapKeep[^;]*uFall/);
   });
+  // The review of 2026-12-27: the crack's hairline glow squared its distance from the crack with pow(d, 2.0), and d
+  // is negative for every pixel left of the crack. GLSL leaves pow undefined for a negative base: a driver that
+  // makes it exp2(y * log2(x)) gives NaN, and half the picture goes black for the length of the split.
+  it('no pow in the shader takes a base that can be negative', () => {
+    const pows = SHATTER_FRAGMENT.match(/pow\(([^;]*)/g) ?? [];
+    for (const call of pows) expect(call, call).toMatch(/^pow\((max|abs|clamp|smoothstep)\(/);
+  });
 });
 
 describe('where the fists are on the screen', () => {

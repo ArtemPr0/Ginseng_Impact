@@ -13,7 +13,11 @@ export interface MarkedMob {
   readonly alive: boolean;
   readonly object: Object3D;
   readonly aura: { element: string } | null;
+  readonly pos: { readonly x: number; readonly z: number };
 }
+
+/** A typo this near the hero is upon him: the text world drains of its colour while one is (main.ts). */
+export const TYPO_DRAIN_REACH = 16;
 
 export class TypoMarks {
   private readonly on = new Map<MarkedMob, () => void>();
@@ -22,14 +26,17 @@ export class TypoMarks {
 
   /**
    * `mobs`: every mob there is now. Marks the living typos among them, and takes the mark off those dead or gone.
-   * Returns how many are about.
+   * Returns how many are about the hero at `hero`, within TYPO_DRAIN_REACH of him. (Not how many there are: five
+   * shamble about the Gorge's west field for good, and the whole Gorge was grey for it wherever he stood.)
    */
-  sync(mobs: readonly MarkedMob[]): number {
+  sync(mobs: readonly MarkedMob[], hero: { readonly x: number; readonly z: number }): number {
     for (const [e, off] of this.on) if (!e.alive || !mobs.includes(e)) { off(); this.on.delete(e); }
+    let near = 0;
     for (const e of mobs) {
-      if (!e.alive || this.on.has(e) || !isTypo(e.def.kind)) continue;
-      this.on.set(e, this.mask.add(e.object, { amount: () => (burning(e) ? 0 : 1), mark: 'typo', reach: 2 }));
+      if (!e.alive || !isTypo(e.def.kind)) continue;
+      if (Math.hypot(e.pos.x - hero.x, e.pos.z - hero.z) <= TYPO_DRAIN_REACH) near++;
+      if (!this.on.has(e)) this.on.set(e, this.mask.add(e.object, { amount: () => (burning(e) ? 0 : 1), mark: 'typo', reach: 2 }));
     }
-    return this.on.size;
+    return near;
   }
 }

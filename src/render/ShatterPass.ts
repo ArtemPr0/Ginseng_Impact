@@ -476,7 +476,9 @@ export const SHATTER_FRAGMENT = /* glsl */ `
       float lipG = (1.0 - smoothstep(0.0, 0.0055, eSplit)) * smoothstep(0.0005, 0.004, gHere);
       float hairG = (1.0 - smoothstep(0.0, max(0.0022, 1.25 * px), abs(p.x - crackX))) * (1.0 - smoothstep(0.0005, 0.004, gHere)) * (1.0 - smoothstep(uWedge * 1.4, uWedge * 1.7 + 0.001, abs(p.y - o.y)));
       // (Under his fists the crack runs on down the frame, the same light in it: a hair of white in a glow.)
-      float hairGlow = exp(-pow((p.x - crackX) / 0.012, 2.0)) * (1.0 - smoothstep(0.0005, 0.004, gHere)) * (1.0 - smoothstep(uWedge * 1.4, uWedge * 1.7 + 0.001, abs(p.y - o.y)));
+      // (Squared by multiplying: its base is negative left of the crack, and GLSL gives pow no meaning there.)
+      float hairX = (p.x - crackX) / 0.012;
+      float hairGlow = exp(-hairX * hairX) * (1.0 - smoothstep(0.0005, 0.004, gHere)) * (1.0 - smoothstep(uWedge * 1.4, uWedge * 1.7 + 0.001, abs(p.y - o.y)));
       col += (vec3(0.85, 0.93, 1.0) * max(lipG, hairG) * 0.9 + vec3(0.16, 0.5, 0.78) * hairGlow * 0.8) * gapKeep;
     }
     if (uCrack > 0.001) {

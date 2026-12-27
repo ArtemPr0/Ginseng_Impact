@@ -27,7 +27,7 @@ interface Asked {
  * Casts round-10 (or round-11) spell `id` of `hero` from the origin facing +z at `aim`; steps `seconds` in ticks of
  * 0.05 s, recording each hit's time (the time the tick began; `each` runs after the tick).
  */
-function cast(hero: string, id: string, aim: Vector3, mobs: M[], seconds: number, o: { each?: (t: number, host: SpellHost, scene: Object3D, sc: SpellCast) => void; host?: Partial<SpellHost> } = {}) {
+function cast(hero: string, id: string, aim: Vector3, mobs: M[], seconds: number, o: { each?: (t: number, host: SpellHost, scene: Object3D, sc: SpellCast) => void; host?: Partial<SpellHost>; dt?: number } = {}) {
   const hits: Array<{ t: number; e: M; mult: number }> = [];
   const asked: Asked = { grades: [], smash: [], tear: 0, blink: [], peeks: 0, dig: [], shake: [] };
   const cue = shatterCue();
@@ -51,7 +51,8 @@ function cast(hero: string, id: string, aim: Vector3, mobs: M[], seconds: number
   const slot = SPELLS[hero].findIndex((s) => s.id === id);
   expect(slot).toBeGreaterThanOrEqual(12);
   sc.cast(hero, slot, aim);
-  for (; t < seconds; t += 0.05) { sc.update(0.05); o.each?.(t, host, scene, sc); }
+  const dt = o.dt ?? 0.05;
+  for (; t < seconds; t += dt) { sc.update(dt); o.each?.(t, host, scene, sc); }
   return { hits, asked, sc, scene, host, cue, log };
 }
 const hitsOf = (r: { hits: Array<{ e: M }> }, e: M) => r.hits.filter((h) => h.e === e).length;
@@ -241,6 +242,25 @@ describe('Orlan: Zenith (DgW6VFjhHy_)', () => {
     expect(Math.max(...circles)).toBeLessThan(0.5);
     expect(domes).toBe(0);
     expect(late).toBe(0);
+  });
+  // The review of 2026-12-27 (the second): the sun itself swells into the burst now, and it burst wherever the last
+  // frame of its flight had left it, short of the target: a metre short at 60 frames a second, a third of the way
+  // back on a slow frame, while the blast and the fire landed on the target.
+  it('the sun bursts on the target, not where its last frame of flight left it', () => {
+    let burstAt: Vector3 | null = null, short = 0;
+    cast('wizard', 'zenith', new Vector3(0, 0, 14), [], ZENITH.grow + ZENITH.fly + 0.3, {
+      dt: 0.07,
+      each: (_t, _h, scene) => {
+        const sun = scene.getObjectByName('zenith-sun'), b = scene.getObjectByName('zenith-burst');
+        if (sun) short = Math.hypot(sun.position.x, sun.position.z - 14);
+        if (b && !burstAt) burstAt = b.position.clone();
+      },
+    });
+    // (A step that does not divide the flight leaves it short at its last frame, as any real frame does in play.)
+    expect(short).toBeGreaterThan(0.05);
+    expect(burstAt).not.toBeNull();
+    expect(Math.hypot(burstAt!.x, burstAt!.z - 14)).toBeLessThan(0.01);
+    expect(burstAt!.y).toBeCloseTo(ZENITH.size * 0.4, 2);
   });
   // The review of 2026-12-27: the circle went to the middle height of the ground about the target whatever that was,
   // so with roofs on both sides of a street it lay on the roofs, and beside a narrow bridge it lay down in the void.

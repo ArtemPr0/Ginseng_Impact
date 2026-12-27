@@ -282,6 +282,14 @@ export function infectNear(x: number, z: number): boolean {
   return Math.hypot(x - POND.x, z - POND.z) <= INFECT_NEAR;
 }
 
+/**
+ * The scene drains the text world of its colour for a hero at `hero` (main.ts): while it runs, and only within the
+ * reach it plays for. It runs on once begun: one who has left it for the falls sees the Gorge in its colours.
+ */
+export function infectSeen(running: boolean, hero: { readonly x: number; readonly z: number }): boolean {
+  return running && infectNear(hero.x, hero.z);
+}
+
 /** Coins for saving a victim, `savedBefore` having been saved already. */
 export function saveCoins(savedBefore: number): number {
   return savedBefore > 0 ? SAVE_COINS.again : SAVE_COINS.first;

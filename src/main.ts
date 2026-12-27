@@ -71,6 +71,7 @@ import { Adventures } from './game/Adventures';
 import { DOOR as TYPO_DOOR } from './game/TypoWave';
 import { TypoWaveEvent } from './game/TypoWaveEvent';
 import { TURNED as INFECT_TURNED, TypoInfectScene, VICTIMS as INFECT_VICTIMS, type InfectMob } from './game/TypoInfectScene';
+import { infectSeen } from './game/TypoInfect';
 import { LetterTiles } from './render/LetterTiles';
 import { drainStep } from './render/AsciiPass';
 import { TypoMarks } from './game/TypoMarks';
@@ -1599,10 +1600,10 @@ function step(dt: number): void {
       const space = live && input.justPressed('Space');
       typoWave.update(dt);
       typoInfect.update(dt);
-      // (While the typos are about the text world drains of its own colour: the living, the infected and blood keep
-      // theirs. It comes back when the last of them is dead.)
-      const typosAbout = typoMarks.sync(combat.enemies);
-      textDrain = drainStep(textDrain, typosAbout > 0 || typoInfect.running || typoWave.on, dt);
+      // (While the typos are upon him, or their scene or their wave runs, the text world drains of its own colour:
+      // the living, the infected and blood keep theirs. It comes back when they are dead or he has left them.)
+      const typosAbout = typoMarks.sync(combat.enemies, controller.pos);
+      textDrain = drainStep(textDrain, typosAbout > 0 || infectSeen(typoInfect.running, controller.pos) || typoWave.on, dt);
       renderer.setTextDrain(textDrain);
       adventures.update(dt);
       worldState.setShards(inventory.shards);

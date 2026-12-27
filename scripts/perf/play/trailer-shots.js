@@ -35,9 +35,12 @@ let CELL = 0;
 if (R.ascii?.set) { const set0 = R.ascii.set.bind(R.ascii); R.ascii.set = (mix, green, tear, time, cell) => set0(mix, green, tear, time, CELL || cell); }
 let pins = [], mute = [], muting = false, scan = 0, hide = [], each = [];
 // A picture's brightest value (read at 16 by 9: every pixel of it averaged in; an empty picture is 0).
+// (Averaged in only at the high quality: the default takes some four pixels a cell, and a dark picture with a few
+// small lights in it read as empty, and the frame before it was saved in its place. The review of 2026-12-27.)
 let blanks = [], lastK = null;
 const tiny = document.createElement('canvas'); tiny.width = 16; tiny.height = 9;
 const tinyG = tiny.getContext('2d', { willReadFrequently: true });
+tinyG.imageSmoothingEnabled = true; tinyG.imageSmoothingQuality = 'high';
 const peak = (src) => { tinyG.clearRect(0, 0, 16, 9); tinyG.drawImage(src, 0, 0, 16, 9); const d = tinyG.getImageData(0, 0, 16, 9).data; let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, d[i], d[i + 1], d[i + 2]); return m; };
 const isBubble = (o) => { const im = o.isSprite && o.renderOrder === 20 && o.material?.map?.image; return !!im && im.width === 512 && im.height === 112; };
 R.render = (s, c) => {
@@ -648,7 +651,13 @@ const SHOTS = [
       const R = G.renderer, set0 = R.setLook.bind(R);
       window.__plain = true;
       R.setLook = (l) => set0(window.__plain ? { ...l, ascii: 0, exposure: l.exposure * 0.6 } : l);
-      await vsleep(2500);
+      // (The Gorge in its own colours: the scene by the pond plays within seconds of his coming, and while it does
+      // the text world is drained of them for the typos' sake. The take waits it out, and for the colours to come
+      // back; the two it has turned are calmed like every other mob.)
+      for (let i = 0; i < 60 && G.typoInfect?.running; i++) await vsleep(1000);
+      for (const e of C.enemies) if (e.brain) e.brain.p.aggroRange = 0;
+      await vsleep(4500);
+      log.push({ g24: 'start', infect: !!G.typoInfect?.running, drain: +R.ascii.uniforms.uDrain.value.toFixed(2) });
     },
     cam: (k) => { const h = hero(), e = ease(k); cam.position.set(h.x - 1.7 - e * 0.5, h.y + 2.4 + e * 0.4, h.z - 4.8 - e * 0.6); cam.lookAt(h.x + 0.3, h.y + 1.5, h.z + 8); },
     events: [
@@ -657,7 +666,7 @@ const SHOTS = [
       [3.4, () => keyDown('KeyW')], [5.0, () => keyUp('KeyW')],
       [5.3, () => { const h = hero(); C.caster.cast('wizard', 0, new THREE_V(h.x + 0.5, gy(h.x, h.z + 13) + 1.2, h.z + 13)); }],
       [7.5, () => { const h = hero(); C.caster.cast('wizard', 0, new THREE_V(h.x - 2.5, gy(h.x, h.z + 11) + 1.2, h.z + 11)); }],
-      [9.8, () => log.push({ g24: [hero().x, hero().z].map((v) => +v.toFixed(1)), ascii: +(G.renderer.look?.ascii ?? -1).toFixed(2) })],
+      [9.8, () => log.push({ g24: [hero().x, hero().z].map((v) => +v.toFixed(1)), ascii: +(G.renderer.look?.ascii ?? -1).toFixed(2), infect: !!G.typoInfect?.running, drain: +G.renderer.ascii.uniforms.uDrain.value.toFixed(2) })],
     ],
   },
   {

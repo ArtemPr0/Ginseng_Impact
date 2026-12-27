@@ -3,6 +3,7 @@ import {
   BITE_S, CATCH_S, FALL_S, INFECT_CLIPS, INFECT_EVERY, INFECT_NEAR, LEAVE_S, LIE_S, POND, RECEDE_S, RISE_S, RUN_S, SAVE_COINS, SAVE_K, SPOTS, START, THANKS_S,
   TILE_BURST, TURN_S, VICTIM_BODIES, biterDown, biterProvoked, infectAt, infectEnd, infectNear, infectOutputs, nextAt, saveCoins,
   type InfectInput, type InfectOutput, type Pose,
+  infectSeen,
 } from './TypoInfect';
 
 const BITE_END = CATCH_S + BITE_S;
@@ -450,5 +451,18 @@ describe('when the next scene comes', () => {
     expect(saveCoins(0)).toBe(25);
     expect(saveCoins(1)).toBe(8);
     expect(saveCoins(12)).toBe(8);
+  });
+});
+
+// The review of 2026-12-27: the text world drained of its colour while the scene ran wherever the hero was, and it
+// runs on once begun: at the falls, fifty metres off and out of its sight, the Gorge went grey for half a minute.
+describe('the scene drains the world only for one who can see it', () => {
+  it('within the reach it plays for, yes; beyond it, or with no scene running, no', () => {
+    expect(infectSeen(true, { x: POND.x + 10, z: POND.z - 15 })).toBe(true);
+    expect(infectSeen(true, { x: POND.x, z: POND.z - INFECT_NEAR + 0.5 })).toBe(true);
+    expect(infectSeen(true, { x: POND.x, z: POND.z - INFECT_NEAR - 0.5 })).toBe(false);
+    // (The falls at the Gorge's gate.)
+    expect(infectSeen(true, { x: -1004, z: 2985 })).toBe(false);
+    expect(infectSeen(false, POND)).toBe(false);
   });
 });
