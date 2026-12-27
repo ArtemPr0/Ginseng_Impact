@@ -172,6 +172,24 @@ describe('the split (the reel at 8.3 s: one jagged crack down the whole frame, t
     expect(s.edge).toBeLessThan(0.002);
     expect(far.edge).toBeGreaterThan(0.3);
   });
+  // The fourth look, 2026-12-27: with the break kept to his fists the rest of the frame is whole, and a bar of starry
+  // night showed along its top edge, right of the tear, for as long as the world was split: the right half is stepped
+  // down, so its top rows asked for the picture above the frame, which is the night.
+  it('no half asks for the picture past the frame\'s top or foot: the step eases out towards them', () => {
+    for (const lift of [0, 0.12]) for (const open of [0.3, 0.6, 1]) for (const seed of [2, 9, 31]) {
+      for (let y = -0.5; y <= 0.5; y += 0.0025) for (let x = -0.85; x <= 0.85; x += 0.05) {
+        const s = splitAt(x, y, O.x, O.y, open, seed, lift);
+        if (s.side === 0) continue;
+        expect(s.qy, `${x} ${y} open ${open}`).toBeLessThanOrEqual(0.5);
+        expect(s.qy, `${x} ${y} open ${open}`).toBeGreaterThanOrEqual(-0.5);
+      }
+      // Still stepped where it shows, half way up: the left half up, the right half down.
+      expect(splitAt(-0.7, 0.25, O.x, O.y, open, seed, lift).qy).toBeLessThan(0.25);
+      expect(splitAt(0.75, 0.25, O.x, O.y, open, seed, lift).qy).toBeGreaterThan(0.25);
+    }
+    // And the shader eases it by the same number.
+    expect(SHATTER_FRAGMENT).toMatch(new RegExp(`float v = [^;]*smoothstep\\(${String(0.5 - SHATTER.splitStepEase).replace('.', '\\.')}, 0\\.5, abs\\(p\\.y\\)`));
+  });
   it('the shader splits by the same numbers, and its gap falls away with the shards (the world does not close up again)', () => {
     expect(SHATTER_FRAGMENT).toMatch(/float fissure\(/);
     expect(SHATTER_FRAGMENT).toMatch(/float splitGap\(/);
