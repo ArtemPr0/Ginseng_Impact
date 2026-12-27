@@ -9,8 +9,12 @@ It describes the build that is live on itch (17.3, with the typos). Since 2026-1
 game with both throne rooms made solid (nothing sinks into their floors), Big Gerald's arms grown from his body and the
 archer standing upright; and since that evening 17.5: the Worldbreaker redrawn after its reel (the view breaks into
 big glass shards round a starry wedge, a line-drawn impact frame, then the blast), the townsfolk solid (a hero walks
-round them, and a walker waits for a hero in his way), the skeleton king's crown the size of his skull. No field of
-the entry changes with either.
+round them, and a walker waits for a hero in his way), the skeleton king's crown the size of his skull. Since the
+morning of 2026-12-27 it is 17.6, the user's third list fixed in the game: a body thrown at a house goes through it
+and out of the far wall, the Worldbreaker splits the view in two with one crack, the Star Sea's land is wider with
+lava off its edges, the skeleton king walks up and strikes, the archer eats his mushroom from his hand, Zenith's sun
+is a ball of fire, and the typos are bright green on a Gorge that drains to grey only while they are upon the hero.
+No field of the entry changes with any of these.
 
 ## Step 1: About the project
 - Title: Cobalt Reverie
@@ -25,20 +29,25 @@ Empty until the trailer is on YouTube (the form takes a YouTube or Bilibili link
 File: `~/Movies/Cobalt Reverie trailer/cobalt-reverie-trailer.mp4`. Since 2026-12-26 this is the November trailer
 re-made (its calm look and thin captions, the staging faults of that cut put right, the Endless Halls and the memory
 scene left out, Worldbreaker and Convergence added); the cut of 25 December is kept in `old/2026-12-25-evening/`.
-Since the evening of 2026-12-26 it runs 90 s (the rules set no length for the video): the 66 s cut, kept in
-`old/2026-12-26-afternoon/`, with the user's second list put right (the Worldbreaker of 17.5; five skeletons at once
-and a blow on the knight; "Play with friends" over the three heroes; the archer running beside the fishguard, not
-through him; "Beat the king. Take his crown.") and eight scenes added: the Star Sea, the Bone Quarter, the knight
-crowned before the throne ("The throne is yours"), a sun hurled (Zenith), the Crimson Domain, the Glyph Gorge, the
-typos overwriting a man into text, the typo wave burning. Its thumbnail is a frame of the new Worldbreaker under
-the title.
+Since the morning of 2026-12-27 it runs 96 s (the rules set no length for the video); the 90 s cut of the evening
+before is kept in `old/2026-12-26-evening/`, the 66 s one in `old/2026-12-26-afternoon/`. It is the user's third
+list put right and the cut looked at again after it: every scene in a place of its own; no throne scene; the
+Worldbreaker's split opening the trailer in the Lune Quarter; the skeleton king walking up to the knight and broken
+in one blow; a knight thrown through a house, seen from the side, and the throw at the stone head back in; more
+bosses and fights (the Cyclops and the Log Giant beside Big Gerald, the skeleton pack and the king); the typos
+bright green on a drained Gorge with red letters; and, before the end card, a grid of 18 models under "220 models.
+Every one made with Meshy." Its order: Worldbreaker, title, co-op, four places, Big Gerald, the skeleton pack, the
+Cyclops, the Log Giant, the skeleton king, the black hole, the fog beasts, the snail wall, the Bone Quarter, a house
+lifted, the knight thrown, Zenith, the Crimson Domain, the Glyph Gorge, the typos, the burning wave, Convergence,
+the mushroom ride, the Meshy grid, the end card. Loudness -15.1 LUFS, true peak -1.1 dBFS. Its thumbnail is a frame
+of the Worldbreaker's split under the title.
 
 ### Images (18 of 20)
 `~/Movies/Cobalt Reverie trailer/gallery/`, 01 to 18: Worldbreaker, Convergence, Big Gerald, the Bone Quarter, the
 black hole over the castle, the Star Sea, the Glyph Gorge, the Crimson Domain, Moonfall, co-op (the three heroes), the
 island, the Lune Quarter, Gather, Goblin Hollow, the Sunken City, the ice snail, the typo wave, the typos infecting.
 (The form shows them in the order its uploads finished, not this one.)
-Waiting to go into the draft (2026-12-26): new frames of the Worldbreaker (`gallery/01`, the spell as 17.5 draws it),
+Waiting to go into the draft (2026-12-26): new frames of the Worldbreaker (`gallery/01`, taken again on 2026-12-27: the split of 17.6),
 Big Gerald (`gallery/03`), co-op (`gallery/10`, one hero of each kind) and the game side of pairs 1 to 3 in
 `meshy-pairs/` (3, the skeleton king, with his smaller crown), taken after the fixes of 17.4 and 17.5. The draft still
 holds the frames of 25 December (the files are kept in `old/2026-12-25-evening/`, and those of the afternoon of the
