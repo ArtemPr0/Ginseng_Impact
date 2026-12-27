@@ -11,7 +11,11 @@
  * (The playtest of 2026-12-26: "this animation looks terrible and nothing like the spell from instagram reel". It was
  * a honeycomb of sixty small cells that barely moved, thin sparkler lines and a spike of sky tapering upward. And the
  * third look that evening: "a crack that looks like an upside christmas tree, it should instead look like we're
- * splitting the world into half with a crack". The sky was a V laid over the picture, its sides sawn in regular steps.)
+ * splitting the world into half with a crack". The sky was a V laid over the picture, its sides sawn in regular steps.
+ * And 2026-12-27: "this spell cracks the entire screen, but instead it should crack just near the area where the spell
+ * is cast". Every shard of the frame slid and turned, corner to corner. Now the frame breaks only within `reach` of his
+ * fists (breakReach: a few metres of the world, as the camera sees them), less far down than up: he and the ground at
+ * his feet stay whole, as in the reels, and so do the frame's sides and corners. The one crack up the sky stays.)
  *
  * It has no clock: the spell writes a cue (ShatterCue) every frame and the pass draws exactly that, so the timeline
  * lives in combat/SmallMagic (worldbreakScreen, convergenceScreen) where it is tested. Everything is laid out in
@@ -64,13 +68,17 @@ export interface ShatterCue extends ShatterLevels {
  * impact frame the crack is a bolt `bolt` to a side, and `boltOf` of the gap more; `stars` to a frame height in the
  * sky between. After the blast the shards fall out of the frame (shardFall): each is
  * `fallRate` of the fall along less up to `fallLag` of its own, and fades out over the last of it, from `fallOut` on
- * (fallRate less fallLag is 1: the last shard is gone as the fall ends).
+ * (fallRate less fallLag is 1: the last shard is gone as the fall ends). Where it breaks: `reachM` metres of the world
+ * round his fists (breakReach), `reachMin` to `reachMax` of the frame's height; whole within `reachSoft` of that and
+ * not at all past it, `reachDown` times less far down under the fists; the cracks struck out of them run `crackOf`
+ * times the reach at the longest.
  */
 export const SHATTER = {
   cells: 2.6, cheapCells: 1.8, slide: 0.11, jitter: 0.02, turn: 0.9, zoom: 0.22, fringe: 0.014, gap: 0.014, lip: 0.005,
   zig: 0.15, zigRuns: 5, zag: 0.07, zagRuns: 13, lean: 0.16,
   splitWide: 0.58, splitHair: 0.004, splitLift: 0.6, splitStep: 0.14, splitStepMax: 0.04, bolt: 0.011, boltOf: 0.14, stars: 60,
   fallRate: 1.7, fallLag: 0.7, fallOut: 0.85,
+  reachM: 2.6, reachMin: 0.14, reachMax: 0.5, reachSoft: 0.7, reachDown: 2.6, crackOf: 1.3,
 } as const;
 
 /** A level under this is nothing (a fade's last hair does not keep a whole pass running). */
@@ -125,14 +133,54 @@ export function shardCell(x: number, y: number, seed: number, cells: number): { 
 
 /**
  * How far gone the shard whose own number is `r` (0..1, the shader's hash of its cell) is when the fall is `fall`
- * (0..1) along: `mine`, its own fall, and `keep`, how much of it still shows (it wears away from its edges besides).
- * At `fall` 1 nothing is kept: the cue is dropped then, and a shard still showing would pop out. Mirrors the shader.
+ * (0..1) along: `mine`, its own fall; `keep`, how much of it still shows; and `wear`, how far it is worn from its
+ * edges, tinted and lit along the worn rim. `near` is its share of the break (shardNear by how broken the frame is): a
+ * shard that never broke has no edges to wear from, and gives way whole with the frame, as the halves do when there
+ * are no shards. At `fall` 1 nothing is kept: the cue is dropped then, and a shard still showing would pop out.
+ * Mirrors the shader.
  */
-export function shardFall(fall: number, r: number): { mine: number; keep: number } {
-  if (fall <= 0.001) return { mine: 0, keep: 1 };
+export function shardFall(fall: number, r: number, near = 1): { mine: number; keep: number; wear: number } {
+  if (fall <= 0.001) return { mine: 0, keep: 1, wear: 0 };
+  const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const mine = Math.min(1, Math.max(0, fall * SHATTER.fallRate - r * SHATTER.fallLag));
-  const t = Math.min(1, Math.max(0, (mine - SHATTER.fallOut) / (1 - SHATTER.fallOut)));
-  return { mine, keep: 1 - t * t * (3 - 2 * t) };
+  const live = step(0, 0.08, near);
+  const whole = 1 - step(0.1, 0.7, fall), fell = 1 - step(SHATTER.fallOut, 1, mine);
+  return { mine, keep: whole + (fell - whole) * live, wear: mine * live };
+}
+
+/**
+ * Shards up the frame: SHATTER's `cells` (`cheapCells` on Low) in a frame as wide as it is tall or wider; more in a
+ * taller one (the reel, 9:16), so that as many cross its width as cross a wide frame's height. Mirrors the shader.
+ */
+export function shardCells(aspect: number, cheap = false): number {
+  const cells = cheap ? SHATTER.cheapCells : SHATTER.cells;
+  return aspect > 0 && aspect < 1 ? cells / aspect : cells;
+}
+
+/**
+ * How far round his fists the frame breaks (of its height): `reachM` metres of the world, seen from `dist` metres off
+ * through a lens of `fovDeg` up the frame. Never under `reachMin` (a break too small to see) nor over `reachMax` (from
+ * behind his shoulder the sides and corners stay whole); the most it may be when the camera cannot say. In a frame
+ * taller than it is wide (`aspect` under 1: the reel) the most is that share of its width, not of its height: its
+ * top and its foot stay whole.
+ */
+export function breakReach(dist: number, fovDeg: number, aspect = 1): number {
+  const most = SHATTER.reachMax * (aspect > 0 && aspect < 1 ? aspect : 1);
+  const tall = 2 * dist * Math.tan((fovDeg * Math.PI) / 360);
+  if (!(dist > 0) || !(fovDeg > 0) || !(tall > 0)) return most;
+  return Math.min(most, Math.max(SHATTER.reachMin, SHATTER.reachM / tall));
+}
+
+/**
+ * How much of the break the shard whose own point is (sx, sy) takes, the blow at (ox, oy) and the break reaching
+ * `reach`: all of it near the blow, none at the reach and past it, `reachDown` times nearer under the blow. A shard
+ * goes by its own point, so it breaks as one piece. Mirrors the shader's nearBlow.
+ */
+export function shardNear(sx: number, sy: number, ox: number, oy: number, reach: number): number {
+  const dx = sx - ox, dy = sy - oy;
+  const d = Math.hypot(dx, dy < 0 ? dy * SHATTER.reachDown : dy);
+  const a = reach * SHATTER.reachSoft, t = Math.min(1, Math.max(0, (d - a) / Math.max(reach - a, 1e-6)));
+  return 1 - t * t * (3 - 2 * t);
 }
 
 /**
@@ -252,6 +300,7 @@ export const SHATTER_FRAGMENT = /* glsl */ `
   uniform float uFall;
   uniform float uSeed;
   uniform float uCheap;
+  uniform float uReach;
   varying vec2 vUv;
 
   float h1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
@@ -290,6 +339,14 @@ export const SHATTER_FRAGMENT = /* glsl */ `
     float l = max(length(away), 0.0001);
     vec2 slide = away / l * (0.35 + r.x) * ${f(SHATTER.slide)} + (r - 0.5) * ${f(SHATTER.jitter)};
     return vec4(slide * amount, (r.y - 0.5) * ${f(SHATTER.turn)} * amount, 1.0 + (r.x - 0.35) * ${f(SHATTER.zoom)} * amount);
+  }
+
+  // How much of the break the shard whose own point is site takes, the blow at o: all near it, none past the reach,
+  // and less far down under his fists (he and the ground at his feet stay whole).
+  float nearBlow(vec2 site, vec2 o) {
+    vec2 d = site - o;
+    if (d.y < 0.0) d.y = d.y * ${f(SHATTER.reachDown)};
+    return 1.0 - smoothstep(uReach * ${SHATTER.reachSoft}, uReach, length(d));
   }
 
   // What shows through the split, between the shards and past the frame's edge: a deep-blue night, darker overhead,
@@ -339,7 +396,8 @@ export const SHATTER_FRAGMENT = /* glsl */ `
     float bend = mix(h1(k0 + id * 7.31 + salt), h1(k0 + 1.0 + id * 7.31 + salt), k - k0) - 0.5;
     float mid = 0.5 + (h1(id * 3.17 + salt) - 0.5) * 0.5 + bend * 0.5 * smoothstep(0.0, 0.08, r);
     float off = abs(fract(sector) - mid) / n * 6.2831853 * r;
-    float len = (0.35 + 0.75 * h1(id * 5.3 + salt + 1.0)) * grow;
+    // (Within the break: they ran the frame's whole height before, from a blow that now breaks only what is near it.)
+    float len = (0.35 + 0.75 * h1(id * 5.3 + salt + 1.0)) * grow * uReach * ${SHATTER.crackOf};
     float along = clamp(r / max(len, 0.001), 0.0, 1.0);
     float wide = max(0.0048 * (1.0 - 0.7 * along), 1.5 * px);
     float live = 1.0 - smoothstep(len * 0.92, len + 0.0005, r);
@@ -428,36 +486,45 @@ export const SHATTER_FRAGMENT = /* glsl */ `
       // half of the world was moved off: the shards are cut from the halves, and go with them).
       vec2 cell;
       vec2 site;
-      float cells = uCheap > 0.5 ? ${f(SHATTER.cheapCells)} : ${f(SHATTER.cells)};
+      // (shardCells: finer in a frame taller than it is wide, as many across its width as a wide frame has up it.)
+      float cells = (uCheap > 0.5 ? ${f(SHATTER.cheapCells)} : ${f(SHATTER.cells)}) * max(1.0, 1.0 / asp);
       float edge = shardOf(ps, cells, cell, site);
-      vec4 t = thrownBy(cell, site, o, uShard);
+      // (Its own share of the break: a shard far from the blow lies still, whole, its edges unlit.)
+      float am = uShard * nearBlow(site, o);
+      vec4 t = thrownBy(cell, site, o, am);
       vec2 rel = (ps - site) / t.w;
       float cs = cos(t.z);
       float sn = sin(t.z);
       vec2 q = site + vec2(rel.x * cs + rel.y * sn, rel.y * cs - rel.x * sn) - t.xy;
       // Between two shards: the night that opens as they part, and the lit lip of the glass beside it, its light split
       // into its colours (the reel's rainbow edges).
-      float gap = ${f(SHATTER.gap)} * uShard;
-      float dark = 1.0 - smoothstep(gap * 0.5, gap, edge);
-      float lip = (1.0 - smoothstep(gap, gap + ${f(SHATTER.lip)}, edge)) * (1.0 - dark);
-      float rim = 1.0 - smoothstep(gap, gap + 0.035, edge);
-      vec2 fr = normalize(t.xy + vec2(0.00001, 0.0)) * ${f(SHATTER.fringe)} * uShard * (1.0 + 2.5 * rim);
+      float live = smoothstep(0.0, 0.08, am);
+      // (Never nothing: a shard past the reach has no gap, and GLSL does not say what a smoothstep between two edges
+      // alike gives.)
+      float gap = max(${f(SHATTER.gap)} * am, 0.00001);
+      float dark = (1.0 - smoothstep(gap * 0.5, gap, edge)) * live;
+      float lip = (1.0 - smoothstep(gap, gap + ${f(SHATTER.lip)}, edge)) * (1.0 - dark) * live;
+      float rim = (1.0 - smoothstep(gap, gap + 0.035, edge)) * live;
+      vec2 fr = normalize(t.xy + vec2(0.00001, 0.0)) * ${f(SHATTER.fringe)} * am * (1.0 + 2.5 * rim);
       vec3 shard = frameAt(q, fr, asp);
       if (uCheap < 0.5) {
         vec3 hue = 0.5 + 0.5 * cos(6.2831853 * (edge * 55.0 + h2(cell + 3.0).x + vec3(0.0, 0.33, 0.67)));
-        shard += hue * rim * rim * 0.28 * min(1.0, uShard * 2.5);
+        shard += hue * rim * rim * 0.28 * min(1.0, am * 2.5);
       }
       shard = mix(shard, night(p), dark);
-      shard += vec3(1.0, 0.97, 0.9) * lip * 0.55 * min(1.0, uShard * 3.0);
+      shard += vec3(1.0, 0.97, 0.9) * lip * 0.55 * min(1.0, am * 3.0);
       lines = max(lines, max(lip, dark * 0.6));
       // Falling away: each shard in its own time wears down from its edges to nothing, the scene as it now is behind it.
       float keep = 1.0;
       if (uFall > 0.001) {
         float mine = clamp(uFall * ${f(SHATTER.fallRate)} - h2(cell + 29.0).x * ${f(SHATTER.fallLag)}, 0.0, 1.0);
         float worn = mine * 0.8 / cells;
-        keep = smoothstep(worn, worn + 0.006, edge) * (1.0 - smoothstep(${f(SHATTER.fallOut)}, 1.0, mine));
-        shard = mix(shard, shard * vec3(0.55, 0.7, 1.0) + vec3(0.02, 0.04, 0.12), mine * 0.6);
-        shard += vec3(0.8, 0.9, 1.0) * (1.0 - smoothstep(worn, worn + 0.012, edge)) * 0.35 * keep;
+        // (shardFall: one that never broke, live 0, has no edges to wear from. It gives way whole with the frame,
+        // untinted and unlit, as the halves do with no shards: or the whole screen is a mosaic again as they fall.)
+        float fell = smoothstep(worn, worn + 0.006, edge) * (1.0 - smoothstep(${f(SHATTER.fallOut)}, 1.0, mine));
+        keep = mix(1.0 - smoothstep(0.1, 0.7, uFall), fell, live);
+        shard = mix(shard, shard * vec3(0.55, 0.7, 1.0) + vec3(0.02, 0.04, 0.12), mine * 0.6 * live);
+        shard += vec3(0.8, 0.9, 1.0) * (1.0 - smoothstep(worn, worn + 0.012, edge)) * 0.35 * keep * live;
       }
       col = mix(scene, shard, keep);
     } else if (uWedge > 0.001 && uFall > 0.001) {
@@ -537,6 +604,7 @@ const SHADER = {
     uFall: { value: 0 },
     uSeed: { value: 0 },
     uCheap: { value: 0 },
+    uReach: { value: SHATTER.reachMax as number },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -552,9 +620,10 @@ export class ShatterPass extends ShaderPass {
 
   /**
    * This frame's break: its levels, the two points it breaks from on the screen (0..1 from the lower left), the
-   * flash's colour, the seed, and whether it is drawn the cheap way (Low: one tap, no fringe, no stars, bigger shards).
+   * flash's colour, the seed, whether it is drawn the cheap way (Low: one tap, no fringe, no stars, bigger shards), and
+   * how far round the points the frame breaks (breakReach; the most it may be when not told).
    */
-  set(l: ShatterLevels, a: readonly [number, number], b: readonly [number, number], tint: number, seed: number, cheap: boolean): void {
+  set(l: ShatterLevels, a: readonly [number, number], b: readonly [number, number], tint: number, seed: number, cheap: boolean, reach: number = SHATTER.reachMax): void {
     const u = this.uniforms;
     u.uCrack.value = l.crack; u.uShard.value = l.shard; u.uWedge.value = l.wedge;
     u.uLines.value = l.lines; u.uFlash.value = l.flash; u.uBlack.value = l.black;
@@ -565,6 +634,7 @@ export class ShatterPass extends ShaderPass {
     (u.uFlashColor.value as Color).setHex(tint, NoColorSpace);
     u.uSeed.value = seed;
     u.uCheap.value = cheap ? 1 : 0;
+    u.uReach.value = reach;
     this.enabled = shatterOn(l);
   }
 

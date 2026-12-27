@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Texture } from 'three';
-import { ASCII_RAMP, AsciiPass, BLOOD_TILE, TYPO_INK, cellNoise, cellPlain, drained, drainStep, glyphAtlas, matrixState, outlineMask, rampIndex, tearOffset, PLAIN_LIFT, plainLift } from './AsciiPass';
+import { ASCII_RAMP, AsciiPass, BLOOD_INK, GLYPH_SHEET, GLYPH_VARIANTS, INK, inkLevel, LETTERS, PLAIN_GLYPH, SPILL, TYPO_INK, cellNoise, cellPlain, drained, drainStep, glyphAt, glyphAtlas, glyphSheet, glyphVariant, matrixState, outlineMask, rampIndex, tearOffset, PLAIN_LIFT, plainLift } from './AsciiPass';
 
 describe('the glyph ramp', () => {
   it('dark is a space, the brightest the densest glyph, and the ramp only gets denser', () => {
@@ -85,7 +85,7 @@ describe('plain cells (PlainMask; Dg-6zsGzvl-: people in full colour in the text
     expect(f).toContain('texture2D(tMask, c).r');
     expect(f).toContain('float plain = step(n + 0.004, a);');
     expect(f).toContain('vec3 lit = min(orig * uPlainLift, vec3(1.0));');
-    expect(f).toContain('gl_FragColor = vec4(mix(orig, mix(ascii, lit, plain), uMix), 1.0);');
+    expect(f).toContain('gl_FragColor = vec4(mix(orig, mix(ascii, mix(lit, vivid, uPlainText), plain), uMix), 1.0);');
     // (A plain body is lifted: the night scene's own pixels are dim beside the brightened glyphs; the reel's people are bright.)
     expect(pass.uniforms.uPlainLift.value).toBe(PLAIN_LIFT);
     expect(plainLift(0.2)).toBeCloseTo(0.2 * PLAIN_LIFT);
@@ -184,7 +184,7 @@ describe('while the typos are about, the text world drains: only the living, the
     expect(drainStep(0, false, 5)).toBe(0);
     expect(drainStep(1, true, 5)).toBe(1);
   });
-  it('the pass drains by its uniform, and draws a blood cell (the mask\'s second channel) as a red block with its letter dark in it', () => {
+  it('the pass drains by its uniform, and draws a blood cell (the mask\'s second channel) in red', () => {
     const pass = new AsciiPass();
     expect(pass.uniforms.uDrain.value).toBe(0);
     pass.setDrain(0.7);
@@ -192,9 +192,158 @@ describe('while the typos are about, the text world drains: only the living, the
     const f = pass.material.fragmentShader;
     expect(f).toMatch(/texture2D\(tMask, c\)\.g/);
     expect(f).toMatch(/uDrain/);
-    // A saturated red, far redder than it is anything else; its letter much darker.
-    expect(BLOOD_TILE.block[0]).toBeGreaterThan(0.8);
-    expect(Math.max(BLOOD_TILE.block[1], BLOOD_TILE.block[2])).toBeLessThan(0.12);
-    expect(BLOOD_TILE.letter[0]).toBeLessThan(BLOOD_TILE.block[0] * 0.5);
+    // A saturated red, far redder than it is anything else.
+    expect(BLOOD_INK.ink[0]).toBeGreaterThan(0.9);
+    expect(Math.max(BLOOD_INK.ink[1], BLOOD_INK.ink[2])).toBeLessThan(0.15);
+  });
+});
+
+// The playtest of 2026-12-27: "the ascii world should be made up of different text symbols and characters, not just
+// one letter and the entire world should be made of those characters just like the reel videos ... every single
+// animation and pixel is an ascii character". An evenly lit wall was rows of one letter (a glyph to each level of
+// light), the typos were filled blocks of one glyph, spilled letters solid red tiles, a dim yard a few faint dashes
+// on black, and the people the typos chase were not text at all.
+describe('the text world is many different characters, all of it', () => {
+  it('the sheet: several glyphs of like weight to every level of light, the ramp\'s own number of levels', () => {
+    expect(GLYPH_SHEET.length).toBe(GLYPH_VARIANTS);
+    expect(GLYPH_VARIANTS).toBeGreaterThanOrEqual(6);
+    for (const row of GLYPH_SHEET) expect(row.length).toBe(ASCII_RAMP.length);
+    const all = new Set<string>();
+    for (let i = 0; i < ASCII_RAMP.length; i++) {
+      const level = new Set(GLYPH_SHEET.map((row) => row[i]));
+      // Dark is blank whichever variant; every other level has a choice.
+      if (i === 0) expect([...level]).toEqual([' ']);
+      else { expect(level.has(' '), `level ${i}`).toBe(false); expect(level.size, `level ${i}`).toBeGreaterThanOrEqual(3); }
+      for (const g of level) all.add(g);
+    }
+    // Letters, digits and signs: most of what a keyboard has.
+    expect(all.size).toBeGreaterThan(60);
+    expect([...all].filter((g) => /[a-z]/.test(g)).length).toBeGreaterThan(18);
+    expect([...all].filter((g) => /[A-Z]/.test(g)).length).toBeGreaterThan(12);
+    expect([...all].filter((g) => /[0-9]/.test(g)).length).toBeGreaterThan(5);
+    expect(glyphAt(0, 3)).toBe(' ');
+    expect(glyphAt(ASCII_RAMP.length - 1, 0)).toBe(GLYPH_SHEET[0][ASCII_RAMP.length - 1]);
+  });
+  it('each cell picks its own variant, the same every frame, all of them used and no two neighbours tied together', () => {
+    const used = new Array(GLYPH_VARIANTS).fill(0);
+    let sameAcross = 0, sameDown = 0, n = 0;
+    for (let y = 0; y < 60; y++) for (let x = 0; x < 160; x++) {
+      const v = glyphVariant(x, y);
+      expect(Number.isInteger(v)).toBe(true);
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThan(GLYPH_VARIANTS);
+      expect(glyphVariant(x, y)).toBe(v);
+      used[v]++; n++;
+      if (glyphVariant(x + 1, y) === v) sameAcross++;
+      if (glyphVariant(x, y + 1) === v) sameDown++;
+    }
+    for (const u of used) expect(u / n).toBeGreaterThan(0.6 / GLYPH_VARIANTS);
+    expect(sameAcross / n).toBeLessThan(2 / GLYPH_VARIANTS);
+    expect(sameDown / n).toBeLessThan(2 / GLYPH_VARIANTS);
+  });
+  it('an evenly lit wall is a page of mixed characters: no row of one letter', () => {
+    for (const l of [0.03, 0.1, 0.3, 0.8]) {
+      const level = rampIndex(l);
+      const seen = new Set<string>();
+      let longest = 0;
+      for (let y = 0; y < 12; y++) {
+        let run = 0, last = '';
+        for (let x = 0; x < 60; x++) {
+          const g = glyphAt(level, glyphVariant(x, y));
+          seen.add(g);
+          run = g === last ? run + 1 : 1; last = g;
+          if (run > longest) longest = run;
+        }
+      }
+      expect(seen.size, `light ${l}`).toBeGreaterThanOrEqual(3);
+      expect(longest, `light ${l}`).toBeLessThanOrEqual(5);
+    }
+  });
+  it('a lit surface is letters however dim (its ink carries the light); only the dark itself thins to nothing', () => {
+    expect(rampIndex(0)).toBe(0);
+    expect(rampIndex(LETTERS.void[0] * 0.5)).toBeLessThan(LETTERS.least);
+    for (const l of [LETTERS.void[1], 0.03, 0.05, 0.1]) expect(rampIndex(l), `light ${l}`).toBeGreaterThanOrEqual(LETTERS.least);
+    // From the least on, every glyph of a level is a letter, a digit or one of the heavy signs: text, not dots and dashes.
+    for (let i = LETTERS.least; i < ASCII_RAMP.length; i++) for (const row of GLYPH_SHEET) expect(row[i], `level ${i}`).toMatch(/[A-Za-z0-9#$%&@*+=?]/);
+    // And a dim surface's ink is dim, a bright one's bright: the picture's light and shade are in the ink (every cell
+    // a chance glyph of like weight, the glyphs themselves say little of it).
+    expect(inkLevel(0)).toBe(INK.lo);
+    expect(inkLevel(1)).toBeCloseTo(INK.hi, 9);
+    expect(INK.hi).toBeGreaterThan(1);
+    expect(inkLevel(0.6) / inkLevel(0.03)).toBeGreaterThan(3.5);
+    // (Never so dim it cannot be read: the game is played at a third of a take's exposure.)
+    expect(inkLevel(0.02)).toBeGreaterThan(0.18);
+    let last = 0;
+    for (let m = 0; m <= 1.0001; m += 0.02) { const k = inkLevel(m); expect(k).toBeGreaterThanOrEqual(last); last = k; }
+    expect(new AsciiPass().material.fragmentShader).toContain(`pow(clamp(m * ${INK.gain.toFixed(2)}, 0.0, 1.0), ${INK.curve.toFixed(2)})`);
+  });
+  it('spilled letters are red characters on the dark, the reel\'s "@"s among them: never a solid block', () => {
+    expect(SPILL.length).toBe(GLYPH_VARIANTS);
+    expect(SPILL.split('').filter((g) => g === '@').length).toBeGreaterThanOrEqual(GLYPH_VARIANTS / 2);
+    expect(new Set(SPILL).size).toBeGreaterThanOrEqual(3);
+    expect(SPILL).not.toMatch(/[ .,:;'`-]/);
+    // The letter is the bright red, its cell a dark one: red all over, and still a letter.
+    expect(BLOOD_INK.ink[0]).toBeGreaterThan(BLOOD_INK.cell[0] * 3);
+    expect(BLOOD_INK.cell[0]).toBeGreaterThan(0.08);
+    expect(BLOOD_INK.cell[0]).toBeGreaterThan(Math.max(BLOOD_INK.cell[1], BLOOD_INK.cell[2]) * 4);
+    const f = new AsciiPass().material.fragmentShader;
+    // Its glyph is read from the sheet's own column for spilled letters, past the levels of light.
+    expect(f).toContain('glyph(uCount, vr, inCell)');
+    expect(f).not.toMatch(/step\(vec2\(/);
+  });
+  it('a marked body (the people the typos chase) is characters too, in its own colours and bright: a filled figure of text', () => {
+    const pass = new AsciiPass();
+    const f = pass.material.fragmentShader;
+    expect(pass.uniforms.uPlainText.value).toBe(1);
+    expect(f).toMatch(/uniform [^;]*\buPlainText\b/);
+    expect(PLAIN_GLYPH.least).toBeGreaterThanOrEqual(LETTERS.least);
+    expect(PLAIN_GLYPH.cell).toBeGreaterThan(0.1);
+    expect(PLAIN_GLYPH.cell).toBeLessThan(0.5);
+    // (The real pixels are still there to ask for: setPlainText(false).)
+    pass.setPlainText(false);
+    expect(pass.uniforms.uPlainText.value).toBe(0);
+    pass.setPlainText(true);
+    expect(pass.uniforms.uPlainText.value).toBe(1);
+  });
+  // The review of 2026-12-27: the figure was built from the cell's colour after the drain had taken it, so the very
+  // people the typos chase went cold grey among them, the one thing the drain is to leave ("only the living, the
+  // infected, fire and blood keep colour").
+  it('a marked body keeps its own colours while the typos are about: its figure is drawn from the cell as it was before the drain', () => {
+    const f = new AsciiPass().material.fragmentShader;
+    const kept = f.indexOf('vec3 raw = col;'), drain = f.indexOf('if (uDrain > 0.001)');
+    expect(kept).toBeGreaterThan(-1);
+    expect(drain).toBeGreaterThan(kept);
+    expect(f).toContain('vec3 own = min(raw * uPlainLift, vec3(1.0));');
+    expect(f).not.toContain('min(col * uPlainLift');
+  });
+  // (The same review: the game cuts a plain body out by its own outline, pixel by pixel. As characters that left the
+  // rim of every figure in slivers: part of the body's bright letter and part of the world's dim one in one cell.)
+  it('as characters a marked body is whole cells, whole letters at its rim: its outline is for real pixels only', () => {
+    // A rim pixel whose cell's middle is off the body: the world's letter, all of the cell.
+    expect(outlineMask(0, 0.8, true)).toBe(0);
+    // A pixel off the body in a cell whose middle is on it: the body's letter, all of the cell.
+    expect(outlineMask(1, 0, true)).toBe(1);
+    expect(outlineMask(0.4, 0.9, true)).toBe(0.4);
+    // (Real pixels: by the outline, as it was.)
+    expect(outlineMask(0, 0.8, false)).toBe(0.8);
+    expect(outlineMask(1, 0, false)).toBe(0);
+    expect(new AsciiPass().material.fragmentShader).toContain('if (uMaskEdge > 0.5 && uPlainText < 0.5) {');
+  });
+  it('every glyph the pass draws is read through the cell\'s own variant: the world, the green vision, typos, spilled letters, marked bodies', () => {
+    const pass = new AsciiPass();
+    const f = pass.material.fragmentShader;
+    expect(pass.uniforms.uVariants.value).toBe(GLYPH_VARIANTS);
+    expect(pass.uniforms.uCols.value).toBe(ASCII_RAMP.length + 1);
+    expect(pass.uniforms.uCount.value).toBe(ASCII_RAMP.length);
+    // One place reads the sheet; everything else goes through it.
+    expect(f.split('texture2D(tGlyphs').length - 1).toBe(1);
+    expect(f.split('glyph(').length - 1).toBeGreaterThanOrEqual(5);
+    expect(f).toContain('float vr = floor(h(cell.x * 3.17 + cell.y * 17.31 + 5.7) * uVariants);');
+    for (const name of ['uCols', 'uVariants']) expect(f, name).toMatch(new RegExp(`uniform [^;]*\\b${name}\\b`));
+  });
+  it('glyphSheet: one sheet, shared, none without a page to draw it on (the strip is still LetterTiles\' own)', () => {
+    expect(glyphSheet()).toBe(glyphSheet());
+    expect(glyphSheet()).toBeNull();
+    expect(glyphAtlas()).toBeNull();
   });
 });

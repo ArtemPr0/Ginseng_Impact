@@ -10,7 +10,7 @@
 import { Vector3 } from 'three';
 import type { Enemy } from './Enemy';
 import type { DebrisSim, Piece } from '../world/Debris';
-import type { BlowKind } from '../world/Breakables';
+import type { BlowKind, Impact } from '../world/Breakables';
 import { aimedVelocity, canHandGrab, canLift, handHold, impactDamage, massOf, mindHold, steerTo, THROW_G, type Flight } from './Carry';
 import { Dangle } from './Dangle';
 
@@ -24,8 +24,8 @@ export interface CarryHost {
   lookDir(): Vector3;
   debris(): DebrisSim[];
   breakAt(x: number, y: number, z: number, r: number, kind: BlowKind): number;
-  /** A thrown body flying into what stands there (Breakables.impact): through it, stopped in a crater, or nothing. */
-  impact?(x: number, y: number, z: number, r: number, dx: number, dz: number): 'none' | 'through' | 'stop';
+  /** A thrown body flying into what stands there (Breakables.impact): through it, boring into carved stone, stopped in a crater, or nothing. */
+  impact?(x: number, y: number, z: number, r: number, dx: number, dz: number): Impact;
   /** Is there something breakable and small enough to tear up at (x, z)? Its centre and reach. */
   building(x: number, z: number): { x: number; y: number; z: number; r: number } | null;
   /** Hurts `e` for `share` of the hero's attack, knocked along (kx, kz). */
@@ -87,6 +87,13 @@ function handHoldGrip(me: { pos: Vector3; yaw: number }, h: number): [number, nu
   const p = handHold(me.pos, me.yaw, h);
   return [p.x, p.y + h * 0.85, p.z];
 }
+
+/**
+ * A thrown body boring into carved stone (the crowned head): it keeps `keep` of its speed as it breaks in (a house
+ * wall takes a sixteenth), then goes on through. Under `least` m/s across the ground a body breaks nothing at all: one
+ * the stone would slow to less than that does not go in.
+ */
+export const BORE = { keep: 0.6, least: 6 } as const;
 
 export class CarrySystem {
   /** The knight's fist: the mob he holds. */
@@ -526,11 +533,15 @@ export class CarrySystem {
   /**
    * A thrown body about to fly into a wall (playtest 2026-11-18, "like in action marvel movies"): it breaks a hole
    * about its own size where it hits, at its body's height, and flies on through; rock that will not break stops it,
-   * and it drops at its foot (never onto the top of the wall).
+   * and it drops at its foot (never onto the top of the wall). Carved stone (the crowned head: Breakables.impact's
+   * 'bore') does not stop it either: it bores in where it struck and goes on through the stone, much slower (BORE),
+   * out of the far side (the playtest of 2026-12-27: "the area of where it hit the statue breaks and the mob goes
+   * inside the statue as if it went through it and created a hole"; it knocked a crater in the face and dropped at
+   * the head's foot). A wall that big which is not one stone, and a head not cut yet ('stop'), stop it as they did.
    */
   private punch(e: Enemy, f: Flight): void {
     const sp = Math.hypot(f.vx, f.vz);
-    if (sp < 6) return;
+    if (sp < BORE.least) return;
     const sc = e.def.scale ?? 1;
     const ux = f.vx / sp, uz = f.vz / sp;
     const ahead = Math.max(0.6, sp * 0.06) + e.def.bodyRadius * sc;
@@ -539,8 +550,12 @@ export class CarrySystem {
     const r = Math.min(1.9, Math.max(0.9, e.def.bodyRadius * sc * 1.8, e.def.height * sc * 0.45));
     const mid = e.pos.y + e.def.height * sc * 0.5;
     const res = this.h.impact ? this.h.impact(px, mid, pz, r, ux, uz) : this.h.breakAt(px, mid, pz, r, 'punch') > 0 ? 'through' : 'none';
-    if (res === 'stop') {
-      // Solid stone: a crater where it struck, and it drops out of it (nothing else on the head breaks).
+    // (Stone that would slow it under the speed a body must have to break anything does not let it in: it struck no
+    // more, coasted on inside, and was set down on the crown. The review of 2026-12-27.)
+    const stone = res === 'bore' && (e.through > 0 || sp * BORE.keep >= BORE.least);
+    if (res === 'stop' || (res === 'bore' && !stone)) {
+      // A wall that stops it (a keep's, a head not cut into blocks yet): a crater where it struck, and it drops out
+      // of it (nothing else there breaks).
       const at = _v.set(px, mid, pz);
       this.h.fx.dust(at, 2.5 + r);
       this.h.fx.sparks(at, _w.set(-ux, 0.5, -uz), 22, 0xc8c0b0, 7);
@@ -549,18 +564,22 @@ export class CarrySystem {
       e.through = 0;
       f.vx *= -0.12; f.vz *= -0.12;
       if (f.vy > 0) f.vy = 0;
-    } else if (res === 'through') {
+    } else if (stone || res === 'through') {
       if (!(e.through > 0)) {
         const at = _v.set(px, mid, pz);
-        this.h.fx.dust(at, 1.5 + r);
-        this.h.fx.sparks(at, _w.set(ux, 0.3, uz), 14, 0xc8c0b0, 6);
-        this.h.shake(0.35);
-        this.h.sound.land(2);
+        // (Stone: its rubble comes back out of the hole at whoever threw the body, in a cloud of dust.)
+        this.h.fx.dust(at, (stone ? 2.5 : 1.5) + r);
+        this.h.fx.sparks(at, stone ? _w.set(-ux, 0.5, -uz) : _w.set(ux, 0.3, uz), stone ? 22 : 14, 0xc8c0b0, stone ? 7 : 6);
+        this.h.shake(stone ? 0.6 : 0.35);
+        this.h.sound.land(stone ? 3 : 2);
         // (The wall takes its speed once, as it breaks. It was taken on every frame the body was under the building's
         // roof: a 16th each, so the faster the game ran the sooner it stopped, always inside. The playtest of
         // 2026-12-26, the third: "we throw the mob into the middle of the house, but for some reason the top of the
         // house breaks": it landed in there, and its landing blew the house out from within, the roof first.)
-        f.vx *= 0.94; f.vz *= 0.94;
+        const keep = stone ? BORE.keep : 0.94;
+        f.vx *= keep; f.vz *= keep;
+        // (Into stone it goes in level: a body still climbing would bore up through the crown.)
+        if (stone && f.vy > 0) f.vy = 0;
       }
       e.through = 0.25;
       // Under the roof it ploughs on level, at the height it broke in at, and out of the far wall; it falls from there.

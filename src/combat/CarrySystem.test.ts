@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { CarrySystem, type CarryHost } from './CarrySystem';
+import { BORE, CarrySystem, type CarryHost } from './CarrySystem';
 import { thrownGround, type Flight } from './Carry';
 import type { Enemy } from './Enemy';
 
@@ -250,9 +250,12 @@ describe('throwPreview (the arc to where a held thing will land)', () => {
 });
 
 describe('A mob thrown into a building punches a hole and flies on through (playtest 2026-11-18: "like in action marvel movies")', () => {
-  /** A wall 1 m thick at x 6..7, 5 m high, broken where struck when `breakable`. */
-  function run(breakable: boolean, depth = 1, mode?: 'stop' | 'through') {
-    const e = mob(3, 0);
+  /**
+   * A wall 1 m thick at x 6..7, 5 m high, broken where struck when `breakable`. `grid`: its collider stays whole
+   * whatever is knocked out of it (a baked model's grid, the crowned head's: the stone is still over every step).
+   */
+  function run(breakable: boolean, depth = 1, mode?: 'stop' | 'bore' | 'through', grid = false, over: Record<string, unknown> = {}) {
+    const e = mob(3, 0, over);
     (e as unknown as { id: number }).id = 1;
     (e as unknown as { thrown: unknown }).thrown = null;
     e.pos.y = 0.2;
@@ -260,7 +263,7 @@ describe('A mob thrown into a building punches a hole and flies on through (play
     const holes: Array<{ x: number; y: number; z: number; r: number }> = [];
     const wallAt = (x: number, z: number, y: number) => {
       if (x < 6 || x > 6 + depth) return 0;
-      if (holes.some((h) => Math.abs(z - h.z) < h.r && y + 0.5 < h.y + h.r)) return 0;
+      if (!grid && holes.some((h) => Math.abs(z - h.z) < h.r && y + 0.5 < h.y + h.r)) return 0;
       return 5;
     };
     const h = {
@@ -275,6 +278,7 @@ describe('A mob thrown into a building punches a hole and flies on through (play
     c.update(0.016, { attack: true, heavyHeld: true, grab: false });
     const f = (e as unknown as { thrown: Flight }).thrown;
     const p = e.pos;
+    const speed0 = Math.hypot(f.vx, f.vz);
     let maxX = 0, landedY = -1, entryY = NaN, exitY = NaN;
     for (let i = 0; i < 400; i++) {
       c.update(1 / 60, { attack: false, heavyHeld: false, grab: false });
@@ -285,7 +289,7 @@ describe('A mob thrown into a building punches a hole and flies on through (play
       if (Number.isNaN(entryY) && p.x >= 6) entryY = p.y;
       if (Number.isNaN(exitY) && p.x >= 6 + depth) exitY = p.y;
     }
-    return { maxX, landedY, holes, x: p.x, entryY, exitY };
+    return { maxX, landedY, holes, x: p.x, entryY, exitY, speed0 };
   }
   it('breakable: a hole about its size where it hit, at its body\'s height, and it comes out the other side', () => {
     const r = run(true);
@@ -304,10 +308,51 @@ describe('A mob thrown into a building punches a hole and flies on through (play
     expect(thrownGround(1.2, 0, 1.0, 0.2)).toBe(0);
     expect(thrownGround(1.2, 0, 1.0, 0)).toBe(1.2);
   });
-  it('a monolith (the crowned head) stops it in a crater where it struck: one hole, it never comes out the far side', () => {
-    const r = run(true, 6, 'stop');
-    expect(r.holes.length).toBe(1);
-    expect(r.x).toBeLessThan(6.3);
+  // (The playtest of 2026-12-27: "it should clearly show how when we throw them in the statue, the area of where it hit
+  // the statue breaks and the mob goes inside the statue as if it went through it and created a hole". It knocked a
+  // crater in the face and dropped at the head's foot.)
+  it('a monolith (the crowned head) does not stop it: it bores in where it struck, goes on through the stone at its own height, and comes out the far side', () => {
+    const r = run(true, 6, 'bore', true);
+    expect(r.holes.length).toBeGreaterThan(1);
+    // The first hole is where it struck, at its body's height; every one after is further in, on its line.
+    expect(r.holes[0].x).toBeLessThan(7.6);
+    // (Slowed as it breaks in, it reaches less far ahead of itself: the second is a hand's width back, no more.)
+    for (let i = 1; i < r.holes.length; i++) expect(r.holes[i].x).toBeGreaterThan(r.holes[i - 1].x - 0.3);
+    expect(r.holes[r.holes.length - 1].x).toBeGreaterThan(r.holes[0].x + 4);
+    for (const h of r.holes) expect(Math.abs(h.y - r.holes[0].y)).toBeLessThan(1);
+    expect(r.x).toBeGreaterThan(12);
+    expect(r.exitY).toBeGreaterThan(r.entryY - 1);
+    expect(r.landedY).toBeLessThan(1);
+  });
+  it('solid stone takes far more of its speed than a house wall: it comes out of a monolith slower, and lands nearer', () => {
+    const stone = run(true, 6, 'bore', true), house = run(true, 6, 'through', true);
+    expect(stone.x).toBeLessThan(house.x - 2);
+    expect(BORE.keep).toBeLessThan(0.75);
+    expect(BORE.keep).toBeGreaterThan(0.4);
+  });
+  // The review of 2026-12-27: whatever said 'stop' was bored through, so a mob thrown at a keep or a cathedral flew
+  // level from wall to wall, and one thrown at the head before it was cut into blocks came out of stone still whole.
+  it('a wall that stops it (a keep\'s, a head not cut yet) takes a crater where it struck, and it drops at the wall\'s foot: it does not go in', () => {
+    const r = run(true, 6, 'stop', true);
+    expect(r.holes.length).toBeGreaterThan(0);
+    expect(r.holes.length).toBeLessThan(4);
+    expect(r.maxX).toBeLessThan(6.2);
+    expect(r.landedY).toBeLessThan(1);
+  });
+  // (The same review: thrown from a few steps off, or a heavy body, it kept under the speed a body must have to
+  // break anything once the stone had taken its share: it struck no more, coasted in, and was set down on the crown.)
+  it('thrown too slowly to bore, stone stops it at its face: it is never left inside to come down on top of the head', () => {
+    const r = run(true, 6, 'bore', true, { height: 5 });
+    expect(r.speed0).toBeGreaterThan(BORE.least);
+    expect(r.speed0 * BORE.keep).toBeLessThan(BORE.least);
+    expect(r.holes.length).toBeGreaterThan(0);
+    expect(r.maxX).toBeLessThan(6.2);
+    expect(r.landedY).toBeLessThan(1);
+  });
+  it('once in, it does not stop inside: stone takes its speed once, as it breaks in, and no more on the way through', () => {
+    const r = run(true, 14, 'bore', true);
+    expect(r.speed0 * BORE.keep).toBeGreaterThan(BORE.least);
+    expect(r.x).toBeGreaterThan(20);
     expect(r.landedY).toBeLessThan(1);
   });
   it('rock that cannot break: it stops against it, never lands on top of it', () => {

@@ -21,6 +21,18 @@ export const LAST_STANDING = 0.1;
 /** A breakable this big (the crowned head, a dragon statue) is solid stone: a thrown body tunnels through and it stands. */
 export const MONOLITH = 15;
 
+/**
+ * What a thrown body met (Breakables.impact): nothing breakable, something it goes through, carved stone a mob bores
+ * on into, or a wall that stops it. Where it met more than one, the one that hinders it most.
+ */
+export type Impact = 'none' | 'through' | 'bore' | 'stop';
+const IMPACT_RANK: Record<Impact, number> = { none: 0, through: 1, bore: 2, stop: 3 };
+
+/** Whether what the hero was thrown into stops him there: a wall that size, carved stone too (only a mob bores in). */
+export function stopsHero(i: Impact): boolean {
+  return i === 'stop' || i === 'bore';
+}
+
 /** How hard a blow breaks things, by its kind. */
 /** (`punch`: a thrown body flying through: a hole where it passes, playtest 2026-11-18.) */
 export const POWER = { light: 0.5, heavy: 1, skill: 3, spell: 3, burst: 6, stomp: 2, punch: 3 } as const;
@@ -409,33 +421,43 @@ export class Breakables {
 
   /**
    * A thrown body flying into whatever stands at (x, y, z), heading (dx, dz) (playtest 2026-11-18, second round: "the
-   * thing that breaks is the thing that got hit on impact"): a monolith (the crowned head: solid stone) takes a crater
-   * just where it was struck, its chunks thrown back out of it, and stops the body ('stop'); anything smaller lets it
-   * through, losing only what it passes ('through'); 'none' when nothing breakable stands there. Struck before it is
-   * cut, the blow waits: one per hole, one crater per monolith (a flight's worth of queued blows landing at once bored a
-   * slot across the head's face).
+   * thing that breaks is the thing that got hit on impact"): a monolith takes a crater just where it was struck, its
+   * chunks thrown back out of it. One of carved stone (the crowned head) is 'bore': the hero thrown at it stops
+   * there, a thrown mob bores on in, striking again each step of its way through (CarrySystem.punch). Any other that
+   * big (a keep, a cathedral), and a head not cut into blocks yet, is 'stop': nothing flies on through a hall from
+   * wall to wall, nor through stone that still stands whole. Anything smaller lets it through, losing only what it
+   * passes ('through'); 'none' when nothing breakable stands there. Struck before it is cut, the blow waits: one per
+   * hole, one crater per monolith (a flight's worth of queued blows landing at once bored a slot across the head's
+   * face).
    */
-  impact(x: number, y: number, z: number, radius: number, dx = 0, dz = 0): 'none' | 'through' | 'stop' {
-    let out = 'none' as 'none' | 'through' | 'stop';
+  impact(x: number, y: number, z: number, radius: number, dx = 0, dz = 0): Impact {
+    let out: Impact = 'none';
+    const flying = Math.hypot(dx, dz) > 1e-6;
     for (const b of this.near(x, z, radius)) {
       if (!canBreak(b.target.size, 'punch')) continue;
-      const stop = b.target.size >= MONOLITH;
+      const mono = b.target.size >= MONOLITH;
       // (Through a house the blocks it knocks out go on with it, along its flight: thrown from the point it struck,
       // those over that point went straight up over the roof. The playtest of 2026-12-26, the third.)
-      const flying = Math.hypot(dx, dz) > 1e-6;
-      const from: BlowFrom | undefined = stop ? { x: x + dx * 2, y, z: z + dz * 2 } : flying ? { x, y, z, along: { x: dx, z: dz } } : undefined;
+      const from: BlowFrom | undefined = mono ? { x: x + dx * 2, y, z: z + dz * 2 } : flying ? { x, y, z, along: { x: dx, z: dz } } : undefined;
+      let res: Impact = mono ? 'stop' : 'through';
       if (!this.shatter(b)) {
         if (this.cut.get(b)?.chunks.length === 0) continue;
         if (!(b.target.object.parent ?? b.target.parent)) continue;
-        const dup = b.pending.some((p) => p[4] === 'punch' && (stop || Math.hypot(p[0] - x, p[1] - y, p[2] - z) < radius));
+        const dup = b.pending.some((p) => p[4] === 'punch' && (mono || Math.hypot(p[0] - x, p[1] - y, p[2] - z) < radius));
         if (!dup) b.pending.push([x, y, z, radius, 'punch', from]);
-      } else this.strike(b, x, y, z, radius, 'punch', from);
-      out = stop || out === 'stop' ? 'stop' : 'through';
+      } else {
+        this.strike(b, x, y, z, radius, 'punch', from);
+        if (mono && b.target.solid) res = 'bore';
+      }
+      if (IMPACT_RANK[res] > IMPACT_RANK[out]) out = res;
     }
     // (The loose pieces round a hole it flies through are carried on with it, not blasted: it strikes on every frame
     // of its way through, and each blast's lift on top of the last sent the roof up over the house.)
-    // (Only a blow with a heading carries: one given none, and one a monolith stops, blasts where it struck, as it did.)
-    if (out === 'through' && Math.hypot(dx, dz) > 1e-6) this.sim.sweep(x, y, z, radius + 1.5, dx, dz, THROW.punch);
+    // (Boring into stone it strikes on every frame too, some ninety of them: what is loose round it is sent back out
+    // of the hole it came in by, made up to that speed and no more, never lifted again and again over the crown.)
+    // (Only a blow with a heading carries: one given none, and one a wall stops, blasts where it struck, as it did.)
+    if (out === 'through' && flying) this.sim.sweep(x, y, z, radius + 1.5, dx, dz, THROW.punch);
+    else if (out === 'bore' && flying) this.sim.sweep(x, y, z, radius + 1, -dx, -dz, THROW.punch * 0.45);
     else if (out !== 'none') this.sim.blast(x, y, z, radius + 1, THROW.punch * 0.45);
     return out;
   }
