@@ -439,6 +439,49 @@ export function patchStone(mat: MeshStandardMaterial): void {
 }
 
 /**
+ * Slag with the fire still in it (the Star Sea's magma troll): the body's colours go to dark cooling rock and veins of
+ * fire run over it, red at their edges and orange in the middle (render/Lava's colours), pulsing slowly. Works on
+ * skinned meshes (the veins follow the bind pose); `scale` is how fine they are, per unit of the model's own size.
+ */
+export function patchMolten(mat: MeshStandardMaterial, scale = 4.4): void {
+  mat.roughness = 1;
+  mat.metalness = 0;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev?.call(mat, shader, renderer);
+    shader.uniforms.uWind = WIND;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMoltenP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMoltenP = transformed;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform float uWind; varying vec3 vMoltenP;
+        float moltenHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float moltenNoise(vec3 p) {
+          vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(moltenHash(i), moltenHash(i + vec3(1.0, 0.0, 0.0)), f.x), mix(moltenHash(i + vec3(0.0, 1.0, 0.0)), moltenHash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+                     mix(mix(moltenHash(i + vec3(0.0, 0.0, 1.0)), moltenHash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(moltenHash(i + vec3(0.0, 1.0, 1.0)), moltenHash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+        }
+        // A vein: where the noise crosses its middle.
+        float moltenVein(vec3 p) { float n = moltenNoise(p) * 0.65 + moltenNoise(p * 2.3 + 7.0) * 0.35; return smoothstep(0.045, 0.0, abs(n - 0.5)); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float moltenV = moltenVein(vMoltenP * ${scale.toFixed(2)});
+        {
+          float l = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+          diffuseColor.rgb = vec3(0.21, 0.15, 0.16) * (0.5 + l * 1.2) * (1.0 - moltenV * 0.6);
+        }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          float pulse = 0.78 + 0.22 * sin(uWind * 1.6 + vMoltenP.y * 5.0);
+          totalEmissiveRadiance += (vec3(1.5, 0.42, 0.05) * moltenV * moltenV + vec3(0.9, 0.1, 0.02) * moltenV * 0.5) * pulse;
+        }`);
+  };
+  const prevKey = mat.customProgramCacheKey.bind(mat);
+  mat.customProgramCacheKey = () => `${prevKey()}|molten:${scale.toFixed(2)}`;
+  mat.needsUpdate = true;
+}
+
+/**
  * A swimming stroke for a rigid creature model (the flying whale): the body flexes up and down in a wave that grows
  * toward the tail. `axis` is the model's long axis ('z' or 'x', front toward +), `from`/`to` its extent along it in the
  * model's own units, `amp` the tail's swing in the same units.

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { STARSEA, REALMS } from '../data/world';
+import { CLOUD_LEVEL, STARSEA, REALMS, fallLine } from '../data/world';
+import { ENEMY_DEFS, ENEMY_SPAWNS } from '../data/enemies';
 import { MODELS } from '../data/models';
-import { RAIL, SHIPS, STAR_ARRIVAL, STAR_FLOOR, STAR_LAVA, STAR_SHOP, STAR_TOWERS, TOWER_HALF, starBridge, starLava, starRiver, surferAt } from './StarSea';
+import { RAIL, SHIPS, STAR_ARRIVAL, STAR_FLOOR, STAR_SEA, STAR_SHOP, STAR_TOWERS, TOWER_HALF, starBridge, starRiver, starShores, surferAt } from './StarSea';
 
 const onFloor = (x: number, z: number) => Math.abs(x - STARSEA.x) <= STAR_FLOOR.hw && Math.abs(z - STARSEA.z) <= STAR_FLOOR.hd;
 
@@ -25,30 +26,77 @@ describe('The Star Sea (vael.stry, Dfe2AcaPqWM): a realm of its own', () => {
       expect(Math.abs(t.z - STARSEA.z) + TOWER_HALF * t.scale).toBeLessThanOrEqual(STAR_FLOOR.hd - 2);
     }
   });
-  it('lava pours off both long edges of the land into the cloud sea ("have lava going off the edges of the land")', () => {
-    const falls = starLava();
-    for (const side of [-1, 1]) {
-      const mine = falls.filter((f) => Math.sign(f.x - STARSEA.x) === side).sort((a, b) => a.z - b.z);
-      expect(mine.length).toBeGreaterThanOrEqual(5);
-      for (const f of mine) {
-        // At the edge, pouring outward (a fall's yaw 0 pours toward +z; a quarter turn toward +x).
-        expect(Math.abs(f.x - STARSEA.x)).toBeCloseTo(STAR_FLOOR.hw, 6);
-        expect(Math.sin(f.yaw) * side).toBeCloseTo(1, 6);
-        expect(Math.abs(f.z - STARSEA.z) + f.width / 2).toBeLessThanOrEqual(STAR_FLOOR.hd);
+  // The playtest of 2026-12-27, the fifth look: "the lava should also go to the end of the shot so you can't see it
+  // breaking. on this video shot we shouldn't see end of the map so it looks like a bigger biome". The lava was twelve
+  // falls off the land's edges, hung over a dark gap; it is a sea now, round the land and out past the fog.
+  it('a sea of lava lies round the land, a step under it, and no one on the land or the bridge can see where it ends', () => {
+    expect(STAR_SEA.drop).toBeGreaterThanOrEqual(0.3);
+    expect(STAR_SEA.drop).toBeLessThanOrEqual(0.8);
+    // (Where the fog leaves a fiftieth of what is behind it.)
+    const gone = Math.sqrt(-Math.log(0.02)) / STARSEA.fog.density;
+    const far = starBridge().at(-1)!;
+    const stands = [
+      [STARSEA.x - STAR_FLOOR.hw, STARSEA.z - STAR_FLOOR.hd], [STARSEA.x + STAR_FLOOR.hw, STARSEA.z + STAR_FLOOR.hd],
+      [STARSEA.x + STAR_FLOOR.hw, STARSEA.z - STAR_FLOOR.hd], [STARSEA.x - STAR_FLOOR.hw, STARSEA.z + STAR_FLOOR.hd],
+      [far.x - 18, far.z - RAIL.length / 2 - 28], [far.x + 18, far.z - RAIL.length / 2 - 28],
+    ];
+    for (const [x, z] of stands) expect(STAR_SEA.r - Math.hypot(x - STARSEA.x, z - STARSEA.z), `${x},${z}`).toBeGreaterThan(gone);
+  });
+  // "we shouldn't see end of the map": the lands' own straight edges are hidden by a shore of cooled rock, ragged,
+  // and rock to stand on (the standing rule: nothing to walk through).
+  it('both lands have a shore of cooled rock in the lava, open where the river leaves the street', () => {
+    const shores = starShores();
+    expect(shores.length).toBe(2);
+    expect(shores[0]).toMatchObject({ x: STARSEA.x, z: STARSEA.z, hw: STAR_FLOOR.hw, hd: STAR_FLOOR.hd });
+    const mouth = starRiver().at(-1)!;
+    expect(shores[0].gaps.some((g) => Math.abs(g.x - mouth[0]) < 0.01 && Math.abs(g.z - (STARSEA.z + STAR_FLOOR.hd)) < 0.01 && g.r >= 2.4)).toBe(true);
+    // (The landing: the land the rail bridge ends at.)
+    const far = starBridge().at(-1)!;
+    expect(shores[1].z + shores[1].hd).toBeCloseTo(far.z - RAIL.length / 2, 6);
+    expect(Math.abs(far.x - shores[1].x)).toBeLessThan(shores[1].hw);
+  });
+  it('no cloud sea under a sea of lava', () => {
+    expect(CLOUD_LEVEL.starsea).toBeNull();
+  });
+  it('who falls in is taken back to the land before he is out of sight under it, and it burns', () => {
+    expect(STARSEA.sink).toBeGreaterThan(STAR_SEA.drop + 1);
+    expect(STARSEA.sink).toBeLessThanOrEqual(STAR_SEA.drop + 3);
+    expect(fallLine(STARSEA)).toBe(STARSEA.y - STARSEA.sink!);
+    expect(STAR_SEA.burn).toBeGreaterThan(0);
+  });
+  // "also there should be a few mobs around there like lava mobs ... add some cool lava mobs in there."
+  it('the lava has its own: trolls of cooling slag and blobs of it, on the land, clear of what stands there', () => {
+    const mine = ENEMY_SPAWNS.filter((m) => Math.hypot(m.x - STARSEA.x, m.z - STARSEA.z) < STARSEA.radius);
+    const trolls = mine.filter((m) => m.kind === 'magma-troll'), blobs = mine.filter((m) => m.kind === 'lava-blob');
+    expect(trolls.length).toBeGreaterThanOrEqual(2);
+    expect(blobs.length).toBeGreaterThanOrEqual(4);
+    expect(mine.length).toBe(trolls.length + blobs.length);
+    const river = starRiver();
+    for (const m of mine) {
+      const r = ENEMY_DEFS[m.kind].bodyRadius;
+      for (const [x, z] of [[m.x, m.z], ...(m.patrol ?? [])]) {
+        expect(Math.abs(x - STARSEA.x) + r, m.kind).toBeLessThan(STAR_FLOOR.hw - 1);
+        expect(Math.abs(z - STARSEA.z) + r, m.kind).toBeLessThan(STAR_FLOOR.hd - 1);
+        for (const t of STAR_TOWERS) expect(Math.hypot(x - t.x, z - t.z), m.kind).toBeGreaterThan(TOWER_HALF * t.scale + r + 1);
+        for (const [rx, , rz] of river) expect(Math.hypot(x - rx, z - rz), m.kind).toBeGreaterThan(2.4 + r);
+        expect(Math.hypot(x - STAR_SHOP.x, z - STAR_SHOP.z)).toBeGreaterThan(8);
+        expect(Math.hypot(x - STAR_ARRIVAL.x, z - STAR_ARRIVAL.z)).toBeGreaterThan(20);
       }
-      // Separate falls, with stone between them; spread down the whole street.
-      for (let i = 1; i < mine.length; i++) expect(mine[i].z - mine[i - 1].z).toBeGreaterThan((mine[i].width + mine[i - 1].width) / 2 + 2);
-      expect(mine.at(-1)!.z - mine[0].z).toBeGreaterThan(STAR_FLOOR.hd);
     }
-    // None pours onto a galleon's deck.
-    for (const f of falls) for (const s of SHIPS) expect(Math.hypot(f.x - s.x, f.z - s.z)).toBeGreaterThan(12);
+    // (A blob is a blob of the lava: by the shore it hopped out at.)
+    for (const b of blobs) expect(STAR_FLOOR.hw - Math.abs(b.x - STARSEA.x)).toBeLessThan(12);
   });
-  // The review of 2026-12-27: the gutter ended 0.7 m short of the edge, so the falls began from bare stone.
-  it('the lava gutter runs to the land\'s lip, where the falls leave it', () => {
-    expect(STAR_LAVA.in).toBeLessThanOrEqual(STAR_LAVA.half);
-    expect(STAR_LAVA.in).toBeGreaterThan(0);
+  it('they are bodies the game has, molten: the rock troll smaller and cracked with fire, the moonsap bubble as magma', () => {
+    expect(MODELS['magma-troll'].file).toBe(MODELS.troll.file);
+    expect(MODELS['magma-troll'].height).toBeLessThan(MODELS.troll.height);
+    expect(ENEMY_DEFS['magma-troll'].molten).toBe(true);
+    expect(ENEMY_DEFS['magma-troll'].boss).toBeUndefined();
+    expect(ENEMY_DEFS['magma-troll'].height).toBe(MODELS['magma-troll'].height);
+    expect(ENEMY_DEFS['lava-blob'].body).toBe('bubble');
+    expect(ENEMY_DEFS['lava-blob'].bubble).toBe('magma');
+    for (const k of ['magma-troll', 'lava-blob'] as const) expect(ENEMY_DEFS[k].leash, k).toBeDefined();
   });
-  it('the galleons hang off the street over the cloud sea, never over the street', () => {
+  it('the galleons hang off the street over the lava, never over the street', () => {
     expect(SHIPS.length).toBeGreaterThanOrEqual(3);
     for (const s of SHIPS) expect(Math.abs(s.x - STARSEA.x)).toBeGreaterThan(STAR_FLOOR.hw + 8);
   });

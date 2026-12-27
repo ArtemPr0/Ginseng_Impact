@@ -3,7 +3,7 @@ import type { BrainParams } from '../combat/EnemyBrain';
 import type { Element } from '../combat/Elements';
 import { RIVER } from '../world/Terrain';
 
-export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'throne-keeper' | 'koi' | 'pit-frog' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'sea-barrel' | 'necromancer' | 'grave-witch' | 'moonsnail' | 'dokkaebi' | TypoKind;
+export type EnemyKind = 'beast' | 'bucket' | 'crystalsentry' | 'emberrider' | 'yeti' | 'shade' | 'warden' | 'wyrm' | 'rivershade' | 'croc' | 'passbeast' | 'troll' | 'lurker' | 'marshdemon' | 'hollowking' | 'skeleton' | 'loggiant' | 'styro-ghoul' | 'lean-chucker' | 'rift-king' | 'spiderchapel' | 'lean-bubble' | 'dmt-entity' | 'cyclops' | 'cyclops-lord' | 'blood-eye' | 'trip-wizard' | 'galaxy-knight' | 'mail-knight' | 'diamond-wizard' | 'fish-guard' | 'angler' | 'grave-skeleton' | 'throne-keeper' | 'koi' | 'pit-frog' | 'jellyfish' | 'archway-shade' | 'brazier-hermit' | 'vale-knight' | 'octopus' | 'sea-barrel' | 'necromancer' | 'grave-witch' | 'moonsnail' | 'dokkaebi' | 'magma-troll' | 'lava-blob' | TypoKind;
 
 /** The typos (round 11): the striped body plain and in two more shirts, and the two pilgrims turned. */
 export const TYPO_KINDS = ['typo', 'typo-teal', 'typo-gold', 'typo-red', 'typo-blue'] as const;
@@ -89,6 +89,10 @@ export interface EnemyDef {
   /** A body that is not a model: a living bubble of lean (render/LeanBubble), `bodyRadius` across; or a `proxy`, the
    *  hit body of something the world draws and moves itself (the moon-shell snail, World.snailBehaviour). */
   body?: 'bubble' | 'proxy';
+  /** What a bubble is of, when not moonsap (render/LeanBubble): magma, a blob of the Star Sea's lava. */
+  bubble?: 'magma';
+  /** Slag with the fire still in it (render/Materials patchMolten): its body dark and cooling, its cracks glowing. */
+  molten?: boolean;
   /** You can stand on it (combat/Solid): a cylinder `r` metres wide whose top is `top` metres over its feet. */
   solid?: { r: number; top: number };
   /** A seated giant's sweep, metres from its feet (arms and weapon at full swing): trees and landmarks keep beyond it (World.ts). */
@@ -208,6 +212,20 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   'lean-bubble': {
     kind: 'lean-bubble', name: 'Moonsap Bubble', maxHp: 260, def: 10, atk: 58, speed: 3.2, element: 'astral', hover: 0, bodyRadius: 0.7, height: 1.4, body: 'bubble',
     brain: { aggroRange: 9, attackRange: 5, windup: 0.5, recover: 1.0, attackCooldown: 0.7 }, respawn: 45, leash: 4.2, shards: [3, 6],
+    attacks: [{ kind: 'hop', range: 5, windup: 0.5, recover: 1.0, weight: 1 }],
+  },
+  // The Star Sea's own (the playtest of 2026-12-27, the fifth look: "there should be a few mobs around there like lava
+  // mobs"): bodies the game has, molten. A troll of cooling slag, the gorge troll's body at a mob's size, who slams
+  // and throws burning rock; and blobs of the lava itself, hopped out onto the shore.
+  'magma-troll': {
+    kind: 'magma-troll', stomp: true, name: 'Magma Troll', maxHp: 1500, def: 60, atk: 115, speed: 3.4, element: 'blood', hover: 0, bodyRadius: 0.95, height: 2.3, molten: true,
+    throws: { model: 'boulder', size: 0.9, trail: 'fire', burst: 'crater', spin: 'tumble' },
+    brain: { aggroRange: 14, attackRange: 3.2, windup: 0.6, recover: 1.1, attackCooldown: 0.8 }, respawn: 60, leash: 14, shards: [14, 22],
+    attacks: [{ kind: 'slam', range: 3.6, windup: 0.7, recover: 1.2, weight: 3 }, { kind: 'boulder', range: 16, windup: 0.9, recover: 1.0, weight: 2 }],
+  },
+  'lava-blob': {
+    kind: 'lava-blob', name: 'Lava Blob', maxHp: 320, def: 14, atk: 70, speed: 3.2, element: 'blood', hover: 0, bodyRadius: 0.7, height: 1.4, body: 'bubble', bubble: 'magma',
+    brain: { aggroRange: 9, attackRange: 5, windup: 0.5, recover: 1.0, attackCooldown: 0.7 }, respawn: 45, leash: 4.2, shards: [4, 8],
     attacks: [{ kind: 'hop', range: 5, windup: 0.5, recover: 1.0, weight: 1 }],
   },
   // The Frog King as he really is, in his dream: a seven-metre god of every colour, floating over the fractal floor.
@@ -619,6 +637,13 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   { kind: 'lean-bubble', x: 1050.5, z: 5.25, exact: true }, { kind: 'lean-bubble', x: 1054.5, z: 1.25, exact: true },
   { kind: 'lean-bubble', x: 1063.5, z: -6.85, exact: true }, { kind: 'lean-bubble', x: 1067.5, z: -10.85, exact: true }, { kind: 'lean-bubble', x: 1065.5, z: -5.85, exact: true },
   { kind: 'lean-bubble', x: 1078, z: 3.45, exact: true }, { kind: 'lean-bubble', x: 1082, z: 7.45, exact: true },
+  // The Star Sea (1000, -900): magma trolls walking the street between the river and the lamps, lava blobs on the
+  // shore they hopped out at, down both long edges between the towers.
+  { kind: 'magma-troll', x: 992, z: -880, exact: true, patrol: [[992, -880], [992, -894]] },
+  { kind: 'magma-troll', x: 1020, z: -940, exact: true, patrol: [[1020, -940], [1020, -928]] },
+  { kind: 'magma-troll', x: 982, z: -950, exact: true, patrol: [[982, -950], [982, -962]] },
+  { kind: 'lava-blob', x: 968, z: -890, exact: true }, { kind: 'lava-blob', x: 968, z: -906, exact: true }, { kind: 'lava-blob', x: 968, z: -962, exact: true },
+  { kind: 'lava-blob', x: 1032, z: -850, exact: true }, { kind: 'lava-blob', x: 1032, z: -896, exact: true }, { kind: 'lava-blob', x: 1032, z: -938, exact: true },
   // The Frog God waits in the middle of the dream.
   { kind: 'dmt-entity', x: 0, z: 2570, exact: true, yaw: Math.PI / 2 },
   { kind: 'styro-ghoul', x: 979, z: -23 }, { kind: 'styro-ghoul', x: 1010.5, z: 19 }, { kind: 'styro-ghoul', x: 1000, z: 14 },

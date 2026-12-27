@@ -258,6 +258,11 @@ export interface RealmDef {
   y: number;
   /** Half extent of the realm, for "is the player inside". */
   radius: number;
+  /**
+   * How far under its floor (m) a hero has fallen out of it (fallLine; 30 if unset: a long fall through the clouds).
+   * Short where something lies just under the floor to fall into (the Star Sea's lava).
+   */
+  sink?: number;
   /** A wall the hero is held inside (m from the centre), whatever throws or carries them past it. */
   bound?: number;
   fog: { color: number; density: number };
@@ -438,7 +443,7 @@ export const ASCII: RealmDef = { id: 'ascii', name: 'The Glyph Gorge', x: -1000,
  * surfs, his potion shop on the way, flying galleons with cyan-lit keels moored off its edge under a purple moon, and
  * a red-lit rail bridge running on from its north end into the vortex. World/StarSea.ts.
  */
-export const STARSEA: RealmDef = { id: 'starsea', name: 'The Star Sea', x: 1000, z: -900, y: 0, radius: 170, fog: { color: 0x1a0828, density: 0.006 } };
+export const STARSEA: RealmDef = { id: 'starsea', name: 'The Star Sea', x: 1000, z: -900, y: 0, radius: 170, sink: 2.4, fog: { color: 0x1a0828, density: 0.006 } };
 /**
  * Goblin Hollow (round 9: vael.stry's goblin village, DfaZGEXvxZt): crooked red-windowed houses round a cobbled
  * market square crowded with goblins under a huge purple moon, a blue goblin merchant with a crystal ball, a dragon-head
@@ -484,8 +489,13 @@ export function keepInRealm(p: { x: number; z: number }, realm: RealmDef | undef
 export const CLOUD_LEVEL: Record<Zone, number | null> = {
   island: LAYOUT.cloudSea.y, galaxy: -16, vale: -30, graveyard: -30, dream: -40,
   sunken: null, treehouse: null, 'tavern-room': null, 'crypt-room': null, 'castle-hall': null, 'lune-castle': null, halls: null,
-  pit: -26, ascii: null, starsea: -28, goblins: -30, bones: -30,
+  pit: -26, ascii: null, starsea: null, goblins: -30, bones: -30,
 };
+
+/** The height under which a hero has fallen out of a realm (main.ts takes them back to its middle). */
+export function fallLine(realm: Pick<RealmDef, 'y' | 'sink'>): number {
+  return realm.y - (realm.sink ?? 30);
+}
 
 /** A sky as reflected in water and polished ground (SKY_SHARED's horizon, mid, zenith and cloud colours). */
 export interface RealmSky { horizon: number; mid: number; zenith: number; cloud: number }
