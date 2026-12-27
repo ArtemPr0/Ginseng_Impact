@@ -18,6 +18,28 @@
 import { CanvasTexture, LinearFilter, Vector2, type Texture } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
+/**
+ * A character's cell: `width` px across at a pixel ratio of 1 and `tall` times that down, never under `min` across.
+ * The reels' own size (the fifth look, 2026-12-27: "add more ascii character there and make them smaller but more of
+ * them so it doesn't look pixilated ... copy exactly how it is on the reels"): on DhGcxAGzOlX's frames, 720 x 1075,
+ * a character every 4.5 px across and every 7.5 down. It was 8 by 12.8, and a body fifteen characters tall was a
+ * block of them.
+ */
+export const TEXT_CELL = { width: 5, tall: 1.6, min: 4 } as const;
+/** The cell in whole device pixels at pixel ratio `pr`. */
+export function textCell(pr: number): { w: number; h: number } {
+  const w = Math.max(TEXT_CELL.min, Math.round(TEXT_CELL.width * pr));
+  return { w, h: Math.round(w * TEXT_CELL.tall) };
+}
+/**
+ * The size one glyph is drawn at in the sheet for a cell: twice the cell each way, so a screen pixel is the mean of
+ * four of the sheet's (the one bilinear read lands on their corner) and no stroke falls between two reads. One size
+ * for every cell (32 by 52) left a 5 px character a sixth of its strokes.
+ */
+export function sheetGlyph(cell: { w: number; h: number }): { w: number; h: number } {
+  return { w: cell.w * 2, h: cell.h * 2 };
+}
+
 /** Glyphs from empty to dense: one to a level of light (LetterTiles draws its tiles from this strip). */
 export const ASCII_RAMP = ' .,:-~=+*oeswqpdbm#%$@';
 
@@ -152,19 +174,30 @@ export const PLAIN_GLYPH = { least: 14, cell: 0.26, vivid: 1.25 } as const;
 export const BLOOD_INK = { ink: [1.0, 0.1, 0.08], cell: [0.2, 0.0, 0.01] } as const;
 
 /**
- * A typo's cell (the mask's typo mark): its glyph in the infected's green, `lo`..`hi` of it by the light on the
- * body, on a dark green cell (`cell`), so the body is a filled figure; the glyph one of the ramp's dense letters,
- * from `least` up by the light (a dim body was a scatter of dots, and read as the night). Nothing else in the Gorge
- * is this green.
+ * A typo's cell (the mask's typo mark): its glyph in the body's own colour as the scene drew it, before the drain,
+ * `lo`..`hi` of that hue by the light on the body there (its strongest channel times `gain`, bent by `curve`), and
+ * the glyph itself from the ramp's level `least` up by the same light; behind it `cell` of the ink, near black. So a
+ * typo is a figure of letters in its own striped shirt, each stripe to be seen, as the reel's horde is (DhGcxAGzOlX;
+ * the fifth look, 2026-12-27: "very hard to tell what's going on ... copy exactly how it is on the reels"). It was one
+ * flat green for a day, bright whatever the body under it: a shape with nothing in it.
  */
-export const TYPO_INK = { green: [0.5, 1.0, 0.42], cell: [0.02, 0.17, 0.045], lo: 0.82, hi: 1.2, gain: 3.2, least: 12 } as const;
+export const TYPO_INK = { lo: 0.28, hi: 1.18, gain: 1.45, curve: 0.8, least: 8, cell: 0.16 } as const;
+/** A typo's cell for the scene's colour `raw` there: the glyph's ramp level, its ink, the cell behind it. Mirrors the shader. */
+export function typoInk(raw: readonly number[]): { level: number; ink: number[]; cell: number[] } {
+  const tm = Math.max(raw[0], raw[1], raw[2]);
+  const tl = Math.pow(Math.min(1, Math.max(0, tm * TYPO_INK.gain)), TYPO_INK.curve);
+  const k = (TYPO_INK.lo + (TYPO_INK.hi - TYPO_INK.lo) * tl) / Math.max(tm, 0.04);
+  const ink = [raw[0] * k, raw[1] * k, raw[2] * k];
+  return { level: Math.floor(TYPO_INK.least + (ASCII_RAMP.length - 1 - TYPO_INK.least) * tl + 0.5), ink, cell: ink.map((v) => v * TYPO_INK.cell) };
+}
 
 /**
- * The drain (while the typos are about): a glyph's colour pulled to a cold grey and dimmed, by `drain`, unless it is
- * bright and vivid (the infected's green, fire): kept whole over `bright` (its strongest channel) and `vivid` (its
- * saturation) both. The night's grass and sky are vivid but dim; stone and the moon bright but grey. Mirrors the shader.
+ * The drain (while the typos are about): a glyph's colour pulled to a cold grey and dimmed (`dim`), by `drain`, unless
+ * it is bright and vivid (fire): kept whole over `bright` (its strongest channel) and `vivid` (its saturation) both.
+ * The night's grass and sky are vivid but dim; stone and the moon bright but grey. `dim`: the reel's ground is a
+ * quarter as bright as the horde on it (it was 0.72, and a lit lawn as bright as the figures). Mirrors the shader.
  */
-export const DRAIN = { bright: [0.5, 0.7] as const, vivid: [0.2, 0.45] as const, dim: 0.72, cold: [0.82, 0.88, 1.0] as const } as const;
+export const DRAIN = { bright: [0.5, 0.7] as const, vivid: [0.2, 0.45] as const, dim: 0.55, cold: [0.82, 0.88, 1.0] as const } as const;
 const sstep = (a: number, b: number, x: number): number => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function drained(c: readonly number[], drain: number): number[] {
   if (drain <= 0) return [c[0], c[1], c[2]];
@@ -190,7 +223,8 @@ const SHADER = {
     uMaskEdge: { value: 0 },
     uPlainLift: { value: PLAIN_LIFT },
     uRes: { value: new Vector2(1, 1) },
-    uCell: { value: 8 },
+    uCell: { value: 5 },
+    uCellH: { value: 8 },
     uCount: { value: ASCII_RAMP.length },
     uCols: { value: ASCII_RAMP.length + 1 },
     uVariants: { value: GLYPH_VARIANTS },
@@ -209,7 +243,7 @@ const SHADER = {
     uniform sampler2D tGlyphs;
     uniform sampler2D tMask;
     uniform vec2 uRes;
-    uniform float uCell, uCount, uCols, uVariants, uMix, uGreen, uDrain, uTear, uTime, uMaskOn, uMaskEdge, uPlainLift, uPlainText;
+    uniform float uCell, uCellH, uCount, uCols, uVariants, uMix, uGreen, uDrain, uTear, uTime, uMaskOn, uMaskEdge, uPlainLift, uPlainText;
     varying vec2 vUv;
     float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
     // One glyph of the sheet: column i (a level of light, or uCount: the spilled letters' own), variant v, at inCell
@@ -232,7 +266,7 @@ const SHADER = {
       vec2 uv = vUv;
       uv.x += tear(uv.y);
       vec3 orig = scene(uv);
-      vec2 cellPx = vec2(uCell, uCell * 1.6);
+      vec2 cellPx = vec2(uCell, uCellH);
       vec2 px = uv * uRes;
       vec2 cell = floor(px / cellPx);
       vec2 c = (cell + 0.5) * cellPx / uRes;
@@ -278,11 +312,14 @@ const SHADER = {
           float letter = glyph(uCount, vr, inCell);
           ascii = mix(vec3(${BLOOD_INK.cell.map((v) => v.toFixed(2)).join(', ')}), vec3(${BLOOD_INK.ink.map((v) => v.toFixed(2)).join(', ')}), letter);
         }
-        // A typo (the mask's typo mark, TYPO_INK): the infected's green, bright, a filled figure.
+        // A typo (the mask's typo mark, TYPO_INK): a figure of letters in the body's own colours, by its own light.
         if (texture2D(tMask, c).b > 0.3) {
-          float ti = floor(mix(${TYPO_INK.least.toFixed(1)}, uCount - 1.0, pow(clamp(l * ${(GAIN * TYPO_INK.gain).toFixed(2)}, 0.0, 1.0), 0.5)) + 0.5);
-          float tg = glyph(ti, vr, inCell);
-          ascii = mix(vec3(${TYPO_INK.cell.map((v) => v.toFixed(3)).join(', ')}), vec3(${TYPO_INK.green.map((v) => v.toFixed(2)).join(', ')}) * mix(${TYPO_INK.lo.toFixed(2)}, ${TYPO_INK.hi.toFixed(2)}, clamp(m * 2.4, 0.0, 1.0)), tg);
+          float tm = max(max(raw.r, raw.g), raw.b);
+          vec3 th = raw / max(tm, 0.04);
+          float tl = pow(clamp(tm * ${TYPO_INK.gain.toFixed(2)}, 0.0, 1.0), ${TYPO_INK.curve.toFixed(2)});
+          float tg = glyph(floor(mix(${TYPO_INK.least.toFixed(1)}, uCount - 1.0, tl) + 0.5), vr, inCell);
+          vec3 tink = th * mix(${TYPO_INK.lo.toFixed(2)}, ${TYPO_INK.hi.toFixed(2)}, tl);
+          ascii = mix(tink * ${TYPO_INK.cell.toFixed(2)}, tink, tg);
         }
         a = texture2D(tMask, c).r;
         // (The outline option: only the body's own pixels, so its edge is its own and not its cells'. Not for a body
@@ -332,23 +369,26 @@ export function glyphAtlas(): Texture | null {
   return t;
 }
 
-let sheet: Texture | null | undefined;
+const sheets = new Map<string, Texture | null>();
 
 /**
- * The pass's glyph sheet: GLYPH_SHEET's glyphs white on black, a column to each level of light and one more for the
- * spilled letters (SPILL), a band to each variant (variant `k` spans v k/n..(k+1)/n). One texture, never disposed.
+ * The pass's glyph sheet for a cell (the 1080p cell when none is given): GLYPH_SHEET's glyphs white on black at
+ * sheetGlyph's size, a column to each level of light and one more for the spilled letters (SPILL), a band to each
+ * variant (variant `k` spans v k/n..(k+1)/n). One texture to a cell size, shared, never disposed.
  */
-export function glyphSheet(): Texture | null {
-  if (sheet !== undefined) return sheet;
-  sheet = null;
+export function glyphSheet(cell: { w: number; h: number } = textCell(1)): Texture | null {
+  const key = `${cell.w}x${cell.h}`;
+  const had = sheets.get(key);
+  if (had !== undefined) return had;
+  sheets.set(key, null);
   if (typeof document === 'undefined') return null;
-  const w = 32, h = 52, cols = ASCII_RAMP.length + 1, rows = GLYPH_VARIANTS;
+  const { w, h } = sheetGlyph(cell), cols = ASCII_RAMP.length + 1, rows = GLYPH_VARIANTS;
   const c = document.createElement('canvas');
   c.width = w * cols; c.height = h * rows;
   const g = c.getContext('2d');
   if (!g) return null;
   g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#fff'; g.font = `bold ${Math.round(h * 0.78)}px "Courier New", ui-monospace, monospace`;
+  g.fillStyle = '#fff'; g.font = `bold ${Math.round(h * 0.86)}px "Courier New", ui-monospace, monospace`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let k = 0; k < rows; k++) {
     for (let i = 0; i < cols; i++) {
@@ -363,7 +403,7 @@ export function glyphSheet(): Texture | null {
   const t = new CanvasTexture(c);
   t.minFilter = LinearFilter; t.magFilter = LinearFilter; t.generateMipmaps = false;
   t.flipY = true;
-  sheet = t;
+  sheets.set(key, t);
   return t;
 }
 
@@ -374,10 +414,13 @@ export class AsciiPass extends ShaderPass {
     this.enabled = false;
   }
 
-  /** `mix`: how much of the frame is glyphs (0..1); `green`: Matrix vision; `tear`: the glitch; `cell`: glyph width (device px). */
-  set(mix: number, green: number, tear: number, time: number, cell: number): void {
+  /** `mix`: how much of the frame is glyphs (0..1); `green`: Matrix vision; `tear`: the glitch; `cell`: a glyph's cell (device px, textCell). */
+  set(mix: number, green: number, tear: number, time: number, cell: { w: number; h: number }): void {
     const u = this.uniforms;
-    u.uMix.value = mix; u.uGreen.value = green; u.uTear.value = tear; u.uTime.value = time; u.uCell.value = cell;
+    u.uMix.value = mix; u.uGreen.value = green; u.uTear.value = tear; u.uTime.value = time;
+    // (The sheet is drawn for its cell: another cell, a pixel ratio changed, another sheet.)
+    if (u.uCell.value !== cell.w || u.uCellH.value !== cell.h || !u.tGlyphs.value) u.tGlyphs.value = glyphSheet(cell);
+    u.uCell.value = cell.w; u.uCellH.value = cell.h;
     this.enabled = mix > 0.002 || tear > 0.002;
   }
 

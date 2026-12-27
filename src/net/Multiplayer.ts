@@ -96,6 +96,8 @@ export interface MpDeps {
   rideSeat(x: number, z: number): { x: number; y: number; z: number; yaw: number } | null;
   /** A fresh copy of what a friend's hero wears (null until its model has loaded). The fungus is the source model. */
   gearModel(kind: 'fungus' | 'sack' | 'crown'): Object3D | null;
+  /** Marks a friend's body as one of the living in the text world; returns the call that takes the mark off. */
+  living?(root: Object3D): () => void;
   /** The terrain under (x, z), without colliders (a friend's fungus grows from it). */
   groundAt(x: number, z: number): number;
   /** A friend's world event, applied here (Croak, the crown). */
@@ -671,6 +673,7 @@ export class Multiplayer {
         groundAt: (x, z) => this.d.groundAt(x, z),
         rideSeat: (x, z) => this.d.rideSeat(x, z),
         gearModel: (kind) => this.d.gearModel(kind),
+        living: (root) => this.d.living?.(root) ?? (() => {}),
       });
       this.remotes.set(slot, r);
     }

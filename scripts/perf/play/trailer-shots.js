@@ -32,7 +32,8 @@ let EXPO = 1;
 // which on a laptop is about 190 columns; a 1920-pixel frame at that size has 256, and a video's compression turns
 // letters that small to grey mush. A shot in the Gorge asks for a letter the size a player sees.
 let CELL = 0;
-if (R.ascii?.set) { const set0 = R.ascii.set.bind(R.ascii); R.ascii.set = (mix, green, tear, time, cell) => set0(mix, green, tear, time, CELL || cell); }
+// (A shot may still name a cell's width in device px, `cell`: none does since the game's own became the reels' size, 2026-12-27.)
+if (R.ascii?.set) { const set0 = R.ascii.set.bind(R.ascii); R.ascii.set = (mix, green, tear, time, cell) => set0(mix, green, tear, time, CELL ? { w: CELL, h: Math.round(CELL * 1.6) } : cell); }
 let pins = [], mute = [], muting = false, scan = 0, hide = [], each = [];
 // A picture's brightest value (read at 16 by 9: every pixel of it averaged in; an empty picture is 0).
 // (Averaged in only at the high quality: the default takes some four pixels a cell, and a dark picture with a few
@@ -303,7 +304,7 @@ const SHOTS = [
   // (The fourth look, 2026-12-27: "every single animation and pixel is an ascii character". The text world's takes are
   // drawn in cells of 16 device pixels, 8 in the finished 1080p frame: at 12 the letters were specks after the video's
   // compression, and the world read as noise, not as writing.)
-  { ...vista('s8-gorge', 4.2, [-1004, 2985], [-1001, 3.5, 2984], [-1000.5, 3.2, 2972], [-1000, 6.5, 2934], [-1000, 7.5, 2934], 4500), expo: 3, cell: 16 },
+  { ...vista('s8-gorge', 4.2, [-1004, 2985], [-1001, 3.5, 2984], [-1000.5, 3.2, 2972], [-1000, 6.5, 2934], [-1000, 7.5, 2934], 4500), expo: 3 },
   // The Star Sea: galleons and towers under the red nebula, the rail bridge running out.
   // (The playtest of 2026-12-26, the third: "some of the rocks with castles on top kind of go off land. expand the
   // land and have lava going off the edges". The land is wider and lava pours off both its long edges: seen from out
@@ -667,7 +668,7 @@ const SHOTS = [
     // Round 11, the Glyph Gorge as it is made: the church street drawn plainly, then the frame is rewritten into text
     // and Orlan walks on down it, his fire drawn in letters too. (In the game the place is always text: the plain
     // beginning is held for this shot only, to show what is under the letters.)
-    name: 'g24-glyphs', dur: 10, expo: 3.0, cell: 16,
+    name: 'g24-glyphs', dur: 10, expo: 3.0,
     setup: async () => {
       await hero_(2);
       await tp(-1000, 3024, undefined, -1000, 3047);
@@ -696,7 +697,7 @@ const SHOTS = [
   {
     // Round 11: Convergence fired down the church street of the Glyph Gorge, the orbs, the blackout and the scarred
     // trail all drawn in letters. (The realm is sealed: nothing breaks and nothing is dug here.)
-    name: 'g25-glyph-spell', dur: 9, expo: 3.0, cell: 16,
+    name: 'g25-glyph-spell', dur: 9, expo: 3.0,
     setup: async () => {
       await hero_(2);
       await tp(-1000, 3041, undefined, -1000, 2990);
@@ -716,7 +717,7 @@ const SHOTS = [
     // Round 11, "The typo wave" (DhGcxAGzOlX): the third wave pours down the church street at Sir Aldric, his blade
     // sets alight the ones it hits, and the fire passes from typo to typo. (Orlan's fire spells were tried first: one
     // cast filled the frame with a single yellow haze for the rest of the take, the horde gone behind it.)
-    name: 'g22-typo-wave', dur: 14, expo: 3.0, cell: 16, fov: 36, vert: { fov: 50 },
+    name: 'g22-typo-wave', dur: 14, expo: 3.0, fov: 36, vert: { fov: 50 },
     setup: async () => {
       await hero_(0);
       await tp(-1000, 3030, undefined, -1000, 3047);
@@ -744,7 +745,7 @@ const SHOTS = [
   {
     // Round 11, "Typos infect" (Dg-6zsGzvl-): full-colour pilgrims run into the yard by the dark pond, the typos pull
     // them down, red letters spill, and they are overwritten into text and get up as typos.
-    name: 'g23-infect', dur: 21, expo: 3.0, cell: 16, fov: 40, vert: { fov: 52 },
+    name: 'g23-infect', dur: 21, expo: 3.0, fov: 40, vert: { fov: 52 },
     setup: async () => {
       await hero_(0);
       await tp(-1002, 3028, undefined, -1014, 3040);

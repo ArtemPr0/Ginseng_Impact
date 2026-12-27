@@ -74,7 +74,7 @@ import { TURNED as INFECT_TURNED, TypoInfectScene, VICTIMS as INFECT_VICTIMS, ty
 import { infectSeen } from './game/TypoInfect';
 import { LetterTiles } from './render/LetterTiles';
 import { drainStep } from './render/AsciiPass';
-import { TypoMarks } from './game/TypoMarks';
+import { TypoMarks, livingMark } from './game/TypoMarks';
 import { ScriptedBody } from './world/ScriptedBody';
 import { Ending, type AwakenLook } from './game/Ending';
 import { afterHeroSwitch, afterRestore } from './game/Lifecycle';
@@ -690,8 +690,11 @@ renderer.setPlainOutline(true);
 const infectMob = (e: InfectMob) => combat.enemies.find((x) => x === e) ?? null;
 /** How far the text world's colours are drained (AsciiPass DRAIN): the typos are about. */
 let textDrain = 0;
-/** Every living typo, marked in the text world's mask: its glyphs are the infected's green (AsciiPass TYPO_INK). */
+/** Every living typo, marked in the text world's mask: a figure of letters in its own colours (AsciiPass TYPO_INK). */
 const typoMarks = new TypoMarks(renderer.plainMask);
+/** The heroes are the living there: whole and in their own colours while the place is text (the Glyph Gorge). */
+const inTextWorld = (): boolean => area.realm === 'ascii';
+for (const r of rigs) livingMark(renderer.plainMask, r.root, inTextWorld);
 const typoInfect = new TypoInfectScene({
   combat: {
     callUp: (def, x, z, hunt) => combat.callUp(def, x, z, hunt),
@@ -1451,6 +1454,7 @@ mp = new Multiplayer({
     (fungus.walking ? GEAR.FUNGUS : 0) | (iceSurf.riding ? GEAR.SURF : 0) | (adventures.quests.stage('croak') === 'bagged' ? GEAR.SACK : 0)
     | (crownWorn() ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.riding ? GEAR.RIDE : 0) | (CARRIAGE.driving ? GEAR.CART : 0)
     | (poseGuard(combat.burstGuard, combat.wardLeft) ? GEAR.GUARD : 0),
+  living: (root) => livingMark(renderer.plainMask, root, inTextWorld),
   gearModel: (kind) => {
     if (kind === 'fungus') return spellModel('giant-mushroom');
     const id = kind === 'sack' ? 'croak-bag' : 'giant-crown';

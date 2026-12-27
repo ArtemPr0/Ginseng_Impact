@@ -1,8 +1,7 @@
 /**
- * The typos' mark in the text world (PlainMask, mark 'typo'): AsciiPass draws a marked body's glyphs in the infected's
- * green, bright, whatever the night makes of the body itself. (The playtest of 2026-12-26, the third: "this zombie
- * scene isn't very clear that they are zombies". They were the dim grey of the Gorge's bystanders.) One alight is
- * left to its fire's orange.
+ * The typos' mark in the text world (PlainMask, mark 'typo'): AsciiPass draws a marked body as a figure of letters in
+ * its own colours, by its own light, whatever the drain makes of the world round it (TYPO_INK). One alight is left to
+ * its fire's orange. And the living's: a hero in the text world keeps his colours, whole and bright (livingMark).
  */
 import type { Object3D } from 'three';
 import { burning, isTypo } from '../combat/Typos';
@@ -39,4 +38,15 @@ export class TypoMarks {
     }
     return near;
   }
+}
+
+/**
+ * A hero's body (`root`) as one of the living where the place is text (`inText`: the Glyph Gorge): marked plain, so
+ * the pass draws him in his own colours, lifted and whole (AsciiPass PLAIN_GLYPH), and the drain that greys the world
+ * when the typos come does not take him with it. (The fifth look, 2026-12-27, the burning horde: "very hard to tell
+ * what's going on": the knight it came at was a dim grey figure among bright ones.) Nowhere else: Matrix vision on
+ * the island turns him to green text with his world. Returns the call that takes the mark off.
+ */
+export function livingMark(mask: Pick<PlainMask, 'add'>, root: Object3D, inText: () => boolean): () => void {
+  return mask.add(root, { amount: () => (inText() ? 1 : 0), mark: 'plain', reach: 2 });
 }

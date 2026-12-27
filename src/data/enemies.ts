@@ -156,16 +156,16 @@ const TYPO: Omit<EnemyDef, 'kind' | 'name'> = {
 };
 
 export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
-  // (The infected are green, every one, in a family of sickly greens: the playtest of 2026-12-26, the third, "this
-  // zombie scene isn't very clear that they are zombies". They were striped white, teal and gold, the grey-white of
-  // the Gorge's robed bystanders once they were text. Nothing else in the Gorge is this green, and it is bright and
-  // vivid enough to stay when the text world drains round them, AsciiPass DRAIN.)
-  typo: { ...TYPO, kind: 'typo', name: 'Typo', model: 'typo-stripe', tint: 0x8cff7a },
-  'typo-teal': { ...TYPO, kind: 'typo-teal', name: 'Typo', model: 'typo-stripe', tint: 0x66ffb4 },
-  'typo-gold': { ...TYPO, kind: 'typo-gold', name: 'Typo', model: 'typo-stripe', tint: 0xc8ff5a },
-  // A pilgrim the typos got to (the "Typos infect" scene): his own body, turned (ScriptedBody goes this green as he does).
-  'typo-red': { ...TYPO, kind: 'typo-red', name: 'Typo', model: 'pilgrim-red', tint: 0xa0ff8c },
-  'typo-blue': { ...TYPO, kind: 'typo-blue', name: 'Typo', model: 'pilgrim-blue', tint: 0x7affa0 },
+  // (The infected wear the reel's shirts, DhGcxAGzOlX: the striped body as it was made, black and white, and in teal
+  // and in gold. The fifth look, 2026-12-27: "copy exactly how it is on the reels i sent you". They were every one a
+  // sickly green for a day, from the third look of 12-26, when a typo was a dozen coarse cells of text and only a
+  // colour could say what it was; at the reels' cell the text pass draws each in its own colours, AsciiPass TYPO_INK.)
+  typo: { ...TYPO, kind: 'typo', name: 'Typo', model: 'typo-stripe' },
+  'typo-teal': { ...TYPO, kind: 'typo-teal', name: 'Typo', model: 'typo-stripe', tint: 0x48e8c8 },
+  'typo-gold': { ...TYPO, kind: 'typo-gold', name: 'Typo', model: 'typo-stripe', tint: 0xf2d058 },
+  // A pilgrim the typos got to (the "Typos infect" scene): his own body, turned, in his own red or blue.
+  'typo-red': { ...TYPO, kind: 'typo-red', name: 'Typo', model: 'pilgrim-red' },
+  'typo-blue': { ...TYPO, kind: 'typo-blue', name: 'Typo', model: 'pilgrim-blue' },
   // The huge blue cyclops wading at the eye pool beside the hamlet (#28): minds his own business until hit, then
   // stamps, throws stones, and sweeps the bank with the yellow beam of his eye.
   cyclops: {

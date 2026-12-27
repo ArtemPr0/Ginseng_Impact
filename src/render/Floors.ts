@@ -85,6 +85,61 @@ export function grassGround(x: number, z: number, w: number, d: number, y: numbe
   return plane(m, x, z, w, d, y);
 }
 
+/**
+ * A paved road's slabs (pavedRoad): rows `row` m deep across the road, each row's slabs one length in `len` (m) and
+ * shifted along by the row's own amount (laid in bond: no joint runs on into the next row), a dark seam `seam` m wide
+ * round every one.
+ */
+export const PAVING = { row: 0.62, len: [1.0, 1.9] as const, seam: 0.09 } as const;
+const fr = (v: number): number => v - Math.floor(v);
+/** glsl.ts's hash, here (the slabs' own numbers: paveAt mirrors the road's shader). */
+function hash2(px: number, py: number): number {
+  let x = fr(px * 0.1031), y = fr(py * 0.1031), z = fr(px * 0.1031);
+  const d = x * (y + 33.33) + y * (z + 33.33) + z * (x + 33.33);
+  x += d; y += d; z += d;
+  return fr((x + y) * z);
+}
+/**
+ * The slab a world point (px, pz) is on: its row and its place in the row, that row's slab length (m), and how far
+ * the point is from the slab's nearest edge (m; under half PAVING.seam it is in the seam). Mirrors the shader.
+ */
+export function paveAt(px: number, pz: number): { row: number; col: number; len: number; edge: number } {
+  const row = Math.floor(pz / PAVING.row);
+  const len = PAVING.len[0] + (PAVING.len[1] - PAVING.len[0]) * hash2(row, 3.7);
+  const u = px / len + hash2(row, 9.1);
+  const fx = fr(u) * len, fz = fr(pz / PAVING.row) * PAVING.row;
+  return { row, col: Math.floor(u), len, edge: Math.min(fx, len - fx, fz, PAVING.row - fz) };
+}
+
+/**
+ * A road of long flagstones laid in rows across it (the Glyph Gorge's church street; ztryfu's DhGcxAGzOlX, where
+ * each stone is a block of dim text with a black seam round it): `hw` m either side of x, `d` m long about z. Grey
+ * slabs, no two the same shade, worn; the seams near black, so the text pass leaves them empty. Its sides are
+ * ragged: a slab whose middle is past the road's edge is not laid, and the lawn shows there.
+ */
+export function pavedRoad(x: number, z: number, hw: number, d: number, y: number): Mesh {
+  const m = floorMaterial(/* glsl */ `
+    float row = floor(vP.y / ${PAVING.row.toFixed(3)});
+    float len = mix(${PAVING.len[0].toFixed(2)}, ${PAVING.len[1].toFixed(2)}, hash(vec2(row, 3.7)));
+    float shift = hash(vec2(row, 9.1));
+    float u = vP.x / len + shift;
+    float col = floor(u);
+    // (Not laid past the road's side: by the slab's middle, each its own way, so the edge is whole stones.)
+    float mid = (col + 0.5 - shift) * len;
+    if (abs(mid - ${x.toFixed(2)}) > ${hw.toFixed(2)} - hash(vec2(col, row) + 5.3) * 1.1) discard;
+    vec2 f = vec2(fract(u) * len, fract(vP.y / ${PAVING.row.toFixed(3)}) * ${PAVING.row.toFixed(3)});
+    float edge = min(min(f.x, len - f.x), min(f.y, ${PAVING.row.toFixed(3)} - f.y));
+    float seam = smoothstep(${PAVING.seam.toFixed(3)} * 0.5, ${PAVING.seam.toFixed(3)} * 0.25, edge);
+    float shade = hash(vec2(col, row));
+    // (Dim: under a take's light the stones are a fifth as bright as the bodies on them, as the reel's are.)
+    c = mix(vec3(0.15, 0.155, 0.19), vec3(0.235, 0.24, 0.285), shade) * (0.8 + 0.3 * fbm(vP * 1.3));
+    // (Worn: a stone here and there sunk and dark.)
+    c *= 1.0 - 0.45 * step(0.9, hash(vec2(col, row) + 11.0));
+    c *= 1.0 - seam * 0.92;
+  `);
+  return plane(m, x, z, (hw + 1.2) * 2, d, y);
+}
+
 /** The sea bed round the drowned city: dark blue-green silt in soft ripples, fading into the murk. */
 export function seabed(x: number, z: number, w: number, d: number, y: number): Mesh {
   const m = floorMaterial(/* glsl */ `

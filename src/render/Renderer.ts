@@ -8,7 +8,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { PLAIN_SCALE, PlainMaskPass, plainEnabled, readableDepth, type PlainMask } from './PlainMask';
-import { AsciiPass, matrixState } from './AsciiPass';
+import { AsciiPass, matrixState, textCell } from './AsciiPass';
 import { ShatterCues, ShatterPass, breakReach, screenPoint, type ShatterCue } from './ShatterPass';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { guardHighPass, guardOutput } from './HdrGuard';
@@ -426,8 +426,8 @@ export class Renderer {
     const m = matrixState(now, this.matrixFrom, this.matrixUntil);
     const placeTear = l.ascii > 0.02 && l.ascii < 0.9 ? 0.8 : 0;
     const textMix = Math.max(l.ascii > 0.5 ? 1 : l.ascii * 2 * (l.ascii > 0.02 ? 1 : 0), m.ascii);
-    // (Glyphs a hair over 7 CSS pixels wide, whatever the render scale.)
-    this.ascii.set(textMix, m.green, Math.max(m.tear, placeTear), now % 1000, Math.max(5, Math.round(7.5 * this.gl.getPixelRatio())));
+    // (A glyph's cell the reels' size, in whole device pixels whatever the render scale: AsciiPass TEXT_CELL.)
+    this.ascii.set(textMix, m.green, Math.max(m.tear, placeTear), now % 1000, textCell(this.gl.getPixelRatio()));
   }
 
   get aspect(): number {
