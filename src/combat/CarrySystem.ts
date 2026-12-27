@@ -530,6 +530,9 @@ export class CarrySystem {
     this.h.sound.land(mass);
   }
 
+  /** The thrown bodies that are inside carved stone they bored into: the stone has had its share of their speed. */
+  private readonly boring = new WeakSet<Enemy>();
+
   /**
    * A thrown body about to fly into a wall (playtest 2026-11-18, "like in action marvel movies"): it breaks a hole
    * about its own size where it hits, at its body's height, and flies on through; rock that will not break stops it,
@@ -541,6 +544,15 @@ export class CarrySystem {
    */
   private punch(e: Enemy, f: Flight): void {
     const sp = Math.hypot(f.vx, f.vz);
+    if (!(e.through > 0)) this.boring.delete(e);
+    // (Its middle still under what it broke into, though the way ahead of it is clear: the far face. Nothing built
+    // catches it until it is out, and it keeps level. The way ahead is looked at a body's width in front, and the
+    // quarter second left was not enough for a wide body at boring speed: it was set down on the crown after all.
+    // The second review of 2026-12-27.)
+    else if (this.h.groundAt(e.pos.x, e.pos.z, e.pos.y + 0.5) > e.pos.y + 0.8) {
+      e.through = 0.25;
+      if (f.vy < 0 && sp >= 1) f.vy = 0;
+    }
     if (sp < BORE.least) return;
     const sc = e.def.scale ?? 1;
     const ux = f.vx / sp, uz = f.vz / sp;
@@ -552,7 +564,10 @@ export class CarrySystem {
     const res = this.h.impact ? this.h.impact(px, mid, pz, r, ux, uz) : this.h.breakAt(px, mid, pz, r, 'punch') > 0 ? 'through' : 'none';
     // (Stone that would slow it under the speed a body must have to break anything does not let it in: it struck no
     // more, coasted on inside, and was set down on the crown. The review of 2026-12-27.)
-    const stone = res === 'bore' && (e.through > 0 || sp * BORE.keep >= BORE.least);
+    // (Inside the stone already, it goes on. One just out of a hut's wall is not inside it: the stone takes its share
+    // of that body's speed too, and stops one too slow. The same review.)
+    const inStone = this.boring.has(e);
+    const stone = res === 'bore' && (inStone || sp * BORE.keep >= BORE.least);
     if (res === 'stop' || (res === 'bore' && !stone)) {
       // A wall that stops it (a keep's, a head not cut into blocks yet): a crater where it struck, and it drops out
       // of it (nothing else there breaks).
@@ -562,10 +577,11 @@ export class CarrySystem {
       this.h.shake(0.6);
       this.h.sound.land(3);
       e.through = 0;
+      this.boring.delete(e);
       f.vx *= -0.12; f.vz *= -0.12;
       if (f.vy > 0) f.vy = 0;
     } else if (stone || res === 'through') {
-      if (!(e.through > 0)) {
+      if (stone ? !inStone : !(e.through > 0)) {
         const at = _v.set(px, mid, pz);
         // (Stone: its rubble comes back out of the hole at whoever threw the body, in a cloud of dust.)
         this.h.fx.dust(at, (stone ? 2.5 : 1.5) + r);
@@ -581,6 +597,7 @@ export class CarrySystem {
         // (Into stone it goes in level: a body still climbing would bore up through the crown.)
         if (stone && f.vy > 0) f.vy = 0;
       }
+      if (stone) this.boring.add(e); else this.boring.delete(e);
       e.through = 0.25;
       // Under the roof it ploughs on level, at the height it broke in at, and out of the far wall; it falls from there.
       if (f.vy < 0 && this.h.groundAt(e.pos.x, e.pos.z, e.pos.y + 0.5) > e.pos.y + 0.8) f.vy = 0;

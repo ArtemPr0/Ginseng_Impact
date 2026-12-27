@@ -255,22 +255,30 @@ describe('A mob thrown into a building punches a hole and flies on through (play
    * whatever is knocked out of it (a baked model's grid, the crowned head's: the stone is still over every step).
    */
   function run(breakable: boolean, depth = 1, mode?: 'stop' | 'bore' | 'through', grid = false, over: Record<string, unknown> = {}) {
+    return fly([{ x0: 6, x1: 6 + depth, mode, breakable, grid }], over);
+  }
+  /** One thing in the body's way, from x0 to x1, `top` (5) m high: what Breakables.impact says of it (`mode`), as `run`'s. */
+  interface Wall { x0: number; x1: number; mode?: 'stop' | 'bore' | 'through'; breakable?: boolean; grid?: boolean; top?: number }
+  /** The same throw at several things in a row (a hut, then the head behind it). */
+  function fly(walls: Wall[], over: Record<string, unknown> = {}) {
     const e = mob(3, 0, over);
     (e as unknown as { id: number }).id = 1;
     (e as unknown as { thrown: unknown }).thrown = null;
     e.pos.y = 0.2;
     let aim = new Vector3(3, 0, 0);
-    const holes: Array<{ x: number; y: number; z: number; r: number }> = [];
+    const holes: Array<{ x: number; y: number; z: number; r: number; w: Wall }> = [];
     const wallAt = (x: number, z: number, y: number) => {
-      if (x < 6 || x > 6 + depth) return 0;
-      if (!grid && holes.some((h) => Math.abs(z - h.z) < h.r && y + 0.5 < h.y + h.r)) return 0;
-      return 5;
+      const w = walls.find((o) => x >= o.x0 && x <= o.x1);
+      if (!w) return 0;
+      if (!w.grid && holes.some((h) => h.w === w && Math.abs(z - h.z) < h.r && y + 0.5 < h.y + h.r)) return 0;
+      return w.top ?? 5;
     };
+    const struck = (x: number) => walls.find((o) => x >= o.x0 - 0.5 && x <= o.x1 + 0.5);
     const h = {
       ...host({ aim: null, enemies: [e] }), aimAt: () => aim,
       groundAt: (x: number, z: number, y: number) => wallAt(x, z, y),
-      breakAt: (x: number, y: number, z: number, r: number) => { if (!breakable || x < 5.5 || x > 6.5 + depth) return 0; holes.push({ x, y, z, r }); return 1; },
-      ...(mode ? { impact: (x: number, y: number, z: number, r: number) => { if (x < 5.5 || x > 6.5 + depth) return 'none' as const; holes.push({ x, y, z, r }); return mode; } } : {}),
+      breakAt: (x: number, y: number, z: number, r: number) => { const w = struck(x); if (!w?.breakable) return 0; holes.push({ x, y, z, r, w }); return 1; },
+      ...(walls.some((o) => o.mode) ? { impact: (x: number, y: number, z: number, r: number) => { const w = struck(x); if (!w) return 'none' as const; holes.push({ x, y, z, r, w }); return w.mode!; } } : {}),
     };
     const c = new CarrySystem(h);
     for (let i = 0; i < 30; i++) c.update(0.016, { attack: false, heavyHeld: true, grab: false });
@@ -279,17 +287,20 @@ describe('A mob thrown into a building punches a hole and flies on through (play
     const f = (e as unknown as { thrown: Flight }).thrown;
     const p = e.pos;
     const speed0 = Math.hypot(f.vx, f.vz);
-    let maxX = 0, landedY = -1, entryY = NaN, exitY = NaN;
+    const last = walls[walls.length - 1];
+    let maxX = 0, landedY = -1, entryY = NaN, exitY = NaN, speedIn = NaN;
     for (let i = 0; i < 400; i++) {
       c.update(1 / 60, { attack: false, heavyHeld: false, grab: false });
       const through = (e as unknown as { through: number }).through ?? 0;
       if (flightStep(f, p, 1 / 60, (x, z) => thrownGround(wallAt(x, z, p.y + 0.5), 0, p.y, through))) { landedY = p.y; break; }
       (e as unknown as { through: number }).through = Math.max(0, through - 1 / 60);
       maxX = Math.max(maxX, p.x);
-      if (Number.isNaN(entryY) && p.x >= 6) entryY = p.y;
-      if (Number.isNaN(exitY) && p.x >= 6 + depth) exitY = p.y;
+      if (Number.isNaN(entryY) && p.x >= walls[0].x0) entryY = p.y;
+      if (Number.isNaN(exitY) && p.x >= last.x1) exitY = p.y;
+      // (Its speed over the ground once it is well inside the last thing in its way.)
+      if (Number.isNaN(speedIn) && p.x >= last.x0 + 1) speedIn = Math.hypot(f.vx, f.vz);
     }
-    return { maxX, landedY, holes, x: p.x, entryY, exitY, speed0 };
+    return { maxX, landedY, holes, x: p.x, entryY, exitY, speed0, speedIn };
   }
   it('breakable: a hole about its size where it hit, at its body\'s height, and it comes out the other side', () => {
     const r = run(true);
@@ -353,6 +364,36 @@ describe('A mob thrown into a building punches a hole and flies on through (play
     const r = run(true, 14, 'bore', true);
     expect(r.speed0 * BORE.keep).toBeGreaterThan(BORE.least);
     expect(r.x).toBeGreaterThan(20);
+    expect(r.landedY).toBeLessThan(1);
+  });
+  // The second review of 2026-12-27. The way ahead of a body is looked at a body's width in front of it: at the far
+  // face that way is clear while its middle is still under the stone, and the quarter second nothing built catches
+  // it for is not enough for a wide body at boring speed to get out. It was set down on the crown after all.
+  it('a wide body boring out of the far face is not set down on the crown: nothing built catches it until its middle is out', () => {
+    const r = run(true, 6, 'bore', true, { height: 3.6, bodyRadius: 1.5 });
+    expect(r.speed0 * BORE.keep).toBeGreaterThan(BORE.least);
+    // (The case: further to go, once the way ahead is clear, than it flies in a quarter of a second.)
+    expect(0.6 + 1.5).toBeGreaterThan(r.speed0 * BORE.keep * 0.25);
+    expect(r.x).toBeGreaterThan(12);
+    expect(r.landedY).toBeLessThan(1);
+  });
+  // (The same review: a body just out of a hut's wall was taken for one already inside the stone: it went into the
+  // head behind the hut at the speed it had, with no blow at the face, and one too slow to bore went in too.)
+  it('out of a hut and into the head behind it: the stone takes its share of the speed as it breaks in, as from the open', () => {
+    const r = fly([{ x0: 6, x1: 7, mode: 'through' }, { x0: 8.5, x1: 14.5, mode: 'bore', grid: true }]);
+    expect(r.speed0 * 0.94 * BORE.keep).toBeGreaterThan(BORE.least);
+    expect(r.speedIn).toBeCloseTo(r.speed0 * 0.94 * BORE.keep, 1);
+    expect(r.x).toBeGreaterThan(14.5);
+    expect(r.landedY).toBeLessThan(1);
+  });
+  it('out of a hut too slowly to bore: the head behind it stops it at its face', () => {
+    // (A body that tall is held high and thrown in a high arc: the hut and the head stand over it.)
+    // (The head right behind the hut's wall: it is at the stone before the quarter second of the hut's wall is out.)
+    const r = fly([{ x0: 6, x1: 7, mode: 'through', top: 14 }, { x0: 7.2, x1: 13.2, mode: 'bore', grid: true, top: 14 }], { height: 5 });
+    expect(r.speed0 * 0.94).toBeGreaterThan(BORE.least);
+    expect(r.speed0 * 0.94 * BORE.keep).toBeLessThan(BORE.least);
+    expect(r.holes.filter((h) => h.w.mode === 'bore').length).toBe(1);
+    expect(r.maxX).toBeLessThan(7.2);
     expect(r.landedY).toBeLessThan(1);
   });
   it('rock that cannot break: it stops against it, never lands on top of it', () => {

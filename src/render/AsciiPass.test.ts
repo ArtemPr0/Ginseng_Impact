@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Texture } from 'three';
-import { ASCII_RAMP, AsciiPass, BLOOD_INK, GLYPH_SHEET, GLYPH_VARIANTS, INK, inkLevel, LETTERS, PLAIN_GLYPH, SPILL, TYPO_INK, cellNoise, cellPlain, drained, drainStep, glyphAt, glyphAtlas, glyphSheet, glyphVariant, matrixState, outlineMask, rampIndex, tearOffset, PLAIN_LIFT, plainLift } from './AsciiPass';
+import { ASCII_RAMP, AsciiPass, BLOOD_INK, GLYPH_SHEET, GLYPH_VARIANTS, GREEN_INK, greenLevel, INK, inkLevel, LETTERS, PLAIN_GLYPH, SPILL, TYPO_INK, cellNoise, cellPlain, drained, drainStep, glyphAt, glyphAtlas, glyphSheet, glyphVariant, matrixState, outlineMask, rampIndex, tearOffset, PLAIN_LIFT, plainLift } from './AsciiPass';
 
 describe('the glyph ramp', () => {
   it('dark is a space, the brightest the densest glyph, and the ramp only gets denser', () => {
@@ -347,3 +347,25 @@ describe('the text world is many different characters, all of it', () => {
     expect(glyphAtlas()).toBeNull();
   });
 });
+
+// The second review of 2026-12-27, seen on the island: with every lit cell a letter (LETTERS), Matrix vision at night
+// was an even wall of green text. Its phosphor went from 0.35 to 0.5 over a whole night scene: the picture had been
+// carried by how thin the glyphs were, and they are thin no more.
+describe('Matrix vision: with letters everywhere, the phosphor carries the light and shade', () => {
+  it('a dim surface is dim letters, a lit one bright: four times apart over a night scene, and never gone', () => {
+    expect(greenLevel(0)).toBe(GREEN_INK.lo);
+    expect(GREEN_INK.lo).toBeGreaterThanOrEqual(0.06);
+    expect(GREEN_INK.lo).toBeLessThanOrEqual(0.14);
+    expect(greenLevel(1)).toBeCloseTo(GREEN_INK.hi, 9);
+    expect(GREEN_INK.hi).toBeLessThanOrEqual(1.3);
+    // (A night frame is mostly under 0.2: the ground at 0.03, a lit wall or a glowing cap at 0.25.)
+    expect(greenLevel(0.25) / greenLevel(0.03)).toBeGreaterThan(4);
+    for (let l = 0; l < 1; l += 0.01) expect(greenLevel(l + 0.01)).toBeGreaterThanOrEqual(greenLevel(l));
+  });
+  it('the shader draws the green by it', () => {
+    const f = new AsciiPass().material.fragmentShader;
+    expect(f).toContain(`mix(${GREEN_INK.lo.toFixed(2)}, ${GREEN_INK.hi.toFixed(2)}, pow(clamp(l * ${GREEN_INK.gain.toFixed(2)}, 0.0, 1.0), ${GREEN_INK.curve.toFixed(2)}))`);
+    expect(f).not.toContain('(0.35 + l * 1.3)');
+  });
+});
+

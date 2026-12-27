@@ -67,6 +67,18 @@ export function inkLevel(m: number): number {
   return INK.lo + (INK.hi - INK.lo) * Math.pow(Math.min(1, Math.max(0, m * INK.gain)), INK.curve);
 }
 
+/**
+ * Matrix vision's phosphor: `lo` of it on the dimmest surface and `hi` on the brightest (by the cell's light times
+ * `gain`, bent by `curve`). As INK: with letters everywhere the green itself carries the light and shade. It went
+ * from 0.35 to 0.5 over a whole night scene, which read while dim surfaces were dots and commas, and was an even wall
+ * of green text once they were letters (the second review of 2026-12-27, seen on the island).
+ */
+export const GREEN_INK = { lo: 0.1, hi: 1.2, gain: 3.5, curve: 0.9 } as const;
+/** The phosphor's level for a cell of light `l`. Mirrors the shader. */
+export function greenLevel(l: number): number {
+  return GREEN_INK.lo + (GREEN_INK.hi - GREEN_INK.lo) * Math.pow(Math.min(1, Math.max(0, l * GREEN_INK.gain)), GREEN_INK.curve);
+}
+
 /** The ramp position for a luminance (0..1): lifted, so a night scene's dim surfaces are still letters. Mirrors the shader. */
 export function rampIndex(l: number): number {
   const n = ASCII_RAMP.length;
@@ -253,7 +265,8 @@ const SHADER = {
       }
       vec3 ascii = mix(col * 0.12, ink, mask);
       // Matrix vision: green phosphor on black.
-      vec3 green = mix(vec3(0.0, 0.025, 0.01), vec3(0.25, 1.0, 0.4) * (0.35 + l * 1.3), mask);
+      // (Its level by the cell's light, GREEN_INK: every lit cell is a letter, so the green carries the picture.)
+      vec3 green = mix(vec3(0.0, 0.025, 0.01), vec3(0.25, 1.0, 0.4) * mix(${GREEN_INK.lo.toFixed(2)}, ${GREEN_INK.hi.toFixed(2)}, pow(clamp(l * ${GREEN_INK.gain.toFixed(2)}, 0.0, 1.0), ${GREEN_INK.curve.toFixed(2)})), mask);
       ascii = mix(ascii, green, uGreen);
       // A plain body (PlainMask, Dg-6zsGzvl-): its cells stay as the scene drew them, each turning to its glyph at its
       // own moment. The mask is read once per cell, at its middle; no mask is all glyphs.

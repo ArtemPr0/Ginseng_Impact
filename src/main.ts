@@ -681,9 +681,11 @@ area.interactables.push({ pos: new Vector3(TYPO_DOOR.x, ASCII.y, TYPO_DOOR.z), r
 const gorge = area.realmGroup(ASCII.id) ?? scene;
 const letterTiles = new LetterTiles(qualityLevel ?? 'high');
 gorge.add(letterTiles.mesh);
-// (Spilled letters are blood in the text, not text: each of their cells a red letter block. AsciiPass, BLOOD_TILE.)
+// (Spilled letters are blood in the text: each of their cells a red character on dark red. AsciiPass, BLOOD_INK.)
 renderer.plainMask.add(letterTiles.mesh, { amount: () => (letterTiles.live > 0 ? 1 : 0), mark: 'blood', reach: 1e5 });
-// (Played: a plain body cut out by its own outline has cleaner edges than one cut out by whole glyph cells.)
+// (Marked bodies are characters like everything else in the text world, whole cells: the playtest of 2026-12-27.
+// renderer.setPlainText(false) draws them as the scene's own pixels again; those are cut out by their own outline,
+// which has cleaner edges than whole glyph cells.)
 renderer.setPlainOutline(true);
 const infectMob = (e: InfectMob) => combat.enemies.find((x) => x === e) ?? null;
 /** How far the text world's colours are drained (AsciiPass DRAIN): the typos are about. */

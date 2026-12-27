@@ -457,6 +457,14 @@ export class Renderer {
     this.ascii.setOutline(on);
   }
 
+  /**
+   * Marked bodies (plainMask) drawn as characters like the rest of the text world (true, the default), or as the
+   * scene's own pixels, lifted (false: the reel's people in full colour, cut out as setPlainOutline says).
+   */
+  setPlainText(on: boolean): void {
+    this.ascii.setPlainText(on);
+  }
+
   render(scene: Scene, camera: Camera): void {
     this.renderPass.scene = scene;
     this.renderPass.camera = camera;
