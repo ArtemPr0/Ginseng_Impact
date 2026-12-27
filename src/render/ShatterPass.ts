@@ -64,7 +64,8 @@ export interface ShatterCue extends ShatterLevels {
  * beside it. The split: its crack wanders `zig` to and fro in `zigRuns` straight runs to a frame height, with `zag` in
  * `zagRuns` finer ones across them, and leans up to `lean` a frame height; each half is moved `splitHair` off the crack
  * where it starts to open (over his head: `splitLift` of the way his fists are apart, above them) and `splitWide` more
- * for a frame height above that, and stepped up or down by `splitStep` of that (`splitStepMax` at most); in the
+ * for a frame height above that, and stepped up or down by `splitStep` of that (`splitStepMax` at most, and less and
+ * less over the last `splitStepEase` of the way to the frame's top and foot: no half asks for the picture past them); in the
  * impact frame the crack is a bolt `bolt` to a side, and `boltOf` of the gap more; `stars` to a frame height in the
  * sky between. After the blast the shards fall out of the frame (shardFall): each is
  * `fallRate` of the fall along less up to `fallLag` of its own, and fades out over the last of it, from `fallOut` on
@@ -76,7 +77,7 @@ export interface ShatterCue extends ShatterLevels {
 export const SHATTER = {
   cells: 2.6, cheapCells: 1.8, slide: 0.11, jitter: 0.02, turn: 0.9, zoom: 0.22, fringe: 0.014, gap: 0.014, lip: 0.005,
   zig: 0.15, zigRuns: 5, zag: 0.07, zagRuns: 13, lean: 0.16,
-  splitWide: 0.58, splitHair: 0.004, splitLift: 0.6, splitStep: 0.14, splitStepMax: 0.04, bolt: 0.011, boltOf: 0.14, stars: 60,
+  splitWide: 0.58, splitHair: 0.004, splitLift: 0.6, splitStep: 0.14, splitStepMax: 0.04, splitStepEase: 0.2, bolt: 0.011, boltOf: 0.14, stars: 60,
   fallRate: 1.7, fallLag: 0.7, fallOut: 0.85,
   reachM: 2.6, reachMin: 0.14, reachMax: 0.5, reachSoft: 0.7, reachDown: 2.6, crackOf: 1.3,
 } as const;
@@ -229,6 +230,16 @@ export function splitGap(y: number, open: number): number {
 }
 
 /**
+ * How much of its step a half keeps at height `y` of the frame (-0.5 its foot, 0.5 its top): all of it over most of the
+ * frame, none at its top and foot. (A half stepped down shows, in its top rows, the picture from above the frame: the
+ * night. With the rest of the frame whole that was a bar of stars along its top edge.) Mirrors the shader.
+ */
+function stepEase(y: number): number {
+  const u = Math.min(1, Math.max(0, (Math.abs(y) - (0.5 - SHATTER.splitStepEase)) / SHATTER.splitStepEase));
+  return 1 - u * u * (3 - 2 * u);
+}
+
+/**
  * The split at the point (x, y) of the screen, the fists' middle at (ox, oy), when it is `open` (0..1): which half
  * shows there (`side` -1 the left, 1 the right, 0 the gap between them), the point of the unbroken picture that half
  * shows there (qx, qy: the left half has been moved left and a little up, the right one right and down, each whole),
@@ -236,7 +247,7 @@ export function splitGap(y: number, open: number): number {
  * over the fists (over his head: he is not cut in two). Mirrors the shader.
  */
 export function splitAt(x: number, y: number, ox: number, oy: number, open: number, seed: number, lift = 0): { side: -1 | 0 | 1; qx: number; qy: number; edge: number } {
-  const g = splitGap(y - oy - lift, open), v = Math.min(SHATTER.splitStepMax * open, SHATTER.splitStep * g);
+  const g = splitGap(y - oy - lift, open), v = Math.min(SHATTER.splitStepMax * open, SHATTER.splitStep * g) * stepEase(y);
   const lx = x + g, ly = y - v, dl = ox + fissure(ly - oy, seed) - lx;
   if (dl > 0) return { side: -1, qx: lx, qy: ly, edge: dl };
   const rx = x - g, ry = y + v, dr = rx - (ox + fissure(ry - oy, seed));
@@ -461,7 +472,8 @@ export const SHATTER_FRAGMENT = /* glsl */ `
     float crackX = o.x + fissure(p.y - o.y);
     if (uWedge > 0.001) {
       gHere = splitGap(p.y - o.y - lift, uWedge);
-      float v = min(${f(SHATTER.splitStepMax)} * uWedge, ${f(SHATTER.splitStep)} * gHere);
+      // (Eased out towards the frame's top and foot: stepped there, a half would show the night past the frame's edge.)
+      float v = min(${f(SHATTER.splitStepMax)} * uWedge, ${f(SHATTER.splitStep)} * gHere) * (1.0 - smoothstep(${f(0.5 - SHATTER.splitStepEase)}, 0.5, abs(p.y)));
       vec2 ql = vec2(p.x + gHere, p.y - v);
       vec2 qr = vec2(p.x - gHere, p.y + v);
       float dl = o.x + fissure(ql.y - o.y) - ql.x;
