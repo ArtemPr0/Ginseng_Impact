@@ -152,16 +152,20 @@ const TYPO: Omit<EnemyDef, 'kind' | 'name'> = {
   maxHp: 240, def: 10, atk: 46, speed: 0.7, element: 'rot', hover: 0, bodyRadius: 0.4, height: 1.75,
   brain: { aggroRange: 16, attackRange: 1.8, windup: 0.45, recover: 0.9, attackCooldown: 0.9 }, respawn: 90, leash: 60, shards: [1, 3],
   attacks: [{ kind: 'grab', range: 2.6, windup: 0.5, recover: 0.9, weight: 2 }, { kind: 'bite', range: 1.8, windup: 0.45, recover: 0.8, weight: 3 }],
-  glow: 0.55, flammable: true, horde: true,
+  glow: 0.85, flammable: true, horde: true,
 };
 
 export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
-  typo: { ...TYPO, kind: 'typo', name: 'Typo', model: 'typo-stripe' },
-  'typo-teal': { ...TYPO, kind: 'typo-teal', name: 'Typo', model: 'typo-stripe', tint: 0x62d8c6 },
-  'typo-gold': { ...TYPO, kind: 'typo-gold', name: 'Typo', model: 'typo-stripe', tint: 0xf0cc58 },
-  // A pilgrim the typos got to (the "Typos infect" scene): his own body, turned.
-  'typo-red': { ...TYPO, kind: 'typo-red', name: 'Typo', model: 'pilgrim-red' },
-  'typo-blue': { ...TYPO, kind: 'typo-blue', name: 'Typo', model: 'pilgrim-blue' },
+  // (The infected are green, every one, in a family of sickly greens: the playtest of 2026-12-26, the third, "this
+  // zombie scene isn't very clear that they are zombies". They were striped white, teal and gold, the grey-white of
+  // the Gorge's robed bystanders once they were text. Nothing else in the Gorge is this green, and it is bright and
+  // vivid enough to stay when the text world drains round them, AsciiPass DRAIN.)
+  typo: { ...TYPO, kind: 'typo', name: 'Typo', model: 'typo-stripe', tint: 0x8cff7a },
+  'typo-teal': { ...TYPO, kind: 'typo-teal', name: 'Typo', model: 'typo-stripe', tint: 0x66ffb4 },
+  'typo-gold': { ...TYPO, kind: 'typo-gold', name: 'Typo', model: 'typo-stripe', tint: 0xc8ff5a },
+  // A pilgrim the typos got to (the "Typos infect" scene): his own body, turned (ScriptedBody goes this green as he does).
+  'typo-red': { ...TYPO, kind: 'typo-red', name: 'Typo', model: 'pilgrim-red', tint: 0xa0ff8c },
+  'typo-blue': { ...TYPO, kind: 'typo-blue', name: 'Typo', model: 'pilgrim-blue', tint: 0x7affa0 },
   // The huge blue cyclops wading at the eye pool beside the hamlet (#28): minds his own business until hit, then
   // stamps, throws stones, and sweeps the bank with the yellow beam of his eye.
   cyclops: {

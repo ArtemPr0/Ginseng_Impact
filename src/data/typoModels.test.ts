@@ -123,14 +123,15 @@ describe('the typos\' bodies (round 11: DhGcxAGzOlX, Dg-6zsGzvl-)', () => {
 });
 
 describe('the typos (the mob)', () => {
-  it('five kinds: the striped body plain, teal and gold; the two pilgrims turned', () => {
+  it('five kinds: the striped body in three shades; the two pilgrims turned', () => {
     expect([...TYPO_KINDS]).toEqual(['typo', 'typo-teal', 'typo-gold', 'typo-red', 'typo-blue']);
     expect(modelOf(ENEMY_DEFS.typo)).toBe('typo-stripe');
     expect(modelOf(ENEMY_DEFS['typo-teal'])).toBe('typo-stripe');
     expect(modelOf(ENEMY_DEFS['typo-gold'])).toBe('typo-stripe');
     expect(modelOf(ENEMY_DEFS['typo-red'])).toBe('pilgrim-red');
     expect(modelOf(ENEMY_DEFS['typo-blue'])).toBe('pilgrim-blue');
-    expect(ENEMY_DEFS.typo.tint).toBeUndefined();
+    // (Each its own shade of the infected's green since 2026-12-26: Typos.test, "the infected are green".)
+    expect(ENEMY_DEFS.typo.tint).toBeDefined();
     expect(ENEMY_DEFS['typo-teal'].tint).toBeDefined();
     expect(ENEMY_DEFS['typo-gold'].tint).toBeDefined();
     expect(ENEMY_DEFS['typo-teal'].tint).not.toBe(ENEMY_DEFS['typo-gold'].tint);
@@ -146,7 +147,7 @@ describe('the typos (the mob)', () => {
       expect([d.maxHp, d.def, d.atk, d.speed, d.element], k).toEqual([240, 10, 46, 0.7, 'rot']);
       expect(d.brain.aggroRange).toBe(16);
       expect(d.leash).toBe(60);
-      expect(d.glow).toBe(0.55);
+      expect(d.glow).toBe(0.85);
       expect(d.shards).toEqual([1, 3]);
       expect(d.flammable).toBe(true);
       expect(d.horde).toBe(true);

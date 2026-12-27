@@ -27,7 +27,7 @@ export interface ReelKit {
   blast(at: Vector3, r: number, mult: number, knock: number, stop?: number, skip?: Set<Enemy>): Enemy[];
   boom(at: Vector3, color: number, r: number, shake: number): void;
   /** An earth impact: dust, grit and a shock ring, no flash. */
-  quake(at: Vector3, r: number, shake: number): void;
+  quake(at: Vector3, r: number, shake: number, dust?: { color: number; smoke: number }): void;
   spikes(): SpikeField;
   ice(): SpikeField;
   /** Standing stones (the ruin column, grey). */

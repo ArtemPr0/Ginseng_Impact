@@ -21,13 +21,13 @@ import type { ShatterCue, ShatterLevels } from '../render/ShatterPass';
 import { spellCut, spellTiming } from '../characters/heroClips';
 import { rolling } from '../player/CharacterController';
 import { Lightning } from '../render/Lightning';
-import { GlowOrb, RiftFx, Rocks, Scars, Slabs, Slashes, beamOf, disposeGroup, domeOf, spearOf } from '../render/SmallMagicFx';
+import { GlowOrb, RiftFx, Rocks, Scars, Slabs, Slashes, ZenithSun, beamOf, disposeGroup, domeOf, spearOf } from '../render/SmallMagicFx';
 
 /** What the spell system lends these spells. */
 export interface MagicKit {
   blast(at: Vector3, r: number, mult: number, knock: number, stop?: number, skip?: Set<Enemy>): Enemy[];
   boom(at: Vector3, color: number, r: number, shake: number): void;
-  quake(at: Vector3, r: number, shake: number): void;
+  quake(at: Vector3, r: number, shake: number, dust?: { color: number; smoke: number }): void;
   runes: RuneCircles;
   explosions: Explosions;
   fires: GroundFires;
@@ -47,6 +47,10 @@ export const AZURE = { speed: 4, life: 4.5, radius: 6, core: 1.4, tick: 0.5, out
 export const SPEAR = { charge: 0.45, speed: 42, radius: 5, bolts: 8, rain: 3.5, every: 0.16 } as const;
 /** Zenith: the sun swells for `grow` s to `size` m, is hurled down in `fly` s, burns `radius` m. */
 export const ZENITH = { grow: 2.2, fly: 0.55, size: 4.5, radius: 7 } as const;
+/** Ground Zenith's circle may lie on, about its target: this far over the target's own height at most, this far under. */
+const ZENITH_FLOOR = { over: 0.5, under: 14 } as const;
+/** How long the sun takes to burst into its fireball and be gone. */
+const ZENITH_BURST = 0.45;
 /** Explosion: the stacked circles hold `lead` s before the blast, `radius` m round (its SpellDef radius). */
 export const EXPLOSION = { lead: 1.6, radius: 6.5 } as const;
 /** Hollow: charged in the hand for `charge` s, flies at `speed` m/s for `reach` m, boring a hole `bore` m round, every `step` m. */
@@ -58,7 +62,15 @@ export const RIFT = { reach: 45, open: 0.35, life: 7, width: 2.4, height: 4.4, a
  * it every `step` m. `slabs` plates of turf tilt up at `slabsAt` s; each step digs `dig` m round, `depth` deep; leaving
  * `leash` m of where he cast calls it off; the rubble lies `rest` s.
  */
-export const WORLDBREAK = { build: 2.13, length: 26, width: 12, wave: 60, step: 3, slabsAt: 1.1, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8 } as const;
+export const WORLDBREAK = {
+  build: 2.13, length: 26, width: 12, wave: 60, step: 3, slabsAt: 1.1, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8,
+  /**
+   * Its dust: the night's own cool grey, a thin burst at each step of the front (`smoke`, of Explosions' own) and a
+   * cloud `r` m round for `life` s at three places once the lane is down. (Earthsplitter's sand colour and its 4 m
+   * clouds stood over the lane for five seconds as one cream mass, and hid everything the spell had broken.)
+   */
+  dust: { color: 0x8f89ad, smoke: 0.4, r: 2.2, life: 2.8 },
+} as const;
 /**
  * Convergence: the blue orb joins the red at `blue` s, the world's colours turn violet at `dusk`, the two are one at
  * `merge`, the world goes black from `black` to
@@ -74,8 +86,6 @@ type Task = (dt: number) => boolean;
 const UP = new Vector3(0, 1, 0);
 const BOLT = 0xcfe8ff;
 const _v = new Vector3();
-/** Dust off broken ground (ReelMoves' EARTH_DUST). */
-const DUST = 0xd8c09a;
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
@@ -131,8 +141,8 @@ function handAt(keys: readonly HandKey[], at: number, out: Vector3): Vector3 {
 /**
  * The screen's break `t` seconds after Worldbreaker is cast (what its cue is set to each frame), as the reel has it:
  * the cracks are struck out of his fists as they come down (a third of their length at once) and grow through the
- * build; through its last second the frame gives into shards that slide and turn further and further, and the wedge
- * of night opens upward between his fists; for its last tenth the picture is line art on the dark, speed lines
+ * build; through its last second the frame gives into shards that slide and turn further and further, and the world
+ * splits in two along a crack between his fists, night sky opening between its halves; for its last tenth the picture is line art on the dark, speed lines
  * pulling in (the impact frame); on the release the frame is in pieces under a white-gold flash, and over BREAK_TAIL
  * the shards fall away off the scene as it is now. `done`: the cue is let go.
  */
@@ -154,7 +164,8 @@ export function worldbreakScreen(t: number): ShatterLevels & { done: boolean } {
   return {
     crack: 1 - smooth(clamp01(after / 0.2)),
     shard: 1,
-    wedge: (0.8 + 0.2 * clamp01(after / 0.06)) * (1 - smooth(clamp01((after - 0.25) / 0.5))),
+    // (Split, the world does not close up again: the pass lets the gap go with the falling shards.)
+    wedge: after < 0.06 ? 0.8 + 0.2 * clamp01(after / 0.06) : 1,
     lines: clamp01(1 - after / 0.25),
     flash: Math.exp(-after * 6),
     black: 0, ink: 0,
@@ -836,16 +847,26 @@ export class SmallMagic {
   private zenith(s: SpellDef, aim: Vector3): void {
     const h = this.h, c = h.controller, k = this.k, R = ZENITH.radius;
     const at = this.ground(aim.clone());
-    const sun = new GlowOrb('zenith-sun', 0xffa020, { core: 0xfff2c0, rings: 0, shell: 0.55, halo: 0.2 });
+    // (The playtest of 2026-12-26: "after it explodes it leaves a circle mark in the middle of the air". Aimed at a
+    // hut, the golden circle and the dome of fire were drawn round the roof, 7 m across at its height. The circle lies
+    // on the ground round the target: the middle height of the ground about it.)
+    // (Only ground it could lie on counts: never higher than the target, so roofs either side of a street are not
+    // it, and never more than a tall house's height below, so the void beside a bridge is not it either.)
+    const floor = at.clone();
+    {
+      const ys = [at.y];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2, y = h.heightAt(at.x + Math.cos(a) * R * 0.6, at.z + Math.sin(a) * R * 0.6, at.y + 2);
+        if (y <= at.y + ZENITH_FLOOR.over && y >= at.y - ZENITH_FLOOR.under) ys.push(y);
+      }
+      floor.y = ys.sort((p, q) => p - q)[ys.length >> 1];
+    }
+    const sun = new ZenithSun('zenith-sun');
     sun.group.scale.setScalar(0.2);
     h.scene.add(sun.group);
     const light = h.lights?.hold(0xffb040, 0, 40);
-    k.runes.cast(at, s.color, { radius: R, hold: ZENITH.grow + ZENITH.fly });
-    const dome = domeOf('zenith-dome', 0xffa040, false);
-    dome.position.copy(at);
-    dome.visible = false;
-    h.scene.add(dome);
-    const done = this.keep(() => { sun.dispose(); if (light) light.done = true; dome.removeFromParent(); dome.material.dispose(); });
+    k.runes.cast(floor, s.color, { radius: R, hold: ZENITH.grow + ZENITH.fly });
+    const done = this.keep(() => { sun.dispose(); if (light) light.done = true; });
     const from = new Vector3();
     let t = 0, hit = false, spark = 0;
     h.audio.spell('charge');
@@ -869,26 +890,30 @@ export class SmallMagic {
       }
       if (!hit) {
         hit = true;
-        sun.dispose();
+        // (It bursts on the target: the last frame of its flight left it short of it, by more the slower the frame.)
+        sun.group.position.set(at.x, at.y + ZENITH.size * 0.4, at.z);
+        sun.group.name = 'zenith-burst';
         if (light) light.done = true;
         h.pulse?.(1);
         h.lights?.flash(_v.set(at.x, at.y + 3, at.z), 0xfff4e0, 90, 60, 0.6);
         k.explosions.burst(_v.set(at.x, at.y + 1.2, at.z), R * 1.05, { hot: 0xffc860, smoke: 1.5, density: 16 });
         k.blast(at, R, s.mult, 12, 0.14);
-        k.boom(at, s.color, R * 0.55, 1.3);
+        k.boom(floor, s.color, R * 0.55, 1.3);
         h.smash(at.x, at.y + 1, at.z, R * 0.45, 'skill');
         h.dig(at.x, at.z, R * 0.85, 0.7, 'burnt');
         k.fires.ignite(at, R, 26, (x, z) => h.heightAt(x, z, at.y + 2), [8, 14]);
         h.smoke?.(at, R * 0.7, 0xcfc6bc, 6);
         h.audio.spell('whoomph');
         h.audio.spell('rumble');
-        dome.visible = true;
       }
-      // The dome of fire, out to its edge and gone.
-      const u = (t - ZENITH.grow - ZENITH.fly) / 1.4;
-      dome.scale.setScalar(R * Math.min(1, u * 3.5));
-      dome.material.opacity = 0.85 * (1 - u);
-      if (u < 1) return false;
+      // The sun itself bursts: it swells into the fireball and thins out to nothing in ZENITH_BURST s (no dome: a
+      // half ball of flat colour stood round the roof with its rim showing).
+      const u = (t - ZENITH.grow - ZENITH.fly) / ZENITH_BURST;
+      if (u < 1) {
+        sun.group.scale.setScalar(ZENITH.size + (R * 0.9 - ZENITH.size) * (1 - (1 - u) * (1 - u)));
+        sun.burst(u);
+        return false;
+      }
       done();
       return true;
     });
@@ -1263,7 +1288,7 @@ export class SmallMagic {
       h.smash(q.x, q.y + 1.5, q.z, fit(FRONT.low, dist), 'skill');
       h.smash(q.x, q.y + 5, q.z, fit(FRONT.high, dist), 'skill');
       h.tear?.(q.x, q.z, fit(FRONT.tear, dist), 6);
-      k.quake(q, 3.2, 0.45);
+      k.quake(q, 3.2, 0.45, W.dust);
       // (Dug a step behind the front: a crater is refused beside anything still standing, so the breaking goes first.)
       // Its radius is cut back at the lane's ends: a crater's raised rim runs half a radius past its bowl, and even that
       // must stop short of his own feet.
@@ -1305,7 +1330,7 @@ export class SmallMagic {
       if (cue && !cue.done) { hands(W.build + wt); screen(W.build + wt); }
       if (!smoked && d >= W.length && !digs.length) {
         smoked = true;
-        for (const f of [0.2, 0.5, 0.8]) h.smoke?.(this.ground(new Vector3(o.x + way.x * W.length * f, level, o.z + way.z * W.length * f), 2), 4, DUST, 5);
+        for (const f of [0.2, 0.5, 0.8]) h.smoke?.(this.ground(new Vector3(o.x + way.x * W.length * f, level, o.z + way.z * W.length * f), 2), W.dust.r, W.dust.color, W.dust.life);
       }
       if (wt < W.rest + 1) return false;
       done();

@@ -346,7 +346,7 @@ export class TypoInfectScene {
         body, off: () => {}, k: vs.k, bite: new Vector3(b.x, d.groundAt(b.x, b.z) + b.h, b.z),
         clip: '', dy: 0, from: 0, to: 0, since: 0, over: 0, x: 0, z: 0, seen: false, rate: 1,
       };
-      vic.off = d.mask.add(body.root, { amount: () => 1 - vic.k, from: () => vic.bite, reach: REACH });
+      vic.off = d.mask.add(body.root, { amount: () => 1 - vic.k, from: () => vic.bite, reach: REACH, mark: 'turning' });
       return vic;
     });
     return {

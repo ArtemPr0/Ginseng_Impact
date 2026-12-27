@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NoColorSpace, Vector2, type Color } from 'three';
-import { SHATTER, SHATTER_FRAGMENT, ShatterCues, ShatterPass, screenPoint, shardCell, shardShift, shatterCue, shatterOn, wedgeHalf, shardFall } from './ShatterPass';
+import { SHATTER, SHATTER_FRAGMENT, ShatterCues, ShatterPass, screenPoint, shardCell, shardShift, shatterCue, shatterOn, fissure, splitGap, splitAt, shardFall } from './ShatterPass';
 
 const REST = { crack: 0, shard: 0, wedge: 0, lines: 0, flash: 0, black: 0, ink: 0, fall: 0 };
 
@@ -87,36 +87,104 @@ describe('the shards (Voronoi cells in screen space, the height as the unit)', (
   });
 });
 
-describe('the wedge of night sky between the fists (the reel: a jagged V that opens upward to fill the top of the frame)', () => {
-  it('is shut until asked for, and nowhere above its tip or below its foot', () => {
-    for (let y = -0.6; y <= 1.6; y += 0.05) expect(wedgeHalf(y, 0, 1, 2)).toBe(0);
-    expect(wedgeHalf(SHATTER.wedgeRise + 0.01, 1, 1, 2)).toBe(0);
-    expect(wedgeHalf(-SHATTER.wedgeDrop - 0.01, 1, 1, 2)).toBe(0);
-    expect(wedgeHalf(0.2, 1, 1, 2)).toBeGreaterThan(0);
-  });
-  it('rises as it opens: its tip climbs from between the fists and it widens', () => {
-    expect(wedgeHalf(0.9, 0.4, 1, 2)).toBe(0);
-    expect(wedgeHalf(0.9, 1, 1, 2)).toBeGreaterThan(0);
-    const wide = (open: number) => { let w = 0; for (let y = -0.2; y < 1.5; y += 0.004) w = Math.max(w, wedgeHalf(y, open, 1, 2)); return w; };
-    expect(wide(1)).toBeGreaterThan(wide(0.5) * 1.5);
-    expect(wide(1)).toBeLessThanOrEqual(SHATTER.wedgeWide + 1e-9);
-    expect(wide(1)).toBeGreaterThan(SHATTER.wedgeWide * 0.6);
-  });
-  it('opens upward: narrow at the fists, three times as wide a frame height above them', () => {
-    const mean = (from: number, to: number) => { let w = 0, n = 0; for (let y = from; y < to; y += 0.002) { w += wedgeHalf(y, 1, 1, 2); n++; } return w / n; };
-    expect(mean(0.8, 1.0)).toBeGreaterThan(mean(0.05, 0.25) * 2.2);
-    // Wide enough over his head to be the top of the picture's subject: a quarter of the frame's height across.
-    expect(mean(0.8, 1.0) * 2).toBeGreaterThan(0.25);
-  });
-  it('is saw-toothed: its edge juts out and snaps back again and again, each side with its own teeth', () => {
-    let snaps = 0, differs = 0;
-    for (let y = 0.02; y < SHATTER.wedgeRise - 0.2; y += 0.002) {
-      const w0 = wedgeHalf(y, 1, 1, 2), w1 = wedgeHalf(y + 0.002, 1, 1, 2);
-      if (Math.abs(w1 - w0) > SHATTER.wedgeWide * 0.1) snaps++;
-      if (Math.abs(wedgeHalf(y, 1, -1, 2) - w0) > 0.003) differs++;
+// The playtest of 2026-12-26, the third: "this spell creates a crack that looks like an upside christmas tree, it
+// should instead look like we're splitting the world into half with a crack". It was a V of sky laid over the picture,
+// its two sides sawn in regular steps, each side's teeth its own. Now one crack runs the frame from top to bottom
+// through his fists, and the picture's two halves are moved apart along it.
+describe('the split (the reel at 8.3 s: one jagged crack down the whole frame, the world in two halves either side)', () => {
+  const O = { x: 0.1, y: -0.15 };
+  const mid = (y: number, seed: number) => O.x + fissure(y - O.y, seed);
+  it('the crack wanders in straight runs that turn sharply, no two alike, and passes between the fists', () => {
+    for (const seed of [2, 9.5, 31]) {
+      expect(fissure(0, seed)).toBeCloseTo(0, 9);
+      let turns = 0, last = 0;
+      const slopes = new Set<number>();
+      for (let y = -0.35; y < 0.65; y += 0.001) {
+        const w = fissure(y, seed);
+        expect(Math.abs(w)).toBeLessThan(0.3);
+        const s = Math.round((fissure(y + 0.001, seed) - w) * 1e5);
+        if (last !== 0 && Math.abs(s - last) > 8) turns++;
+        last = s || last;
+        slopes.add(Math.round(s / 10));
+      }
+      // (Across one frame: a dozen turns or more, and many different slants: not a saw's two.)
+      expect(turns).toBeGreaterThanOrEqual(10);
+      expect(slopes.size).toBeGreaterThanOrEqual(8);
     }
-    expect(snaps).toBeGreaterThanOrEqual(4);
-    expect(differs).toBeGreaterThan(100);
+    // Another cast, another crack.
+    let differs = 0;
+    for (let y = -0.3; y < 0.6; y += 0.01) if (Math.abs(fissure(y, 2) - fissure(y, 9.5)) > 0.01) differs++;
+    expect(differs).toBeGreaterThan(40);
+  });
+  it('is shut until asked for: every point is where it was, on its own side of the line', () => {
+    for (let y = -0.5; y <= 0.5; y += 0.05) for (let x = -0.8; x <= 0.8; x += 0.05) {
+      const s = splitAt(x, y, O.x, O.y, 0, 2);
+      expect(s.side).toBe(x < mid(y, 2) ? -1 : 1);
+      expect([s.qx, s.qy]).toEqual([x, y]);
+    }
+  });
+  it('opens upward from his fists: nothing under them, a hair at them, a quarter of the frame across at its top; wider the more it is open', () => {
+    expect(splitGap(-0.2, 1)).toBe(0);
+    expect(splitGap(0, 1)).toBeLessThan(0.012);
+    expect(splitGap(0.65, 1) * 2).toBeGreaterThan(0.25);
+    expect(splitGap(0.65, 1) * 2).toBeLessThan(0.8);
+    let last = 0;
+    for (let y = 0; y < 1; y += 0.01) { const g = splitGap(y, 1); expect(g).toBeGreaterThanOrEqual(last); last = g; }
+    expect(splitGap(0.5, 0.5)).toBeLessThan(splitGap(0.5, 1) * 0.6);
+    expect(splitGap(0.5, 0)).toBe(0);
+  });
+  it('the two sides are the halves of one tear: the same line, moved apart (the saw had teeth of its own each side)', () => {
+    const edges = (y: number) => {
+      let l = NaN, r = NaN, was = -1;
+      for (let x = -0.8; x <= 0.8; x += 0.0005) {
+        const s = splitAt(x, y, O.x, O.y, 1, 2).side;
+        if (was === -1 && s !== -1) l = x;
+        if (was !== 1 && s === 1) r = x;
+        was = s;
+      }
+      return [l, r];
+    };
+    for (let y = 0.0; y <= 0.45; y += 0.03) {
+      const [l, r] = edges(y), g = splitGap(y - O.y, 1);
+      // As wide as the gap says, and centred on the crack (to within the little the halves are stepped up and down).
+      expect(r - l).toBeGreaterThan(2 * g - 0.05);
+      expect(r - l).toBeLessThan(2 * g + 0.05);
+      expect(Math.abs((l + r) / 2 - mid(y, 2))).toBeLessThan(0.04);
+    }
+  });
+  it('each half is the picture itself moved off, whole: a point in it shows what lay beside it, and at the tear\'s lip what lay on the crack', () => {
+    const y = 0.3, g = splitGap(y - O.y, 1);
+    const far = splitAt(-0.7, y, O.x, O.y, 1, 2);
+    expect(far.side).toBe(-1);
+    expect(far.qx - -0.7).toBeCloseTo(g, 6);
+    const other = splitAt(0.75, y, O.x, O.y, 1, 2);
+    expect(other.side).toBe(1);
+    expect(0.75 - other.qx).toBeCloseTo(g, 6);
+    // (Stepped: the left half up a little, the right down, so nothing lines up across it.)
+    expect(far.qy).toBeLessThan(y);
+    expect(other.qy).toBeGreaterThan(y);
+    // In the gap: neither half.
+    const gap = splitAt(mid(y, 2), y, O.x, O.y, 1, 2);
+    expect(gap.side).toBe(0);
+    // And `edge` is how far into its half a point is: nothing at the lip, growing inward.
+    let x = -0.7, s = splitAt(x, y, O.x, O.y, 1, 2);
+    while (splitAt(x + 0.0005, y, O.x, O.y, 1, 2).side === -1) { x += 0.0005; s = splitAt(x, y, O.x, O.y, 1, 2); }
+    expect(s.edge).toBeLessThan(0.002);
+    expect(far.edge).toBeGreaterThan(0.3);
+  });
+  it('the shader splits by the same numbers, and its gap falls away with the shards (the world does not close up again)', () => {
+    expect(SHATTER_FRAGMENT).toMatch(/float fissure\(/);
+    expect(SHATTER_FRAGMENT).toMatch(/float splitGap\(/);
+    expect(SHATTER_FRAGMENT).toContain(SHATTER.splitWide.toFixed(2));
+    expect(SHATTER_FRAGMENT).not.toMatch(/wedgeHalf|teeth/);
+    expect(SHATTER_FRAGMENT).toMatch(/gapKeep[^;]*uFall/);
+  });
+  // The review of 2026-12-27: the crack's hairline glow squared its distance from the crack with pow(d, 2.0), and d
+  // is negative for every pixel left of the crack. GLSL leaves pow undefined for a negative base: a driver that
+  // makes it exp2(y * log2(x)) gives NaN, and half the picture goes black for the length of the split.
+  it('no pow in the shader takes a base that can be negative', () => {
+    const pows = SHATTER_FRAGMENT.match(/pow\(([^;]*)/g) ?? [];
+    for (const call of pows) expect(call, call).toMatch(/^pow\((max|abs|clamp|smoothstep)\(/);
   });
 });
 

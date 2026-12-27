@@ -10,6 +10,7 @@ A shot is a frame folder under `raw` (NNNNN.jpg at 60 fps, from scripts/video/re
 (.png/.jpg: held for its seconds under a slow push-in). `start` is in the shot's own game seconds. Flags:
   "bars"  a letterbox (a flashback);
   "dim"   the picture at half brightness, for a card of words to stand on (the title, the end card);
+  "hold"  a still shown as it is, with no slow push-in;
   "lift"  the mid-tones raised (a world drawn as letters on black cells is dark however bright its letters are);
   "slow"  real slow motion: the frames of <shot>-slow (recorded with SLOW=1 at half the game step), so every video
           frame is a new frame; the normal take is used (at normal speed) where no slow take exists.
@@ -72,8 +73,11 @@ def cut(spec: dict, name: str) -> None:
             # A still: fitted inside the frame over a dark backdrop, a slow push-in.
             # (On its own backdrop's colour: on another, the still was a grey box between two darker bands.)
             with Image.open(p) as im: r, g, b = im.convert('RGB').getpixel((2, 2))
+            # ('hold': no push-in. Stills that follow one another as one picture filling up, the trailer's grid of
+            # models, each began its own push-in from nothing, and the picture jumped back at every change.)
+            zoom = '1' if 'hold' in fl else '1+0.00045*on'
             fit = (f'scale={W}:{H}:force_original_aspect_ratio=decrease:flags=lanczos,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color=0x{r:02x}{g:02x}{b:02x},'
-                   f"zoompan=z='1+0.00045*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS},")
+                   f"zoompan=z='{zoom}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS},")
         else:
             d, _ = source(raw, shot, fl)
             with Image.open(next(iter(sorted(d.glob('*.jpg'))))) as im: w, h = im.size

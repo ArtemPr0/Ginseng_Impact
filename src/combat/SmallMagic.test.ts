@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { Group, Matrix4, Quaternion, Vector3, type InstancedMesh, type Object3D } from 'three';
+import { Group, Matrix4, Quaternion, Vector3, type InstancedMesh, type Mesh, type Object3D, type ShaderMaterial } from 'three';
 import { SpellCast, type SpellHost } from './SpellCast';
 import { fakeHost } from './spellHost.fixture';
 import { createControllerState } from '../player/CharacterController';
 import { SPELLS, PAGE1, PAGE2, PAGE3 } from './Spells';
 import { BAR } from './SpellBar';
+import { EARTH_DUST } from './ReelMoves';
 import { AZURE, CONVERGENCE, DOMAIN, EXPLOSION, GATHER, HOLLOW, RIFT, SPEAR, WORLDBREAK, ZENITH, convergenceScreen, worldbreakScreen } from './SmallMagic';
 import { shatterCue } from '../render/ShatterPass';
 
@@ -26,7 +27,7 @@ interface Asked {
  * Casts round-10 (or round-11) spell `id` of `hero` from the origin facing +z at `aim`; steps `seconds` in ticks of
  * 0.05 s, recording each hit's time (the time the tick began; `each` runs after the tick).
  */
-function cast(hero: string, id: string, aim: Vector3, mobs: M[], seconds: number, o: { each?: (t: number, host: SpellHost, scene: Object3D, sc: SpellCast) => void; host?: Partial<SpellHost> } = {}) {
+function cast(hero: string, id: string, aim: Vector3, mobs: M[], seconds: number, o: { each?: (t: number, host: SpellHost, scene: Object3D, sc: SpellCast) => void; host?: Partial<SpellHost>; dt?: number } = {}) {
   const hits: Array<{ t: number; e: M; mult: number }> = [];
   const asked: Asked = { grades: [], smash: [], tear: 0, blink: [], peeks: 0, dig: [], shake: [] };
   const cue = shatterCue();
@@ -50,7 +51,8 @@ function cast(hero: string, id: string, aim: Vector3, mobs: M[], seconds: number
   const slot = SPELLS[hero].findIndex((s) => s.id === id);
   expect(slot).toBeGreaterThanOrEqual(12);
   sc.cast(hero, slot, aim);
-  for (; t < seconds; t += 0.05) { sc.update(0.05); o.each?.(t, host, scene, sc); }
+  const dt = o.dt ?? 0.05;
+  for (; t < seconds; t += dt) { sc.update(dt); o.each?.(t, host, scene, sc); }
   return { hits, asked, sc, scene, host, cue, log };
 }
 const hitsOf = (r: { hits: Array<{ e: M }> }, e: M) => r.hits.filter((h) => h.e === e).length;
@@ -98,7 +100,7 @@ describe('round 11: the quake reels and the twin-orb reels, appended after round
     const w = SPELLS.knight[17], c = SPELLS.wizard[16];
     expect([w.name, w.cooldown, w.color, w.mult, w.radius, w.aimed]).toEqual(['Worldbreaker', 50, 0xfff0c8, 4.2, 6, true]);
     expect([c.name, c.cooldown, c.color, c.mult, c.radius, c.aimed]).toEqual(['Convergence', 55, 0xb45cff, 5, 4, true]);
-    expect(WORLDBREAK).toEqual({ build: 2.13, length: 26, width: 12, wave: 60, step: 3, slabsAt: 1.1, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8 });
+    expect(WORLDBREAK).toEqual({ build: 2.13, length: 26, width: 12, wave: 60, step: 3, slabsAt: 1.1, slabs: 12, dig: 4.2, depth: 1.5, leash: 1.5, rest: 8, dust: { color: 0x8f89ad, smoke: 0.4, r: 2.2, life: 2.8 } });
     expect(CONVERGENCE).toEqual({ blue: 0.25, dusk: 0.8, merge: 1.25, black: 1.6, fire: 1.9, speed: 34, reach: 60, radius: 4, step: 2.5, dig: 4, depth: 1.6, glow: 6, fade: 1.5 });
   });
   it("Worldbreaker is the two-handed cast (1.95 s of it at 0.65): its blade ribbon is drawn only as his arms sweep down, never over the breaking frame; the older slams keep theirs", async () => {
@@ -208,6 +210,73 @@ describe('Orlan: Zenith (DgW6VFjhHy_)', () => {
     expect(hitsOf(r, far)).toBe(0);
     expect(r.sc.fires.live).toBeGreaterThan(0);
     expect(r.scene.getObjectByName('zenith-sun')).toBeUndefined();
+  });
+  // The playtest of 2026-12-26, the third: "the sun spell doesn't look realistic and after it explodes it leaves a
+  // circle mark in the middle of the air which looks off". The sun was three see-through balls one in another (flat
+  // discs of orange with their edges showing); aimed at a hut, its circle and its dome of fire hung at the roof's height.
+  it('the sun is a ball of fire (a boiling surface of its own, a corona round it), not see-through shells', () => {
+    let sun: Object3D | undefined;
+    cast('wizard', 'zenith', new Vector3(0, 0, 14), [], ZENITH.grow * 0.5, { each: (_t, _h, scene) => { sun ??= scene.getObjectByName('zenith-sun'); } });
+    const surface = sun!.getObjectByName('sun-surface') as Mesh, corona = sun!.getObjectByName('sun-corona') as Mesh;
+    expect((surface.material as ShaderMaterial).isShaderMaterial).toBe(true);
+    expect((surface.material as ShaderMaterial).fragmentShader).toMatch(/fbm\(/);
+    expect((surface.material as ShaderMaterial).transparent).toBe(false);
+    expect((corona.material as ShaderMaterial).isShaderMaterial).toBe(true);
+    let shells = 0;
+    sun!.traverse((o) => { const m = (o as Mesh).material as { isMeshBasicMaterial?: boolean; transparent?: boolean } | undefined; if (m?.isMeshBasicMaterial && m.transparent) shells++; });
+    expect(shells).toBe(0);
+  });
+  it('aimed at a roof, its circle lies on the ground round the house; and nothing is left hanging in the air once it has burst', () => {
+    const roof = (x: number, z: number) => (Math.hypot(x, z - 14) < 2.5 ? 4 : 0);
+    const circles: number[] = [];
+    let domes = 0, late = 0;
+    cast('wizard', 'zenith', new Vector3(0, 4, 14), [], ZENITH.grow + ZENITH.fly + 1.2, {
+      host: { heightAt: (x, z) => roof(x, z) },
+      each: (t, _h, scene) => {
+        if (t < 1) for (const o of named(scene, 'rune')) if (o.visible && o.name === 'rune') circles.push(o.position.y);
+        if (scene.getObjectByName('zenith-dome')) domes++;
+        if (t > ZENITH.grow + ZENITH.fly + 0.7 && (scene.getObjectByName('zenith-sun') || scene.getObjectByName('zenith-burst'))) late++;
+      },
+    });
+    expect(circles.length).toBeGreaterThan(0);
+    expect(Math.max(...circles)).toBeLessThan(0.5);
+    expect(domes).toBe(0);
+    expect(late).toBe(0);
+  });
+  // The review of 2026-12-27 (the second): the sun itself swells into the burst now, and it burst wherever the last
+  // frame of its flight had left it, short of the target: a metre short at 60 frames a second, a third of the way
+  // back on a slow frame, while the blast and the fire landed on the target.
+  it('the sun bursts on the target, not where its last frame of flight left it', () => {
+    let burstAt: Vector3 | null = null, short = 0;
+    cast('wizard', 'zenith', new Vector3(0, 0, 14), [], ZENITH.grow + ZENITH.fly + 0.3, {
+      dt: 0.07,
+      each: (_t, _h, scene) => {
+        const sun = scene.getObjectByName('zenith-sun'), b = scene.getObjectByName('zenith-burst');
+        if (sun) short = Math.hypot(sun.position.x, sun.position.z - 14);
+        if (b && !burstAt) burstAt = b.position.clone();
+      },
+    });
+    // (A step that does not divide the flight leaves it short at its last frame, as any real frame does in play.)
+    expect(short).toBeGreaterThan(0.05);
+    expect(burstAt).not.toBeNull();
+    expect(Math.hypot(burstAt!.x, burstAt!.z - 14)).toBeLessThan(0.01);
+    expect(burstAt!.y).toBeCloseTo(ZENITH.size * 0.4, 2);
+  });
+  // The review of 2026-12-27: the circle went to the middle height of the ground about the target whatever that was,
+  // so with roofs on both sides of a street it lay on the roofs, and beside a narrow bridge it lay down in the void.
+  const circlesOf = (heightAt: (x: number, z: number) => number, aim: Vector3) => {
+    const ys: number[] = [];
+    cast('wizard', 'zenith', aim, [], 0.6, { host: { heightAt: (x, z) => heightAt(x, z) }, each: (_t, _h, scene) => { for (const o of named(scene, 'rune')) if (o.visible && o.name === 'rune') ys.push(o.position.y); } });
+    expect(ys.length).toBeGreaterThan(0);
+    return ys;
+  };
+  it('aimed at someone in a narrow street, its circle lies in the street: never up on the roofs either side', () => {
+    const ys = circlesOf((x) => (Math.abs(x) > 2 ? 7 : 0), new Vector3(0, 0, 14));
+    expect(Math.max(...ys)).toBeLessThan(0.5);
+  });
+  it('aimed at someone on a narrow bridge, its circle lies on the deck: never down in the void beside it', () => {
+    const ys = circlesOf((x) => (Math.abs(x) < 1.1 ? 20 : -80), new Vector3(0, 20, 14));
+    expect(Math.min(...ys)).toBeGreaterThan(19.5);
   });
 });
 
@@ -349,6 +418,27 @@ describe('Sir Aldric: Worldbreaker (DhEHHzEOGeE, DhGN75ANhdA, DhI91CLu9oh)', () 
     expect(Math.max(...s.map((b) => b.r))).toBeCloseTo(5.5, 5);
     expect(r.asked.tear).toBeGreaterThanOrEqual(8);
   });
+  // The playtest of 2026-12-26, the third (the trailer's take in the purple street): for five seconds after the blast
+  // a cream cloud the size of a house hid everything the spell had broken. It was Earthsplitter's sand-coloured dust,
+  // a burst at every step of the front and three more clouds 4 m round at the end.
+  it('its dust is thin and the night\'s own colour: what it broke is seen, not a cream cloud over it', () => {
+    const shocks: number[] = [], clouds: Array<{ r: number; color: number; life: number }> = [];
+    const fx = new Proxy({}, { get: (_t, k) => (...a: unknown[]) => { if (k === 'shock') shocks.push(a[1] as number); } });
+    cast('knight', 'worldbreak', AIM, [], RUN + 1.5, { host: { fx: fx as never, smoke: (_at, r, color, life) => { clouds.push({ r, color, life }); } } });
+    expect(shocks).toContain(W.dust.color);
+    expect(shocks).not.toContain(EARTH_DUST);
+    expect(clouds.length).toBeGreaterThan(0);
+    for (const c of clouds) {
+      expect(c.color).toBe(W.dust.color);
+      expect(c.r).toBeLessThanOrEqual(2.5);
+      expect(c.life).toBeLessThanOrEqual(3);
+    }
+    // Cool and dim: not a sand colour (red its strongest channel), and well under white.
+    const [r, g, b] = [(W.dust.color >> 16) & 255, (W.dust.color >> 8) & 255, W.dust.color & 255];
+    expect(b).toBeGreaterThanOrEqual(r);
+    expect(Math.max(r, g, b)).toBeLessThan(190);
+    expect(W.dust.smoke).toBeLessThanOrEqual(0.5);
+  });
   it('the trench is dug behind the front: only after the build, one dig a tick at most, each where the lane was just broken, never under his own feet', () => {
     const r = cast('knight', 'worldbreak', AIM, [], RUN + 1);
     const d = r.asked.dig;
@@ -447,6 +537,9 @@ describe('Sir Aldric: Worldbreaker (DhEHHzEOGeE, DhGN75ANhdA, DhI91CLu9oh)', () 
     expect(at.flash).toBeGreaterThan(0.85);
     expect(at.wedge).toBeGreaterThan(0.5);
     expect(at.fall).toBeLessThan(0.1);
+    // (The world, split, does not close up again: the split stays as it is to the end, and falls away with the shards.)
+    expect(worldbreakScreen(W.build + 0.1).wedge).toBe(1);
+    expect(worldbreakScreen(W.build + 0.85).wedge).toBe(1);
     expect(worldbreakScreen(W.build + 0.5).flash).toBeLessThan(0.2);
     // Then the shards fall away, and nothing is left 0.9 s after.
     let fell = 0;

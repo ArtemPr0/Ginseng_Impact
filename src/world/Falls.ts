@@ -30,7 +30,7 @@ void main() {
  * where it is seen edge-on (fresnel). uLayer: 0 the clear body, 1 the white foam veil in front.
  */
 const FALL_FRAG = /* glsl */ `
-uniform float uTime; uniform vec3 uColor; uniform float uHeight; uniform float uWidth; uniform float uSeed; uniform float uLayer;
+uniform float uTime; uniform vec3 uColor; uniform vec3 uFoam; uniform float uHeight; uniform float uWidth; uniform float uSeed; uniform float uLayer;
 varying vec2 vUv; varying vec3 vN; varying vec3 vView;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -55,7 +55,7 @@ void main() {
   float lip = smoothstep(0.0, 0.02, vUv.y);
   float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vView))), 2.0);
   vec3 deep = uColor * 0.55;
-  vec3 white = mix(vec3(0.85, 0.92, 1.0), uColor * 1.2 + 0.25, 0.25);
+  vec3 white = mix(uFoam, uColor * 1.2 + 0.25, 0.25);
   vec3 c; float a;
   if (uLayer < 0.5) {
     c = mix(deep, uColor * 1.15, strands) + white * strands * 0.25;
@@ -106,12 +106,17 @@ export interface CascadeOptions {
   color?: Color;
   /** False for a fall into the void: no plunge pool, spray or mist hanging in the air where it ends. */
   foot?: boolean;
+  /** The colour of its bright strands and foam (white water by default; yellow heat for lava). */
+  foam?: Color;
+  /** True for a fall that makes no water's roar (lava). */
+  quiet?: boolean;
 }
 
 /** Every fall built, for the audit (does it start on something, and end on something?). */
 export const FALLS: Array<{ x: number; z: number; yaw: number; top: number; height: number; curve: number; foot: boolean }> = [];
 
 const BLUE = new Color(0.22, 0.55, 1.35);
+const WHITE_WATER = new Color(0.85, 0.92, 1.0);
 
 /** A waterfall with its foot effects (see the file comment). */
 export function cascade(o: CascadeOptions): Landmark {
@@ -128,7 +133,7 @@ export function cascade(o: CascadeOptions): Landmark {
   roar.position.set(0, o.top - o.height * 0.75, 0);
   g.add(roar);
   const snd = fallSound(o.height);
-  soundAt(roar, 'loop-river', snd.r, snd.gain);
+  if (!o.quiet) soundAt(roar, 'loop-river', snd.r, snd.gain);
   const seed = (Math.abs(o.x * 13.1 + o.z * 7.7) % 50);
   const mats: ShaderMaterial[] = [];
   // A sheet: the water leaves the lip on a parabola (out along sqrt of the drop), spreads a little as it falls, and
@@ -145,7 +150,7 @@ export function cascade(o: CascadeOptions): Landmark {
     }
     geo.computeVertexNormals();
     const mat = new ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uColor: { value: color.clone() }, uHeight: { value: o.height }, uWidth: { value: width }, uSeed: { value: seed + out * 10 }, uLayer: { value: layer } },
+      uniforms: { uTime: { value: 0 }, uColor: { value: color.clone() }, uFoam: { value: (o.foam ?? WHITE_WATER).clone() }, uHeight: { value: o.height }, uWidth: { value: width }, uSeed: { value: seed + out * 10 }, uLayer: { value: layer } },
       vertexShader: FALL_VERT, fragmentShader: FALL_FRAG, transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false,
     });
     mats.push(mat);

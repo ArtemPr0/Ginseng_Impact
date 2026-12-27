@@ -12,6 +12,8 @@ import {
 } from 'three';
 
 const SPHERE = new SphereGeometry(1, 24, 16);
+const SPHERE_FINE = new SphereGeometry(1, 48, 32);
+const CARD = new PlaneGeometry(1, 1);
 const HALF = new SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2);
 const TORUS = new TorusGeometry(1, 0.035, 6, 56);
 const TUBE = new CylinderGeometry(1, 1, 1, 14, 1, true);
@@ -59,6 +61,142 @@ export class GlowOrb {
   dispose(): void {
     this.group.removeFromParent();
     for (const m of this.mats) m.dispose();
+  }
+}
+
+const SUN_NOISE = /* glsl */ `
+  float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float noise(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash(i), hash(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash(i + vec3(0.0, 1.0, 0.0)), hash(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+      mix(mix(hash(i + vec3(0.0, 0.0, 1.0)), hash(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash(i + vec3(0.0, 1.0, 1.0)), hash(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+  }
+  float fbm(vec3 p) {
+    float a = 0.5;
+    float s = 0.0;
+    for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+    return s;
+  }`;
+
+/** How many sun radii the corona's card reaches from the middle. */
+const CORONA = 3.2;
+
+/**
+ * Zenith's sun (unit radius; scale its group): a ball whose surface boils (bright cells with dark lanes between
+ * them, drifting), hottest at its limb, in a corona of streamers on a card that faces the camera. `burst(u)` is its
+ * end: it swells into a fireball and is gone.
+ *
+ * (The playtest of 2026-12-26: "the sun spell doesn't look realistic". It was a GlowOrb: a white ball in two
+ * see-through ones, which drew as flat orange discs with their edges showing.)
+ */
+export class ZenithSun {
+  readonly group = new Group();
+  private readonly surface: ShaderMaterial;
+  private readonly corona: ShaderMaterial;
+
+  constructor(name: string) {
+    this.group.name = name;
+    this.surface = new ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uFade: { value: 1 } },
+      vertexShader: /* glsl */ `
+        varying vec3 vPos;
+        varying vec3 vN;
+        varying vec3 vView;
+        void main() {
+          vPos = position;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vN = normalize(normalMatrix * normal);
+          vView = -mv.xyz;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uFade;
+        varying vec3 vPos;
+        varying vec3 vN;
+        varying vec3 vView;
+        ${SUN_NOISE}
+        void main() {
+          vec3 p = normalize(vPos);
+          float t = uTime;
+          // The boil: big slow swells, warped, with fine bright cells across them and dark lanes between.
+          vec3 q = p * 3.4 + vec3(0.0, t * 0.16, t * 0.1);
+          float swell = fbm(q + fbm(q * 1.7 + t * 0.22) * 1.5);
+          // (Fine grain: at nine cells round it the surface read as blotches, a cheese.)
+          float cells = fbm(p * 17.0 + swell * 2.6 + vec3(t * 0.6, 0.0, -t * 0.4));
+          float lanes = smoothstep(0.3, 0.46, abs(noise(p * 11.0 + swell * 1.5 + vec3(0.0, t * 0.25, 0.0)) - 0.5) + 0.4 * cells);
+          float heat = clamp(0.16 + 1.0 * swell + 0.95 * (cells - 0.5), 0.0, 1.3) * (0.5 + 0.5 * lanes);
+          vec3 col = mix(vec3(0.62, 0.07, 0.0), vec3(1.0, 0.34, 0.02), smoothstep(0.1, 0.45, heat));
+          col = mix(col, vec3(1.0, 0.72, 0.16), smoothstep(0.4, 0.75, heat));
+          col = mix(col, vec3(1.0, 0.95, 0.72), smoothstep(0.75, 1.1, heat));
+          float ndv = clamp(dot(normalize(vN), normalize(vView)), 0.0, 1.0);
+          float limb = pow(1.0 - ndv, 2.2);
+          col = col * (0.85 + 0.55 * heat) + vec3(1.0, 0.5, 0.1) * limb * 1.3;
+          gl_FragColor = vec4(col * uFade, uFade);
+        }`,
+    });
+    const surface = new Mesh(SPHERE_FINE, this.surface);
+    surface.name = 'sun-surface';
+    this.corona = new ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uFade: { value: 1 } },
+      transparent: true, depthWrite: false, blending: AdditiveBlending,
+      vertexShader: /* glsl */ `
+        varying vec2 vAt;
+        void main() {
+          // A card that faces the camera, as many sun radii across as the corona reaches (the group's own scale).
+          vAt = (uv - 0.5) * 2.0 * ${CORONA.toFixed(1)};
+          vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          mv.xy += vAt * length(modelMatrix[0].xyz);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uFade;
+        varying vec2 vAt;
+        ${SUN_NOISE}
+        void main() {
+          float r = length(vAt);
+          vec2 dir = vAt / max(r, 0.0001);
+          // Streamers: brighter along some bearings than others, slowly changing, reaching further where bright.
+          float ray = fbm(vec3(dir * 2.4, uTime * 0.25)) * 0.65 + fbm(vec3(dir * 7.0, uTime * 0.5 + 3.0)) * 0.35;
+          float reach = 0.75 + 2.2 * ray * ray;
+          float glow = exp(-max(r - 0.9, 0.0) * 3.4 / reach);
+          float edge = 1.0 - smoothstep(${(CORONA * 0.55).toFixed(2)}, ${CORONA.toFixed(1)}, r);
+          float a = glow * edge * (0.35 + 0.65 * ray);
+          vec3 col = mix(vec3(1.0, 0.3, 0.04), vec3(1.0, 0.8, 0.42), glow * glow);
+          gl_FragColor = vec4(col * a * uFade * 0.9, 1.0);
+        }`,
+    });
+    const corona = new Mesh(CARD, this.corona);
+    corona.name = 'sun-corona';
+    corona.frustumCulled = false;
+    surface.renderOrder = 5;
+    corona.renderOrder = 6;
+    this.group.add(surface, corona);
+  }
+
+  update(dt: number): void {
+    this.surface.uniforms.uTime.value += dt;
+    this.corona.uniforms.uTime.value += dt;
+  }
+
+  /** Its end, `u` 0..1 along: the ball gives way to its own fire, which thins out to nothing (the caller swells the group). */
+  burst(u: number): void {
+    if (!this.surface.transparent) {
+      this.surface.transparent = true; this.surface.depthWrite = false; this.surface.blending = AdditiveBlending;
+      this.surface.needsUpdate = true;
+    }
+    const k = Math.max(0, 1 - u);
+    this.surface.uniforms.uFade.value = k * k;
+    this.corona.uniforms.uFade.value = k;
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    this.surface.dispose();
+    this.corona.dispose();
   }
 }
 

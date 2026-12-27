@@ -6,7 +6,8 @@
  * - 10-13 s: flying galleons with cyan-lit keels moored over a sea of red-and-blue cloud under a huge purple moon.
  *
  * Here: one street of glowing cobbles hung in the nebula (you arrive at its south end), crooked witch towers down both
- * edges, the river running its length to pour off the south end into the clouds, the wizard surfing it and, between
+ * edges (each crag wholly on the land), lava running in a gutter down both long edges and pouring off them into the
+ * clouds, the river running its length to pour off the south end, the wizard surfing it and, between
  * rides, selling potions from his shop on the west side; galleons off both edges; the rail bridge running on north
  * from the street's end into the vortex. North is -z. Every structure is a Meshy model by id.
  */
@@ -27,8 +28,13 @@ import { waterRibbon } from './Water';
 
 const C = STARSEA;
 
-/** The street: half-width and half-depth of its glowing cobbles. */
-export const STAR_FLOOR = { hw: 26, hd: 75 } as const;
+/**
+ * The street: half-width and half-depth of its glowing cobbles. (26 m wide a side until 2026-12-26: the towers' crags,
+ * centred a metre in from that edge, hung half over the cloud sea. "Expand the land.")
+ */
+export const STAR_FLOOR = { hw: 38, hd: 75 } as const;
+/** Half the width of a witch tower's crag per unit of its scale (m; measured in the running game: 14.6 m across at 0.5). */
+export const TOWER_HALF = 15;
 /** Where you arrive, at the street's south end, looking up it. */
 export const STAR_ARRIVAL = { x: C.x - 6, z: C.z + 64 } as const;
 /** Where the island's way in stands: the west cliffs under the castle, over the cloud sea (free, level ground). */
@@ -45,10 +51,30 @@ export const STAR_TOWERS: ReadonlyArray<{ x: number; z: number; scale: number }>
 
 /** The galleons off the street's edges over the cloud sea: where each hangs, how high, which way its bow points. */
 export const SHIPS: ReadonlyArray<{ x: number; z: number; y: number; yaw: number }> = [
-  { x: C.x - 42, z: C.z + 30, y: 3, yaw: -Math.PI / 2 },
-  { x: C.x - 52, z: C.z - 34, y: 9, yaw: -Math.PI / 2 + 0.3 },
-  { x: C.x + 46, z: C.z + 4, y: 6, yaw: Math.PI / 2 - 0.2 },
+  { x: C.x - 54, z: C.z + 30, y: 3, yaw: -Math.PI / 2 },
+  { x: C.x - 64, z: C.z - 34, y: 9, yaw: -Math.PI / 2 + 0.3 },
+  { x: C.x + 58, z: C.z + 4, y: 6, yaw: Math.PI / 2 - 0.2 },
 ];
+
+/**
+ * The lava: its fall's body, its bright strands, and the gutter it runs in (deep, flowing, crest): the gutter's middle
+ * `in` m from the land's edge and `half` m to either side of that, so it runs to the lip the falls leave from.
+ */
+export const STAR_LAVA = { fall: new Color(1.45, 0.36, 0.05), heat: new Color(1.0, 0.8, 0.4), gutter: [0x5a0a00, 0xff5a10, 0xffd070] as [number, number, number], in: 1.5, half: 1.5 } as const;
+const LAVA = STAR_LAVA;
+
+/**
+ * The lava falls off the land's two long edges (the playtest of 2026-12-26: "have lava going off the edges of the
+ * land"): where each leaves the edge, how wide, and which way it pours (a fall's yaw 0 pours toward +z). Six a side,
+ * the east side's set a little down the street from the west's, stone between them.
+ */
+export function starLava(): Array<{ x: number; z: number; yaw: number; width: number }> {
+  const out: Array<{ x: number; z: number; yaw: number; width: number }> = [];
+  for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
+    out.push({ x: C.x + side * STAR_FLOOR.hw, z: C.z - 60 + i * 24 + (side > 0 ? 6 : 0), yaw: side * Math.PI / 2, width: 12 + ((i * 7 + (side > 0 ? 3 : 0)) % 3) * 2 });
+  }
+  return out;
+}
 
 /**
  * The rail bridge's sections: each this long (the model fits its length), this many of them; `width` is the walkable
@@ -119,6 +145,15 @@ export function buildStarSea(api: RealmApi): PortalLink[] {
   // ===== The street: glowing cobbles over nothing, the red of the nebula in their cracks (11 s) =====
   api.group.add(flagstoneFloor(C.x, C.z, STAR_FLOOR.hw * 2, STAR_FLOOR.hd * 2, y, new Color(0.95, 0.22, 0.12)));
   api.place({ object: new Group(), footprints: [{ kind: 'box', x: C.x, z: C.z, hw: STAR_FLOOR.hw, hd: STAR_FLOOR.hd, top: y }] });
+  // Lava down both long edges, in a gutter just inside each, pouring off between the towers into the cloud sea.
+  for (const side of [-1, 1]) {
+    const gx2 = C.x + side * (STAR_FLOOR.hw - LAVA.in);
+    const run: Array<readonly [number, number, number]> = [];
+    for (let z = C.z - STAR_FLOOR.hd + 2; z <= C.z + STAR_FLOOR.hd - 2; z += 4) run.push([gx2, z, y + 0.04]);
+    api.place(waterRibbon(run, LAVA.half, LAVA.gutter, 1.4));
+  }
+  const drop = y - (CLOUD_LEVEL.starsea ?? -28) + 2;
+  for (const f of starLava()) api.place(cascade({ x: f.x, z: f.z, top: y, height: drop, width: f.width, yaw: f.yaw, curve: 1.2, color: LAVA.fall, foam: LAVA.heat, foot: false, quiet: true }));
   // Red and violet haze below the street's edges, over the cloud sea.
   api.group.add(mistLayers(C.x, C.z, 220, 300, y - 6, 0x8a1a3a, 0.22));
   api.group.add(mistLayers(C.x, C.z, 260, 320, y - 11, 0x3a2aa0, 0.2));
@@ -215,8 +250,8 @@ export function buildStarSea(api: RealmApi): PortalLink[] {
   const far = bridge.at(-1)!;
   // The landing at its far end, big enough that its tower stands wholly on it, east of where the bridge comes in.
   const land = { x: far.x, z: far.z - RAIL.length / 2 - 14 };
-  api.group.add(flagstoneFloor(land.x, land.z, 28, 28, y, new Color(0.95, 0.22, 0.12)));
-  api.place({ object: new Group(), footprints: [{ kind: 'box', x: land.x, z: land.z, hw: 14, hd: 14, top: y }] });
+  api.group.add(flagstoneFloor(land.x, land.z, 36, 28, y, new Color(0.95, 0.22, 0.12)));
+  api.place({ object: new Group(), footprints: [{ kind: 'box', x: land.x, z: land.z, hw: 18, hd: 14, top: y }] });
   api.place(modelLandmark('tower', land.x + 6.5, land.z - 5, y - 0.4, { scale: 0.55 }));
 
   // ===== The way back: a vortex beside where you arrive =====

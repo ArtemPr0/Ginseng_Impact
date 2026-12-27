@@ -1,5 +1,5 @@
 import { squeezeTurns } from './Squeeze';
-import { type AnimationAction, type Bone, Group, LoopOnce, Matrix4, Quaternion, Vector3, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Sprite } from 'three';
+import { type AnimationAction, type Bone, Color, Group, LoopOnce, Matrix4, Quaternion, Vector3, type Mesh, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Sprite } from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { layerWeight, loadModelOrWarn, ModelRig } from '../models/ModelRig';
 import { MissingModelPlaceholder } from '../models/Placeholder';
@@ -14,6 +14,7 @@ import { CYCLONE, type BurstKind } from '../combat/Skills';
 import { cutSeconds, cutStrike, heroClipsOf, moveCut, type ClipCut, type HeroClips } from './heroClips';
 import { easeLean, slopeTarget, yawDelta, type Lean } from './SlopeLean';
 import { footPlan, legIK } from './FootIK';
+import { SNACK, snackPose, snackRest } from './Snack';
 import { FLICK, flickSpill, flickWeight } from './Flick';
 
 const _lookUp = new Vector3(0, 1, 0);
@@ -153,7 +154,7 @@ const CARRY_AT = 0.22;
  * stands about. Points in her body frame (metres; her right side is -x). `size`: the mushroom, metres tall.
  */
 const SHROOM = {
-  every: [7, 12] as const, size: 0.12, frame: 0,
+  every: [7, 12] as const, size: 0.15, frame: 0,
   /** Her mouth, from the head bone along the body's up and forward axes (metres, measured): where a bite brings the cap. */
   bite: { up: 0.035, fwd: 0.12 },
   /** As she bites, the mushroom points this far (radians) back from straight up, toward her lips. */
@@ -162,7 +163,7 @@ const SHROOM = {
   stem: 0.011,
   /** Her right arm hanging easy between snacks (the calm frame holds it out, palm up). */
   restElbow: [-0.23, 1.13, -0.04], restHand: [-0.25, 0.87, 0.03],
-  pouch: [-0.21, 0.93, 0.1], pouchElbow: [-0.33, 1.12, -0.05], mouth: [-0.04, 1.49, 0.17], mouthElbow: [-0.26, 1.2, 0.1],
+  mouth: [-0.04, 1.49, 0.17], mouthElbow: [-0.26, 1.2, 0.1],
 };
 /**
  * Wren's hands: her mesh was modelled with open hands and crumples when a finger joint bends past about 30°, so the
@@ -768,8 +769,8 @@ export class Rig {
   }
 
   /**
-   * Wren's mushroom: a small purple one, pinched by its stem between her thumb and forefinger (hidden until she takes
-   * it out of the pouch; placed each frame, see pinch).
+   * Wren's mushroom: a small purple one, pinched by its stem between his thumb and forefinger (hidden between snacks;
+   * placed each frame, see pinch).
    */
   private attachShroom(gltf: GLTF): void {
     if (!this.model || !this.hand) return;
@@ -782,6 +783,15 @@ export class Rig {
     this.shroomLen = SHROOM.size / Math.max(1e-4, ws.y);
     this.shroomH = rig.height;
     holder.add(rig.root);
+    // It glows, as the kingdom's mushrooms do (its own materials, lit by its own colours): a dark purple thing a hand
+    // long was lost against his jerkin at night.
+    rig.root.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      const lit = (mesh.material as MeshStandardMaterial).clone();
+      lit.emissive = new Color(0xffffff); lit.emissiveMap = lit.map; lit.emissiveIntensity = 0.85;
+      mesh.material = lit;
+    });
     holder.visible = false;
     this.hand.add(holder);
     this.shroom = holder;
@@ -789,7 +799,7 @@ export class Rig {
 
   /**
    * Wren between fights: she stands easy (the calm first frame of her idle, breathing), and every so often takes a
-   * psychedelic mushroom out of the pouch on her hip, eats it, and sparkles a little for a while after.
+   * psychedelic mushroom up in his fingers, eats it, and sparkles a little for a while after (its beats: Snack).
    */
   private animateSnack(pose: RigPose, dt: number): void {
     const m = this.model;
@@ -803,7 +813,7 @@ export class Rig {
     UP.set(0, 1, 0).applyQuaternion(_fq);
     if (calm) {
       // Breathing and a slow look around on the held pose; the right arm hangs (the snack takes it from there).
-      const rest = 1 - (this.snack ? Math.min(1, this.snack.t / 0.45) * Math.min(1, (3.2 - this.snack.t) / 0.55) : 0);
+      const rest = snackRest(this.snack ? this.snack.t : null);
       if (rest > 0.01) {
         this.aim(bn.rArm, bn.rForeArm, _t.set(SHROOM.restElbow[0], SHROOM.restElbow[1], SHROOM.restElbow[2]), rest);
         this.aim(bn.rForeArm, this.hand, _t.set(SHROOM.restHand[0], SHROOM.restHand[1], SHROOM.restHand[2]), rest);
@@ -816,31 +826,30 @@ export class Rig {
     if (!this.snack) this.relaxHands(pose);
     if (!this.snack) {
       this.snackIn -= dt;
-      if (this.snackIn <= 0 && calm) { this.snack = { t: 0 }; this.voice?.rustle?.(); }
+      // (No rustle of the pouch: the mushroom is in his fingers already, his hand never goes to the bag.)
+      if (this.snackIn <= 0 && calm) this.snack = { t: 0 };
       if (this.snackIn <= 0) this.snackIn = SHROOM.every[0] + Math.random() * (SHROOM.every[1] - SHROOM.every[0]);
     }
     if (this.snack) {
       const sn = this.snack;
       sn.t += dt;
-      if (!calm || sn.t > 3.2) { this.snack = null; if (this.shroom) this.shroom.visible = false; }
+      const sp = snackPose(sn.t);
+      if (!calm || sp.done) { this.snack = null; if (this.shroom) this.shroom.visible = false; }
       else {
         const t = sn.t;
-        const w = Math.min(1, t / 0.45) * Math.min(1, (3.2 - t) / 0.55);
-        const up = smooth((t - 0.95) / 0.55);
+        const { w, up } = sp;
         const at = (a: readonly number[], b: readonly number[]) => _t.set(a[0] + (b[0] - a[0]) * up, a[1] + (b[1] - a[1]) * up, a[2] + (b[2] - a[2]) * up);
-        const chew = t > 1.55 && t < 2.6 ? Math.sin((t - 1.55) * 16) * 0.012 : 0;
-        // Fumbling in the pouch, then the hand comes up to the mouth and stays there while she chews.
-        const dig = t > 0.45 && t < 0.95 ? Math.sin(t * 30) * 0.015 : 0;
-        this.aim(bn.rArm, bn.rForeArm, at(SHROOM.pouchElbow, SHROOM.mouthElbow), w);
-        this.aim(bn.rForeArm, this.hand, at(SHROOM.pouch, SHROOM.mouth).add(_b.set(0, dig + chew, 0)), w);
-        if (t > 1.55 && t < 2.6) this.turn(bn.head, LATERAL, Math.sin((t - 1.55) * 16) * 0.05);
+        // The mushroom is in his fingers as the hand comes up before his chest (no fumbling at the pouch: see Snack);
+        // then up to his mouth, where the hand stays while he chews.
+        this.aim(bn.rArm, bn.rForeArm, at(SNACK.heldElbow, SHROOM.mouthElbow), w);
+        this.aim(bn.rForeArm, this.hand, at(SNACK.held, SHROOM.mouth).add(_b.set(0, sp.chew * 0.012, 0)), w);
+        if (sp.chew !== 0) this.turn(bn.head, LATERAL, sp.chew * 0.05);
         this.relaxHands(pose);
         this.pinch(w);
         if (this.shroom) {
-          this.shroom.visible = t > 0.8 && t < 2.35;
-          // Bitten down as she eats.
-          const left = t < 1.6 ? 1 : Math.max(0.25, 1 - (t - 1.6) / 0.75);
-          this.shroom.scale.y = Math.abs(this.shroom.scale.x) * left;
+          this.shroom.visible = sp.shown;
+          // Bitten down as he eats.
+          this.shroom.scale.y = Math.abs(this.shroom.scale.x) * sp.left;
           // Up at her mouth, the cap (not the hand) meets her lips from below, the mushroom tipped up toward them so
           // the hand stays under her chin and the bite shows: the arm is turned until the cap is there.
           if (up > 0.02 && bn.head) {
@@ -853,7 +862,7 @@ export class Rig {
             this.pinch(w, toLips, up);
           }
         }
-        if (t > 2.3 && this.tripLeft <= 0) { this.tripLeft = 6; this.voice?.munch?.(); }
+        if (t > SNACK.gone && this.tripLeft <= 0) { this.tripLeft = 6; this.voice?.munch?.(); }
       }
     }
     // After a mushroom: little rainbow sparkles drift around her head for a while.

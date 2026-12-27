@@ -19,6 +19,29 @@ describe('who is a typo', () => {
   });
 });
 
+// The playtest of 2026-12-26, the third: "this zombie scene isn't very clear that they are zombies". They were the
+// grey-white of the robed bystanders. Every typo is one of a family of sickly greens now, its glow in that colour
+// and bright enough to keep it through the text world's drain (AsciiPass DRAIN): green is the infected, and nothing
+// else in the Gorge is.
+describe('the infected are green: every typo, by its tint and its glow', () => {
+  const KINDS = ['typo', 'typo-teal', 'typo-gold', 'typo-red', 'typo-blue'] as const;
+  it('each has a green tint (green its strongest channel by a clear margin), and no two the same', () => {
+    const seen = new Set<number>();
+    for (const k of KINDS) {
+      const t = ENEMY_DEFS[k].tint;
+      expect(t, k).toBeDefined();
+      const r = (t! >> 16) & 255, g = (t! >> 8) & 255, b = t! & 255;
+      expect(g, k).toBeGreaterThan(220);
+      expect(g, k).toBeGreaterThan(Math.max(r, b) * 1.2);
+      seen.add(t!);
+    }
+    expect(seen.size).toBe(KINDS.length);
+  });
+  it('and glows brightly in it', () => {
+    for (const k of KINDS) expect(ENEMY_DEFS[k].glow, k).toBeGreaterThanOrEqual(0.8);
+  });
+});
+
 describe('burning: a flammable mob under the blood aura', () => {
   it('needs both: the flag and the aura (so a guest reads it off the host\'s snapshot)', () => {
     expect(burning(mob(0, 0, { aura: BLOOD }))).toBe(true);

@@ -263,6 +263,11 @@ export class TypoWaveEvent {
     }
   }
 
+  /** Whether a wave is on: the host's own (its warning and rests too), or the one the host has told a guest of. */
+  get on(): boolean {
+    return this.wave.active || this.seen !== null;
+  }
+
   /** The wave's row on the quest tracker, for a hero in its realm (none when no wave runs). */
   tracker(): Array<{ title: string; objective: string }> {
     const d = this.d;

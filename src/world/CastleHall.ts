@@ -163,6 +163,8 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   const BOW = new Vector3(1, 0, 0);
   let wasSad = false;
   let wasRising = false;
+  /** In the rise's last beat: his walk is playing (he is off his stance and coming down the step). */
+  let walking = false;
   let sitAction: AnimationAction | null = null;
   let standAction: AnimationAction | null = null;
   const UP = new Vector3(0, 1, 0);
@@ -262,11 +264,14 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
       const worn = link.worn?.() ?? false;
       if (pose) {
         // The rise (the playtest of 2026-11-22: "stands up in a really cool way, as if he's really dangerous"): his
-        // eyes kindle, he uncoils from his seat into his combat stance (a blend held to the beat), cracks his neck, lunges off the step.
+        // eyes kindle, he uncoils from his seat into his combat stance (a blend held to the beat), cracks his neck, and
+        // walks down off the step (he lunged off it until 2026-12-26: "does a weird jump ... he should walk").
         // (A blend from his seated clip to his combat stance, weighted by the beat: the sit-to-stand clip sits him further
         // back than the throne's sitting pose, inside its back, and played from there he vanished into the stone.)
-        if (!wasRising) { wasRising = true; bend.release(); sitAction = rig.action; rig.play('combat_stance', { fade: 0 }); standAction = rig.action; }
-        if (sitAction && standAction && sitAction !== standAction) {
+        if (!wasRising) { wasRising = true; walking = false; bend.release(); sitAction = rig.action; rig.play('combat_stance', { fade: 0 }); standAction = rig.action; }
+        // (His stride, from the moment he sets off: the stance fades into his walk.)
+        if (pose.walk > 0 && !walking) { walking = true; sitAction?.stop(); sitAction = null; rig.play('walk', { fade: 0.25 }); }
+        if (!walking && sitAction && standAction && sitAction !== standAction) {
           sitAction.enabled = true;
           if (!sitAction.isRunning()) sitAction.play();
           sitAction.setEffectiveWeight(1 - pose.stand);
@@ -275,7 +280,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
           rig.update(0);
         }
         // (He stands up on the step, a stride off the seat, and comes down to the floor only in the lunge, past its edge:
-        // lowered to the floor where he sat he went through the stone, the playtest of 2026-12-26.)
+        // lowered to the floor where he sat he went through the stone, the playtest of 2026-12-26. No lift: he walks.)
         const y = seat.y + (stepTop - seat.y) * pose.stand + (landY - stepTop) * pose.drop + pose.lift;
         kr.position.set(keeperBase.x, keeperBase.y + y - seat.y, keeperBase.z + pose.forward);
         const head = rig.bone(/head$/i);
@@ -284,7 +289,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
         // (He moved after his crown was set on him this frame: on it goes again, or it trails his skull through the lunge.)
         if (link.crownRoot?.visible && keeper.skullCrown(link.owns?.() ?? false)) { kr.updateMatrixWorld(true); skullSeat(link.crownRoot, 0.4, 0.1); }
       } else {
-        if (wasRising) { wasRising = false; bend.release(); keeperUp = !worn; sitAction = standAction = null; }
+        if (wasRising) { wasRising = false; walking = false; bend.release(); keeperUp = !worn; sitAction = standAction = null; }
         // (His crown on a hero's head: he gets up and stands beside the throne, cold, and the seat is theirs.)
         if (worn !== keeperUp) { keeperUp = worn; bend.release(); rig.play(worn ? 'idle' : 'sit'); }
         const at = keeperSpot(seat, asideY, worn);

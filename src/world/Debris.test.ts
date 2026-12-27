@@ -80,6 +80,25 @@ describe('DebrisSim', () => {
     expect(p.vy).toBeGreaterThan(0);
   });
 
+  it('a sweep carries pieces on along a heading: it wakes them, never lifts them, and twenty of it are no more than one', () => {
+    const sim = new DebrisSim(flat);
+    const p = sim.add({ x: 1, y: 0.3, z: 0, r: 0.3 }), far = sim.add({ x: 9, y: 0.3, z: 0, r: 0.3 });
+    run(sim, 2);
+    expect(p.awake).toBe(false);
+    sim.sweep(0, 0.3, 0, 3, 1, 0, 6);
+    expect(p.awake).toBe(true);
+    expect(p.vx).toBeCloseTo(6 * (1 - 1 / 3), 5);
+    expect(p.vy).toBe(0);
+    expect(p.vz).toBe(0);
+    for (let i = 0; i < 20; i++) sim.sweep(0, 0.3, 0, 3, 1, 0, 6);
+    expect(p.vx).toBeCloseTo(6 * (1 - 1 / 3), 5);
+    // (One already going faster that way is left alone; one out of reach is not woken.)
+    p.vx = 9;
+    sim.sweep(0, 0.3, 0, 3, 1, 0, 6);
+    expect(p.vx).toBe(9);
+    expect(far.awake).toBe(false);
+  });
+
   it('a resting piece whose ground drops away falls again', () => {
     let floor = 2;
     const sim = new DebrisSim(() => floor);

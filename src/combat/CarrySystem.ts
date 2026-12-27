@@ -556,9 +556,15 @@ export class CarrySystem {
         this.h.fx.sparks(at, _w.set(ux, 0.3, uz), 14, 0xc8c0b0, 6);
         this.h.shake(0.35);
         this.h.sound.land(2);
+        // (The wall takes its speed once, as it breaks. It was taken on every frame the body was under the building's
+        // roof: a 16th each, so the faster the game ran the sooner it stopped, always inside. The playtest of
+        // 2026-12-26, the third: "we throw the mob into the middle of the house, but for some reason the top of the
+        // house breaks": it landed in there, and its landing blew the house out from within, the roof first.)
+        f.vx *= 0.94; f.vz *= 0.94;
       }
       e.through = 0.25;
-      f.vx *= 0.94; f.vz *= 0.94;
+      // Under the roof it ploughs on level, at the height it broke in at, and out of the far wall; it falls from there.
+      if (f.vy < 0 && this.h.groundAt(e.pos.x, e.pos.z, e.pos.y + 0.5) > e.pos.y + 0.8) f.vy = 0;
     } else if (!(e.through > 0)) {
       f.vx *= -0.15; f.vz *= -0.15;
     }

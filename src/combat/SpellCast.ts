@@ -275,7 +275,7 @@ export class SpellCast {
       who: () => this.who, as: (w) => this.as(w),
       blast: (at, r, mult, knock, stop, skip) => this.blast(at, r, mult, knock, stop, skip),
       boom: (at, color, r, shake) => this.boom(at, color, r, shake),
-      quake: (at, r, shake) => this.quake(at, r, shake),
+      quake: (at, r, shake, dust) => this.quake(at, r, shake, dust),
       spikes: () => this.spikes,
       ice: () => this.ice,
       stones: () => this.stones,
@@ -290,7 +290,7 @@ export class SpellCast {
       who: () => this.who, as: (w) => this.as(w),
       blast: (at, r, mult, knock, stop, skip) => this.blast(at, r, mult, knock, stop, skip),
       boom: (at, color, r, shake) => this.boom(at, color, r, shake),
-      quake: (at, r, shake) => this.quake(at, r, shake),
+      quake: (at, r, shake, dust) => this.quake(at, r, shake, dust),
       runes: this.runes, explosions: this.explosions, fires: this.fires, water: this.water,
     });
   }
@@ -663,15 +663,15 @@ export class SpellCast {
 
   /** The look of a big landing: two flashes, a shock ring, sparks and smoke, the screen shaking. */
   /** An earth impact (Earthsplitter's end, a boulder): dust and grit thrown up, a shock ring, a dim light; no flash. */
-  private quake(at: Vector3, r: number, shake: number): void {
-    const h = this.h;
+  private quake(at: Vector3, r: number, shake: number, dust?: { color: number; smoke: number }): void {
+    const h = this.h, color = dust?.color ?? EARTH_DUST;
     _v.set(at.x, at.y + 0.6, at.z);
     h.lights?.flash(_w.set(at.x, at.y + 1.2, at.z), 0x9a7a52, 4 + r * 2, r * 4, 0.4);
-    h.fx.shock(at, EARTH_DUST, r * 1.5, 0.5);
+    h.fx.shock(at, color, r * 1.5, 0.5);
     h.fx.sparks(_v, UP, 30, 0x7a6a58, 9, 1.0);
     h.fx.dust(at, r * 0.8);
     h.fx.dust(_v.set(at.x, at.y + 1.4, at.z), r * 0.5);
-    this.explosions.burst(at, r * 1.1, { hot: EARTH_DUST, smoke: 1.4, heat: 0 });
+    this.explosions.burst(at, r * 1.1, { hot: color, smoke: dust?.smoke ?? 1.4, heat: 0 });
     h.shake(shake);
   }
 

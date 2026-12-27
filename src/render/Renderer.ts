@@ -10,6 +10,7 @@ import { PLAIN_SCALE, PlainMaskPass, plainEnabled, readableDepth, type PlainMask
 import { AsciiPass, matrixState } from './AsciiPass';
 import { ShatterCues, ShatterPass, screenPoint, type ShatterCue } from './ShatterPass';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
+import { guardHighPass, guardOutput } from './HdrGuard';
 import { WIND } from './Materials';
 import { PALETTE } from './palette';
 
@@ -208,10 +209,13 @@ export class Renderer {
       uSaturation: { value: this.look.saturation }, uTrip: { value: 0 }, uPulse: { value: 0 }, uTime: { value: 0 }, uTint: { value: new Vector3(1, 1, 1) },
     };
     Object.assign(output.uniforms, this.grade);
-    output.material.fragmentShader = output.material.fragmentShader
+    // (Both readers of the scene's picture take it through the guard: one pixel past any number blacked the frame.)
+    output.material.fragmentShader = guardOutput(output.material.fragmentShader
       .replace('uniform sampler2D tDiffuse;', 'uniform sampler2D tDiffuse; ' + GRADE_UNIFORMS)
-      .replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = texture2D( tDiffuse, vUv );' + GRADE_GLSL);
+      .replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = texture2D( tDiffuse, vUv );' + GRADE_GLSL));
     output.material.needsUpdate = true;
+    this.bloom.materialHighPassFilter.fragmentShader = guardHighPass(this.bloom.materialHighPassFilter.fragmentShader);
+    this.bloom.materialHighPassFilter.needsUpdate = true;
     this.composer.addPass(output);
     // A spell's break of the screen, on the finished frame: before FXAA (its thin cracks are smoothed with the rest)
     // and before the glyphs (in the Glyph Gorge it is drawn in letters too). Off, and skipped, while no spell holds it.
@@ -430,6 +434,11 @@ export class Renderer {
    */
   get plainMask(): PlainMask {
     return this.plain.mask;
+  }
+
+  /** How far the text world's own colours are drained (0..1): the typos are about (AsciiPass.setDrain). */
+  setTextDrain(drain: number): void {
+    this.ascii.setDrain(drain);
   }
 
   /** The plain mask's resolution by Quality level: half the frame's on High, a quarter on Low (PLAIN_SCALE). */

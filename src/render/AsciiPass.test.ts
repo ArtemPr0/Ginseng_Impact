@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Texture } from 'three';
-import { ASCII_RAMP, AsciiPass, cellNoise, cellPlain, glyphAtlas, matrixState, outlineMask, rampIndex, tearOffset, PLAIN_LIFT, plainLift } from './AsciiPass';
+import { ASCII_RAMP, AsciiPass, BLOOD_TILE, TYPO_INK, cellNoise, cellPlain, drained, drainStep, glyphAtlas, matrixState, outlineMask, rampIndex, tearOffset, PLAIN_LIFT, plainLift } from './AsciiPass';
 
 describe('the glyph ramp', () => {
   it('dark is a space, the brightest the densest glyph, and the ramp only gets denser', () => {
@@ -134,5 +134,67 @@ describe('plain cells (PlainMask; Dg-6zsGzvl-: people in full colour in the text
   it('glyphAtlas: one strip for everything that draws glyphs (none without a page to draw it on)', () => {
     expect(glyphAtlas()).toBe(glyphAtlas());
     expect(glyphAtlas()).toBeNull();
+  });
+});
+
+// The playtest of 2026-12-26, the third: "this zombie scene isn't very clear that they are zombies and that there is
+// blood coming out ... you might need to change how the text world works". The spilled letters went through the text
+// like everything else and came out as orange glyphs on the grass's green ones; the typos were the grey of the
+// bystanders.
+describe('while the typos are about, the text world drains: only the living, the infected, fire and blood keep colour', () => {
+  const sat = (c: number[]) => { const m = Math.max(...c), n = Math.min(...c); return m > 0 ? (m - n) / m : 0; };
+  it('no drain: nothing changes', () => {
+    expect(drained([0.2, 0.5, 0.1], 0)).toEqual([0.2, 0.5, 0.1]);
+  });
+  it('dim grass, sky and stone go to a cold grey, and darker', () => {
+    for (const c of [[0.1, 0.32, 0.08], [0.12, 0.2, 0.45], [0.3, 0.3, 0.33]]) {
+      const d = drained(c, 1);
+      expect(sat(d), `${c}`).toBeLessThan(0.3);
+      expect(Math.max(...d)).toBeLessThan(Math.max(...c));
+    }
+  });
+  it('what is bright and vivid keeps its colour: an infected green, a fire', () => {
+    for (const c of [[0.45, 1.0, 0.4], [1.0, 0.55, 0.1]]) {
+      const d = drained(c, 1);
+      expect(sat(d), `${c}`).toBeGreaterThan(0.45);
+      expect(Math.max(...d)).toBeGreaterThan(0.85);
+    }
+  });
+  it('a typo\'s cell (the mask\'s third channel) is the infected\'s green, bright whatever the night makes of the body', () => {
+    const [r, g, b] = TYPO_INK.green;
+    expect(g).toBeGreaterThan(0.9);
+    expect(g).toBeGreaterThan(Math.max(r, b) * 1.8);
+    // (Never dim: its least is well over what the drain leaves of the world.)
+    expect(TYPO_INK.lo * g).toBeGreaterThan(0.75);
+    // A body of dense letters on a dark green cell, a filled figure and not a scatter of dots: the ramp's upper half.
+    expect(TYPO_INK.least).toBeGreaterThanOrEqual(Math.floor(ASCII_RAMP.length / 2));
+    expect(TYPO_INK.cell[1]).toBeGreaterThan(0.1);
+    expect(TYPO_INK.cell[1]).toBeGreaterThan(Math.max(TYPO_INK.cell[0], TYPO_INK.cell[2]) * 2.5);
+    expect(new AsciiPass().material.fragmentShader).toMatch(/texture2D\(tMask, c\)\.b/);
+  });
+  it('the drain comes on over a second or two while they are about, and goes as they go: never a jump, never past its ends', () => {
+    let d = 0;
+    for (let i = 0; i < 30; i++) { const n = drainStep(d, true, 1 / 30); expect(n - d).toBeLessThan(0.08); d = n; }
+    expect(d).toBeGreaterThan(0.6);
+    for (let i = 0; i < 90; i++) d = drainStep(d, true, 1 / 30);
+    expect(d).toBeGreaterThan(0.97);
+    expect(d).toBeLessThanOrEqual(1);
+    for (let i = 0; i < 150; i++) d = drainStep(d, false, 1 / 30);
+    expect(d).toBeLessThan(0.02);
+    expect(drainStep(0, false, 5)).toBe(0);
+    expect(drainStep(1, true, 5)).toBe(1);
+  });
+  it('the pass drains by its uniform, and draws a blood cell (the mask\'s second channel) as a red block with its letter dark in it', () => {
+    const pass = new AsciiPass();
+    expect(pass.uniforms.uDrain.value).toBe(0);
+    pass.setDrain(0.7);
+    expect(pass.uniforms.uDrain.value).toBe(0.7);
+    const f = pass.material.fragmentShader;
+    expect(f).toMatch(/texture2D\(tMask, c\)\.g/);
+    expect(f).toMatch(/uDrain/);
+    // A saturated red, far redder than it is anything else; its letter much darker.
+    expect(BLOOD_TILE.block[0]).toBeGreaterThan(0.8);
+    expect(Math.max(BLOOD_TILE.block[1], BLOOD_TILE.block[2])).toBeLessThan(0.12);
+    expect(BLOOD_TILE.letter[0]).toBeLessThan(BLOOD_TILE.block[0] * 0.5);
   });
 });

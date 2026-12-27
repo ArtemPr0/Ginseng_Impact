@@ -25,6 +25,11 @@ export interface ScriptedBodyOptions {
    * 0 or absent: his materials are left as the file has them.
    */
   glow?: number;
+  /**
+   * The colour he has gone once he is all text: the typo's he becomes (EnemyDef.tint, the infected's green), both his
+   * surface and his light, so the swap for a real typo is not seen. Absent: his own colours, lit white.
+   */
+  tint?: number;
   /** Loads the rig; null when its file is not there. */
   load?: (id: string) => Promise<BodyRig | null>;
 }
@@ -47,13 +52,16 @@ export class ScriptedBody {
   private want: { clip: string; once: boolean; speed: number; fit: number | undefined } | null = null;
   /** His materials that take the light, each with what the file gave it. */
   private readonly lit: Array<{ m: MeshStandardMaterial; color: Color; intensity: number }> = [];
+  private readonly dyed: Array<{ m: MeshStandardMaterial; base: Color }> = [];
   private readonly glowTo: number;
+  private readonly tintTo: Color | null;
   private k = 0;
   private gone = false;
 
   constructor(readonly id: string, parent: Object3D, opts: ScriptedBodyOptions = {}) {
     this.root.name = 'body:' + id;
     this.glowTo = opts.glow ?? 0;
+    this.tintTo = opts.tint !== undefined ? new Color(opts.tint) : null;
     parent.add(this.root);
     void (opts.load ?? loadRig)(id).then((rig) => {
       if (this.gone) { if (rig) disposeObject(rig.root, true); return; }
@@ -64,6 +72,9 @@ export class ScriptedBody {
       }
       this.rig = rig;
       this.root.add(rig.root);
+      // (Every part of him takes the tint, as the typo who takes his place has it on every material; only what has a
+      // map takes the light.)
+      if (this.tintTo) for (const m of rig.materials ?? []) this.dyed.push({ m, base: m.color.clone() });
       if (this.glowTo > 0) {
         for (const m of rig.materials ?? []) {
           if (!m.map) continue;
@@ -110,9 +121,10 @@ export class ScriptedBody {
   private light(): void {
     const s = glowShare(this.k);
     for (const l of this.lit) {
-      l.m.emissive.copy(l.color).lerp(WHITE, s);
+      l.m.emissive.copy(l.color).lerp(this.tintTo ?? WHITE, s);
       l.m.emissiveIntensity = l.intensity + (this.glowTo - l.intensity) * s;
     }
+    if (this.tintTo) for (const d of this.dyed) d.m.color.copy(d.base).lerp(this.tintTo, s);
   }
 
   update(dt: number): void {
@@ -130,5 +142,6 @@ export class ScriptedBody {
     disposeObject(this.root, true);
     this.rig = null;
     this.lit.length = 0;
+    this.dyed.length = 0;
   }
 }

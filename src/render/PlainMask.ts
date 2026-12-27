@@ -17,7 +17,7 @@
  * Nothing is drawn, cleared or allocated per frame while no registered body is plain and in view.
  */
 import {
-  Color, DepthTexture, DoubleSide, Frustum, LinearFilter, Matrix4, NoBlending, RedFormat, Scene, ShaderMaterial, Sphere, UnsignedByteType,
+  Color, DepthTexture, DoubleSide, Frustum, LinearFilter, Matrix4, NoBlending, RGBAFormat, Scene, ShaderMaterial, Sphere, UnsignedByteType,
   Vector2, Vector3, WebGLRenderTarget, type Camera, type Object3D, type PerspectiveCamera, type Texture, type WebGLRenderer,
 } from 'three';
 import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
@@ -62,6 +62,26 @@ export interface PlainOptions {
   from?(): Vector3;
   /** The body's size (m): the farthest any part of it is from `from`. Default PLAIN_REACH. */
   reach?: number;
+  /**
+   * What the mask says it is (MARKS): a plain body; blood (LetterTiles: AsciiPass draws each of its cells as a red
+   * letter block); a typo (its glyphs in the infected's green); or a body turning into one (plain by its amount, and
+   * a typo's green where it is already text).
+   */
+  mark?: PlainMark;
+}
+
+export type PlainMark = 'plain' | 'blood' | 'typo' | 'turning';
+/** Each mark's channels of the mask: red (how plain, times the body's amount), green (blood), blue (a typo's). */
+export const MARKS: Record<PlainMark, readonly [number, number, number]> = { plain: [1, 0, 0], blood: [0, 1, 0], typo: [0, 0, 1], turning: [1, 0, 1] };
+
+/**
+ * What the mask holds where a body of that mark shows, `a` of it still plain there (the shader's own sum): plain by
+ * `a`; blood; a typo's. One turning is a typo's only where he is no longer plain: the text pass inks a typo's cells
+ * whole, and a pilgrim not yet bitten wore a green fringe of that ink round his outline.
+ */
+export function markOut(mark: PlainMark, a: number): [number, number, number] {
+  const [r, g, b] = MARKS[mark];
+  return [r * a, g, b * (1 - r * a)];
 }
 
 export interface PlainEntry {
@@ -69,6 +89,7 @@ export interface PlainEntry {
   readonly amount: () => number;
   readonly from: (() => Vector3) | null;
   readonly reach: number;
+  readonly mark: PlainMark;
   /** This frame's overwrite (k = 1 - amount), set as the pass picks who to draw. */
   k: number;
 }
@@ -80,7 +101,7 @@ export class PlainMask {
   /** Registers `root` (and all under it); returns the call that takes it off again. A body added twice keeps its last settings. */
   add(root: Object3D, opts: PlainOptions): () => void {
     this.drop(root);
-    const entry: PlainEntry = { root, amount: opts.amount, from: opts.from ?? null, reach: opts.reach ?? PLAIN_REACH, k: 0 };
+    const entry: PlainEntry = { root, amount: opts.amount, from: opts.from ?? null, reach: opts.reach ?? PLAIN_REACH, mark: opts.mark ?? 'plain', k: 0 };
     this.entries.push(entry);
     return () => { const i = this.entries.indexOf(entry); if (i >= 0) this.entries.splice(i, 1); };
   }
@@ -126,6 +147,7 @@ const FRAGMENT = /* glsl */ `
   uniform vec2 uInv;
   uniform float uNear, uFar, uSkin, uK, uReach, uFeather, uSpread;
   uniform vec3 uFrom;
+  uniform vec3 uMark;
   varying vec3 vWorld;
   varying float vDepth;
   float plainAt(float dist, float k, float reach, float feather) {
@@ -137,7 +159,8 @@ const FRAGMENT = /* glsl */ `
     float seen = -perspectiveDepthToViewZ(texture2D(tDepth, gl_FragCoord.xy * uInv).x, uNear, uFar);
     if (abs(vDepth - seen) > uSkin) discard;
     float a = uSpread > 0.5 ? plainAt(distance(vWorld, uFrom), uK, uReach, uFeather) : 1.0 - uK;
-    gl_FragColor = vec4(a, 0.0, 0.0, 1.0);
+    // (One turning is a typo's only where he is no longer plain: markOut.)
+    gl_FragColor = vec4(uMark.r * a, uMark.g, uMark.b * (1.0 - uMark.r * a), 1.0);
   }`;
 
 const _proj = new Matrix4();
@@ -159,7 +182,7 @@ function shown(o: Object3D): boolean {
  */
 export class PlainMaskPass extends Pass {
   readonly mask = new PlainMask();
-  /** One channel: how plain the frame is there (0 where no plain body shows). */
+  /** Red: how plain the frame is there (0 where no plain body shows). Green: blood. Blue: a typo (MARKS). */
   readonly target: WebGLRenderTarget;
   /** Worn by every body drawn into the mask: unlit, skinned with the body, discarding what the frame does not show. */
   readonly material: ShaderMaterial;
@@ -175,12 +198,12 @@ export class PlainMaskPass extends Pass {
     super();
     this.needsSwap = false;
     this.enabled = false;
-    this.target = new WebGLRenderTarget(1, 1, { format: RedFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, generateMipmaps: false });
+    this.target = new WebGLRenderTarget(1, 1, { format: RGBAFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false, generateMipmaps: false });
     this.target.texture.name = 'PlainMask';
     this.material = new ShaderMaterial({
       uniforms: {
         tDepth: { value: null as Texture | null }, uInv: { value: new Vector2(1, 1) }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uSkin: { value: PLAIN_SKIN },
-        uK: { value: 0 }, uReach: { value: PLAIN_REACH }, uFeather: { value: PLAIN_FEATHER }, uSpread: { value: 0 }, uFrom: { value: new Vector3() },
+        uK: { value: 0 }, uReach: { value: PLAIN_REACH }, uFeather: { value: PLAIN_FEATHER }, uSpread: { value: 0 }, uFrom: { value: new Vector3() }, uMark: { value: new Vector3(1, 0, 0) },
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -215,11 +238,12 @@ export class PlainMaskPass extends Pass {
       for (let i = 0; i < entries.length; i++) {
         const e = entries[i];
         const amount = e.amount();
-        if (!(amount > 0) || !shown(e.root)) continue;
+        // (One turning into a typo stays when it is all text: it is marked a typo's until the real one takes its place.)
+        if (!(amount > 0 || e.mark === 'turning') || !shown(e.root)) continue;
         _sphere.center.setFromMatrixPosition(e.root.matrixWorld);
         _sphere.radius = e.reach + 1;
         if (!_frustum.intersectsSphere(_sphere)) continue;
-        e.k = 1 - Math.min(1, amount);
+        e.k = 1 - Math.max(0, Math.min(1, amount));
         live.push(e);
       }
     }
@@ -268,9 +292,13 @@ export class PlainMaskPass extends Pass {
         u.uK.value = e.k;
         u.uReach.value = e.reach;
         u.uSpread.value = e.from ? 1 : 0;
+        (u.uMark.value as Vector3).fromArray(MARKS[e.mark]);
         if (e.from) (u.uFrom.value as Vector3).copy(e.from());
         // (The body stays where it is in the scene: the holder only lists it, to draw it alone in the mask's material.)
-        list[0] = e.root;
+        list.length = 0;
+        list.push(e.root);
+        // (A horde is one draw: those next in the list with the same to say, and no bite point of their own.)
+        if (!e.from) while (i + 1 < live.length && !live[i + 1].from && live[i + 1].mark === e.mark && live[i + 1].k === e.k && live[i + 1].reach === e.reach) list.push(live[++i].root);
         renderer.render(this.holder, camera);
       }
       list.length = 0;
