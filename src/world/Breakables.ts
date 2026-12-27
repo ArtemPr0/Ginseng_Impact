@@ -184,6 +184,9 @@ export interface ChunkState {
   piece: Piece | null;
 }
 
+/** Where a blow's throw comes from, if not from where it lands; `along`: the heading of a flying body that struck (its blocks go on with it). */
+type BlowFrom = { x: number; y: number; z: number; along?: { x: number; z: number } };
+
 export interface Breakable {
   target: BreakTarget;
   hp: number;
@@ -202,7 +205,7 @@ export interface Breakable {
   rubble: Map<Piece, Footprint>;
   /** Blows that landed while its fracture was still being cut (the worker): applied when it is ready. */
   /** Blows that came before the cut: x, y, z, radius, kind, and where a crater's chunks are thrown from. */
-  pending: Array<[number, number, number, number, BlowKind, { x: number; y: number; z: number }?]>;
+  pending: Array<[number, number, number, number, BlowKind, BlowFrom?]>;
   /** Which of its three ways to break it takes this time. */
   variant: number;
   /** Cut in two by Cleave: its model is now only the part left standing, so its fracture is cut apart from the whole model's. */
@@ -417,7 +420,10 @@ export class Breakables {
     for (const b of this.near(x, z, radius)) {
       if (!canBreak(b.target.size, 'punch')) continue;
       const stop = b.target.size >= MONOLITH;
-      const from = stop ? { x: x + dx * 2, y, z: z + dz * 2 } : undefined;
+      // (Through a house the blocks it knocks out go on with it, along its flight: thrown from the point it struck,
+      // those over that point went straight up over the roof. The playtest of 2026-12-26, the third.)
+      const flying = Math.hypot(dx, dz) > 1e-6;
+      const from: BlowFrom | undefined = stop ? { x: x + dx * 2, y, z: z + dz * 2 } : flying ? { x, y, z, along: { x: dx, z: dz } } : undefined;
       if (!this.shatter(b)) {
         if (this.cut.get(b)?.chunks.length === 0) continue;
         if (!(b.target.object.parent ?? b.target.parent)) continue;
@@ -426,7 +432,11 @@ export class Breakables {
       } else this.strike(b, x, y, z, radius, 'punch', from);
       out = stop || out === 'stop' ? 'stop' : 'through';
     }
-    if (out !== 'none') this.sim.blast(x, y, z, radius + 1, THROW.punch * 0.45);
+    // (The loose pieces round a hole it flies through are carried on with it, not blasted: it strikes on every frame
+    // of its way through, and each blast's lift on top of the last sent the roof up over the house.)
+    // (Only a blow with a heading carries: one given none, and one a monolith stops, blasts where it struck, as it did.)
+    if (out === 'through' && Math.hypot(dx, dz) > 1e-6) this.sim.sweep(x, y, z, radius + 1.5, dx, dz, THROW.punch);
+    else if (out !== 'none') this.sim.blast(x, y, z, radius + 1, THROW.punch * 0.45);
     return out;
   }
 
@@ -458,7 +468,7 @@ export class Breakables {
   }
 
   /** `from`: where the knocked-out chunks are thrown from (a crater's come back out of it), else the blow itself. */
-  private strike(b: Breakable, x: number, y: number, z: number, radius: number, kind: BlowKind, from?: { x: number; y: number; z: number }): void {
+  private strike(b: Breakable, x: number, y: number, z: number, radius: number, kind: BlowKind, from?: BlowFrom): void {
     b.hp -= POWER[kind];
     const speed = THROW[kind];
     // A prop goes in one blow; a building only loses what the blow reaches (playtest 2026-11-17: "only the part that
@@ -475,10 +485,10 @@ export class Breakables {
       if (!c.standing) continue;
       const d = Math.hypot(c.x - x, c.y - y, c.z - z);
       if (d < nd) { nd = d; nearest = c; }
-      if (d <= (punch ? radius * 0.7 + Math.min(c.r, 0.8) : radius + Math.min(c.r, 1))) { this.launch(b, c, lx, ly, lz, speed, radius); n++; }
+      if (d <= (punch ? radius * 0.7 + Math.min(c.r, 0.8) : radius + Math.min(c.r, 1))) { this.launch(b, c, lx, ly, lz, speed, radius, from?.along); n++; }
     }
     // (At least the chunk it hit; a punch through a hollow house's middle hits nothing.)
-    if (!n && nearest && (!punch || nd <= radius + nearest.r)) { this.launch(b, nearest, lx, ly, lz, speed, radius); n = 1; }
+    if (!n && nearest && (!punch || nd <= radius + nearest.r)) { this.launch(b, nearest, lx, ly, lz, speed, radius, from?.along); n = 1; }
     // What is no longer held up falls under its own weight; but a monolith (the crowned head: one carved stone) holds
     // over any hole, whatever hits it (playtest 2026-11-18, third round: a crater at its foot, then a spell there,
     // brought the whole head down).
@@ -648,13 +658,21 @@ export class Breakables {
   }
 
   /** Into the sim: thrown away from (x, y, z) at `speed` (fading out past `radius`), tumbling. */
-  private launch(b: Breakable, c: ChunkState, x: number, y: number, z: number, speed: number, radius: number): void {
+  private launch(b: Breakable, c: ChunkState, x: number, y: number, z: number, speed: number, radius: number, along?: { x: number; z: number }): void {
     if (!c.standing) return;
     const dx = c.x - x, dy = c.y - y, dz = c.z - z;
     const d = Math.hypot(dx, dy, dz) || 1;
     // (Leaves are thrown softly: they flutter off, they are not shrapnel.)
     const k = speed * Math.max(0.15, 1 - d / (radius + 3)) * (c.brief ? 0.45 : 1);
     const spin = (k * 0.8) / Math.max(0.35, c.r);
+    // Struck by a flying body (`along`, its heading): on with the body, spread a little out from where it struck,
+    // hardly up. Else away from the blow, and up.
+    if (along) {
+      const side = dx * -along.z + dz * along.x, sx = -along.z * (side / d), sz = along.x * (side / d);
+      this.add(b, c, (along.x * 0.9 + sx * 0.3) * k, Math.max(0, dy / d) * k * 0.3 + k * 0.12, (along.z * 0.9 + sz * 0.3) * k,
+        (Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin);
+      return;
+    }
     this.add(b, c, (dx / d) * k, Math.max(0, (dy / d) * k) + k * 0.3, (dz / d) * k,
       (Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin, (Math.random() - 0.5) * spin);
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STARSEA, REALMS } from '../data/world';
 import { MODELS } from '../data/models';
-import { RAIL, SHIPS, STAR_ARRIVAL, STAR_FLOOR, STAR_SHOP, STAR_TOWERS, starBridge, starRiver, surferAt } from './StarSea';
+import { RAIL, SHIPS, STAR_ARRIVAL, STAR_FLOOR, STAR_LAVA, STAR_SHOP, STAR_TOWERS, TOWER_HALF, starBridge, starLava, starRiver, surferAt } from './StarSea';
 
 const onFloor = (x: number, z: number) => Math.abs(x - STARSEA.x) <= STAR_FLOOR.hw && Math.abs(z - STARSEA.z) <= STAR_FLOOR.hd;
 
@@ -16,7 +16,37 @@ describe('The Star Sea (vael.stry, Dfe2AcaPqWM): a realm of its own', () => {
   it('you arrive on the street, the shop is on it, the towers stand at its edges', () => {
     expect(onFloor(STAR_ARRIVAL.x, STAR_ARRIVAL.z)).toBe(true);
     expect(onFloor(STAR_SHOP.x, STAR_SHOP.z)).toBe(true);
-    for (const t of STAR_TOWERS) expect(Math.abs(Math.abs(t.x - STARSEA.x) - STAR_FLOOR.hw)).toBeLessThan(4);
+    // (The playtest of 2026-12-26, the third: "some of the rocks with castles on top kind of go off land. expand the
+    // land". Each crag's centre was a metre in from the edge: half of it hung over the cloud sea.)
+    for (const t of STAR_TOWERS) {
+      const outer = Math.abs(t.x - STARSEA.x) + TOWER_HALF * t.scale;
+      expect(outer, 'the whole crag on the land').toBeLessThanOrEqual(STAR_FLOOR.hw - 2);
+      expect(outer, 'and still at its edge').toBeGreaterThan(STAR_FLOOR.hw - 10);
+      expect(Math.abs(t.z - STARSEA.z) + TOWER_HALF * t.scale).toBeLessThanOrEqual(STAR_FLOOR.hd - 2);
+    }
+  });
+  it('lava pours off both long edges of the land into the cloud sea ("have lava going off the edges of the land")', () => {
+    const falls = starLava();
+    for (const side of [-1, 1]) {
+      const mine = falls.filter((f) => Math.sign(f.x - STARSEA.x) === side).sort((a, b) => a.z - b.z);
+      expect(mine.length).toBeGreaterThanOrEqual(5);
+      for (const f of mine) {
+        // At the edge, pouring outward (a fall's yaw 0 pours toward +z; a quarter turn toward +x).
+        expect(Math.abs(f.x - STARSEA.x)).toBeCloseTo(STAR_FLOOR.hw, 6);
+        expect(Math.sin(f.yaw) * side).toBeCloseTo(1, 6);
+        expect(Math.abs(f.z - STARSEA.z) + f.width / 2).toBeLessThanOrEqual(STAR_FLOOR.hd);
+      }
+      // Separate falls, with stone between them; spread down the whole street.
+      for (let i = 1; i < mine.length; i++) expect(mine[i].z - mine[i - 1].z).toBeGreaterThan((mine[i].width + mine[i - 1].width) / 2 + 2);
+      expect(mine.at(-1)!.z - mine[0].z).toBeGreaterThan(STAR_FLOOR.hd);
+    }
+    // None pours onto a galleon's deck.
+    for (const f of falls) for (const s of SHIPS) expect(Math.hypot(f.x - s.x, f.z - s.z)).toBeGreaterThan(12);
+  });
+  // The review of 2026-12-27: the gutter ended 0.7 m short of the edge, so the falls began from bare stone.
+  it('the lava gutter runs to the land\'s lip, where the falls leave it', () => {
+    expect(STAR_LAVA.in).toBeLessThanOrEqual(STAR_LAVA.half);
+    expect(STAR_LAVA.in).toBeGreaterThan(0);
   });
   it('the galleons hang off the street over the cloud sea, never over the street', () => {
     expect(SHIPS.length).toBeGreaterThanOrEqual(3);

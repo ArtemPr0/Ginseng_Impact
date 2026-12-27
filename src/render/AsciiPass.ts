@@ -61,6 +61,43 @@ export const PLAIN_LIFT = 2.2;
 /** A plain pixel's channel as shown. Mirrors the shader. */
 export function plainLift(v: number): number { return Math.min(1, v * PLAIN_LIFT); }
 
+/**
+ * A cell of spilled letters (the mask's blood mark; Dg-6zsGzvl-'s red letter-blocks): a block of this red with its
+ * letter this dark in it, a dark gap (`gap`, of the cell) round each so they read as tiles. Not text like the rest:
+ * through the ramp they came out as orange glyphs among the grass's green ones.
+ */
+export const BLOOD_TILE = { block: [0.93, 0.05, 0.05], letter: [0.3, 0.0, 0.01], gap: 0.09 } as const;
+
+/**
+ * A typo's cell (the mask's typo mark): its glyph in the infected's green, `lo`..`hi` of it by the light on the
+ * body, on a dark green cell (`cell`), so the body is a filled figure; the glyph one of the ramp's dense letters,
+ * from `least` up by the light (a dim body was a scatter of dots, and read as the night). Nothing else in the Gorge
+ * is this green.
+ */
+export const TYPO_INK = { green: [0.5, 1.0, 0.42], cell: [0.02, 0.17, 0.045], lo: 0.82, hi: 1.2, gain: 3.2, least: 12 } as const;
+
+/**
+ * The drain (while the typos are about): a glyph's colour pulled to a cold grey and dimmed, by `drain`, unless it is
+ * bright and vivid (the infected's green, fire): kept whole over `bright` (its strongest channel) and `vivid` (its
+ * saturation) both. The night's grass and sky are vivid but dim; stone and the moon bright but grey. Mirrors the shader.
+ */
+export const DRAIN = { bright: [0.5, 0.7] as const, vivid: [0.2, 0.45] as const, dim: 0.72, cold: [0.82, 0.88, 1.0] as const } as const;
+const sstep = (a: number, b: number, x: number): number => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function drained(c: readonly number[], drain: number): number[] {
+  if (drain <= 0) return [c[0], c[1], c[2]];
+  const m = Math.max(c[0], c[1], c[2]), n = Math.min(c[0], c[1], c[2]);
+  const keep = sstep(DRAIN.bright[0], DRAIN.bright[1], m) * sstep(DRAIN.vivid[0], DRAIN.vivid[1], m > 0 ? (m - n) / m : 0);
+  const k = drain * (1 - keep);
+  const l = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+  return [0, 1, 2].map((i) => c[i] + (l * DRAIN.cold[i] * DRAIN.dim - c[i]) * k);
+}
+
+/** The drain one step on: toward all of it while the typos are about (`on`), back to none after. */
+export function drainStep(drain: number, on: boolean, dt: number): number {
+  const to = on ? 1 : 0;
+  return Math.max(0, Math.min(1, drain + (to - drain) * (1 - Math.exp(-dt * 1.4))));
+}
+
 const SHADER = {
   uniforms: {
     tDiffuse: { value: null as Texture | null },
@@ -74,6 +111,7 @@ const SHADER = {
     uCount: { value: ASCII_RAMP.length },
     uMix: { value: 0 },
     uGreen: { value: 0 },
+    uDrain: { value: 0 },
     uTear: { value: 0 },
     uTime: { value: 0 },
   },
@@ -85,7 +123,7 @@ const SHADER = {
     uniform sampler2D tGlyphs;
     uniform sampler2D tMask;
     uniform vec2 uRes;
-    uniform float uCell, uCount, uMix, uGreen, uTear, uTime, uMaskOn, uMaskEdge, uPlainLift;
+    uniform float uCell, uCount, uMix, uGreen, uDrain, uTear, uTime, uMaskOn, uMaskEdge, uPlainLift;
     varying vec2 vUv;
     float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
     float tear(float v) {
@@ -117,6 +155,15 @@ const SHADER = {
       float m = max(max(col.r, col.g), col.b);
       vec3 hue = col / max(m, 0.04);
       vec3 ink = hue * mix(0.5, 1.15, clamp(m * 1.6, 0.0, 1.0));
+      // (The drain, DRAIN: the world's own hue goes to a cold grey while the typos are about; what is bright and vivid
+      // stays, the infected's green and fire.)
+      if (uDrain > 0.001) {
+        float mn = min(min(col.r, col.g), col.b);
+        float keep = smoothstep(${DRAIN.bright[0].toFixed(2)}, ${DRAIN.bright[1].toFixed(2)}, m) * smoothstep(${DRAIN.vivid[0].toFixed(2)}, ${DRAIN.vivid[1].toFixed(2)}, (m - mn) / max(m, 0.02));
+        float dk = uDrain * (1.0 - keep);
+        ink = mix(ink, vec3(dot(ink, vec3(0.299, 0.587, 0.114))) * vec3(${DRAIN.cold.map((v) => v.toFixed(2)).join(', ')}) * ${DRAIN.dim.toFixed(2)}, dk);
+        col = mix(col, vec3(l) * vec3(${DRAIN.cold.map((v) => v.toFixed(2)).join(', ')}) * ${DRAIN.dim.toFixed(2)}, dk);
+      }
       vec3 ascii = mix(col * 0.12, ink, mask);
       // Matrix vision: green phosphor on black.
       vec3 green = mix(vec3(0.0, 0.025, 0.01), vec3(0.25, 1.0, 0.4) * (0.35 + l * 1.3), mask);
@@ -125,6 +172,21 @@ const SHADER = {
       // own moment. The mask is read once per cell, at its middle; no mask is all glyphs.
       float a = 0.0;
       if (uMaskOn > 0.5) {
+        // Spilled letters (the mask's blood mark, BLOOD_TILE): a red block, one of the densest letters dark in it.
+        float blood = texture2D(tMask, c).g;
+        if (blood > 0.3) {
+          float li = uCount - 1.0 - floor(h(cell.x * 1.37 + cell.y * 7.13) * 4.0);
+          float letter = texture2D(tGlyphs, vec2((li + inCell.x) / uCount, inCell.y)).r;
+          vec2 in2 = step(vec2(${BLOOD_TILE.gap.toFixed(2)}), inCell) * step(inCell, vec2(${(1 - BLOOD_TILE.gap).toFixed(2)}));
+          vec3 block = mix(vec3(${BLOOD_TILE.block.map((v) => v.toFixed(2)).join(', ')}), vec3(${BLOOD_TILE.letter.map((v) => v.toFixed(2)).join(', ')}), letter);
+          ascii = mix(vec3(0.05, 0.0, 0.0), block, in2.x * in2.y);
+        }
+        // A typo (the mask's typo mark, TYPO_INK): the infected's green, bright, a filled figure.
+        if (texture2D(tMask, c).b > 0.3) {
+          float ti = floor(mix(${TYPO_INK.least.toFixed(1)}, uCount - 1.0, pow(clamp(l * ${(GAIN * TYPO_INK.gain).toFixed(2)}, 0.0, 1.0), 0.5)) + 0.5);
+          float tg = texture2D(tGlyphs, vec2((ti + inCell.x) / uCount, inCell.y)).r;
+          ascii = mix(vec3(${TYPO_INK.cell.map((v) => v.toFixed(3)).join(', ')}), vec3(${TYPO_INK.green.map((v) => v.toFixed(2)).join(', ')}) * mix(${TYPO_INK.lo.toFixed(2)}, ${TYPO_INK.hi.toFixed(2)}, clamp(m * 2.4, 0.0, 1.0)), tg);
+        }
         a = texture2D(tMask, c).r;
         // (The outline option: only the body's own pixels, so its edge is its own and not its cells'.)
         if (uMaskEdge > 0.5) {
@@ -179,6 +241,11 @@ export class AsciiPass extends ShaderPass {
     const u = this.uniforms;
     u.uMix.value = mix; u.uGreen.value = green; u.uTear.value = tear; u.uTime.value = time; u.uCell.value = cell;
     this.enabled = mix > 0.002 || tear > 0.002;
+  }
+
+  /** How far the text world's own colours are drained (0..1, DRAIN): the typos are about. */
+  setDrain(drain: number): void {
+    this.uniforms.uDrain.value = drain;
   }
 
   /** The plain mask for this frame (PlainMaskPass's target: 1 where a body stays as drawn), or null: all glyphs. */

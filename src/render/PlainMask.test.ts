@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Color, Group, Mesh, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderTarget, type Camera, type WebGLRenderer } from 'three';
-import { PLAIN_FEATHER, PLAIN_REACH, PLAIN_SCALE, PLAIN_SKIN, PlainMask, PlainMaskPass, plainAt, plainEnabled, readableDepth } from './PlainMask';
+import { Color, Group, Mesh, Object3D, PerspectiveCamera, RGBAFormat, Scene, Vector3, WebGLRenderTarget, type Camera, type WebGLRenderer } from 'three';
+import { MARKS, markOut, PLAIN_FEATHER, PLAIN_REACH, PLAIN_SCALE, PLAIN_SKIN, PlainMask, PlainMaskPass, plainAt, plainEnabled, readableDepth } from './PlainMask';
 
 describe('plainAt: the overwrite spreading from the bite (Dg-6zsGzvl-)', () => {
   it('nothing overwritten yet (k 0): plain everywhere, the bite point too', () => {
@@ -109,6 +109,56 @@ function fakeRenderer(pass: PlainMaskPass) {
   };
   return { r, gl: r as unknown as WebGLRenderer, drawn, log };
 }
+
+describe('marks: what the mask says a body is (the playtest of 2026-12-26: the spilled letters must read as blood)', () => {
+  it('a body is plain unless it is marked blood; each mark has its own channel of the mask', () => {
+    const m = new PlainMask();
+    const { body } = stage();
+    m.add(body, { amount: () => 1 });
+    expect(m.entries[0].mark).toBe('plain');
+    m.add(body, { amount: () => 1, mark: 'blood' });
+    expect(m.entries.length).toBe(1);
+    expect(m.entries[0].mark).toBe('blood');
+    expect(MARKS.plain).toEqual([1, 0, 0]);
+    expect(MARKS.blood).toEqual([0, 1, 0]);
+    const pass = new PlainMaskPass();
+    // (More than one channel to write them in.)
+    expect(pass.target.texture.format).toBe(RGBAFormat);
+    expect(MARKS.typo).toEqual([0, 0, 1]);
+    // (Turning: plain by his amount, and a typo's where he is already text.)
+    expect(MARKS.turning).toEqual([1, 0, 1]);
+    expect(pass.material.fragmentShader).toMatch(/uMark\.r \* a, uMark\.g, uMark\.b \* \(1\.0 - uMark\.r \* a\)/);
+  });
+
+  it('a body turning into a typo stays in the mask when it is all text: it is a typo\'s green until the real one takes its place', () => {
+    const pass = new PlainMaskPass();
+    const { body, camera } = stage();
+    let amount = 0.4;
+    pass.mask.add(body, { amount: () => amount, mark: 'turning' });
+    expect(pass.prepare(camera)).toBe(true);
+    amount = 0;
+    expect(pass.prepare(camera)).toBe(true);
+  });
+
+  it('a horde is one draw: bodies with the same mark and nothing of their own to say go into the mask together', () => {
+    const pass = new PlainMaskPass();
+    const { body, camera, scene } = stage();
+    const more = [0, 1, 2].map(() => { const m = body.clone(); scene.add(m); return m; });
+    scene.updateMatrixWorld(true);
+    for (const m of [body, ...more]) pass.mask.add(m, { amount: () => 1, mark: 'typo' });
+    // (One with a bite point is its own draw, and so is another mark.)
+    const bitten = body.clone(); scene.add(bitten); scene.updateMatrixWorld(true);
+    pass.mask.add(bitten, { amount: () => 0.5, mark: 'turning', from: () => new Vector3() });
+    expect(pass.prepare(camera)).toBe(true);
+    const calls: Object3D[][] = [];
+    const { gl, r } = fakeRenderer(pass);
+    r.render = (s: Scene) => { calls.push([...s.children]); };
+    const read = new WebGLRenderTarget(64, 64);
+    readableDepth(read);
+    pass.render(gl, new WebGLRenderTarget(64, 64), read);
+    expect(calls).toEqual([[body, ...more], [bitten]]);
+  });
+});
 
 describe('PlainMaskPass: costs nothing until a plain body is in view', () => {
   it('nobody registered: off', () => {
@@ -268,5 +318,22 @@ describe('?plain=0: the kill switch', () => {
     expect(plainEnabled('?quality=low')).toBe(true);
     expect(plainEnabled('?plain=1')).toBe(true);
     expect(plainEnabled('?at=1,2&plain=0')).toBe(false);
+  });
+});
+
+// The review of 2026-12-27: one turning wrote a typo's mark over his whole body whatever was still plain of him, and
+// the text pass inks a typo's cells whole, so a pilgrim not yet bitten wore a green fringe of ink round his outline.
+describe('one turning is a typo\'s only where he is no longer plain', () => {
+  it('whole, he is all plain and none of him a typo\'s; all text, all a typo\'s; between, each part is the one or the other', () => {
+    expect(markOut('turning', 1)).toEqual([1, 0, 0]);
+    expect(markOut('turning', 0)).toEqual([0, 0, 1]);
+    for (const a of [0.2, 0.5, 0.8]) { const [r, , b] = markOut('turning', a); expect(r + b).toBeCloseTo(1, 9); }
+  });
+  it('the others are as they were: a typo is a typo\'s at any amount, a plain body and spilled letters never are', () => {
+    for (const a of [0, 0.5, 1]) {
+      expect(markOut('typo', a)).toEqual([0, 0, 1]);
+      expect(markOut('plain', a)).toEqual([a, 0, 0]);
+      expect(markOut('blood', a)).toEqual([0, 1, 0]);
+    }
   });
 });

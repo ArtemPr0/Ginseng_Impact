@@ -9,7 +9,11 @@ OUT=$1; shift
 SHOTS=${*:-s1-vortex s2-falls s3-cathedral s4-village s5-lune g1-limbs g2-earth g3-castle g8-tornado g9-spider g4-house g10-knight-house g11-knight-head g12-snail g13-sunken g6-mushrooms s6-outro}
 for s in $SHOTS; do
   case $s in
-    s5-lune|g2-*|g6-*|g14-*|h1-*) at=1000,-8 ;;
+    s5-lune|g2-*|h1-*) at=1000,-8 ;;
+    g6-*) at=-1006,-866 ;;
+    g14-*) at=60,0 ;;
+    b2-*) at=-44,34 ;;
+    b1-*) at=42,-3 ;;
     s7-*) at=1010,-1836 ;;
     s8-*) at=-1004,2985 ;;
     g22-*|g24-*|g25-*) at=-1000,3030 ;;
@@ -19,9 +23,11 @@ for s in $SHOTS; do
     g13-*) at=-1000.5,22 ;;
     g1-*|g17-*) at=0,-112 ;;
     g3-*) at=-66,4 ;;
-    g8-*|g16-*) at=-2,-3 ;;
-    g9-*) at=990,80 ;;
-    g4-house|g15-*|g20-*|g21-*) at=-30,62 ;;
+    g8-*) at=-2,-3 ;;
+    g9-*|g16-*) at=990,80 ;;
+    g4-house) at=1021,-1824 ;;
+    g20-*) at=978,7.5 ;;
+    g15-*|g21-*) at=-30,62 ;;
     g10-*) at=1030,941 ;;
     g11-*) at=938,928 ;;
     g12-*) at=86,-93 ;;
@@ -29,7 +35,7 @@ for s in $SHOTS; do
     n2-*) at=-1000,-170 ;;
     n4-*|n6-*) at=-1000,2600 ;;
     n7-*) at=962,-19 ;;
-    n5-*|n8-*) at=-1000,1600 ;;
+    n5-*) at=-1000,1600 ;;
     *) at=-2,50 ;;
   esac
   suf=''; [ -n "${SLOW:-}" ] && suf='-slow'

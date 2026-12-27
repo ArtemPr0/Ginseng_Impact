@@ -52,15 +52,16 @@ export const RISE = {
   stand: [0.7, 2.4] as const,
   /** Standing tall: his head cracks to one side and back. */
   neck: [2.4, 3.0] as const,
-  /** A lunge off the throne's step, landing where he fights. */
-  leap: [3.0, 3.5] as const,
-  len: 3.5,
+  /**
+   * Down off the throne's step at a walk, to where he fights. (The playtest of 2026-12-26: "the skeleton king does a
+   * weird jump, instead he should walk towards the knight". It was a lunge: half a second in the air, feet together.)
+   */
+  walk: [3.0, 4.0] as const,
+  len: 4.0,
   /** How far forward of his seat he stands on the step, off the seat's front (m). */
   off: 0.3,
-  /** How far forward of the seat he lands (m): on the floor, clear of the step's edge (STEP.front). */
+  /** How far forward of the seat he has walked by its end (m): on the floor, clear of the step's edge (STEP.front). */
   reach: 1.6,
-  /** How high the lunge goes (m). */
-  hop: 0.45,
 } as const;
 
 /** The throne's stone step under his feet, from where he sits: how far ahead of them its front edge is (m; HallShell.THRONE). */
@@ -68,11 +69,12 @@ export const STEP = { front: 0.75 } as const;
 
 /**
  * How he looks at `t` seconds into the rise: eyes 0..1, stand 0..1 through the clip, neck twist (rad), and where his feet
- * are: `forward` of his seat (m), `drop` 0..1 from the step's top down to the floor before it, `lift` over that (m).
+ * are: `forward` of his seat (m), `drop` 0..1 from the step's top down to the floor before it, `lift` over that (m;
+ * none: he walks), and `walk`, how much of his stride shows (0..1).
  * He stands up ONTO the step, a stride off the seat, and comes down only once past its edge: he was lowered to the floor
  * where he sat, through the stone, his legs in it to the knee (the playtest of 2026-12-26).
  */
-export function risePose(t: number): { eyes: number; stand: number; neck: number; forward: number; drop: number; lift: number; shake: number } {
+export function risePose(t: number): { eyes: number; stand: number; neck: number; forward: number; drop: number; lift: number; walk: number; shake: number } {
   const k = (r: readonly [number, number]) => Math.max(0, Math.min(1, (t - r[0]) / (r[1] - r[0])));
   const ease = (x: number) => x * x * (3 - 2 * x);
   const eyes = ease(k(RISE.eyes));
@@ -80,14 +82,16 @@ export function risePose(t: number): { eyes: number; stand: number; neck: number
   const n = k(RISE.neck);
   // (A crack to the side and back: two quick jerks.)
   const neck = n > 0 && n < 1 ? Math.sin(n * Math.PI * 2) * 0.45 : 0;
-  const l = k(RISE.leap);
-  const forward = stand * RISE.off + ease(l) * (RISE.reach - RISE.off);
-  // (Down in the lunge's second half: by then he is over the floor.)
-  const drop = ease(Math.max(0, l * 2 - 1));
-  const lift = Math.sin(Math.PI * l) * RISE.hop;
-  // The floor answers him: a rumble while he stands, a thump as he lands.
-  const shake = t >= RISE.stand[0] && t < RISE.stand[1] ? 0.12 : l >= 1 && t < RISE.len + 0.2 ? 0.5 : 0;
-  return { eyes, stand, neck, forward, drop, lift, shake };
+  const l = k(RISE.walk);
+  // (A walk's pace, eased only into its first stride and out of its last.)
+  const gone = l < 0.2 ? 3.125 * l * l : l > 0.8 ? 1 - 3.125 * (1 - l) * (1 - l) : 1.25 * (l - 0.1);
+  const forward = stand * RISE.off + gone * (RISE.reach - RISE.off);
+  // (Down as he steps off its edge: one stride's length past it, his foot on the floor by the end.)
+  const edge = STEP.front + 0.15;
+  const drop = ease(Math.max(0, Math.min(1, (forward - edge) / (RISE.reach - edge))));
+  // The floor answers him: a rumble while he stands, a footfall as he comes off the step.
+  const shake = t >= RISE.stand[0] && t < RISE.stand[1] ? 0.12 : l >= 1 && t < RISE.len + 0.2 ? 0.2 : 0;
+  return { eyes, stand, neck, forward, drop, lift: 0, walk: ease(Math.min(1, l / 0.3)), shake };
 }
 
 export class ThroneKeeper {

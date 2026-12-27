@@ -526,6 +526,67 @@ describe('impact (playtest 2026-11-18, second round: "the thing that breaks is t
     expect(b.impact(10, 1.5, 10, 1)).toBe('through');
     expect(b.impact(500, 1.5, 500, 1)).toBe('none');
   });
+  // (The playtest of 2026-12-26, the third: "we throw the mob into the middle of the house, but for some reason the
+  // top of the house breaks". The blocks a body knocked out were thrown away from the point it struck, so every block
+  // over that point went straight up, over the roof.)
+  it('what a body knocks out of a house goes the way the body goes: along its flight, not up over the roof', () => {
+    const b = new Breakables(world());
+    const { target } = house();
+    b.register(target);
+    // Into its west wall at chest height, flying east.
+    expect(b.impact(8.2, 1.5, 10, 1, 1, 0)).toBe('through');
+    const flung = b.sim.pieces.filter((q) => Math.hypot(q.vx, q.vy, q.vz) > 1.5);
+    expect(flung.length).toBeGreaterThan(0);
+    for (const q of flung) {
+      expect(q.vx, `a block at ${q.x.toFixed(1)},${q.y.toFixed(1)} goes on with him`).toBeGreaterThan(0);
+      expect(q.vy, `and not up: ${q.vx.toFixed(1)}, ${q.vy.toFixed(1)}`).toBeLessThan(q.vx);
+    }
+  });
+  // (The same complaint, seen again in the trailer's take after that: the roof still went up. A body is in a house
+  // for twenty frames and strikes on each; every strike blasted the loose pieces round it, a lift with each blast, so
+  // what its first blow knocked out was sent over the roof by the next nineteen, and higher the faster the game ran.)
+  it('a body crossing a house carries the loose pieces on with it: none is thrown up, however many frames it is inside for', () => {
+    const cross = (frames: number) => {
+      const b = new Breakables(world());
+      b.register(house().target);
+      let up = 0, on = 0, high = 0;
+      const look = () => { for (const q of b.sim.pieces) { up = Math.max(up, q.vy); on = Math.max(on, q.vx); high = Math.max(high, q.y); } };
+      // In at its west wall at chest height and out of its east, flying east: a strike on every frame of the way.
+      for (let i = 0; i <= frames; i++) {
+        b.impact(8.2 + (4 * i) / frames, 1.5, 10, 1, 1, 0);
+        look();
+        b.update(0.33 / frames, { x: 10, z: 10 });
+        look();
+      }
+      for (let i = 0; i < 60; i++) { b.update(1 / 60, { x: 10, z: 10 }); look(); }
+      return { up, on, high };
+    };
+    const a = cross(20), c = cross(40);
+    expect(a.on).toBeGreaterThan(1.5);
+    for (const r of [a, c]) {
+      expect(r.up, 'nothing goes up fast').toBeLessThan(4);
+      expect(r.high, 'nothing is seen over the roof').toBeLessThan(6.5);
+    }
+    expect(c.on, 'and no faster for more frames').toBeLessThan(a.on * 1.25 + 0.5);
+  });
+  // The review of 2026-12-27: a blow that went through with no heading given (a friend's, sent without one) blasted
+  // the loose pieces 1.5 m wider than before, with nothing behind it to push them from.
+  it('a blow through with no heading blasts where it struck, no wider than it did; one with a heading does not blast', () => {
+    const blasts: number[][] = [];
+    const run = (dx: number, dz: number) => {
+      const b = new Breakables(world());
+      b.register(house().target);
+      const blast0 = b.sim.blast.bind(b.sim);
+      b.sim.blast = (...a: Parameters<typeof blast0>) => { blasts.push(a.slice(0, 4) as number[]); return blast0(...a); };
+      expect(b.impact(8.2, 1.5, 10, 1, dx, dz)).toBe('through');
+    };
+    run(0, 0);
+    expect(blasts.at(-1)).toEqual([8.2, 1.5, 10, 2]);
+    // (One with a heading does not blast at all: it carries the loose pieces on, DebrisSim.sweep.)
+    const n = blasts.length;
+    run(1, 0);
+    expect(blasts.length).toBe(n);
+  });
   it('hit again after the crater (a spell, the body bursting): still only what is hit breaks, the head never comes down (playtest 2026-11-18, third round: "it shouldn\'t collapse the entire head")', () => {
     const b = new Breakables(world());
     b.register(head());

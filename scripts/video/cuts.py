@@ -49,25 +49,35 @@ EV = {
     'g21-convergence': [(0.93, 'staff-cast', 0.6), (1.83, 'lightning', 0.9), (2.5, 'explosion', 1.0), (2.65, 'earth-rumble', 0.9, 3.0), (3.2, 'collapse-wood', 0.7)],
     'g25-glyph-spell': [(0.93, 'staff-cast', 0.6), (1.83, 'lightning', 0.9), (2.5, 'explosion', 0.9), (2.65, 'earth-rumble', 0.8, 3.0)],
     'g15-gather': [(0.5, 'earth-rumble', 0.6, 2.5), (1.3, 'charge', 0.5, 1.5), (4.37, 'fire-whoosh', 0.8), (5.07, 'explosion', 1.0), (5.3, 'collapse-wood', 0.7)],
-    'g16-zenith': [(0.6, 'fire-whoosh', 0.7), (0.9, 'charge', 0.45, 2.0), (2.9, 'whoosh', 0.8), (3.2, 'explosion', 1.0), (3.4, 'fire-impact', 0.8)],
-    'g14-domain': [(0.8, 'staff-cast', 0.6), (1.17, 'lightning', 0.8), (1.3, 'earth-rumble', 0.6, 2.5), (3.63, 'slice', 0.7), (4.77, 'slice', 0.7)],
+    # (At the Spider Chapel since the third look: cast 0.3 s in, the sun let fall at 2.75, its burst at 3.1.)
+    'g16-zenith': [(0.35, 'fire-whoosh', 0.7), (0.6, 'charge', 0.45, 2.0), (2.75, 'whoosh', 0.8), (3.1, 'explosion', 1.0), (3.3, 'fire-impact', 0.8)],
+    # (In the cathedral: cast 0.5 s in, the nave goes red at 1.4, the cuts at 2.75, 4.1 and 4.6.)
+    'g14-domain': [(0.5, 'staff-cast', 0.6), (1.4, 'lightning', 0.8), (1.5, 'earth-rumble', 0.6, 2.5), (2.75, 'slice', 0.7), (4.1, 'slice', 0.7), (4.6, 'slice', 0.7)],
     'g17-moonfall': [(0.9, 'whoosh', 0.6), (1.1, 'fire-impact', 0.8), (1.83, 'fire-impact', 0.7), (2.67, 'fire-impact', 0.7), (3.2, 'explosion', 1.0), (3.35, 'earth-rumble', 0.9, 3.0)],
     'g3-castle': [(0.3, 'vortex', 0.6, 3.0), (3.6, 'suction-drone', 0.5, 2.6), (6.2, 'explosion', 1.0), (6.35, 'collapse-stone', 0.9)],
-    'g4-house': [(0.5, 'staff-cast', 0.6), (0.7, 'shimmer', 0.45, 2.0), (4.2, 'whoosh', 0.8), (5.0, 'collapse-wood', 1.0)],
-    'g10-knight-house': [(1.0, 'shimmer', 0.4, 1.2), (1.74, 'whoosh', 0.9), (2.08, 'collapse-wood', 1.0)],
+    # (In the Bone Quarter, thrown 2 s in: lifted from 0.3, let go at 2.3, into the next house at 3.05.)
+    'g4-house': [(0.3, 'staff-cast', 0.6), (0.5, 'shimmer', 0.45, 1.6), (2.2, 'whoosh', 0.8), (3.05, 'collapse-wood', 1.0), (3.3, 'debris', 0.6)],
+    # (The stone king: the mob let go at 1.85, into his chin at 2.3, down at 2.9.)
+    'g11-knight-head': [(1.0, 'shimmer', 0.4, 0.8), (1.85, 'whoosh', 0.9), (2.3, 'rock-impact', 1.0), (2.42, 'hit-stone', 0.7), (2.9, 'body-fall', 0.6)],
+    # (In at the near wall, out of the far one, and down on the grass beyond.)
+    'g10-knight-house': [(1.0, 'shimmer', 0.4, 1.2), (1.76, 'whoosh', 0.9), (2.08, 'collapse-wood', 1.0), (2.4, 'hit-wood', 0.9), (2.58, 'body-fall', 0.7)],
     'g12-snail': [(1.4, 'stone-grind', 0.8), (3.3, 'hit-stone', 0.7), (5.0, 'whoosh', 0.7), (5.38, 'rock-impact', 1.0), (5.5, 'collapse-stone', 0.8)],
     'g2-earth': [(0.6, 'stomp', 0.8), (0.9, 'earth-rumble', 0.9, 2.5), (1.2, 'rock-impact', 0.8)],
     'n2-gerald': [(0.5, 'growl', 0.55), (3.0, 'water-whip', 0.9), (5.5, 'whoosh', 0.8), (6.0, 'bubbles', 0.7, 3.0)],
     'n2-coil': [(0.45, 'swing-heavy', 0.5), (1.25, 'swing-heavy', 0.5), (2.05, 'swing-heavy', 0.5), (3.2, 'water-whip', 0.9), (4.2, 'growl', 0.55), (5.35, 'bubbles', 0.8, 2.5), (5.6, 'whoosh', 0.8)],
-    'n5-bones': [(3.3, 'bone-clatter', 0.5), (5.47, 'swing-heavy', 0.8), (5.6, 'hit-bone', 1.0), (5.75, 'bone-clatter', 0.9), (6.3, 'coins', 0.7)],
+    # (He walks to the knight now: up from his throne at 3.6, his own swing at 6.45, the knight's blow at 6.85.)
+    'n5-bones': [(3.6, 'bone-clatter', 0.5), (6.45, 'swing-light', 0.6), (6.7, 'swing-heavy', 0.8), (6.85, 'hit-bone', 1.0), (7.0, 'bone-clatter', 0.9), (7.4, 'coins', 0.7)],
+    # (Wren's moonbomb and an arrow after it; the Cyclops's eye lit, its fire swung round the pool onto him.)
+    'b1-cyclops': [(0.55, 'bow-release', 0.8), (1.05, 'explosion', 0.7), (1.85, 'bow-release', 0.8), (2.08, 'hit-stone', 0.6), (2.2, 'roar', 0.6), (2.3, 'charge', 0.45, 1.0), (2.75, 'fire-whoosh', 0.6), (3.3, 'hurt-male', 0.6)],
+    # (The Log Giant: his log thrown at 1.15, on the knight at 1.75; the knight's charge from 2.5, into him at 2.62.)
+    'b2-giant': [(0.75, 'growl', 0.6), (1.15, 'swing-heavy', 0.8), (1.75, 'hit-wood', 0.9), (1.8, 'hurt-male', 0.6), (2.5, 'whoosh', 0.8), (2.62, 'hit-metal', 0.9), (2.65, 'thud', 0.9), (3.1, 'hit-metal', 0.6), (3.45, 'swing-heavy', 0.8)],
     'g24-glyphs': [(1.8, 'shimmer', 0.7, 2.0), (5.3, 'fire-whoosh', 0.8), (6.2, 'explosion', 0.9), (7.5, 'fire-whoosh', 0.8), (8.4, 'explosion', 0.9)],
-    'g6-mushrooms': [(0.6, 'grow', 0.8), (2.5, 'grow', 0.6)],
+    'g6-mushrooms': [(0.4, 'grow', 0.8), (3.6, 'grow', 0.6)],
     'n7-fungus': [(0.4, 'grow', 0.8), (3.6, 'grow', 0.6)],
     'g9-spider': [(1.0, 'bow-release', 0.8), (1.3, 'ice-shatter', 0.5), (4.5, 'bow-release', 0.8)],
     'g13-sunken': [(0.2, 'bubbles', 0.5, 3.0)],
     'h1-heroes': [(0.95, 'swing-heavy', 0.8), (4.35, 'bow-release', 0.8), (7.55, 'staff-cast', 0.8)],
-    'n1-coop': [(0.4, 'sip', 0.7)],
-    'n8-crowned': [(1.3, 'sip', 0.7)],
+    'n1-coop': [(0.4, 'sip', 0.7), (3.7, 'munch', 0.6)],
     'g23-infect': [(1.2, 'step-grass', 0.7), (2.0, 'growl', 0.6), (4.6, 'body-fall', 0.9), (5.4, 'munch', 0.8), (8.0, 'munch', 0.7), (10.8, 'munch', 0.7), (13.3, 'rustle', 0.6), (16.6, 'roar', 0.6)],
     'g22-typo-wave': [(0.3, 'growl', 0.6), (2.2, 'growl', 0.5), (3.25, 'swing-heavy', 0.8), (3.4, 'fire-whoosh', 0.8), (4.15, 'swing-heavy', 0.8), (4.3, 'hit-flesh', 0.7), (5.05, 'swing-heavy', 0.8), (5.2, 'fire-whoosh', 0.7),
                       (5.95, 'swing-heavy', 0.7), (6.3, 'fire-loop', 0.6, 5.0), (6.85, 'swing-heavy', 0.7), (7.75, 'swing-heavy', 0.7), (8.0, 'growl', 0.5), (8.65, 'swing-heavy', 0.7), (9.55, 'swing-heavy', 0.7), (10.6, 'body-fall', 0.7)],
@@ -117,6 +127,9 @@ def pack(hurt, first, second):
 # same time. Each take's moments are read from its frames, the red of his hurt and the white of the blows landing; a
 # key 'v:' is the upright take's, '-slow' the half-speed one's. sounds() looks for a take's own before the shot's.)
 EV['g1-limbs'] = pack(2.93, 3.4, 4.25)
+# (The Meshy models come up a row at a time, scripts/video/meshygrid.py: a soft pick-up for each row.)
+GRID = [str(ST / f'meshy-grid-{i}.png') for i in (1, 2, 3)]
+for g in GRID: EV[g] = [(0.05, 'pickup', 0.35, 0.8)]
 EV['v:g1-limbs'] = pack(3.33, 3.6, 4.6)
 EV['v:g1-limbs-slow'] = pack(3.12, 3.4, 4.35)
 
@@ -145,8 +158,8 @@ CLIPS = {
     S('g20-worldbreak', 4.2, 0.5, card('a0', 'I made a game where', 'everything breaks', 'Cobalt Reverie · free in your browser'), 0.3, 'end:4.7'),
     S('g3-castle', 4.6, 3.4, card('a1', 'A black hole in a castle', 'it swallows the stones, then blasts them out')),
     S('g21-convergence', 4.2, 0.5, card('a3', 'Two orbs become one', 'and carve a road through everything')),
-    S('g4-house', 4.6, 1.2, card('a4', 'Lift a whole house', "Orlan's telekinesis", 'every house is a real Meshy 3D model')),
-    S('g16-zenith', 4.2, 0.3, card('a5', 'Hurl a sun', 'at whatever is still standing')),
+    S('g4-house', 4.6, 0.2, card('a4', 'Lift a whole house', "Orlan's telekinesis", 'every house is a real Meshy 3D model')),
+    S('g16-zenith', 4.2, 0.3, card('a5', 'Hurl a sun', 'at the Spider Chapel')),
     S('g15-gather', 4.8, 1.4, card('a6', 'Lift the ground itself', 'drop it burning')),
     S('g12-snail', 3.4, 4.5, card('a7', 'Throw a wall', 'at a giant snail')),
     S('g17-moonfall', 3.0, 0.5, card('a8', 'Or drop a moon', "Sir Aldric's Moonfall"), 0.3, 'end:3.6'),
@@ -173,7 +186,7 @@ CLIPS = {
     S('s1-vortex', 3.6, 1.2, card('c2', 'One glowing world', 'the same for everyone in the room')),
     S('g1-limbs', 4.2, 1.4, card('c3', 'Fight side by side', 'skeletons fall into heaps of bones')),
     S('n2-coil', 2.6, 3.0, card('c4', 'A boss grabs your friend?', 'hit the arm to free them'), 0.3, 'end:6.3'),
-    S('n5-bones', 4.2, 3.4, card('c5', 'Bosses fall for the whole squad', 'and everyone shares the loot'), 0.3, 'end:8.4'),
+    S('n5-bones', 4.2, 5.2, card('c5', 'Bosses fall for the whole squad', 'and everyone shares the loot'), 0.3, 'end:9.6'),
     S('n3-memory', 4.0, 11.6, card('c6', 'Win back lost memories', 'the whole squad watches them')),
     S('g3-castle', 4.4, 3.6, card('c7', 'Or tear the world apart', 'together')),
     OUTRO,
@@ -190,8 +203,8 @@ CLIPS = {
     S('s3-cathedral', 3.4, 0.0, card('d1', 'They guard a cathedral', 'of glass and moonlight')),
     S('g17-moonfall', 3.0, 0.5, card('d4', 'Or drop a moon on them', "Sir Aldric's Moonfall"), 0.3, 'end:3.6'),
     # (He rises at 4.8 and steps down; the blow is at 5.65, his crown on the stone from 6.3.)
-    S('n5-bones', 4.4, 0.6, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne'), 0.3, 'end:5.5'),
-    S('n5-bones', 2.4, 5.2, card('d6', 'One hit and he breaks', 'and drops his crown'), 0.3, 'end:8.4'),
+    S('n5-bones', 4.2, 2.4, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne'), 0.3, 'end:6.7'),
+    S('n5-bones', 2.4, 6.5, card('d6', 'One hit and he breaks', 'and drops his crown'), 0.3, 'end:9.6'),
     S('s7-bones', 3.4, 0.2, card('d8', 'They have a quarter of their own', 'under a moon in sunglasses')),
     S('g9-spider', 4.4, 1.2, card('d7', 'Stranger things walk the snow', 'the Spider Chapel')),
     OUTRO,
@@ -220,10 +233,12 @@ CLIPS = {
   ]),
   ('bip-07-typos' if TYPOS else 'bip-07-text-world'): ('graveyard', 60, [
     S('s8-gorge', 4.0, 0.2, card('k0', 'I turned part of my game', 'into TEXT', 'the Glyph Gorge · Cobalt Reverie')),
-    S('g23-infect', 4.6, 1.0, card('k1', 'Every pixel is a letter', 'except these two pilgrims')),
-    S('g23-infect', 4.8, 5.0, card('k2', 'Then the typos catch them', 'and red letters spill')),
-    S('g23-infect', 4.8, 10.0, card('k3', 'They are overwritten into text', 'from the bite outward')),
-    S('g23-infect', 4.4, 16.0, card('k4', '...and get up as typos', None, 'one shader pass + a mask of who is still plain')),
+    # (By the take as it is now: they run in, he is caught at 4 s and down at 5, green from the bite by 10, lies, and
+    # is up at 17. The parts were timed to the take before it: "overwritten" came up over a body already text.)
+    S('g23-infect', 4.2, 0.2, card('k1', 'Every pixel is a letter', 'except these two pilgrims')),
+    S('g23-infect', 3.6, 4.0, card('k2', 'Then the typos catch them', 'and red letters spill')),
+    S('g23-infect', 4.6, 7.4, card('k3', 'They are overwritten into text', 'from the bite outward')),
+    S('g23-infect', 4.8, 14.8, card('k4', '...and get up as typos', None, 'one shader pass + a mask of who is still plain')),
     still('typo-stripe', 4.0, card('k5', 'One Meshy body', 'one set of zombie animations', 'shared by every zombie and victim')),
     S('g22-typo-wave', 5.0, 0.4, card('k6', 'Knock on the church door', 'three waves: 5, 15, 40')),
     S('g22-typo-wave', 5.0, 5.4, card('k7', "Sir Aldric's blade lights the first", 'then fire jumps zombie to zombie')),
@@ -244,7 +259,7 @@ CLIPS = {
     still('skeleton', 3.6, card('h1', '1. Image-to-3D', 'a reference cropped onto plain ground')),
     S('g1-limbs', 3.8, 1.4, card('h2', '2. Rig + animate in Meshy', 'biped auto-rig, presets: walk, slash, die')),
     still('village-house', 3.6, card('h3', '3. Texture + Remesh', '~30k triangles for the web')),
-    S('g4-house', 4.4, 1.2, card('h4', '4. Into the engine', 'real size, collision baked from the mesh')),
+    S('g4-house', 4.4, 0.2, card('h4', '4. Into the engine', 'real size, collision baked from the mesh')),
     S('g15-gather', 4.4, 1.8, card('h5', "The mesh breaks where it's hit", 'sliced into chunks on the fly')),
     *([still('typo-stripe', 3.6, card('h6', 'Every Meshy biped shares a skeleton', 'animate one, play it on all')),
        S('g22-typo-wave', 4.4, 2.0, card('h7', 'So one zombie became a horde', None, 'one body · one clip set · forty typos'))]
@@ -271,7 +286,7 @@ CLIPS = {
     S('s1-vortex', 4.2, 0.6, card('j0', 'Three heroes woke up', 'with no memory', 'Cobalt Reverie · "Who We Were"')),
     S('s2-falls', 3.6, 0.0, card('j1', 'A Stone Head tells them', 'the bosses stole their past')),
     S('n2-coil', 2.6, 0.6, card('j2', 'Nine memories', 'each guarded by a boss'), 0.3, 'end:6.3'),
-    S('n5-bones', 4.4, 4.4, card('j3', 'Beat one...', None, 'and the squad sees a flashback')),
+    S('n5-bones', 4.4, 5.0, card('j3', 'Beat one...', None, 'and the squad sees a flashback')),
     S('n3-memory', 4.4, 0.6, card('j4', "Sir Aldric's throne", 'Wren and the Frog King', 'Orlan who painted the moon')),
     S('n3-memory', 4.2, 11.4, card('j8', 'Each one is a piece', 'of who they were')),
     S('s7-bones', 4.0, 0.2, card('j5', f'{PLACES} places', 'each with its own sky')),
@@ -389,8 +404,9 @@ for name, (mus, mst, segs) in CLIPS.items():
 # video no length limit (read 2026-12-26), so two more places (the Star Sea, the Bone Quarter), two more spells
 # (the sun, the red domain) and the text world with its typos are in, each one thing to a part as before.
 for name, lines in {
-    't-title': [['COBALT REVERIE', 700, 128, 0.44], [f'THREE HEROES · {SPELLS} SPELLS · {PLACES} PLACES', 500, 34, 0.54]],
+    't-title': [['COBALT REVERIE', 700, 128, 0.44], [f'THREE HEROES · {SPELLS} SPELLS · {BOSSES} BOSSES · {PLACES} PLACES', 500, 34, 0.54]],
     't-n1': [['Play with friends', 500, 50, 0.86]],
+    't-meshy': [[f'{MODELS} models. Every one made with Meshy.', 500, 50, 0.9]],
     't-s2': [['Eyes in the sky that never close', 500, 56, 0.82]],
     't-s5': [['The Lune Quarter', 500, 56, 0.82]],
     't-g13': [['The Sunken City', 500, 56, 0.82]],
@@ -400,61 +416,86 @@ for name, lines in {
     't-g3': [['Orlan opens a black hole in the castle', 500, 50, 0.86]],
     't-g21': [['Two orbs become one', 500, 50, 0.86]],
     't-n5': [['Beat the king. Take his crown.', 500, 50, 0.86]],
-    't-n8': [['The throne is yours', 500, 50, 0.86]],
+    't-b1': [['The Cyclops stares back', 500, 50, 0.86]],
+    't-b2': [['The Log Giant throws the forest at you', 500, 50, 0.86]],
     't-s9': [['The Star Sea', 500, 56, 0.82]],
     't-s7': [['The Bone Quarter', 500, 56, 0.82]],
-    't-g16': [['Hurl a sun', 500, 50, 0.86]],
+    't-g16': [['Hurl a sun at the Spider Chapel', 500, 50, 0.86]],
     't-g14': [['Paint the world red and black', 500, 50, 0.86]],
     't-g24': [['A world rewritten as text', 500, 50, 0.86]],
-    't-g23': [['Typos overwrite people into text', 500, 50, 0.86]],
+    't-g23': [['Typos bite people into text', 500, 50, 0.86]],
+    't-g23b': [['...and they get up as typos', 500, 50, 0.86]],
     't-g22': [['Burn the whole horde', 500, 50, 0.86]],
     't-g8': [['Fire through the fog beasts', 500, 50, 0.86]],
     't-g12': [['Raise a wall. Throw it back.', 500, 50, 0.86]],
     't-g4': [['Lift a whole house', 500, 50, 0.86]],
     't-g10': [['Throw a knight through a house', 500, 50, 0.86]],
-    't-g20': [['Break the world like glass', 500, 50, 0.86]],
+    't-g11': [['Or at a stone king', 500, 50, 0.86]],
+    't-g20': [['Split the world in two', 500, 50, 0.86]],
     't-g6': [['Grow a mushroom. Ride it.', 500, 50, 0.86]],
     't-end': [['COBALT REVERIE', 700, 112, 0.36], ['PLAY FREE IN YOUR BROWSER · 1 TO 4 PLAYERS', 500, 36, 0.5],
               ['artempr0.itch.io/cobalt-reverie', 500, 46, 0.6], ['Every 3D model made with Meshy', 500, 34, 0.86]],
 }.items():
     CARDS[name] = lines
 TRAILER = [
+    # (The third look, 2026-12-26: "we want it to be very high quality professional video that showcases the best parts
+    # of the game". It opens on the game's most striking thing before its name: he crouches, the air cracks, the world
+    # breaks in two, the blast. Then the name, the friends, the places; the fights and their bosses; what the heroes
+    # can do; the text world; and the two orbs last, before the ride out. Every part in a place of its own: no two
+    # fights share a backdrop.)
+    S('g20-worldbreak', 4.2, 0.4, 't-g20', 0.3, 'end:4.7'),
     S('s1-vortex', 3.6, 0.6, 't-title', 0.8),
-    S('n1-coop', 2.8, 0.9, 't-n1', 0.5),
+    # (The mushroom in Wren's fingers, up to his mouth, and eaten: it is in his hand 2.8 s into the take.)
+    S('n1-coop', 2.8, 2.5, 't-n1', 0.5),
     # The places.
-    S('s2-falls', 2.5, 0.4, 't-s2', 0.6),
+    S('s2-falls', 2.4, 0.4, 't-s2', 0.6),
     S('s5-lune', 2.6, 0.4, 't-s5', 0.6),
-    S('g13-sunken', 2.8, 2.4, 't-g13', 0.4),
-    S('s9-starsea', 2.6, 0.6, 't-s9', 0.6),
-    S('s7-bones', 2.8, 1.2, 't-s7', 0.5),
-    # The fights.
-    S('n2-gerald', 4.4, 2.6, 't-n2', 0.25),
+    S('g13-sunken', 2.6, 2.4, 't-g13', 0.4),
+    S('s9-starsea', 2.6, 0.6, 't-s9', 0.5),
+    # The fights and the bosses ("show more bosses and fights").
+    S('n2-gerald', 4.2, 2.6, 't-n2', 0.25),
     # (The five come in, one lands its blow, his swing breaks three; the two behind them fall to the next.)
     S('g1-limbs', 5.4, 1.0, 't-g1', 0.25),
-    S('g2-earth', 3.0, 0.3, 't-g2', 0.25),
-    S('g3-castle', 5.2, 2.0, 't-g3', 0.25),
-    S('g21-convergence', 4.6, 0.75, 't-g21', 0.25),
-    # (The words leave before the blow: his bones and his crown fall where they stand.)
-    S('n5-bones', 5.8, 2.0, 't-n5', 0.25, 'card:3.3'),
-    S('n8-crowned', 3.2, 0.3, 't-n8', 0.4),
+    # (Wren on the bank, upright: he floated on his back in the pool before, under the caption. His moonbomb and an
+    # arrow strike the Cyclops, the eye lights, and its fire comes round the pool onto him.)
+    S('b1-cyclops', 3.7, 0.5, 't-b1', 0.25),
+    # (His log through the air and onto the knight, the knight up again and into him.)
+    S('b2-giant', 3.2, 0.7, 't-b2', 0.25),
+    # (The king comes down from his throne and across to him, swings and misses; the words leave before the blow,
+    # and his bones and his crown fall where they stand.)
+    S('n5-bones', 5.4, 3.7, 't-n5', 0.25, 'card:3.0', 'end:9.6'),
     # What the heroes can do.
+    # (From 3.5 s: the hole hangs over the keep unchanged for its first five seconds, and bursts at 6.)
+    S('g3-castle', 4.0, 3.5, 't-g3', 0.25),
     S('g8-tornado', 3.1, 0.4, 't-g8', 0.25),
     # (Its volley, his wall, the next volley breaking on it; then, past a second of nothing, the wall thrown back.)
     S('g12-snail', 3.6, 0.3, 't-g12', 0.15), S('g12-snail', 2.1, 4.8, 't-g12', 0.25),
-    S('g4-house', 4.2, 1.4, 't-g4', 0.25),
+    # (The Bone Quarter is seen once, as one scene: its street and its gang, then the house lifted out of its row.
+    # Its vista used to stand with the other places and the throw came half a minute later, the same street twice.
+    # The split earth is gone from the trailer for the same reason: it was fought on the Lune plaza the vista shows.)
+    S('s7-bones', 1.9, 1.3, 't-s7', 0.3),
+    S('g4-house', 4.2, 0.1, 't-g4', 0.25),
     # (All of it at half speed, from a take recorded at half the game's step: at full speed the knight is 20 frames
     # from Orlan's hand to the wall.)
     S('g10-knight-house', 4.4, 1.05, 't-g10', 0.25, 'slow'),
-    # (The sun grown over the house, let fall, and the fire: not the smoke after.)
-    S('g16-zenith', 3.8, 0.5, 't-g16', 0.25, 'end:4.4'),
-    S('g14-domain', 3.0, 0.5, 't-g14', 0.25),
-    # The text world: the world as it is, rewritten; one of its people bitten into text; the horde burned.
-    S('g24-glyphs', 3.6, 0.4, 't-g24', 0.4),
-    S('g23-infect', 3.6, 5.0, 't-g23', 0.3),
-    S('g22-typo-wave', 4.0, 6.4, 't-g22', 0.3),
-    # (At its own speed since the spell was remade: he crouches, the air cracks, the frame breaks, the blast.)
-    S('g20-worldbreak', 4.2, 0.4, 't-g20', 0.3, 'end:4.7'),
-    S('g6-mushrooms', 4.2, 0.9, 't-g6', 0.8),
+    # ("We had a scene before where we throw a mob into a stone head, bring that scene back": from his hand to the
+    # carved face, and down by its braziers.)
+    S('g11-knight-head', 2.7, 1.0, 't-g11', 0.25),
+    # (The sun grown over the Spider Chapel, let fall, and the fire: not the smoke after.)
+    S('g16-zenith', 3.9, 0.4, 't-g16', 0.25, 'end:4.5'),
+    S('g14-domain', 3.4, 0.5, 't-g14', 0.25),
+    # The text world: the world as it is, rewritten; one of its people bitten into text, and up again as one of them;
+    # the horde burned.
+    S('g24-glyphs', 3.2, 0.4, 't-g24', 0.4),
+    S('g23-infect', 3.2, 3.4, 't-g23', 0.25), S('g23-infect', 2.8, 14.8, 't-g23b', 0.3),
+    S('g22-typo-wave', 3.8, 6.4, 't-g22', 0.3),
+    # The last of the spells, and the ride out.
+    S('g21-convergence', 4.6, 0.75, 't-g21', 0.3),
+    S('g6-mushrooms', 4.2, 0.9, 't-g6', 0.5),
+    # (What was just seen in the game, as it came out of Meshy: the heroes and the bosses, then the folk and the
+    # giants, then the places, a row at a time under one line. Half of "Best Use of Meshy" is its share in the work;
+    # the video said so in one small line on its last card and showed it nowhere.)
+    [GRID[0], 0.8, 0, 't-meshy', 0.15, 'hold'], [GRID[1], 0.8, 0, 't-meshy', 0.15, 'hold'], [GRID[2], 2.6, 0, 't-meshy', 0.6, 'hold'],
     S('s6-outro', 4.8, 0.4, 't-end', 0.0, 'dim'),
 ]
 REEL = [

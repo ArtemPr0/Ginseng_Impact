@@ -2,13 +2,16 @@
  * The screen itself breaking (round 11, the quake reels DhEHHzEOGeE / DhGN75ANhdA / DhI91CLu9oh): long cracks struck
  * out of Sir Aldric's two fists across the picture, the frame broken into a dozen or two big shards that slide apart,
  * turn and swell (each still showing its piece of the world, askew, its colours split into a rainbow at its edges, the
- * night showing between them), a jagged saw-toothed V of deep-blue starry sky opening upward from between the fists,
- * one beat of the picture as white line art on the dark (the impact frame), a white-gold flash, and the shards
+ * night showing between them), the world split in two along one jagged crack down the frame (its halves moved apart,
+ * deep-blue starry sky between them, widening upward from over his head), one beat of the picture as white line art
+ * on the dark with the crack a bolt of light from top to bottom (the impact frame), a white-gold flash, and the shards
  * falling away off the scene as it is now. And the beat of black before Orlan's Convergence is let go (the twin-orb
  * reels DhDfL5aPBKW / DhGU7qWOhUU): the picture gone but for one bright point and a thin streak.
  *
  * (The playtest of 2026-12-26: "this animation looks terrible and nothing like the spell from instagram reel". It was
- * a honeycomb of sixty small cells that barely moved, thin sparkler lines and a spike of sky tapering upward.)
+ * a honeycomb of sixty small cells that barely moved, thin sparkler lines and a spike of sky tapering upward. And the
+ * third look that evening: "a crack that looks like an upside christmas tree, it should instead look like we're
+ * splitting the world into half with a crack". The sky was a V laid over the picture, its sides sawn in regular steps.)
  *
  * It has no clock: the spell writes a cue (ShatterCue) every frame and the pass draws exactly that, so the timeline
  * lives in combat/SmallMagic (worldbreakScreen, convergenceScreen) where it is tested. Everything is laid out in
@@ -24,7 +27,7 @@ export interface ShatterLevels {
   crack: number;
   /** The frame in shards: how far they have slid and turned. */
   shard: number;
-  /** The wedge of night sky between the points: how far it has risen and opened. */
+  /** The split: how far the picture's two halves have been moved apart along the crack between the points. */
   wedge: number;
   /** Speed lines toward the points. */
   lines: number;
@@ -32,7 +35,7 @@ export interface ShatterLevels {
   flash: number;
   /** The picture gone to black, but for a bright point and a streak at `a`. */
   black: number;
-  /** The impact frame: the picture as white line art on the dark, the wedge a bolt of light. */
+  /** The impact frame: the picture as white line art on the dark, the crack a bolt of light down the whole frame. */
   ink: number;
   /** The shards falling away, each in its own time, off the scene as it now is. */
   fall: number;
@@ -54,15 +57,19 @@ export interface ShatterCue extends ShatterLevels {
  * The break's shape. Lengths are in frame heights. `cells`: shards up the frame (`cheapCells` on Low); `slide`,
  * `jitter`, `turn`, `zoom`: how far a shard is thrown from the blow, how far astray, its turn end to end (radians) and
  * how much it swells; `fringe`: how far its colours split; `gap`, `lip`: the night between two shards and the lit edge
- * beside it; the wedge climbs `wedgeRise` over the fists (past the frame's top) and hangs `wedgeDrop` under them,
- * `wedgeWide` to a side at its widest, coming to a point over its last `wedgeTip`, with `teeth` saw teeth to a frame
- * height; `stars` to a frame height in its sky. After the blast the shards fall out of the frame (shardFall): each is
+ * beside it. The split: its crack wanders `zig` to and fro in `zigRuns` straight runs to a frame height, with `zag` in
+ * `zagRuns` finer ones across them, and leans up to `lean` a frame height; each half is moved `splitHair` off the crack
+ * where it starts to open (over his head: `splitLift` of the way his fists are apart, above them) and `splitWide` more
+ * for a frame height above that, and stepped up or down by `splitStep` of that (`splitStepMax` at most); in the
+ * impact frame the crack is a bolt `bolt` to a side, and `boltOf` of the gap more; `stars` to a frame height in the
+ * sky between. After the blast the shards fall out of the frame (shardFall): each is
  * `fallRate` of the fall along less up to `fallLag` of its own, and fades out over the last of it, from `fallOut` on
  * (fallRate less fallLag is 1: the last shard is gone as the fall ends).
  */
 export const SHATTER = {
   cells: 2.6, cheapCells: 1.8, slide: 0.11, jitter: 0.02, turn: 0.9, zoom: 0.22, fringe: 0.014, gap: 0.014, lip: 0.005,
-  wedgeRise: 1.5, wedgeDrop: 0.1, wedgeWide: 0.72, wedgeTip: 0.14, teeth: 6, stars: 60,
+  zig: 0.15, zigRuns: 5, zag: 0.07, zagRuns: 13, lean: 0.16,
+  splitWide: 0.58, splitHair: 0.004, splitLift: 0.6, splitStep: 0.14, splitStepMax: 0.04, bolt: 0.011, boltOf: 0.14, stars: 60,
   fallRate: 1.7, fallLag: 0.7, fallOut: 0.85,
 } as const;
 
@@ -146,20 +153,47 @@ export function shardShift(cx: number, cy: number, sx: number, sy: number, ox: n
   };
 }
 
+/** One number in [0, 1) for `n`. Mirrors the shader's h1. */
+const h1 = (n: number): number => fract(Math.sin(n * 12.9898) * 43758.5453);
+/** A line through chance heights, one to each whole `k`, straight between them: runs that turn sharply. */
+const runs = (k: number, salt: number): number => { const k0 = Math.floor(k), a = h1(k0 + salt); return a + (h1(k0 + 1 + salt) - a) * (k - k0) - 0.5; };
+const fissureRaw = (y: number, seed: number): number =>
+  SHATTER.zig * runs(y * SHATTER.zigRuns + seed * 1.37, 3.1) + SHATTER.zag * runs(y * SHATTER.zagRuns + seed * 2.11, 11.7) + SHATTER.lean * (h1(seed * 0.71 + 5) - 0.5) * y;
+
 /**
- * Half the wedge's width at height `y` over the fists (frame heights; negative under them) when it is `open` (0..1):
- * a V that opens upward (the reel: narrow between his fists, the top of the frame across over his head), its tip
- * climbing as it opens and coming to a point, a short point under the fists too; its edge saw-toothed (each tooth a
- * barb pointing up: widest at its foot, narrowing, then out again at the next; big teeth with smaller ones across
- * them, so no two are alike), the left edge (`side` -1) and the right (+1) with teeth of their own. Mirrors the shader.
+ * The crack the world splits along: how far to the side it is at height `y` over the fists (frame heights; negative
+ * under them). It runs the whole frame, in straight runs that turn sharply (long ones with short ones across them, so
+ * no two turns are alike), leaning a little one way, and passes between the fists (0 at `y` 0). Mirrors the shader.
  */
-export function wedgeHalf(y: number, open: number, side: number, seed: number): number {
-  const rise = open * SHATTER.wedgeRise, drop = open * SHATTER.wedgeDrop;
-  if (open <= 0 || y >= rise || y <= -drop) return 0;
-  const body = y >= 0 ? 0.12 + 0.88 * Math.pow(y / SHATTER.wedgeRise, 0.85) : 0.12 * (1 + y / drop);
-  const tip = y >= 0 ? Math.min(1, (rise - y) / SHATTER.wedgeTip) : 1;
-  const saw = 0.6 * (1 - fract(y * SHATTER.teeth + side * 0.37 + seed)) + 0.4 * (1 - fract(y * SHATTER.teeth * 2.3 + side * 0.61 + seed * 1.7));
-  return SHATTER.wedgeWide * open * body * tip * (0.5 + 0.5 * saw);
+export function fissure(y: number, seed: number): number {
+  return fissureRaw(y, seed) - fissureRaw(0, seed);
+}
+
+/**
+ * How far each half of the picture is moved off the crack at height `y` over where the split starts, when it is
+ * `open` (0..1): nothing under it, a hair at it, and wider and wider above (the world opens upward, the sky between
+ * its halves a quarter of the frame across at the top). Mirrors the shader.
+ */
+export function splitGap(y: number, open: number): number {
+  if (open <= 0 || y <= -0.05) return 0;
+  const u = Math.min(1, (y + 0.05) / 0.05), hair = y < 0 ? u * u * (3 - 2 * u) : 1;
+  return open * (SHATTER.splitHair * hair + SHATTER.splitWide * Math.pow(Math.max(y, 0), 1.15));
+}
+
+/**
+ * The split at the point (x, y) of the screen, the fists' middle at (ox, oy), when it is `open` (0..1): which half
+ * shows there (`side` -1 the left, 1 the right, 0 the gap between them), the point of the unbroken picture that half
+ * shows there (qx, qy: the left half has been moved left and a little up, the right one right and down, each whole),
+ * and `edge`, how far in from the tear that is (in the gap: how far from the nearer half). The split starts `lift`
+ * over the fists (over his head: he is not cut in two). Mirrors the shader.
+ */
+export function splitAt(x: number, y: number, ox: number, oy: number, open: number, seed: number, lift = 0): { side: -1 | 0 | 1; qx: number; qy: number; edge: number } {
+  const g = splitGap(y - oy - lift, open), v = Math.min(SHATTER.splitStepMax * open, SHATTER.splitStep * g);
+  const lx = x + g, ly = y - v, dl = ox + fissure(ly - oy, seed) - lx;
+  if (dl > 0) return { side: -1, qx: lx, qy: ly, edge: dl };
+  const rx = x - g, ry = y + v, dr = rx - (ox + fissure(ry - oy, seed));
+  if (dr >= 0) return { side: 1, qx: rx, qy: ry, edge: dr };
+  return { side: 0, qx: x, qy: y, edge: Math.min(-dl, -dr) };
 }
 
 // --- the cues ---------------------------------------------------------------------------------------------------------
@@ -258,7 +292,7 @@ export const SHATTER_FRAGMENT = /* glsl */ `
     return vec4(slide * amount, (r.y - 0.5) * ${f(SHATTER.turn)} * amount, 1.0 + (r.x - 0.35) * ${f(SHATTER.zoom)} * amount);
   }
 
-  // What shows through the wedge, between the shards and past the frame's edge: a deep-blue night, darker overhead,
+  // What shows through the split, between the shards and past the frame's edge: a deep-blue night, darker overhead,
   // a pale cloud across it, with stars (none on Low).
   vec3 night(vec2 p) {
     vec3 c = mix(vec3(0.005, 0.03, 0.16), vec3(0.04, 0.1, 0.42), clamp(0.5 - p.y, 0.0, 1.0));
@@ -332,15 +366,20 @@ export const SHATTER_FRAGMENT = /* glsl */ `
     return on * (1.0 - smoothstep(0.15, 0.9, x)) * smoothstep(from, from + 0.35, r);
   }
 
-  // Half the wedge's width at height y over the fists: a V opening upward, saw-toothed, each side with teeth of its own.
-  float wedgeHalf(float y, float open, float side) {
-    float rise = open * ${f(SHATTER.wedgeRise)};
-    float drop = open * ${f(SHATTER.wedgeDrop)};
-    if (open <= 0.0 || y >= rise || y <= -drop) return 0.0;
-    float body = y >= 0.0 ? 0.12 + 0.88 * pow(y / ${f(SHATTER.wedgeRise)}, 0.85) : 0.12 * (1.0 + y / drop);
-    float tip = y >= 0.0 ? min(1.0, (rise - y) / ${f(SHATTER.wedgeTip)}) : 1.0;
-    float saw = 0.6 * (1.0 - fract(y * ${f(SHATTER.teeth)} + side * 0.37 + uSeed)) + 0.4 * (1.0 - fract(y * ${f(SHATTER.teeth * 2.3)} + side * 0.61 + uSeed * 1.7));
-    return ${f(SHATTER.wedgeWide)} * open * body * tip * (0.5 + 0.5 * saw);
+  // A line through chance heights, one to each whole k, straight between them.
+  float runs(float k, float salt) {
+    float k0 = floor(k);
+    return mix(h1(k0 + salt), h1(k0 + 1.0 + salt), k - k0) - 0.5;
+  }
+  float fissureRaw(float y) {
+    return ${f(SHATTER.zig)} * runs(y * ${f(SHATTER.zigRuns)} + uSeed * 1.37, 3.1) + ${f(SHATTER.zag)} * runs(y * ${f(SHATTER.zagRuns)} + uSeed * 2.11, 11.7) + ${f(SHATTER.lean)} * (h1(uSeed * 0.71 + 5.0) - 0.5) * y;
+  }
+  // The crack the world splits along: how far to the side it is at height y over the fists.
+  float fissure(float y) { return fissureRaw(y) - fissureRaw(0.0); }
+  // How far each half is moved off the crack at height y over where the split starts.
+  float splitGap(float y, float open) {
+    if (open <= 0.0 || y <= -0.05) return 0.0;
+    return open * (${f(SHATTER.splitHair)} * smoothstep(-0.05, 0.0, y) + ${f(SHATTER.splitWide)} * pow(max(y, 0.0), 1.15));
   }
 
   void main() {
@@ -354,14 +393,45 @@ export const SHATTER_FRAGMENT = /* glsl */ `
     vec3 col = scene;
     // How much of a line of the picture's own this pixel is on (the impact frame draws them); a shard's edge is one too.
     float lines = 0.0;
+    // The split: the world in two halves moved apart along one crack. ps: the point of the unbroken picture this
+    // pixel's half shows; inGap: how much of the gap between them this pixel is; gHere: half the gap at this height.
+    vec2 ps = p;
+    float inGap = 0.0;
+    float gHere = 0.0;
+    float eSplit = 0.0;
+    float lift = ${f(SHATTER.splitLift)} * distance(a, b);
+    float crackX = o.x + fissure(p.y - o.y);
+    if (uWedge > 0.001) {
+      gHere = splitGap(p.y - o.y - lift, uWedge);
+      float v = min(${f(SHATTER.splitStepMax)} * uWedge, ${f(SHATTER.splitStep)} * gHere);
+      vec2 ql = vec2(p.x + gHere, p.y - v);
+      vec2 qr = vec2(p.x - gHere, p.y + v);
+      float dl = o.x + fissure(ql.y - o.y) - ql.x;
+      float dr = qr.x - (o.x + fissure(qr.y - o.y));
+      float open = smoothstep(0.0005, 0.004, gHere);
+      float e;
+      if (dl > 0.0) { ps = ql; e = dl; }
+      else if (dr >= 0.0) { ps = qr; e = dr; }
+      else { e = min(-dl, -dr); inGap = smoothstep(0.0, 1.5 * px, e); }
+      eSplit = e;
+      // The lit lip of each half beside the gap, its colours split (the reel's rainbow edges).
+      float lipS = (1.0 - smoothstep(0.0, 0.0055, e)) * open;
+      float rimS = (1.0 - smoothstep(0.0, 0.05, e)) * open * (1.0 - inGap);
+      col = frameAt(ps, vec2(${f(SHATTER.fringe)} * uWedge * (0.4 + 2.0 * rimS), 0.0), asp);
+      lines = max(lines, lipS);
+      // Where it has not opened (at his fists and under them): the crack itself, a hair of light down the frame.
+      float hair = (1.0 - smoothstep(0.0, max(0.0022, 1.25 * px), abs(p.x - crackX))) * (1.0 - open) * (1.0 - smoothstep(uWedge * 1.4, uWedge * 1.7 + 0.001, abs(p.y - o.y)));
+      lines = max(lines, hair);
+    }
     if (uShard > 0.001) {
-      // The frame in shards: each shows the scene as it lay before the shard slid, turned and swelled.
+      // The frame in shards: each shows the scene as it lay before the shard slid, turned and swelled (and before its
+      // half of the world was moved off: the shards are cut from the halves, and go with them).
       vec2 cell;
       vec2 site;
       float cells = uCheap > 0.5 ? ${f(SHATTER.cheapCells)} : ${f(SHATTER.cells)};
-      float edge = shardOf(p, cells, cell, site);
+      float edge = shardOf(ps, cells, cell, site);
       vec4 t = thrownBy(cell, site, o, uShard);
-      vec2 rel = (p - site) / t.w;
+      vec2 rel = (ps - site) / t.w;
       float cs = cos(t.z);
       float sn = sin(t.z);
       vec2 q = site + vec2(rel.x * cs + rel.y * sn, rel.y * cs - rel.x * sn) - t.xy;
@@ -379,7 +449,7 @@ export const SHATTER_FRAGMENT = /* glsl */ `
       }
       shard = mix(shard, night(p), dark);
       shard += vec3(1.0, 0.97, 0.9) * lip * 0.55 * min(1.0, uShard * 3.0);
-      lines = max(lip, dark * 0.6);
+      lines = max(lines, max(lip, dark * 0.6));
       // Falling away: each shard in its own time wears down from its edges to nothing, the scene as it now is behind it.
       float keep = 1.0;
       if (uFall > 0.001) {
@@ -390,18 +460,24 @@ export const SHATTER_FRAGMENT = /* glsl */ `
         shard += vec3(0.8, 0.9, 1.0) * (1.0 - smoothstep(worn, worn + 0.012, edge)) * 0.35 * keep;
       }
       col = mix(scene, shard, keep);
+    } else if (uWedge > 0.001 && uFall > 0.001) {
+      // (No shards to fall: the halves themselves give way to the scene as it now is.)
+      col = mix(col, scene, smoothstep(0.1, 0.7, uFall));
     }
-    float inWedge = 0.0;
     if (uWedge > 0.001) {
-      float dx = p.x - o.x;
-      float hw = wedgeHalf(p.y - o.y, uWedge, dx < 0.0 ? -1.0 : 1.0);
-      if (hw > 0.0) {
-        inWedge = 1.0 - smoothstep(hw - 1.5 * px, hw, abs(dx));
-        col = mix(col, night(p), inWedge);
-        float rimW = 1.0 - smoothstep(0.0, 0.007, abs(abs(dx) - hw));
-        col += vec3(0.85, 0.93, 1.0) * rimW * 0.9;
-        lines = max(lines, rimW);
-      }
+      // The sky between the halves, and the light along the tear. It does not close again: after the blast it goes
+      // as the shards do, the scene as it now is behind it.
+      float gapKeep = 1.0 - smoothstep(0.1, 0.7, uFall);
+      // (Lit from within: on a daylit reel a deep-blue sky reads as a hole; in this game's night it was one more
+      // dark-blue shape among the shards. Light pours through the tear, brightest along its torn edges.)
+      float torn = exp(-eSplit * 46.0);
+      vec3 rift = night(p) + vec3(0.16, 0.5, 0.78) * (0.34 + 0.5 * torn) + vec3(0.7, 0.92, 1.0) * torn * torn * 0.55;
+      col = mix(col, mix(scene, rift, gapKeep), inGap);
+      float lipG = (1.0 - smoothstep(0.0, 0.0055, eSplit)) * smoothstep(0.0005, 0.004, gHere);
+      float hairG = (1.0 - smoothstep(0.0, max(0.0022, 1.25 * px), abs(p.x - crackX))) * (1.0 - smoothstep(0.0005, 0.004, gHere)) * (1.0 - smoothstep(uWedge * 1.4, uWedge * 1.7 + 0.001, abs(p.y - o.y)));
+      // (Under his fists the crack runs on down the frame, the same light in it: a hair of white in a glow.)
+      float hairGlow = exp(-pow((p.x - crackX) / 0.012, 2.0)) * (1.0 - smoothstep(0.0005, 0.004, gHere)) * (1.0 - smoothstep(uWedge * 1.4, uWedge * 1.7 + 0.001, abs(p.y - o.y)));
+      col += (vec3(0.85, 0.93, 1.0) * max(lipG, hairG) * 0.9 + vec3(0.16, 0.5, 0.78) * hairGlow * 0.8) * gapKeep;
     }
     if (uCrack > 0.001) {
       float k = cracks(p, a, 7.0, uCrack, uSeed, px) + 0.6 * cracks(p, a, 11.0, uCrack * 0.5, uSeed + 7.0, px)
@@ -414,11 +490,14 @@ export const SHATTER_FRAGMENT = /* glsl */ `
       lines = max(lines, min(k, 1.0));
     }
     if (uInk > 0.001) {
-      // The impact frame: the picture as white line art on the dark, the wedge a bolt of pale blue light, lines
-      // pulling in to the blow.
-      float art = max(lineArt(vUv, px, asp), lines);
+      // The impact frame: the picture as white line art on the dark, lines pulling in to the blow.
+      float art = max(lineArt(clamp(toUv(ps, asp), 0.0, 1.0), px, asp) * (1.0 - inGap), lines);
       vec3 ink = vec3(0.012, 0.02, 0.06) + vec3(0.86, 0.93, 1.0) * art;
-      ink = mix(ink, vec3(0.5, 0.86, 1.0), inWedge);
+      // (The reel at 8.3 s: one bolt of pale blue light down the whole frame, narrow, where the world has split.)
+      float bw = ${f(SHATTER.bolt)} + ${f(SHATTER.boltOf)} * gHere;
+      float off = abs(p.x - crackX);
+      float bolt = min(1.0, uWedge * 3.0) * ((1.0 - smoothstep(bw - 1.5 * px, bw, off)) + 0.4 * exp(-off * off / (bw * bw * 6.0)));
+      ink = mix(ink, vec3(0.55, 0.88, 1.0), min(bolt, 1.0));
       ink += vec3(0.75, 0.88, 1.0) * streaks(p, o) * 0.22;
       col = mix(col, ink, uInk);
     }

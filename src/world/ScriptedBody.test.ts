@@ -12,7 +12,7 @@ import { ScriptedBody, glowShare, type BodyRig } from './ScriptedBody';
 function rig(clips = ['idle', 'running', 'fall', 'lie']) {
   const asked: Array<[string, boolean, number, number | undefined]> = [];
   const map = {} as Texture;
-  const material = { map, emissiveMap: null as Texture | null, emissive: new Color(0x16224e), emissiveIntensity: 0.42, needsUpdate: false } as unknown as MeshStandardMaterial;
+  const material = { map, color: new Color(0xd8c8b0), emissiveMap: null as Texture | null, emissive: new Color(0x16224e), emissiveIntensity: 0.42, needsUpdate: false } as unknown as MeshStandardMaterial;
   const r = {
     root: new Group(), ticks: 0, materials: [material],
     play(key: string, once = false, speed = 1, fitTo?: number) { asked.push([key, once, speed, fitTo]); return clips.includes(key); },
@@ -89,6 +89,34 @@ describe('a body a scene moves by hand (the pilgrims of "Typos infect")', () => 
     b.play('running');
     b.update(0.1);
     expect(r.ticks).toBe(0);
+  });
+
+  it('goes the infected\'s green as it goes to text (a typo\'s tint): his own colours while he is whole, all the tint when he is all text', async () => {
+    const { r, material } = rig();
+    const own = material.color.getHex();
+    const b = new ScriptedBody('pilgrim-red', new Group(), { load: () => Promise.resolve(r), glow: 0.85, tint: 0xa0ff8c });
+    await Promise.resolve();
+    expect(material.color.getHex()).toBe(own);
+    b.glow(1);
+    expect(material.color.getHex()).toBe(0xa0ff8c);
+    expect(material.emissive.getHex()).toBe(0xa0ff8c);
+    expect(material.emissiveIntensity).toBeCloseTo(0.85, 9);
+    b.glow(0);
+    expect(material.color.getHex()).toBe(own);
+  });
+
+  // The review of 2026-12-27: only what took the glow took the tint (a mapped material, and only with a glow asked),
+  // while the typo who takes his place is tinted on every material: a part left its own colour turned green in a frame.
+  it('every part of him goes green, whether it glows or not: with no glow asked, and a material with no map', async () => {
+    const { r, material } = rig();
+    material.map = null;
+    const own = material.color.getHex();
+    const b = new ScriptedBody('pilgrim-red', new Group(), { load: () => Promise.resolve(r), tint: 0xa0ff8c });
+    await Promise.resolve();
+    b.glow(1);
+    expect(material.color.getHex()).toBe(0xa0ff8c);
+    b.glow(0);
+    expect(material.color.getHex()).toBe(own);
   });
 
   it('takes a typo\'s own light as it goes to text, so the text of him reads beside the typos; none while he is whole', async () => {

@@ -223,6 +223,22 @@ describe('the typo wave with friends', () => {
     expect(s.sent.length).toBe(n);
   });
 
+  // The review of 2026-12-27: the text world drains while a wave is on, and a guest runs no wave of its own, so its
+  // world kept its colours through the warning and every rest.
+  it('whether a wave is on: the host by its own wave, a guest by what the host has told it', () => {
+    const guest = setup({ coop: true, guest: true });
+    expect(guest.ev.on).toBe(false);
+    guest.ev.worldEvent('warn');
+    expect(guest.ev.on).toBe(true);
+    guest.ev.worldEvent('wave', [1, 5]);
+    expect(guest.ev.on).toBe(true);
+    guest.ev.worldEvent('won');
+    expect(guest.ev.on).toBe(false);
+    const host = setup();
+    expect(host.ev.on).toBe(false);
+    host.ev.knock();
+    expect(host.ev.on).toBe(true);
+  });
   it('a knock while the door is quiet: the host says how long, and the guest\'s prompt waits that long', () => {
     const host = setup({ coop: true, life: 0.5 });
     host.ev.knock(); host.step(200);

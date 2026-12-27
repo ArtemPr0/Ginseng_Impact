@@ -315,4 +315,59 @@ describe('A mob thrown into a building punches a hole and flies on through (play
     expect(r.x).toBeLessThan(6.2);
     expect(r.landedY).toBeLessThan(1);
   });
+
+  /**
+   * A roofed house at x 10..16: its roof is over every step of the way through it, whatever holes its walls have (as a
+   * baked house's grid is), and the crosshair is on its near wall, `aimY` up. Stepped `fps` times a second.
+   */
+  function house(fps: number, aimY = 1.3) {
+    const e = mob(3, 0);
+    (e as unknown as { id: number }).id = 1;
+    (e as unknown as { thrown: unknown }).thrown = null;
+    e.pos.y = 0.2;
+    let aim = new Vector3(3, 0, 0);
+    const roofAt = (x: number) => (x >= 10 && x <= 16 ? 5 : 0);
+    const holes: Array<{ x: number; y: number }> = [];
+    const h = {
+      ...host({ aim: null, enemies: [e] }), aimAt: () => aim,
+      groundAt: (x: number) => roofAt(x),
+      impact: (x: number, y: number) => { if (x < 9.5 || x > 16.5) return 'none' as const; holes.push({ x, y }); return 'through' as const; },
+    };
+    const c = new CarrySystem(h);
+    for (let i = 0; i < 30; i++) c.update(0.016, { attack: false, heavyHeld: true, grab: false });
+    aim = new Vector3(10, aimY, 0);
+    c.update(0.016, { attack: true, heavyHeld: true, grab: false });
+    const f = (e as unknown as { thrown: Flight }).thrown;
+    const p = e.pos;
+    let landed = false, entryY = NaN, exitY = NaN, exitSpeed = NaN;
+    for (let i = 0; i < 20 * fps; i++) {
+      c.update(1 / fps, { attack: false, heavyHeld: false, grab: false });
+      const through = (e as unknown as { through: number }).through ?? 0;
+      if (flightStep(f, p, 1 / fps, (x) => thrownGround(roofAt(x), 0, p.y, through))) { landed = true; break; }
+      (e as unknown as { through: number }).through = Math.max(0, through - 1 / fps);
+      if (Number.isNaN(entryY) && p.x >= 10) entryY = p.y;
+      if (Number.isNaN(exitY) && p.x >= 16) { exitY = p.y; exitSpeed = Math.hypot(f.vx, f.vz); }
+    }
+    return { landed, x: p.x, entryY, exitY, exitSpeed, holes };
+  }
+  // (The playtest of 2026-12-26, the third: "we throw the mob into the middle of the house, but for some reason the top
+  // of the house breaks". He lost a 16th of his speed every frame he was under its roof, stopped inside and landed
+  // there, and his landing blew the house out from within, the roof first.)
+  it('thrown at the middle of a house\'s wall, it goes in there, crosses the house level and comes down beyond the far wall', () => {
+    const r = house(60);
+    expect(r.landed).toBe(true);
+    expect(r.entryY).toBeGreaterThan(0.8);
+    expect(r.entryY).toBeLessThan(2.2);
+    expect(r.exitY).toBeGreaterThan(r.entryY - 0.3);
+    expect(r.x).toBeGreaterThan(17.5);
+    // (Every hole it makes is at the height it went in at: none in the roof.)
+    for (const o of r.holes) expect(o.y).toBeLessThan(r.entryY + 1.8 * 0.5 + 0.6);
+  });
+  it('a wall takes its speed once, however many frames the house is drawn in while it crosses', () => {
+    const a = house(60), b = house(120), c = house(30);
+    expect(a.exitSpeed).toBeGreaterThan(12);
+    expect(Math.abs(a.exitSpeed - b.exitSpeed)).toBeLessThan(0.5);
+    expect(Math.abs(a.exitSpeed - c.exitSpeed)).toBeLessThan(0.5);
+    expect(Math.abs(a.x - b.x)).toBeLessThan(1.5);
+  });
 });

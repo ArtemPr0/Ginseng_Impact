@@ -72,6 +72,8 @@ import { DOOR as TYPO_DOOR } from './game/TypoWave';
 import { TypoWaveEvent } from './game/TypoWaveEvent';
 import { TURNED as INFECT_TURNED, TypoInfectScene, VICTIMS as INFECT_VICTIMS, type InfectMob } from './game/TypoInfectScene';
 import { LetterTiles } from './render/LetterTiles';
+import { drainStep } from './render/AsciiPass';
+import { TypoMarks } from './game/TypoMarks';
 import { ScriptedBody } from './world/ScriptedBody';
 import { Ending, type AwakenLook } from './game/Ending';
 import { afterHeroSwitch, afterRestore } from './game/Lifecycle';
@@ -678,9 +680,15 @@ area.interactables.push({ pos: new Vector3(TYPO_DOOR.x, ASCII.y, TYPO_DOOR.z), r
 const gorge = area.realmGroup(ASCII.id) ?? scene;
 const letterTiles = new LetterTiles(qualityLevel ?? 'high');
 gorge.add(letterTiles.mesh);
+// (Spilled letters are blood in the text, not text: each of their cells a red letter block. AsciiPass, BLOOD_TILE.)
+renderer.plainMask.add(letterTiles.mesh, { amount: () => (letterTiles.live > 0 ? 1 : 0), mark: 'blood', reach: 1e5 });
 // (Played: a plain body cut out by its own outline has cleaner edges than one cut out by whole glyph cells.)
 renderer.setPlainOutline(true);
 const infectMob = (e: InfectMob) => combat.enemies.find((x) => x === e) ?? null;
+/** How far the text world's colours are drained (AsciiPass DRAIN): the typos are about. */
+let textDrain = 0;
+/** Every living typo, marked in the text world's mask: its glyphs are the infected's green (AsciiPass TYPO_INK). */
+const typoMarks = new TypoMarks(renderer.plainMask);
 const typoInfect = new TypoInfectScene({
   combat: {
     callUp: (def, x, z, hunt) => combat.callUp(def, x, z, hunt),
@@ -691,7 +699,7 @@ const typoInfect = new TypoInfectScene({
   mask: renderer.plainMask,
   tiles: letterTiles,
   // (Each takes a typo's own light as he goes to text: the text of him reads as theirs does, and the swap is not seen.)
-  body: (model) => new ScriptedBody(model, gorge, { glow: ENEMY_DEFS[INFECT_TURNED[0]].glow }),
+  body: (model) => new ScriptedBody(model, gorge, { glow: ENEMY_DEFS[INFECT_TURNED[0]].glow, tint: INFECT_TURNED.map((k) => ENEMY_DEFS[k]).find((d) => d.model === model)?.tint }),
   groundAt: (x, z) => world.heightAt(x, z, ASCII.y + 0.5),
   hud,
   has: (kind) => hasBody(ENEMY_DEFS[kind]),
@@ -1591,6 +1599,11 @@ function step(dt: number): void {
       const space = live && input.justPressed('Space');
       typoWave.update(dt);
       typoInfect.update(dt);
+      // (While the typos are about the text world drains of its own colour: the living, the infected and blood keep
+      // theirs. It comes back when the last of them is dead.)
+      const typosAbout = typoMarks.sync(combat.enemies);
+      textDrain = drainStep(textDrain, typosAbout > 0 || typoInfect.running || typoWave.on, dt);
+      renderer.setTextDrain(textDrain);
       adventures.update(dt);
       worldState.setShards(inventory.shards);
       worldState.setLevel(progress.level);

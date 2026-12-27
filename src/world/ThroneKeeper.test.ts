@@ -131,7 +131,9 @@ describe('a word with Sir Bonesworth (the playtest of 2026-11-22)', () => {
     expect(k.state).toBe('up');
     expect(k.skullCrown(false)).toBe(false);
   });
-  it('the rise: his eyes light first, he stands on the beat, cracks his neck, then lunges off the throne', async () => {
+  // (The playtest of 2026-12-26, the third: "the skeleton king does a weird jump, instead he should walk towards the
+  // knight". He left the step in a hop, half a second through the air with his feet together.)
+  it('the rise: his eyes light first, he stands on the beat, cracks his neck, then walks down off the throne\'s step: no hop', async () => {
     const { risePose, RISE } = await import('./ThroneKeeper');
     const a = risePose(0.2), b = risePose(RISE.stand[0] + 0.5), c = risePose(RISE.stand[1] + 0.05), d = risePose(RISE.len);
     expect(a.eyes).toBeGreaterThan(0);
@@ -142,7 +144,15 @@ describe('a word with Sir Bonesworth (the playtest of 2026-11-22)', () => {
     expect(Math.abs(c.neck)).toBeGreaterThan(0);
     expect(d.forward).toBeGreaterThan(0.5);
     expect(d.eyes).toBe(1);
-    for (let t = 0; t <= RISE.len; t += 0.05) { const p = risePose(t); expect(p.stand).toBeGreaterThanOrEqual(0); expect(p.lift).toBeGreaterThanOrEqual(0); }
+    for (let t = 0; t <= RISE.len; t += 0.05) { const p = risePose(t); expect(p.stand).toBeGreaterThanOrEqual(0); expect(p.lift).toBe(0); }
+    // He walks it: his stride shows from the moment he sets off, and he covers the ground at a walk (under 2 m/s).
+    expect(risePose(RISE.walk[0] - 0.05).walk).toBe(0);
+    expect(risePose(RISE.walk[0] + 0.3).walk).toBeGreaterThan(0.5);
+    expect(d.walk).toBe(1);
+    let fastest = 0;
+    for (let t = RISE.walk[0]; t < RISE.len; t += 0.01) fastest = Math.max(fastest, (risePose(t + 0.01).forward - risePose(t).forward) / 0.01);
+    expect(fastest).toBeGreaterThan(0.8);
+    expect(fastest).toBeLessThan(2);
   });
 });
 
@@ -180,7 +190,7 @@ describe('brood (the seated keeper, crowned)', () => {
     expect(lifted).toBe(true);
     expect(maxStep).toBeLessThan(0.02);
   });
-  it('gets up onto the step and leaps clear of it: never through the stone (the playtest of 2026-12-26)', async () => {
+  it('gets up onto the step and walks down off it: never through the stone (the playtest of 2026-12-26)', async () => {
     const { risePose, RISE, STEP } = await import('./ThroneKeeper');
     // (He lands on the floor in front of the step, his feet clear of its edge.)
     expect(RISE.reach).toBeGreaterThanOrEqual(STEP.front + 0.6);

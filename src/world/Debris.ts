@@ -256,6 +256,28 @@ export class DebrisSim {
     this.cap();
   }
 
+  /**
+   * A body ploughing on through (x, y, z), heading (dx, dz): each piece within `radius` is carried on with it, to
+   * `speed` m/s along that heading at the centre and less farther off. It makes up what a piece lacks and adds nothing
+   * to one already going: struck on every frame of a body's way through a house, the pieces go no faster for it, and
+   * none is lifted (blast() adds its push and its lift each time: twenty frames of it sent the loose roof over the
+   * house, and higher the faster the game ran).
+   */
+  sweep(x: number, y: number, z: number, radius: number, dx: number, dz: number, speed: number): void {
+    for (const p of this.pieces) {
+      const d = Math.hypot(p.x - x, p.y - y, p.z - z);
+      if (d > radius) continue;
+      const lack = speed * (1 - d / radius) - (p.vx * dx + p.vz * dz);
+      if (lack <= 0) continue;
+      p.vx += dx * lack;
+      p.vz += dz * lack;
+      const spin = (lack / Math.max(0.3, p.r)) * 0.6;
+      p.wx += (Math.random() - 0.5) * spin; p.wy += (Math.random() - 0.5) * spin; p.wz += (Math.random() - 0.5) * spin;
+      this.wake(p);
+    }
+    this.cap();
+  }
+
   /** Adds `fn`'s velocity change to each piece within `radius` of (x, z) (a vortex, a tornado, wind). */
   push(x: number, z: number, radius: number, fn: (p: Piece, dx: number, dz: number, d: number) => void): void {
     for (const p of this.pieces) {

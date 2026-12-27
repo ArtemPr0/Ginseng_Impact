@@ -10,7 +10,9 @@ const R = G.renderer.gl;
 const S = G.scene.constructor, Cam = G.camera.constructor;
 let Hemi = null, Dir = null;
 G.scene.traverse((o) => { if (o.isHemisphereLight && !Hemi) Hemi = o.constructor; if (o.isDirectionalLight && !Dir) Dir = o.constructor; });
-const ids = window.__ids ?? ['octopus', 'gerald-tentacle', 'halls-wall', 'village-house', 'skeleton', 'drowned-church', 'gang-moon', 'mossy-cliff', 'typo-stripe', 'pilgrim-red'];
+// (The second line is the trailer's grid of what it shows, scripts/video/meshygrid.py: the heroes, the bosses, the places.)
+const ids = window.__ids ?? ['octopus', 'gerald-tentacle', 'halls-wall', 'village-house', 'skeleton', 'drowned-church', 'gang-moon', 'mossy-cliff', 'typo-stripe', 'pilgrim-red',
+  'knight', 'wizard', 'archer', 'cyclops', 'loggiant', 'skeleton-king', 'colossus', 'spiderchapel', 'head', 'lowrider', 'sky-galleon', 'castle'];
 const out = [];
 for (const id of ids) {
   const g = await G.models.load(id);
