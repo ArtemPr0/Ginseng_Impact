@@ -63,7 +63,7 @@ Title: Cobalt Reverie: trailer (free browser action RPG, 1-4 players)
 
 Description:
 Cobalt Reverie is a free action RPG you play in the browser, alone or with up to three friends.
-Three heroes, 52 spells, 23 bosses, 17 places, and every building breaks.
+Three heroes, 52 spells, 23 bosses, 17 biomes, and every building breaks.
 Play: https://artempr0.itch.io/cobalt-reverie
 
 Every 3D model in the game was made with Meshy. Entered in the Z-Axis Awards (Gaming). #ZAxisAwards
