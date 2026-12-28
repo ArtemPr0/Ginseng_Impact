@@ -69,8 +69,10 @@ EV = {
     'g2-earth': [(0.6, 'stomp', 0.8), (0.9, 'earth-rumble', 0.9, 2.5), (1.2, 'rock-impact', 0.8)],
     'n2-gerald': [(0.5, 'growl', 0.55), (3.0, 'water-whip', 0.9), (5.5, 'whoosh', 0.8), (6.0, 'bubbles', 0.7, 3.0)],
     'n2-coil': [(0.45, 'swing-heavy', 0.5), (1.25, 'swing-heavy', 0.5), (2.05, 'swing-heavy', 0.5), (3.2, 'water-whip', 0.9), (4.2, 'growl', 0.55), (5.35, 'bubbles', 0.8, 2.5), (5.6, 'whoosh', 0.8)],
-    # (A few steps from his throne, no more: up at 3.6, the knight's blow at 6.0, his crown down by the throne at 7.2.)
-    'n5-bones': [(3.6, 'bone-clatter', 0.5), (5.85, 'swing-heavy', 0.8), (6.08, 'hit-bone', 1.0), (6.2, 'bone-clatter', 0.9), (6.4, 'coins', 0.5), (7.2, 'coins', 0.7)],
+    # (As soon as he is off his step, the playtest of 2026-12-28: his neck cracks at 3.1, the knight's swing starts at
+    # 5.05 and lands at 5.28 with the king's knee up, his crown is down by the throne at 6.2. He drops his crown and
+    # nothing else: no coins to hear, the game's own chime for a drop and the crown on the stone.)
+    'n5-bones': [(3.1, 'bone-clatter', 0.5), (5.05, 'swing-heavy', 0.8), (5.28, 'hit-bone', 1.0), (5.4, 'bone-clatter', 0.9), (5.6, 'loot', 0.4), (6.22, 'hit-metal', 0.45)],
     # (Wren's moonbomb and an arrow after it; the Cyclops's eye lit, its fire swung round the pool onto him.)
     'b1-cyclops': [(0.55, 'bow-release', 0.8), (1.05, 'explosion', 0.7), (1.85, 'bow-release', 0.8), (2.08, 'hit-stone', 0.6), (2.2, 'roar', 0.6), (2.3, 'charge', 0.45, 1.0), (2.75, 'fire-whoosh', 0.6), (3.3, 'hurt-male', 0.6)],
     # (The Log Giant, from twenty metres: his log thrown at 1.1, through the dome of the hut the knight stands behind
@@ -198,7 +200,7 @@ CLIPS = {
     S('s1-vortex', 3.6, 1.2, card('c2', 'One glowing world', 'the same for everyone in the room')),
     S('g1-limbs', 4.2, 1.4, card('c3', 'Fight side by side', 'skeletons fall into heaps of bones')),
     S('n2-coil', 2.6, 3.0, card('c4', 'A boss grabs your friend?', 'hit the arm to free them'), 0.3, 'end:6.3'),
-    S('n5-bones', 4.2, 5.2, card('c5', 'Bosses fall for the whole squad', 'and everyone shares the loot'), 0.3, 'end:9.6'),
+    S('n5-bones', 4.2, 4.4, card('c5', 'Bosses fall for the whole squad', 'and everyone shares the loot'), 0.3, 'end:9.6'),
     S('n3-memory', 4.0, 11.6, card('c6', 'Win back lost memories', 'the whole squad watches them')),
     S('g3-castle', 4.4, 3.6, card('c7', 'Or tear the world apart', 'together')),
     OUTRO,
@@ -214,9 +216,9 @@ CLIPS = {
     still('skeleton', 4.0, card('d9', 'One Meshy model', 'rigged and animated in Meshy', 'walk · slash · die')),
     S('s3-cathedral', 3.4, 0.0, card('d1', 'They guard a cathedral', 'of glass and moonlight')),
     S('g17-moonfall', 3.0, 0.5, card('d4', 'Or drop a moon on them', 'the knight calls it Moonfall'), 0.3, 'end:3.6'),
-    # (He rises at 4.8 and steps down; the blow is at 5.65, his crown on the stone from 6.3.)
-    S('n5-bones', 4.0, 1.9, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne'), 0.3, 'end:5.95'),
-    S('n5-bones', 2.6, 5.75, card('d6', 'One hit and he breaks', 'and drops his crown'), 0.3, 'end:9.6'),
+    # (He is up at 4.3 and down off his step; the blow is at 5.28, his crown on the stone from 6.2.)
+    S('n5-bones', 4.0, 1.1, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne'), 0.3, 'end:5.15'),
+    S('n5-bones', 2.6, 4.95, card('d6', 'One hit and he breaks', 'and drops his crown'), 0.3, 'end:9.6'),
     S('s7-bones', 3.4, 0.2, card('d8', 'They have a quarter of their own', 'under a moon in sunglasses')),
     S('g9-spider', 4.4, 1.2, card('d7', 'Stranger things walk the snow', 'this chapel has legs')),
     OUTRO,
@@ -298,7 +300,7 @@ CLIPS = {
     S('s1-vortex', 4.2, 0.6, card('j0', 'Three heroes woke up', 'with no memory', 'Cobalt Reverie · "Who We Were"')),
     S('s2-falls', 3.6, 0.0, card('j1', 'A Stone Head tells them', 'the bosses stole their past')),
     S('n2-coil', 2.6, 0.6, card('j2', 'Nine memories', 'each guarded by a boss'), 0.3, 'end:6.3'),
-    S('n5-bones', 4.4, 5.0, card('j3', 'Beat one...', None, 'and the squad sees a flashback')),
+    S('n5-bones', 4.4, 4.2, card('j3', 'Beat one...', None, 'and the squad sees a flashback')),
     S('n3-memory', 4.4, 0.6, card('j4', 'A knight who lost his throne', 'an archer and a Frog King', 'a wizard who painted the moon')),
     S('n3-memory', 4.2, 11.4, card('j8', 'Each one is a piece', 'of who they were')),
     S('s7-bones', 4.0, 0.2, card('j5', f'{PLACES} biomes', 'each with its own sky')),
@@ -493,9 +495,10 @@ TRAILER = [
     # heaves it from twenty metres, it goes through the dome of the hut the knight shelters behind, the knight comes
     # out round it as the next one flies, and that one brings the whole hut down.)
     S('b2-giant', 5.5, 0.3, 't-b2', 0.25),
-    # ("He should make a few steps after standing up from the throne and then the knight breaks him": up, three
-    # strides, the blow; the words leave before it, and his bones and his crown fall by the throne.)
-    S('n5-bones', 5.2, 3.3, 't-n5', 0.25, 'card:2.5', 'end:9.6'),
+    # ("As soon as he steps off the throne and tries to punch the knight should strike and break him", 2026-12-28:
+    # up, down off his step, his knee comes up for a kick, the blow; the words leave before it, and his bones and
+    # his crown fall by the throne.)
+    S('n5-bones', 5.2, 2.5, 't-n5', 0.25, 'card:2.5', 'end:9.6'),
     # What the heroes can do.
     # (From 3.5 s: the hole hangs over the keep unchanged for its first five seconds, and bursts at 6.)
     S('g3-castle', 4.0, 3.5, 't-g3', 0.25),
