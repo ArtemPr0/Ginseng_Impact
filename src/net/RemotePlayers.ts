@@ -35,12 +35,15 @@ export interface RemoteHost {
   /** Where a friend riding along near (x, z) sits on this screen's carriage (null: not on it): drawn there, not at
    *  their pose a moment behind the carriage. */
   rideSeat?(x: number, z: number): { x: number; y: number; z: number; yaw: number } | null;
+  /** Marks a friend's body as one of the living in the text world (game/TypoMarks livingMark); returns the call that takes the mark off. */
+  living?(root: Object3D): () => void;
 }
 
 export class RemotePlayer {
   readonly buf = new SnapBuffer<PoseMsg>();
   readonly ctrl: ControllerState = createControllerState({ x: 0, y: -1000, z: 0 });
   private readonly rigs = new Map<number, Rig>();
+  private readonly marks: Array<() => void> = [];
   private shown: Rig | null = null;
   private zone: string | null | undefined = undefined;
   readonly ring: Mesh;
@@ -115,6 +118,8 @@ export class RemotePlayer {
       // Their cup is theirs: heard as near as they are, and never a feat of yours.
       r.sound = { slurp: (g) => this.h.slurp(g * this.h.hearAt(this.at.x, this.at.z)) };
       r.root.visible = false;
+      const off = this.h.living?.(r.root);
+      if (off) this.marks.push(off);
       this.rigs.set(hero, r);
     }
     return r;
@@ -272,6 +277,7 @@ export class RemotePlayer {
     this.caster?.dispose();
     this.caster = null;
     for (const r of this.rigs.values()) { r.root.removeFromParent(); r.trailObject.removeFromParent(); }
+    for (const off of this.marks.splice(0)) off();
     this.ring.removeFromParent();
     this.beam.removeFromParent();
     this.wall?.clear();

@@ -3,6 +3,7 @@ import { ENEMY_DEFS } from '../data/enemies';
 import { ASCII } from '../data/world';
 import { ASCII_CHURCH, FENCE } from '../world/AsciiRealm';
 import {
+  swooshes,
   animStride, BURN_DPS, BURN_LOOK, BURN_REACH, BURN_SLOW, BURN_SPREAD, BURN_TICK, burnChar, burnGlow, burning, burnTick, EMBERS, isTypo, RUNNER, runnerOf,
   spawnGate, spreadTargets, STREET, viaStreet, type SpawnGate,
 } from './Typos';
@@ -19,26 +20,28 @@ describe('who is a typo', () => {
   });
 });
 
-// The playtest of 2026-12-26, the third: "this zombie scene isn't very clear that they are zombies". They were the
-// grey-white of the robed bystanders. Every typo is one of a family of sickly greens now, its glow in that colour
-// and bright enough to keep it through the text world's drain (AsciiPass DRAIN): green is the infected, and nothing
-// else in the Gorge is.
-describe('the infected are green: every typo, by its tint and its glow', () => {
-  const KINDS = ['typo', 'typo-teal', 'typo-gold', 'typo-red', 'typo-blue'] as const;
-  it('each has a green tint (green its strongest channel by a clear margin), and no two the same', () => {
-    const seen = new Set<number>();
-    for (const k of KINDS) {
-      const t = ENEMY_DEFS[k].tint;
-      expect(t, k).toBeDefined();
-      const r = (t! >> 16) & 255, g = (t! >> 8) & 255, b = t! & 255;
-      expect(g, k).toBeGreaterThan(220);
-      expect(g, k).toBeGreaterThan(Math.max(r, b) * 1.2);
-      seen.add(t!);
-    }
-    expect(seen.size).toBe(KINDS.length);
+// The playtest of 2026-12-27, the fifth look: "copy exactly how it is on the reels i sent you". The reel's horde
+// (DhGcxAGzOlX) wears striped shirts: black and white, teal, gold, and the two pilgrims turned keep their own red and
+// blue. (They were every one a sickly green from the third look of 12-26, when a typo was a dozen coarse cells and
+// only a colour could say what it was; at the reels' cell a figure is a figure.)
+describe('the infected wear the reels\' shirts', () => {
+  const rgb = (t: number) => [(t >> 16) & 255, (t >> 8) & 255, t & 255];
+  it('the striped body as it was made, black and white; the pilgrims turned in their own red and blue: no tint', () => {
+    for (const k of ['typo', 'typo-red', 'typo-blue'] as const) expect(ENEMY_DEFS[k].tint, k).toBeUndefined();
+    expect(ENEMY_DEFS['typo-red'].model).toBe('pilgrim-red');
+    expect(ENEMY_DEFS['typo-blue'].model).toBe('pilgrim-blue');
   });
-  it('and glows brightly in it', () => {
-    for (const k of KINDS) expect(ENEMY_DEFS[k].glow, k).toBeGreaterThanOrEqual(0.8);
+  it('a teal shirt and a gold one on the striped body', () => {
+    const [tr, tg, tb] = rgb(ENEMY_DEFS['typo-teal'].tint!);
+    expect(Math.min(tg, tb)).toBeGreaterThan(190);
+    expect(tr).toBeLessThan(Math.min(tg, tb) * 0.5);
+    const [gr, gg, gb] = rgb(ENEMY_DEFS['typo-gold'].tint!);
+    expect(Math.min(gr, gg)).toBeGreaterThan(190);
+    expect(gb).toBeLessThan(Math.min(gr, gg) * 0.5);
+    expect(gr).toBeGreaterThan(gg);
+  });
+  it('each glows by its own cloth, bright enough to be letters in the night', () => {
+    for (const k of ['typo', 'typo-teal', 'typo-gold', 'typo-red', 'typo-blue'] as const) expect(ENEMY_DEFS[k].glow, k).toBeGreaterThanOrEqual(0.8);
   });
 });
 
@@ -307,5 +310,15 @@ describe('a wave\'s runners', () => {
     expect(runnerOf(ENEMY_DEFS['typo-teal'])).toBe(r);
     expect(runnerOf(ENEMY_DEFS.typo)).not.toBe(r);
     expect(runnerOf(r)).toBe(r);
+  });
+});
+
+// The fifth look (2026-12-27), the typo wave seen from above as the reel sees it: every bite and every clutch drew its
+// sweep in the air (CombatFx.arc), and two dozen typos laid a field of green crescents over the road. "copy exactly
+// how it is on the reels": the reels show bodies and fire, nothing else.
+describe('a horde bites without a sweep drawn in the air', () => {
+  it('none of the typos draws one; a mob that comes alone still does', () => {
+    for (const k of ['typo', 'typo-teal', 'typo-gold', 'typo-red', 'typo-blue'] as const) expect(swooshes(ENEMY_DEFS[k]), k).toBe(false);
+    for (const k of ['croc', 'beast', 'troll'] as const) expect(swooshes(ENEMY_DEFS[k]), k).toBe(true);
   });
 });

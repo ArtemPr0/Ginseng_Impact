@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Texture } from 'three';
-import { ASCII_RAMP, AsciiPass, BLOOD_INK, GLYPH_SHEET, GLYPH_VARIANTS, GREEN_INK, greenLevel, INK, inkLevel, LETTERS, PLAIN_GLYPH, SPILL, TYPO_INK, cellNoise, cellPlain, drained, drainStep, glyphAt, glyphAtlas, glyphSheet, glyphVariant, matrixState, outlineMask, rampIndex, tearOffset, PLAIN_LIFT, plainLift } from './AsciiPass';
+import { DRAIN, typoInk, TEXT_CELL, sheetGlyph, textCell, ASCII_RAMP, AsciiPass, BLOOD_INK, GLYPH_SHEET, GLYPH_VARIANTS, GREEN_INK, greenLevel, INK, inkLevel, LETTERS, PLAIN_GLYPH, SPILL, TYPO_INK, cellNoise, cellPlain, drained, drainStep, glyphAt, glyphAtlas, glyphSheet, glyphVariant, matrixState, outlineMask, rampIndex, tearOffset, PLAIN_LIFT, plainLift } from './AsciiPass';
 
 describe('the glyph ramp', () => {
   it('dark is a space, the brightest the densest glyph, and the ramp only gets denser', () => {
@@ -107,7 +107,7 @@ describe('plain cells (PlainMask; Dg-6zsGzvl-: people in full colour in the text
     expect(pass.uniforms.uMaskOn.value).toBe(0);
     // (It does not switch the text itself on or off.)
     expect(pass.enabled).toBe(false);
-    pass.set(1, 0, 0, 0, 8);
+    pass.set(1, 0, 0, 0, { w: 8, h: 13 });
     expect(pass.enabled).toBe(true);
   });
 
@@ -160,17 +160,51 @@ describe('while the typos are about, the text world drains: only the living, the
       expect(Math.max(...d)).toBeGreaterThan(0.85);
     }
   });
-  it('a typo\'s cell (the mask\'s third channel) is the infected\'s green, bright whatever the night makes of the body', () => {
-    const [r, g, b] = TYPO_INK.green;
-    expect(g).toBeGreaterThan(0.9);
-    expect(g).toBeGreaterThan(Math.max(r, b) * 1.8);
-    // (Never dim: its least is well over what the drain leaves of the world.)
-    expect(TYPO_INK.lo * g).toBeGreaterThan(0.75);
-    // A body of dense letters on a dark green cell, a filled figure and not a scatter of dots: the ramp's upper half.
-    expect(TYPO_INK.least).toBeGreaterThanOrEqual(Math.floor(ASCII_RAMP.length / 2));
-    expect(TYPO_INK.cell[1]).toBeGreaterThan(0.1);
-    expect(TYPO_INK.cell[1]).toBeGreaterThan(Math.max(TYPO_INK.cell[0], TYPO_INK.cell[2]) * 2.5);
-    expect(new AsciiPass().material.fragmentShader).toMatch(/texture2D\(tMask, c\)\.b/);
+  // The playtest of 2026-12-27, the fifth look: "very hard to tell what's going on ... copy exactly how it is on the
+  // reels i sent you". The reel's horde (DhGcxAGzOlX) is figures in their own striped shirts, white, teal and gold,
+  // every stripe to be seen, on a ground a quarter as bright. Ours was one flat green from head to foot (TYPO_INK
+  // since the third look): a shape with nothing in it, on a ground as bright as it was.
+  it('a typo\'s cell (the mask\'s third channel) is the body\'s own colour: a teal shirt teal, a white stripe white', () => {
+    for (const c of [[0.1, 0.62, 0.5], [0.7, 0.7, 0.7], [0.8, 0.62, 0.15], [0.6, 0.08, 0.06]]) {
+      const { ink, cell } = typoInk(c);
+      const m = Math.max(...c), k = Math.max(...ink), q = Math.max(...cell);
+      for (let i = 0; i < 3; i++) {
+        expect(ink[i] / k, `${c}`).toBeCloseTo(c[i] / m, 5);
+        expect(cell[i] / q, `${c}`).toBeCloseTo(c[i] / m, 5);
+      }
+    }
+  });
+  it('it carries the body\'s light and shade: a dark stripe under half a light one and in a thinner letter, yet still a letter to see', () => {
+    const top = (v: number[]) => Math.max(...v);
+    const light = typoInk([0.6, 0.6, 0.6]), dark = typoInk([0.05, 0.05, 0.05]), black = typoInk([0.01, 0.01, 0.01]);
+    expect(top(light.ink)).toBeGreaterThan(1);
+    expect(top(dark.ink)).toBeLessThan(top(light.ink) * 0.45);
+    expect(dark.level).toBeLessThanOrEqual(light.level - 6);
+    expect(black.level).toBeGreaterThanOrEqual(LETTERS.least);
+    // (A black stripe is a dim letter of the figure, over what the drain leaves of the lawn; the hue's own floor, under
+    // 0.04, lets true black go to nothing as it does everywhere.)
+    expect(top(dark.ink)).toBeGreaterThan(0.3);
+    expect(top(black.ink)).toBeLessThan(top(dark.ink));
+    expect(light.level).toBeLessThanOrEqual(ASCII_RAMP.length - 1);
+  });
+  it('a figure of letters on the dark, not a block: the cell behind a letter is a fifth of its ink at most', () => {
+    expect(TYPO_INK.cell).toBeGreaterThan(0.05);
+    expect(TYPO_INK.cell).toBeLessThanOrEqual(0.2);
+    const { ink, cell } = typoInk([0.5, 0.5, 0.5]);
+    expect(cell[0]).toBeCloseTo(ink[0] * TYPO_INK.cell, 6);
+  });
+  it('the ground the horde walks on is dim under it: drained, a lit lawn is a quarter of a light stripe at most', () => {
+    // (The lawn as the scene has it under a take's light: all green, 0.2. Its ink's light, greyed and dimmed.)
+    const lawn = 0.587 * inkLevel(0.2) * DRAIN.dim;
+    expect(lawn).toBeLessThan(Math.max(...typoInk([0.6, 0.6, 0.6]).ink) / 4);
+    expect(lawn).toBeGreaterThan(0.15);
+  });
+  it('the shader draws it so: by the mask\'s third channel, from the cell as it was before the drain, no green of its own', () => {
+    const f = new AsciiPass().material.fragmentShader;
+    expect(f).toMatch(/texture2D\(tMask, c\)\.b/);
+    expect(f).toContain(`vec3 th = raw / max(tm, 0.04);`);
+    expect(f).toContain(`mix(${TYPO_INK.lo.toFixed(2)}, ${TYPO_INK.hi.toFixed(2)}, tl)`);
+    expect(f).not.toContain('0.50, 1.00, 0.42');
   });
   it('the drain comes on over a second or two while they are about, and goes as they go: never a jump, never past its ends', () => {
     let d = 0;
@@ -369,3 +403,40 @@ describe('Matrix vision: with letters everywhere, the phosphor carries the light
   });
 });
 
+
+// The playtest of 2026-12-27, the fifth look: "very hard to tell what's going on so you should either add more ascii
+// character there and make them smaller but more of them so it doesn't look pixilated like it does right now. i sent
+// you reels of how it should look like so copy exactly how it is on the reels". Measured on the reels' own frames
+// (DhGcxAGzOlX at 6.9 s, a frame 720 x 1075): a character every 4.5 px across and every 7.5 down, 143 rows to the
+// frame's height. Ours was 8 by 12.8 at 1080p: 84 rows, and a typo fifteen characters tall.
+describe("the text world's characters are the reels' size", () => {
+  it('at 1080p a character is 5 px by 8: 135 rows to the frame, the reels\' 143 within a tenth', () => {
+    const c = textCell(1);
+    expect(c).toEqual({ w: 5, h: 8 });
+    const rows = 1080 / c.h, reel = 1075 / 7.5;
+    expect(Math.abs(rows - reel) / reel).toBeLessThan(0.1);
+    expect(1920 / c.w).toBeGreaterThan(380);
+  });
+  it('whole pixels at every pixel ratio, the same shape, never under the least a letter can be drawn in', () => {
+    for (const pr of [0.5, 0.75, 1, 1.25, 1.5, 2, 3]) {
+      const c = textCell(pr);
+      expect(Number.isInteger(c.w) && Number.isInteger(c.h), `${pr}`).toBe(true);
+      expect(c.w).toBeGreaterThanOrEqual(TEXT_CELL.min);
+      expect(Math.abs(c.h / c.w - TEXT_CELL.tall)).toBeLessThan(0.15);
+    }
+    expect(textCell(2)).toEqual({ w: 10, h: 16 });
+  });
+  it('the sheet is drawn at twice the size it is shown: each screen pixel is four of its own, no stroke falls between', () => {
+    expect(sheetGlyph({ w: 5, h: 8 })).toEqual({ w: 10, h: 16 });
+    expect(sheetGlyph({ w: 10, h: 16 })).toEqual({ w: 20, h: 32 });
+  });
+  it('the pass takes the cell\'s width and height, and its sheet is that cell\'s', () => {
+    const pass = new AsciiPass();
+    pass.set(1, 0, 0, 0, { w: 5, h: 8 });
+    expect(pass.uniforms.uCell.value).toBe(5);
+    expect(pass.uniforms.uCellH.value).toBe(8);
+    const f = pass.material.fragmentShader;
+    expect(f).toContain('vec2 cellPx = vec2(uCell, uCellH);');
+    expect(f).not.toContain('uCell * 1.6');
+  });
+});

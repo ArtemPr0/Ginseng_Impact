@@ -130,8 +130,8 @@ describe('the typos (the mob)', () => {
     expect(modelOf(ENEMY_DEFS['typo-gold'])).toBe('typo-stripe');
     expect(modelOf(ENEMY_DEFS['typo-red'])).toBe('pilgrim-red');
     expect(modelOf(ENEMY_DEFS['typo-blue'])).toBe('pilgrim-blue');
-    // (Each its own shade of the infected's green since 2026-12-26: Typos.test, "the infected are green".)
-    expect(ENEMY_DEFS.typo.tint).toBeDefined();
+    // (The reel's shirts since 2026-12-27: the body's own black and white, and a teal and a gold of it: Typos.test.)
+    expect(ENEMY_DEFS.typo.tint).toBeUndefined();
     expect(ENEMY_DEFS['typo-teal'].tint).toBeDefined();
     expect(ENEMY_DEFS['typo-gold'].tint).toBeDefined();
     expect(ENEMY_DEFS['typo-teal'].tint).not.toBe(ENEMY_DEFS['typo-gold'].tint);

@@ -148,6 +148,8 @@ export const MODELS: Record<string, ModelDef> = {
   // (Its face is local +z like every Meshy body: a half turn here made it fight with its back to you.)
   troll: { file: 'rock-troll.glb', height: 3.2, armDamp: 0.6, faceForward: 0.25, clips: BOSS_CLIPS },
   lurker: { file: 'lake-lurker.glb', height: 2.8, faceForward: 0.25, clips: BOSS_CLIPS },
+  // The Star Sea's magma troll: the gorge troll's body at a mob's size, drawn as cooling slag (EnemyDef.molten).
+  'magma-troll': { file: 'rock-troll.glb', height: 2.3, armDamp: 0.6, faceForward: 0.25, clips: BOSS_CLIPS },
   marshdemon: { file: 'marsh-demon.glb', height: 5, faceForward: 0.25, clips: BOSS_CLIPS },
   hollowking: { file: 'hollow-king.glb', height: 25, clips: BOSS_CLIPS },
   rivershade: { file: 'river-shade.glb', height: 3, faceForward: 0.3, label: 'hooded river shade with glowing eyes (DeUydbMvKqC, DeWZT3jvPCG)' },

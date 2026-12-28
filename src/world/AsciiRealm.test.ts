@@ -5,8 +5,8 @@ import { STEP_UP } from '../combat/Enemy';
 import { COLLIDER_GRIDS } from '../data/colliderGrids';
 import { ENEMY_SPAWNS } from '../data/enemies';
 import { POND, SPOTS, START, biterDown, infectAt, infectEnd, type InfectInput } from '../game/TypoInfect';
-import { SPAWNS } from '../game/TypoWave';
-import { ASCII_CHURCH, ASCII_FALLS, ASCII_WATCHERS, CLIFF, FENCE, asciiCliffs } from './AsciiRealm';
+import { SPAWNS, DOOR } from '../game/TypoWave';
+import { ASCII_CHURCH, ASCII_FALLS, ASCII_ROAD, ASCII_WATCHERS, CLIFF, FENCE, asciiCliffs, asciiRiver } from './AsciiRealm';
 
 const C = ASCII;
 /** A cliff's footprint (axis-aligned: every cliff faces across the gorge or down it). */
@@ -105,5 +105,21 @@ describe('the watchers in the yard (Dg-6zsGzvl-: robed, hatted figures stand in 
       expect(far(w, START)).toBeGreaterThan(6);
       for (const p of SPOTS) expect(far(w, p)).toBeGreaterThan(5);
     }
+  });
+});
+
+// The playtest of 2026-12-27, the fifth look: "copy exactly how it is on the reels i sent you". The reel's horde comes
+// down a road of flagstones (DhGcxAGzOlX); the church street was lawn from railing to railing.
+describe('the church street is paved, as the reel\'s is', () => {
+  it('between the railings, from the river\'s mouth to the church door', () => {
+    expect(ASCII_ROAD.x).toBe(ASCII_CHURCH.x);
+    // (Inside the railing at x +/- 4.2, clear of its posts.)
+    expect(ASCII_ROAD.hw).toBeLessThanOrEqual(4.2 - 0.4);
+    expect(ASCII_ROAD.hw).toBeGreaterThanOrEqual(3);
+    const mouth = Math.max(...asciiRiver().map((p) => p[2]));
+    expect(ASCII_ROAD.z0).toBeGreaterThan(mouth);
+    expect(ASCII_ROAD.z0).toBeLessThan(mouth + 3);
+    expect(ASCII_ROAD.z1).toBeGreaterThanOrEqual(DOOR.z - 0.5);
+    expect(ASCII_ROAD.z1).toBeLessThanOrEqual(DOOR.z + 1.5);
   });
 });

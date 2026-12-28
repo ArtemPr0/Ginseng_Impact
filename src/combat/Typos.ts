@@ -169,6 +169,15 @@ export function spawnGate(g: SpawnGate, dt: number, alive: number, cap: number, 
 export const RUNNER = { speed: 4.2, hp: 160 } as const;
 const runners = new WeakMap<EnemyDef, EnemyDef>();
 
+/**
+ * Whether a mob's bite or clutch draws its sweep in the air (CombatFx.arc). One of a horde does not: the lunge and the
+ * bite are in its body, and two dozen at once laid a field of green crescents over the road (the fifth look,
+ * 2026-12-27, "copy exactly how it is on the reels": the reels show bodies and fire, nothing else).
+ */
+export function swooshes(def: Pick<EnemyDef, 'horde'>): boolean {
+  return !def.horde;
+}
+
 /** The runner of `def`'s kind: a copy of its def, faster and frailer (one copy a kind; a runner's own def is itself). */
 export function runnerOf(def: EnemyDef): EnemyDef {
   if (def.runner) return def;

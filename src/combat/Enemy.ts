@@ -11,7 +11,7 @@ import { leanDisc } from '../render/LeanCup';
 import { pickGait } from './Gait';
 import { launch, type Yeet, yeetStep } from './Yeet';
 import { LeanBubble } from '../render/LeanBubble';
-import { patchTrippy } from '../render/Materials';
+import { patchMolten, patchTrippy } from '../render/Materials';
 import { patchDissolve } from '../render/CombatFx';
 import { easeLean, slopeTarget, type Lean } from '../characters/SlopeLean';
 import { modelOf, type EnemyDef, type OrbitModel } from '../data/enemies';
@@ -394,7 +394,7 @@ export class Enemy {
     this.object.position.set(this.pos.x, this.pos.y, this.pos.z);
     // A proxy is the hit body of something the world draws itself (the moon-shell snail): nothing to show.
     if (def.body === 'proxy') return;
-    if (def.body === 'bubble') { this.bubble = new LeanBubble(def.bodyRadius); this.object.add(this.bubble.group); return; }
+    if (def.body === 'bubble') { this.bubble = new LeanBubble(def.bodyRadius, def.bubble); this.object.add(this.bubble.group); return; }
     void loadModelOrWarn(modelOf(def), def.name).then((g) => { if (g) this.useModel(modelOf(def), g); else this.showPlaceholder(); });
   }
 
@@ -433,6 +433,7 @@ export class Enemy {
     if (this.model) this.object.remove(this.model.root);
     this.model = new ModelRig(id, gltf, { cloneMaterials: true });
     if (this.def.trippy) for (const m of this.model.materials) patchTrippy(m);
+    if (this.def.molten) for (const m of this.model.materials) patchMolten(m);
     // A shirt of another colour on a shared body (EnemyDef.tint): on this body's own material copies.
     if (this.def.tint !== undefined) for (const m of this.model.materials) m.color.setHex(this.def.tint);
     if (this.def.glow) for (const m of this.model.materials) { if (m.map) { m.emissiveMap = m.map; m.emissive.setHex(this.def.tint ?? 0xffffff); m.emissiveIntensity = this.def.glow; m.userData.baseEmissive = this.def.tint ?? 0xffffff; m.userData.baseIntensity = this.def.glow; m.needsUpdate = true; } }

@@ -47,6 +47,24 @@
  *       Closes every hole in the surface (a rim of edges used by one triangle) with a fan to a centre vertex that
  *       averages the rim (its colour, normal and skin): a forearm cut free of the flank it lay against is a half shell
  *       that reads as a flat plank, and the flank has a window in it.
+ *   node scripts/model-tools.mjs recap-fans <in.glb> <out.glb> [yMax=Infinity] [minFan=16]
+ *       fill-holes closes a hole with a fan to a centre vertex whose colour is the mean of its rim's texture
+ *       coordinates: a point anywhere on the texture, so the fan smears across the atlas (the cyclops's soles were
+ *       pale ridged sheets). Every such fan below yMax (a centre with minFan triangles or more, stretched across the
+ *       texture) is redrawn on vertices of its own that all take one texel: the rim's median skin colour.
+ *   node scripts/model-tools.mjs resole <in.glb> <out.glb> <Left|Right> <floorY> [kneeY=0.5] [ledge=0.02]
+ *       Gives that foot a sole at the height floorY: the fan that capped it, everything of that leg under floorY and
+ *       the level scraps behind its heel within `ledge` of it go (what is left of whatever the model stood on: the
+ *       cyclops's feet kept ledges of its stone slab), the foot is cut level there, and what is open is closed with a
+ *       cap of one skin texel, facing down. Below kneeY that leg's skin is taken off the other leg's bones (what
+ *       bridged the two feet was skinned to both).
+ *   node scripts/model-tools.mjs mirror-leg <in.glb> <out.glb> <Left|Right> <cutY> [blend=0.07]
+ *       Replaces the OTHER leg below the height cutY (model units, bind pose) with this one's mirror image, for a leg
+ *       whose shin or foot the mesh lost (the cyclops's right leg was an open tube to the floor: its foot went with the
+ *       stone it was fused to). The copy is moved onto the other leg's own knee and ankle joints, skinned to its bones
+ *       (toes to its foot where its toe bones are not where the mirror's are), and over the last `blend` below the cut
+ *       drawn in or out to the other shin's own outline there, taking its facing and its skin along the join, so the
+ *       two meet and bend as one; it runs on a little way inside it.
  *   node scripts/model-tools.mjs smooth-skin <in.glb> <out.glb> [passes=3] [triangles.json]
  *       Smooths the skin weights over the mesh (each pass: half a vertex's own, half its neighbours' average; UV seams
  *       welded so both halves agree). For weights that jump from vertex to vertex (an auto-rig or rebind-nearest
@@ -705,6 +723,296 @@ async function fillHoles(inPath, outPath, maxLoop = 400) {
   console.log(`fill-holes ${inPath}: ${loops.length} holes closed with ${caps.length} caps (rims ${loops.map((l) => l.length).sort((x, y) => y - x).slice(0, 8).join(', ')}${loops.length > 8 ? ', ...' : ''})`);
 }
 
+/** A primitive's vertices as plain rows (one value array per attribute, in listSemantics order) and its triangles. */
+function readPrim(prim) {
+  const sems = prim.listSemantics(), acc = sems.map((x) => prim.getAttribute(x));
+  const rows = [];
+  for (let i = 0; i < acc[0].getCount(); i++) rows.push(acc.map((a) => a.getElement(i, new Array(a.getElementSize()).fill(0))));
+  return { sems, acc, rows, idx: Array.from(prim.getIndices().getArray()) };
+}
+function writePrim(prim, { acc, rows, idx }) {
+  acc.forEach((a, k) => { a.setArray(new (a.getArray().constructor)(rows.length * a.getElementSize())); rows.forEach((r, i) => a.setElement(i, r[k])); });
+  prim.getIndices().setArray(new Uint32Array(idx));
+}
+
+/**
+ * A row's skin as [joint, weight] pairs and back, for the JOINTS_n / WEIGHTS_n pairs among `sems`: `mix` blends two
+ * skins, `put` writes one (a bone once, the heaviest that fit, summing to 1).
+ */
+function skinIO(sems) {
+  const sets = sems.map((x, k) => [x, k]).filter(([x]) => x.startsWith('JOINTS_')).map(([x, k]) => [k, sems.indexOf(x.replace('JOINTS', 'WEIGHTS'))]).filter(([, w]) => w >= 0);
+  const of = (r) => sets.flatMap(([j, w]) => r[j].map((jj, c) => [jj, r[w][c]])).filter(([, x]) => x > 0);
+  const mix = (a, b, t) => [...a.map(([j, w]) => [j, w * (1 - t)]), ...b.map(([j, w]) => [j, w * t])];
+  const put = (r, pairs) => {
+    const by = new Map(); for (const [j, w] of pairs) if (w > 0) by.set(j, (by.get(j) ?? 0) + w);
+    const top = [...by].sort((x, y) => y[1] - x[1]).slice(0, sets.length * 4), sum = top.reduce((n, [, w]) => n + w, 0) || 1;
+    sets.forEach(([j, w], k) => { r[j] = [0, 0, 0, 0]; r[w] = [0, 0, 0, 0]; for (let c = 0; c < 4; c++) { const e = top[k * 4 + c]; if (e) { r[j][c] = e[0]; r[w][c] = e[1] / sum; } } });
+  };
+  return { sets, of, mix, put };
+}
+
+/**
+ * Cuts triangles at a height: `clip(tri, y, above)` gives the part of a triangle above (or below) y, on vertices made
+ * where its edges cross (rows appended; shared by the neighbours that cross there too; skin blended as the rest is:
+ * a vertex given the nearer end's skin moved apart from its neighbour on the cut whenever the limb bent).
+ */
+function clipper(rows, kP, kN, skin) {
+  const skinSems = new Set(skin.sets.flat());
+  const lerpRow = (a, b, t) => {
+    const row = rows[a].map((v, k) => {
+      if (skinSems.has(k)) return [...v];
+      const o = v.map((x, c) => x + (rows[b][k][c] - x) * t);
+      if (k === kN) { const l = Math.hypot(...o) || 1; return o.map((x) => x / l); }
+      return o;
+    });
+    skin.put(row, skin.mix(skin.of(rows[a]), skin.of(rows[b]), t));
+    return row;
+  };
+  const made = new Map();
+  const at = (a, b, y) => { const k = a < b ? `${a},${b},${y}` : `${b},${a},${y}`; let v = made.get(k); if (v === undefined) { const ya = rows[a][kP][1], yb = rows[b][kP][1]; v = rows.length; rows.push(lerpRow(a, b, (y - ya) / (yb - ya))); rows[v][kP][1] = y; made.set(k, v); } return v; };
+  return (tri, y, above) => {
+    const inside = (v) => (above ? rows[v][kP][1] >= y : rows[v][kP][1] <= y);
+    const poly = [];
+    for (let e = 0; e < 3; e++) { const a = tri[e], b = tri[(e + 1) % 3]; if (inside(a)) poly.push(a); if (inside(a) !== inside(b)) poly.push(at(a, b, y)); }
+    const out = [];
+    for (let k = 1; k + 1 < poly.length; k++) out.push([poly[0], poly[k], poly[k + 1]]);
+    return out;
+  };
+}
+
+/** The base colour texture's brightness (0-255) at a texture coordinate. */
+async function textureLum(prim) {
+  const { data, info } = await sharp(Buffer.from(prim.getMaterial().getBaseColorTexture().getImage())).raw().toBuffer({ resolveWithObject: true });
+  return (uv) => { const x = Math.min(info.width - 1, Math.max(0, Math.floor(uv[0] * info.width))), y = Math.min(info.height - 1, Math.max(0, Math.floor(uv[1] * info.height))); const o = (y * info.width + x) * info.channels; return data[o] * 0.3 + data[o + 1] * 0.6 + data[o + 2] * 0.1; };
+}
+
+/** The triangles (first index of each) of every fan whose centre is smeared across the texture (fill-holes' caps), among vertices `ok`. */
+function smearedFans(rows, idx, kP, kT, minFan, ok = () => true) {
+  const key = new Map(), weld = rows.map((r) => { const k = r[kP].map((x) => Math.round(x * 1e4)).join(','); let w = key.get(k); if (w === undefined) key.set(k, w = key.size); return w; });
+  const d3 = (a, b) => Math.hypot(...rows[a][kP].map((x, k) => x - rows[b][kP][k])), d2 = (a, b) => Math.hypot(rows[a][kT][0] - rows[b][kT][0], rows[a][kT][1] - rows[b][kT][1]);
+  const tris = new Map();
+  for (let t = 0; t < idx.length; t += 3) for (let e = 0; e < 3; e++) { const v = idx[t + e]; if (!ok(v)) continue; let l = tris.get(weld[v]); if (!l) tris.set(weld[v], l = []); l.push([t, e]); }
+  const fans = [];
+  for (const [, list] of tris) {
+    if (list.length < minFan) continue;
+    const smeared = list.filter(([t, e]) => { const c = idx[t + e], a = idx[t + (e + 1) % 3]; return d2(c, a) / (d3(c, a) + 1e-6) > 1.2; }).length;
+    if (smeared >= list.length * 0.5) fans.push(list);
+  }
+  return fans;
+}
+
+async function resole(inPath, outPath, side, floorY, kneeY = 0.5, ledge = 0.02) {
+  if (side !== 'Left' && side !== 'Right') throw new Error('resole: which foot, Left or Right');
+  const doc = await io.read(inPath);
+  const prim = doc.getRoot().listMeshes()[0]?.listPrimitives()[0];
+  const m = readPrim(prim), { sems, rows, idx } = m;
+  const kP = sems.indexOf('POSITION'), kN = sems.indexOf('NORMAL'), kT = sems.indexOf('TEXCOORD_0');
+  const skin = skinIO(sems);
+  const names = doc.getRoot().listSkins()[0].listJoints().map((j) => j.getName());
+  const ibm = doc.getRoot().listSkins()[0].getInverseBindMatrices();
+  const place = (part) => { const a = ibm.getElement(names.findIndex((nm) => nm.endsWith(`${side}${part}`)), new Array(16)); return [-(a[0] * a[12] + a[1] * a[13] + a[2] * a[14]), -(a[4] * a[12] + a[5] * a[13] + a[6] * a[14]), -(a[8] * a[12] + a[9] * a[13] + a[10] * a[14])]; };
+  const sgn = Math.sign(place('Leg')[0]), ankle = place('Foot');
+  const lum = await textureLum(prim);
+  const pos = (v) => rows[v][kP];
+  const mine = (tri) => (pos(tri[0])[0] + pos(tri[1])[0] + pos(tri[2])[0]) * sgn > 0 && Math.max(pos(tri[0])[1], pos(tri[1])[1], pos(tri[2])[1]) < kneeY;
+  // The old cap goes whole (its middle may sit over the new floor); so do the level scraps behind the heel (a ledge
+  // of what the model stood on: up-facing, within `ledge` of the floor); then the foot is cut level.
+  const fan = new Set(smearedFans(rows, idx, kP, kT, 12, (v) => pos(v)[0] * sgn > 0 && pos(v)[1] < kneeY * 0.5).flat().map(([t]) => t));
+  const isLedge = (tri) => {
+    const [a, b, c] = tri.map(pos);
+    if (Math.max(a[1], b[1], c[1]) > floorY + ledge || (a[2] + b[2] + c[2]) / 3 > ankle[2] - 0.04) return false;
+    const u = b.map((x, k) => x - a[k]), v = c.map((x, k) => x - a[k]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    return n[1] / (Math.hypot(...n) || 1) > 0.8;
+  };
+  // What bridged the two feet was skinned to both: below the knee this leg moves with its own bones only.
+  const other = side === 'Left' ? 'Right' : 'Left';
+  const own = names.map((nm, i) => { if (!nm.includes(other) || !/(UpLeg|Leg|Foot|Toe)/.test(nm)) return i; const k = names.indexOf(nm.replace(other, side)); return k < 0 ? i : k; });
+  let rebound = 0;
+  for (const r of rows) {
+    if (r[kP][0] * sgn <= 0 || r[kP][1] >= kneeY) continue;
+    const pairs = skin.of(r);
+    if (!pairs.some(([j]) => own[j] !== j)) continue;
+    skin.put(r, pairs.map(([j, w]) => [own[j], w]));
+    rebound++;
+  }
+  const clip = clipper(rows, kP, kN, skin);
+  const keep = [];
+  let cut = 0, ledges = 0;
+  for (let t = 0; t < idx.length; t += 3) {
+    const tri = [idx[t], idx[t + 1], idx[t + 2]];
+    if (!mine(tri)) { keep.push(tri); continue; }
+    if (fan.has(t)) { cut++; continue; }
+    if (isLedge(tri)) { ledges++; continue; }
+    const ys = tri.map((v) => pos(v)[1]);
+    if (Math.min(...ys) >= floorY) { keep.push(tri); continue; }
+    cut++;
+    if (Math.max(...ys) > floorY) keep.push(...clip(tri, floorY, true));
+  }
+  // What is open now under the ankle: every edge of this foot with one triangle (seams in the texture welded), walked
+  // into its closed loops; each gets a cap of one skin texel, wound against its rim (so it faces out: down).
+  const wk = (v) => pos(v).map((x) => Math.round(x * 1e5)).join(',');
+  const uses = new Map();
+  for (const tri of keep) for (let e = 0; e < 3; e++) { const a = tri[e], b = tri[(e + 1) % 3], ka = wk(a), kb = wk(b); if (ka === kb) continue; const k = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`; const u = uses.get(k); if (u) u.n++; else uses.set(k, { n: 1, a, b }); }
+  const next = new Map();
+  for (const u of uses.values()) if (u.n === 1 && pos(u.a)[0] * sgn > 0 && pos(u.a)[1] < ankle[1] && pos(u.b)[1] < ankle[1]) next.set(wk(u.a), u);
+  const seen = new Set(), add = [];
+  let caps = 0, open = 0;
+  for (const [start] of next) {
+    if (seen.has(start)) continue;
+    const loop = []; let cur = start;
+    while (!seen.has(cur) && next.has(cur)) { seen.add(cur); const u = next.get(cur); loop.push(u.a); cur = wk(u.b); }
+    if (cur !== start || loop.length < 3) { open += loop.length; continue; }
+    caps++;
+    const texel = [...loop].sort((x, y) => lum(rows[x][kT]) - lum(rows[y][kT]))[loop.length >> 1];
+    const mid = [0, 0, 0]; for (const v of loop) for (let k = 0; k < 3; k++) mid[k] += pos(v)[k] / loop.length;
+    const own = (v, p) => { const r = rows[v].map((x) => [...x]); r[kT] = [...rows[texel][kT]]; if (kN >= 0) r[kN] = [0, -1, 0]; if (p) r[kP] = p; rows.push(r); return rows.length - 1; };
+    const near = loop.reduce((b, v) => (Math.hypot(pos(v)[0] - mid[0], pos(v)[2] - mid[2]) < Math.hypot(pos(b)[0] - mid[0], pos(b)[2] - mid[2]) ? v : b), loop[0]);
+    const c = own(near, mid), ring = loop.map((v) => own(v));
+    for (let k = 0; k < ring.length; k++) add.push([ring[(k + 1) % ring.length], ring[k], c]);
+  }
+  m.idx = [...keep, ...add].flat();
+  writePrim(prim, m);
+  compactPrimitive(prim);
+  await io.write(outPath, doc);
+  console.log(`resole ${inPath}: the ${side.toLowerCase()} foot cut level at ${floorY} (${cut} triangles, ${fan.size} of them its old cap; ${ledges} of a ledge behind the heel), ${caps} cap${caps === 1 ? '' : 's'} (${add.length} triangles)${open ? `, ${open} open edges left unclosed` : ''}; ${rebound} vertices taken off the ${other.toLowerCase()} leg's bones`);
+}
+
+async function recapFans(inPath, outPath, yMax = Infinity, minFan = 16) {
+  const doc = await io.read(inPath);
+  const prim = doc.getRoot().listMeshes()[0]?.listPrimitives()[0];
+  const m = readPrim(prim), { sems, rows, idx } = m;
+  const kP = sems.indexOf('POSITION'), kN = sems.indexOf('NORMAL'), kT = sems.indexOf('TEXCOORD_0');
+  if (kP < 0 || kT < 0) throw new Error(`${inPath}: no textured primitive`);
+  const lum = await textureLum(prim);
+  const drop = new Set(), add = [];
+  let fans = 0;
+  for (const list of smearedFans(rows, idx, kP, kT, minFan, (v) => rows[v][kP][1] <= yMax)) {
+    fans++;
+    // Its facing, and the one texel it takes: the rim's median skin.
+    const n = [0, 0, 0], rim = [];
+    for (const [t, e] of list) {
+      const c = idx[t + e], a = idx[t + (e + 1) % 3], b = idx[t + (e + 2) % 3];
+      const pa = rows[a][kP], pb = rows[b][kP], pc = rows[c][kP];
+      const u = pa.map((x, k) => x - pc[k]), v = pb.map((x, k) => x - pc[k]);
+      n[0] += u[1] * v[2] - u[2] * v[1]; n[1] += u[2] * v[0] - u[0] * v[2]; n[2] += u[0] * v[1] - u[1] * v[0];
+      rim.push(a, b); drop.add(t);
+    }
+    const nl = Math.hypot(...n) || 1;
+    const texel = [...rim].sort((x, y) => lum(rows[x][kT]) - lum(rows[y][kT]))[rim.length >> 1];
+    const copy = new Map();
+    const own = (v) => { let o = copy.get(v); if (o === undefined) { o = rows.length; const r = rows[v].map((x) => [...x]); r[kT] = [...rows[texel][kT]]; if (kN >= 0) r[kN] = n.map((x) => x / nl); rows.push(r); copy.set(v, o); } return o; };
+    for (const [t, e] of list) add.push(own(idx[t + e]), own(idx[t + (e + 1) % 3]), own(idx[t + (e + 2) % 3]));
+  }
+  const keep = [];
+  for (let t = 0; t < idx.length; t += 3) if (!drop.has(t)) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+  m.idx = [...keep, ...add];
+  writePrim(prim, m);
+  compactPrimitive(prim);
+  await io.write(outPath, doc);
+  console.log(`recap-fans ${inPath}: ${fans} fans (${drop.size} triangles) redrawn in one texel each`);
+}
+
+async function mirrorLeg(inPath, outPath, from, cutY, blend = 0.07) {
+  if (from !== 'Left' && from !== 'Right') throw new Error('mirror-leg: which leg to copy, Left or Right');
+  const to = from === 'Left' ? 'Right' : 'Left', over = 0.012;
+  const doc = await io.read(inPath);
+  const prim = doc.getRoot().listMeshes()[0]?.listPrimitives()[0];
+  const m = readPrim(prim), { sems, rows, idx } = m;
+  const kP = sems.indexOf('POSITION'), kN = sems.indexOf('NORMAL');
+  const skin = skinIO(sems);
+  // The skeleton in bind pose (a joint's place is its inverse bind matrix's translation undone), and each joint's twin.
+  const rig = doc.getRoot().listSkins()[0], names = rig.listJoints().map((j) => j.getName());
+  const ibm = rig.getInverseBindMatrices();
+  const bind = names.map((_, i) => { const a = ibm.getElement(i, new Array(16)); // (rotation-and-translation only: -R^T t)
+    return [-(a[0] * a[12] + a[1] * a[13] + a[2] * a[14]), -(a[4] * a[12] + a[5] * a[13] + a[6] * a[14]), -(a[8] * a[12] + a[9] * a[13] + a[10] * a[14])]; });
+  const joint = (side, part) => names.findIndex((nm) => nm.endsWith(`${side}${part}`));
+  const twin = names.map((nm, i) => { const o = nm.includes(from) ? nm.replace(from, to) : nm.includes(to) ? nm.replace(to, from) : nm; const k = names.indexOf(o); return k < 0 ? i : k; });
+  const kneeF = bind[joint(from, 'Leg')], kneeT = bind[joint(to, 'Leg')], ankleF = bind[joint(from, 'Foot')], ankleT = bind[joint(to, 'Foot')];
+  const sgn = Math.sign(kneeF[0]);
+  // The mirror, then onto the other leg's own joints (the mean of what its knee and its ankle ask for).
+  const off = [0, 1, 2].map((k) => ((kneeT[k] - (k ? kneeF[k] : -kneeF[k])) + (ankleT[k] - (k ? ankleF[k] : -ankleF[k]))) / 2);
+  const mirror = (p) => [-p[0] + off[0], p[1] + off[1], p[2] + off[2]];
+  // The other leg's toe bones, where they are not where the mirror's would be, hand their skin to its foot.
+  const footT = joint(to, 'Foot');
+  for (let i = 0; i < names.length; i++) {
+    if (!names[i].includes(from) || !/Toe/.test(names[i])) continue;
+    const want = mirror(bind[i]), have = bind[twin[i]];
+    if (Math.hypot(...want.map((x, k) => x - have[k])) > 0.05) twin[i] = footT;
+  }
+  const clip = clipper(rows, kP, kN, skin);
+  const cx = (t) => (rows[idx[t]][kP][0] + rows[idx[t + 1]][kP][0] + rows[idx[t + 2]][kP][0]) / 3;
+  const ys = (t) => [rows[idx[t]][kP][1], rows[idx[t + 1]][kP][1], rows[idx[t + 2]][kP][1]];
+  const keep = [], src = [];
+  let gone = 0;
+  for (let t = 0; t < idx.length; t += 3) {
+    const tri = [idx[t], idx[t + 1], idx[t + 2]], y = ys(t), lo = Math.min(...y), hi = Math.max(...y), mine = cx(t) * sgn > 0;
+    if (mine) {
+      keep.push(tri);
+      // (What is copied: everything of this leg under the cut and a little over it.)
+      // (Split along the cut too: the copy then has a ring of vertices exactly on it, drawn to the other shin's outline.)
+      for (const part of hi <= cutY + over ? [tri] : lo < cutY + over ? clip(tri, cutY + over, false) : []) {
+        const py = part.map((v) => rows[v][kP][1]);
+        if (Math.max(...py) <= cutY || Math.min(...py) >= cutY) src.push(part); else src.push(...clip(part, cutY, false), ...clip(part, cutY, true));
+      }
+    } else if (lo >= cutY) keep.push(tri);
+    else if (hi <= cutY) gone++;
+    else { keep.push(...clip(tri, cutY, true)); gone++; }
+  }
+  // The other shin's own outline at the cut, as a distance from its middle at every angle.
+  const section = (tris, pos, y) => {
+    const segs = [];
+    for (const tri of tris) {
+      const pts = [];
+      for (let e = 0; e < 3; e++) { const a = pos(tri[e]), b = pos(tri[(e + 1) % 3]); if ((a[1] - y) * (b[1] - y) < 0) { const t = (y - a[1]) / (b[1] - a[1]); pts.push([a[0] + (b[0] - a[0]) * t, a[2] + (b[2] - a[2]) * t]); } else if (a[1] === y) pts.push([a[0], a[2]]); }
+      if (pts.length >= 2) segs.push([pts[0], pts[1]]);
+    }
+    return segs;
+  };
+  const theirs = keep.filter((tri) => (rows[tri[0]][kP][0] + rows[tri[1]][kP][0] + rows[tri[2]][kP][0]) * sgn < 0 && Math.min(...tri.map((v) => rows[v][kP][1])) < cutY + 0.03);
+  const rimT = section(theirs, (v) => { const p = rows[v][kP]; return [p[0], p[1] - 1e-6, p[2]]; }, cutY + 1e-4);
+  const rimF = section(src, (v) => mirror(rows[v][kP]), cutY);
+  if (rimT.length < 6 || rimF.length < 6) throw new Error(`mirror-leg: no outline at the cut (${rimT.length}, ${rimF.length} segments): is cutY inside both legs?`);
+  const mid = [0, 0]; for (const sg of rimT) for (const q of sg) { mid[0] += q[0] / (rimT.length * 2); mid[1] += q[1] / (rimT.length * 2); }
+  const reach = (segs, th) => { // the farthest crossing of the ray from the middle at angle th
+    const dx = Math.cos(th), dz = Math.sin(th); let best = 0;
+    for (const [a, b] of segs) { const ex = b[0] - a[0], ez = b[1] - a[1], den = dx * ez - dz * ex; if (Math.abs(den) < 1e-12) continue; const ax = a[0] - mid[0], az = a[1] - mid[1]; const t = (ax * ez - az * ex) / den, u = (ax * dz - az * dx) / den; if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6) best = Math.max(best, t); }
+    return best;
+  };
+  const STEPS = 360, fit = new Float64Array(STEPS);
+  for (let k = 0; k < STEPS; k++) { const th = (k / STEPS) * Math.PI * 2, rt = reach(rimT, th), rf = reach(rimF, th); fit[k] = rt > 0 && rf > 0 ? Math.min(1.6, Math.max(0.6, rt / rf)) : 1; }
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // The other shin's own cut edge: along the join the copy takes its facing (so light does not break there) and its
+  // skin (so the two edges move as one when the leg bends), fading into its own over the blend below.
+  const edge = [...new Set(theirs.flat())].filter((v) => Math.abs(rows[v][kP][1] - cutY) < 1e-7);
+  const nearest = (x, z) => { let best = -1, bd = Infinity; for (const v of edge) { const d = (rows[v][kP][0] - x) ** 2 + (rows[v][kP][2] - z) ** 2; if (d < bd) { bd = d; best = v; } } return best; };
+  // The copy: mirrored, on the other leg's bones, drawn to that outline near the cut and tucked inside it above.
+  const copy = new Map(), add = [];
+  const twinOf = (v) => {
+    let o = copy.get(v); if (o !== undefined) return o;
+    const r = rows[v].map((x) => [...x]);
+    const p = mirror(r[kP]);
+    let th = Math.atan2(p[2] - mid[1], p[0] - mid[0]); if (th < 0) th += Math.PI * 2;
+    const f = (th / (Math.PI * 2)) * STEPS, k0 = Math.floor(f) % STEPS, k1 = (k0 + 1) % STEPS, s = fit[k0] + (fit[k1] - fit[k0]) * (f - Math.floor(f));
+    const k = (1 + (s - 1) * ss(cutY - blend, cutY, p[1])) * (1 - 0.05 * ss(cutY, cutY + over, p[1]));
+    r[kP] = [mid[0] + (p[0] - mid[0]) * k, p[1], mid[1] + (p[2] - mid[1]) * k];
+    if (kN >= 0) r[kN] = [-r[kN][0], r[kN][1], r[kN][2]];
+    skin.put(r, skin.of(r).map(([j, w]) => [twin[j], w]));
+    const w = ss(cutY - blend, cutY, p[1]), e = w > 0 ? nearest(r[kP][0], r[kP][2]) : -1;
+    if (e >= 0) {
+      skin.put(r, skin.mix(skin.of(r), skin.of(rows[e]), w));
+      if (kN >= 0) { const wn = ss(cutY - blend * 0.5, cutY, p[1]), n = rows[e][kN], o = r[kN].map((x, c) => x + (n[c] - x) * wn), l = Math.hypot(...o) || 1; r[kN] = o.map((x) => x / l); }
+    }
+    o = rows.length; rows.push(r); copy.set(v, o); return o;
+  };
+  for (const tri of src) add.push([twinOf(tri[0]), twinOf(tri[2]), twinOf(tri[1])]);
+  m.idx = [...keep, ...add].flat();
+  writePrim(prim, m);
+  compactPrimitive(prim);
+  await io.write(outPath, doc);
+  console.log(`mirror-leg ${inPath}: the ${to.toLowerCase()} leg below ${cutY} (${gone} triangles) replaced by the ${from.toLowerCase()} leg's mirror (${add.length} triangles), moved ${off.map((x) => x.toFixed(3)).join(', ')}; outline fit ${Math.min(...fit).toFixed(2)}..${Math.max(...fit).toFixed(2)}`);
+}
+
 async function smoothSkin(inPath, outPath, iterations = 3, maskPath) {
   const { readFileSync } = await import('node:fs');
   const doc = await io.read(inPath);
@@ -808,6 +1116,9 @@ async function main() {
   if (cmd === 'fix-misbound') return fixMisbound(a, b, c ? Number(c) : 2.5);
   if (cmd === 'drop-islands') return dropIslands(a, b, c ? Number(c) : 12);
   if (cmd === 'fill-holes') return fillHoles(a, b, c ? Number(c) : 400);
+  if (cmd === 'recap-fans') return recapFans(a, b, c ? Number(c) : Infinity, d ? Number(d) : 16);
+  if (cmd === 'resole') return resole(a, b, c, Number(d), process.argv[7] ? Number(process.argv[7]) : 0.5, process.argv[8] ? Number(process.argv[8]) : 0.02);
+  if (cmd === 'mirror-leg') return mirrorLeg(a, b, c, Number(d), process.argv[7] ? Number(process.argv[7]) : 0.07);
   if (cmd === 'clip') return clip(a, b, c && c !== '--rot-only' ? c : undefined, process.argv.includes('--rot-only'));
   if (cmd === 'import') {
     const name = b;

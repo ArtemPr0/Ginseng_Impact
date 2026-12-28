@@ -76,7 +76,7 @@ import type { ShatterCue } from '../render/ShatterPass';
 import { turnBack } from './Deflect';
 import { stopsHero, type BlowKind, type Impact } from '../world/Breakables';
 import { CONTROLLER, fallDown, rolling, startLeap, startLunge } from '../player/CharacterController';
-import { animStride, BURN_LOOK, burning, burnTick, EMBERS, isTypo, runnerOf, spawnGate, spreadTargets, viaStreet, type SpawnGate } from './Typos';
+import { animStride, BURN_LOOK, burning, burnTick, EMBERS, isTypo, runnerOf, spawnGate, spreadTargets, swooshes, viaStreet, type SpawnGate } from './Typos';
 
 interface Projectile {
   pos: Vector3; vel: Vector3; life: number; owner: 'player' | 'enemy';
@@ -2938,7 +2938,7 @@ export class CombatSystem {
         if (!lifts(e.def)) {
           // A body the hero's own size (a typo) cannot lift them: it has lunged (Warnings.lungePush) and clutches at
           // whoever it reached; its hands hold the hero back a moment.
-          this.fx.arc(_v.set(e.pos.x, e.pos.y + e.def.height * sc * 0.6, e.pos.z), e.yaw, 0, range, color, GRAB_HALF);
+          if (swooshes(e.def)) this.fx.arc(_v.set(e.pos.x, e.pos.y + e.def.height * sc * 0.6, e.pos.z), e.yaw, 0, range, color, GRAB_HALF);
           // (Not one who rolled through it: read before the blow, which gives its own moment of cover.)
           const held = inside(c.pos.x, c.pos.z) && this.iframes <= 0;
           if (this.strike(e, CLUTCH.mult, inside) > 0 && held) this.mire(CLUTCH.hold);
@@ -2955,7 +2955,7 @@ export class CombatSystem {
       case 'charge':
       case 'bite':
         this.contact.set(e.id, kind === 'charge' ? 0.9 : 0.4);
-        if (kind === 'bite') this.fx.arc(_v.set(e.pos.x, e.pos.y + 1, e.pos.z), e.yaw, 0, e.def.bodyRadius * sc + 2, color, 0.8);
+        if (kind === 'bite' && swooshes(e.def)) this.fx.arc(_v.set(e.pos.x, e.pos.y + 1, e.pos.z), e.yaw, 0, e.def.bodyRadius * sc + 2, color, 0.8);
         break;
     }
   }
@@ -3861,9 +3861,9 @@ export class CombatSystem {
     this.spawnProjectile(from.clone(), dir.multiplyScalar(s.speed), 'enemy', s.atk, 1, 'rot', s.radius ?? 0.6, s.color, 0, 0, 0, 0, s.size ?? 1, s.kind ?? 'bolt', { poison: s.poison });
   }
 
-  /** Damage from the world itself (the toxic stream): a hit and, if given, poison. */
+  /** Damage from the world itself (the toxic stream, the Star Sea's lava): a hit and, if given, poison. */
   hazard(atk: number, poison?: { dps: number; seconds: number }): void {
-    this.damagePlayer(atk, 'rot');
+    this.damagePlayer(atk, null);
     if (poison) this.poisonPlayer(poison.dps, poison.seconds);
   }
 

@@ -37,7 +37,8 @@ import { CombatSystem, hasBody, poseGuard } from './combat/CombatSystem';
 import { CleaveSystem, CLEAVE_COOLDOWN } from './combat/CleaveSystem';
 import { Game } from './core/Game';
 import { Input, isTyping } from './core/Input';
-import { ASCII, CLOUD_LEVEL, DISTRICT_AIR, GALAXY, LAYOUT, leanDistrict, keepInRealm, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
+import { STAR_SEA } from './world/StarSea';
+import { ASCII, CLOUD_LEVEL, DISTRICT_AIR, fallenFrom, GALAXY, LAYOUT, leanDistrict, keepInRealm, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
 import { kingdomNight, kingdomSkyColors } from './world/Kingdom';
 import { Inventory } from './items/Inventory';
 import { riverAt, WORLD } from './world/Terrain';
@@ -74,7 +75,7 @@ import { TURNED as INFECT_TURNED, TypoInfectScene, VICTIMS as INFECT_VICTIMS, ty
 import { infectSeen } from './game/TypoInfect';
 import { LetterTiles } from './render/LetterTiles';
 import { drainStep } from './render/AsciiPass';
-import { TypoMarks } from './game/TypoMarks';
+import { TypoMarks, livingMark } from './game/TypoMarks';
 import { ScriptedBody } from './world/ScriptedBody';
 import { Ending, type AwakenLook } from './game/Ending';
 import { afterHeroSwitch, afterRestore } from './game/Lifecycle';
@@ -690,8 +691,11 @@ renderer.setPlainOutline(true);
 const infectMob = (e: InfectMob) => combat.enemies.find((x) => x === e) ?? null;
 /** How far the text world's colours are drained (AsciiPass DRAIN): the typos are about. */
 let textDrain = 0;
-/** Every living typo, marked in the text world's mask: its glyphs are the infected's green (AsciiPass TYPO_INK). */
+/** Every living typo, marked in the text world's mask: a figure of letters in its own colours (AsciiPass TYPO_INK). */
 const typoMarks = new TypoMarks(renderer.plainMask);
+/** The heroes are the living there: whole and in their own colours while the place is text (the Glyph Gorge). */
+const inTextWorld = (): boolean => area.realm === 'ascii';
+for (const r of rigs) livingMark(renderer.plainMask, r.root, inTextWorld);
 const typoInfect = new TypoInfectScene({
   combat: {
     callUp: (def, x, z, hunt) => combat.callUp(def, x, z, hunt),
@@ -1451,6 +1455,7 @@ mp = new Multiplayer({
     (fungus.walking ? GEAR.FUNGUS : 0) | (iceSurf.riding ? GEAR.SURF : 0) | (adventures.quests.stage('croak') === 'bagged' ? GEAR.SACK : 0)
     | (crownWorn() ? GEAR.CROWN : 0) | (adventures.riding || CARRIAGE.riding ? GEAR.RIDE : 0) | (CARRIAGE.driving ? GEAR.CART : 0)
     | (poseGuard(combat.burstGuard, combat.wardLeft) ? GEAR.GUARD : 0),
+  living: (root) => livingMark(renderer.plainMask, root, inTextWorld),
   gearModel: (kind) => {
     if (kind === 'fungus') return spellModel('giant-mushroom');
     const id = kind === 'sack' ? 'croak-bag' : 'giant-crown';
@@ -1706,8 +1711,11 @@ function step(dt: number): void {
         }
       }
       // Fallen out of the world: back on the island's spawn, or, out of a realm, back in the middle of that realm.
-      const fallRealm = REALMS.find((r) => Math.hypot(controller.pos.x - r.x, controller.pos.z - r.z) < r.radius);
-      if (controller.pos.y < (fallRealm ? fallRealm.y - 30 : -70)) {
+      const fell = fallenFrom(controller.pos, area.realm);
+      if (fell) {
+        const fallRealm = fell.realm;
+        // (Into the Star Sea's lava: it burns, unless a blow has only just landed: the grace every hit gives.)
+        if (fallRealm?.id === 'starsea') combat.hazard(STAR_SEA.burn);
         const to = fallRealm ? { x: fallRealm.x, z: fallRealm.z, y: world.heightAt(fallRealm.x, fallRealm.z, fallRealm.y + 60) } : SPAWN;
         teleport(to.x, to.y, to.z, controller.yaw);
         controller.flung = 0;

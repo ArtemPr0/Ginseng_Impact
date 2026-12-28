@@ -12,7 +12,7 @@ import { Group, Vector3 } from 'three';
 import { MODELS } from '../data/models';
 import { ASCII } from '../data/world';
 import { POND } from '../game/TypoInfect';
-import { grassGround } from '../render/Floors';
+import { grassGround, pavedRoad } from '../render/Floors';
 import { PRESENT_MODELS } from '../data/colliderGrids';
 import { cascade } from './Falls';
 import { fire } from './Fire';
@@ -40,6 +40,12 @@ export const ASCII_LEDGE = { x: C.x - 13, z: C.z - 47 } as const;
 export const ASCII_REST = { x: C.x + 9, z: C.z - 41, top: 0.15 } as const;
 /** The church street: the path from the river's mouth south to the church door. */
 export const ASCII_CHURCH = { x: C.x, z: C.z + 58 } as const;
+
+/**
+ * The street's paving (ztryfu's DhGcxAGzOlX, the road the horde comes down): flagstones from the river's mouth to
+ * the church door, between the railings (they stand at x +/- 4.2).
+ */
+export const ASCII_ROAD = { x: C.x, hw: 3.6, z0: C.z + 20, z1: C.z + 47.5 } as const;
 
 /**
  * The three in straw hats who stand in the church yard and watch the dark pond (Dg-6zsGzvl-: robed, hatted figures in
@@ -94,6 +100,8 @@ export function buildAscii(api: RealmApi): PortalLink[] {
   api.realm(ASCII.id);
   // The ground: mossy grass the whole way; solid underfoot.
   api.group.add(grassGround(C.x, C.z, 120, 160, y));
+  // (The church street's flagstones, a finger over the lawn: the same ground underfoot.)
+  api.group.add(pavedRoad(ASCII_ROAD.x, (ASCII_ROAD.z0 + ASCII_ROAD.z1) / 2, ASCII_ROAD.hw, ASCII_ROAD.z1 - ASCII_ROAD.z0, y + 0.012));
   api.place({ object: new Group(), footprints: [{ kind: 'box', x: C.x, z: C.z, hw: 60, hd: 80, top: y }] });
 
   // ===== The gorge: mossy cliffs either side and across its head, the falls pouring off the head wall =====

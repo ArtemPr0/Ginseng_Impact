@@ -18,7 +18,7 @@ import { MODELS } from '../data/models';
 import { glowSprite } from '../render/Glow';
 import { patchSwim, patchWind } from '../render/Materials';
 import { PALETTE } from '../render/palette';
-import { causticFloor, lightShafts, risingBubbles, tickUnderwater, waterCeiling } from '../render/Underwater';
+import { causticBed, lightShafts, risingBubbles, tickUnderwater, waterCeiling } from '../render/Underwater';
 import { fire } from './Fire';
 import type { Placement } from './Flora';
 import type { ModelRig } from '../models/ModelRig';
@@ -82,6 +82,12 @@ const LANTERN = 0xffa040;
 
 /** The sunken city's walkable floor (x0, x1, z0, z1): the road, the street and the square in one long slab. */
 export const SUNKEN_FLOOR = [-1040, -960, -140, 70] as const;
+/**
+ * How far from the city's middle the sea bed is lit by the water's caustics (m): past the land's rim and down its fall
+ * into the deep, where the murk has long taken it. (It was the walkable slab alone, and the slab's edge showed as a
+ * straight line across the sand: "the floor looks like it's got edges".)
+ */
+export const SUNKEN_LIGHT = { r: 200 } as const;
 /** Where the hero arrives from the pond, facing up the kelp road (north). */
 export const SUNKEN_ARRIVAL = { x: SUNKEN.x, z: SUNKEN.z + 56 };
 
@@ -161,7 +167,7 @@ export function buildSunken(api: RealmApi, link: (at: Vector3, radius: number, h
   // The city stands on its sculpt, the sea floor falling away into the murk.
   // ===== The water itself =====
   const fx = new Group();
-  fx.add(causticFloor(fcx, fcz, fw, fd, sy));
+  fx.add(causticBed(X, S.z, SUNKEN_LIGHT.r, api.h));
   fx.add(waterCeiling(fcx, fcz, fw + 200, fd + 200, SUNKEN_SURFACE.y, X + 6, -98));
   fx.add(lightShafts([
     { x: X + 3, y: sy + 30, z: -96, length: 34, width: 5 }, { x: X - 4, y: sy + 30, z: -74, length: 33, width: 3.5, tilt: 0.12 },
