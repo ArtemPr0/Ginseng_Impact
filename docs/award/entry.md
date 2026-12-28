@@ -27,6 +27,11 @@ both bodies the game already had, restyled); falling in burns and puts the hero 
 City's floor has no edge to see. The Glyph Gorge is drawn in letters as small as the reels' (5 by 8 px at 1080p, where
 they were 8 by 12.8: two and a half times as many on screen), its horde in the reels' striped and coloured shirts. The Cyclops stands on two whole feet (his right
 lower leg is a mirror of his left: a repair of the same Meshy model).
+Later on 2026-12-28 it is 17.11 (17.10, then 17.11 an hour on): Gather's ball is a closed crust of rock at every
+size, the bead of light that draws the rocks hidden inside it, its light showing only in the thin cracks between
+them (the user: "fully filled with rocks so the light bulb ... isn't visible and you can only see some light coming
+off the tiny cracks in between rocks"); the boulders it throws out leave the fireball hot and are dark rock 1.2 s
+later (ninety of them orange for three seconds crossed the view as flat orange shapes).
 Until 2026-12-28 no field of the entry changed with any of these. On 2026-12-28, at the user's word ("17 biomes",
 up to date with the current game, as strong as it can be), all six texts were brought to 17.9 and the draft saved
 (Save draft only): the overview counts 17 biomes and 23 bosses and names the lava sea, the glass break and the
@@ -34,6 +39,9 @@ letters; the idea lists the four newest biomes as they are now (the Bone Quarter
 560+ commits up to v17.9 and tells of the Cyclops's repair and the text pass; the AI text says biomes, names Meshy
 Agent's part and the Magma Troll; the note tells how to reach the Glyph Gorge and call the wave; the Meshy workflow
 ends on the Magma Troll. "District" and "places" are gone from every field: the user's word is biomes.
+Later that day, with 17.11 live, the workflow's "up to v17.9" was set to "up to v17.11" and the draft saved (Save
+draft only; read back from the reloaded form: 3,429 characters, the other four texts of step 2 unchanged, 18
+pictures). The itch page's own text says "17 biomes to explore" since the same morning (`itch-page.md`).
 
 ## Step 1: About the project
 - Title: Cobalt Reverie
@@ -85,6 +93,9 @@ caption is the user's pick too ("Get bitten and you turn into text"); the ten Bu
 black hole over the castle, the Star Sea, the Glyph Gorge, the Crimson Domain, Moonfall, co-op (the three heroes), the
 island, the Lune Quarter, Gather, Goblin Hollow, the Sunken City, the ice snail, the typo wave, the typos infecting.
 (The form shows them in the order its uploads finished, not this one.)
+`gallery/13` (Gather) was taken again on 2026-12-28 from 17.11: the closed ball of rock on its beam over the house,
+boulders streaming up to it. The draft's Gather picture is the burst over the same house, which is still true to the
+game; the new one shows what the spell is. It waits with the others below (fourteen pictures and two free places).
 Waiting to go into the draft (since 2026-12-26, more since 2026-12-27 and 2026-12-28): thirteen pictures. Seven of
 the gallery: the Worldbreaker (`gallery/01`, the break round his fists), Big Gerald (`gallery/03`), the Star Sea
 (`gallery/06`, new on 2026-12-28: the lava sea and its mobs), the Glyph Gorge (`gallery/07`), co-op (`gallery/10`, one
@@ -128,8 +139,8 @@ Design rules I set:
 • A cinematic look, not retro: bloom on glows, a colour grade per biome, warm light only in small points.
 • Every build was rebuilt from playtests with my brother and friends, online, until it felt right.
 
-### How you made it (`zaxis-workflow`, 3428 / 4000)
-Timeline: first commit 14 Oct 2026. Since then: 560+ commits and public builds on itch.io after every playtest, up to v17.9 (28 Dec 2026).
+### How you made it (`zaxis-workflow`, 3429 / 4000)
+Timeline: first commit 14 Oct 2026. Since then: 560+ commits and public builds on itch.io after every playtest, up to v17.11 (28 Dec 2026).
 
 1. Mood board to map. I broke night-fantasy reference images into subjects and moods, and gave each mood its own biome.
 
@@ -245,8 +256,9 @@ the links into this step.
 4. Press Submit. The entry stays editable until 24 January 2027.
 
 ## Facts (recompute before updating the draft)
-From `SPELLS`, `MODELS`, `REALMS` and `ENEMY_DEFS` on 2026-12-28 (main at 17.9): 52 spells (18 + 17 + 17), plus a
+From `SPELLS`, `MODELS`, `REALMS` and `ENEMY_DEFS` on 2026-12-28 (main at 17.11): 52 spells (18 + 17 + 17), plus a
 skill and a burst per hero and Cleave; 246 registry entries over 226 model files (so "220+ models"); 16 realms and the
 island (17 biomes); 53 enemy kinds (the five typo kinds, the Magma Troll and the Lava Blob among them), 23 of them
-bosses; 563 commits on main; 2,735 tests in 244 files, all passing; 19 music tracks.
+bosses; 569 commits on main; 2,746 tests in 244 files, all passing; 19 music tracks.
+(Earlier on 2026-12-28, main at 17.9: 563 commits, 2,735 tests.)
 (On 2026-12-25, main at 17.3: 245 entries, 51 enemy kinds, 523 commits, 2,531 tests in 234 files.)
