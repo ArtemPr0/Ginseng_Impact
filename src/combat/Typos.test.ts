@@ -3,6 +3,7 @@ import { ENEMY_DEFS } from '../data/enemies';
 import { ASCII } from '../data/world';
 import { ASCII_CHURCH, FENCE } from '../world/AsciiRealm';
 import {
+  swooshes,
   animStride, BURN_DPS, BURN_LOOK, BURN_REACH, BURN_SLOW, BURN_SPREAD, BURN_TICK, burnChar, burnGlow, burning, burnTick, EMBERS, isTypo, RUNNER, runnerOf,
   spawnGate, spreadTargets, STREET, viaStreet, type SpawnGate,
 } from './Typos';
@@ -309,5 +310,15 @@ describe('a wave\'s runners', () => {
     expect(runnerOf(ENEMY_DEFS['typo-teal'])).toBe(r);
     expect(runnerOf(ENEMY_DEFS.typo)).not.toBe(r);
     expect(runnerOf(r)).toBe(r);
+  });
+});
+
+// The fifth look (2026-12-27), the typo wave seen from above as the reel sees it: every bite and every clutch drew its
+// sweep in the air (CombatFx.arc), and two dozen typos laid a field of green crescents over the road. "copy exactly
+// how it is on the reels": the reels show bodies and fire, nothing else.
+describe('a horde bites without a sweep drawn in the air', () => {
+  it('none of the typos draws one; a mob that comes alone still does', () => {
+    for (const k of ['typo', 'typo-teal', 'typo-gold', 'typo-red', 'typo-blue'] as const) expect(swooshes(ENEMY_DEFS[k]), k).toBe(false);
+    for (const k of ['croc', 'beast', 'troll'] as const) expect(swooshes(ENEMY_DEFS[k]), k).toBe(true);
   });
 });
