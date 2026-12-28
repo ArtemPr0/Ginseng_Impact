@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Group, Matrix4, Quaternion, Vector3, type InstancedMesh, type Mesh, type Object3D, type ShaderMaterial } from 'three';
+import { Group, Matrix4, Quaternion, Vector3, type InstancedMesh, type Mesh, type MeshStandardMaterial, type Object3D, type ShaderMaterial } from 'three';
 import { SpellCast, type SpellHost } from './SpellCast';
 import { fakeHost } from './spellHost.fixture';
 import { createControllerState } from '../player/CharacterController';
@@ -322,7 +322,10 @@ describe('Sir Aldric: Gather (DgUujBBOdyv)', () => {
   it('when it bursts the light inside is gone with the bead, the rocks lie as cold boulders, and at the end nothing of it is left', () => {
     const T3 = T2 + GATHER.fall;
     let seam = -1, ember = true, bead = true, lying = 0;
+    const heat: number[] = [];
     const r = cast('knight', 'gather', new Vector3(0, 0, 12), [], T3 + GATHER.rest + 0.5, { each: (t, _h, scene) => {
+      // (How hot the stone is drawn 0.1 s after the burst, and once `cool` s have gone by.)
+      for (const at of [T3 + 0.1, T3 + GATHER.cool + 0.1]) if (Math.abs(t - at) <= 0.024) heat.push(((named(scene, 'gather-rocks')[0] as InstancedMesh).material as MeshStandardMaterial).emissiveIntensity);
       if (Math.abs(t - (T3 + 3)) > 0.024) return;
       const rocks = named(scene, 'gather-rocks')[0] as InstancedMesh;
       seam = (rocks.userData.seam as { band: Vector3 }).band.z;
@@ -335,6 +338,11 @@ describe('Sir Aldric: Gather (DgUujBBOdyv)', () => {
     expect(ember).toBe(false);
     expect(bead).toBe(false);
     expect(lying).toBe(GATHER.rocks);
+    // (2026-12-28: ninety boulders flying out orange for three seconds crossed the camera as flat orange shapes. They
+    // leave the fireball hot and are dark rock a little over a second later, as the reel's lie among its fires.)
+    expect(heat.length).toBe(2);
+    expect(heat[0]).toBeGreaterThan(1);
+    expect(heat[1]).toBe(0);
     expect(named(r.scene, 'gather-')).toEqual([]);
   });
   it('the crust is a sunflower of however many rocks are on it: the first at the top, the newest at the bottom, evenly spread', () => {
