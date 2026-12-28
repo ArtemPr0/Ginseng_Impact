@@ -39,8 +39,11 @@ export interface MagicKit {
 
 /** Crimson Domain: its circle (m), the orb's rise before it opens (s), how long the world stays red, a cut every `every` s, one blow per mob per `cut` s. */
 export const DOMAIN = { radius: 10, open: 0.8, last: 4, every: 0.09, cut: 0.3, fade: 0.5 } as const;
-/** Gather: the bead rises `up` m in `rise` s, pulls the ground up for `pull` s into a ball of `rocks` rocks (`ball` m to their middles), which falls in `fall` s; its rocks lie `rest` s. */
-export const GATHER = { up: 14, rise: 1.0, pull: 2.8, fall: 0.9, radius: 7, rocks: 90, ball: 1.7, rest: 8 } as const;
+/**
+ * Gather: the bead rises `up` m in `rise` s, pulls the ground up for `pull` s into a ball of `rocks` rocks (`ball` m to
+ * their middles), which falls in `fall` s; its rocks, thrown out burning, are dark again in `cool` s and lie `rest` s.
+ */
+export const GATHER = { up: 14, rise: 1.0, pull: 2.8, fall: 0.9, radius: 7, rocks: 90, ball: 1.7, rest: 8, cool: 1.2 } as const;
 /**
  * Gather's ball is a closed crust (2026-12-28, the user: "fully filled with rocks so the light bulb that gets rocks
  * attached to it isn't visible and you can only see some light coming off the tiny cracks inbetween rocks"). Its
@@ -718,7 +721,8 @@ export class SmallMagic {
         const shrink = landed ? Math.max(0, Math.min(1, (T3 + GATHER.rest - t) / 1)) : Math.min(1, r.u * 3);
         rocks.place(i, r.p, r.v ? r.spin : r.q, r.size * shrink);
       }
-      if (landed) rocks.burn(Math.max(0, 1 - (t - T3) / 3));
+      // (They leave the fireball hot and cool as they fly: ninety boulders orange for three seconds crossed the view as flat orange shapes.)
+      if (landed) rocks.burn(Math.max(0, 1 - (t - T3) / GATHER.cool));
       for (const [e, m] of lifted) {
         if (!e.alive) { e.held = false; lifted.delete(e); continue; }
         m.u = Math.min(1, m.u + dt / 1.1);
