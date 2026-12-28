@@ -533,8 +533,11 @@ Frames: `docs/reference/frames/r10/<code>-<seconds>.jpg` (every 0.8–1 s, saved
   red letter-blocks scatter and pool round the body; his colours are overwritten by glyphs until he is all text.
 - Two zombies hold the second victim upright between them while he turns.
 - The turned victim lies as a striped glyph heap, then gets up and shambles off.
-- In game: the **typos** and the "Typos infect" scene by the Glyph Gorge's dark pond. The letter tiles are red and
-  pool like the reel (the user's call, 2026-12-25: an exception to the no-blood rule for this scene).
+- In game: the **typos** and the "Typos infect" scene by the Glyph Gorge's dark pond. The spilled letters are red and
+  pool like the reel (the user's call, 2026-12-25: an exception to the no-blood rule for this scene only). Since
+  17.12 (2026-12-28) they are loose red characters thrown from the bite and one seeping pool (`LetterSpill`): the
+  flat red tiles of before read as "red rectangles" to the user, who asked for "splashy text bursting out of the
+  body and creating a puddle".
 
 ## DhGcxAGzOlX — "typos wave test" (ztryfu, 18.6 s)
 - A flagstone road between tall grass, glowing yellow glyph blocks at its edges. The hero (white robe, a hat ringed

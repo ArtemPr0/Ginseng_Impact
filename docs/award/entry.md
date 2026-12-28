@@ -32,6 +32,12 @@ size, the bead of light that draws the rocks hidden inside it, its light showing
 them (the user: "fully filled with rocks so the light bulb ... isn't visible and you can only see some light coming
 off the tiny cracks in between rocks"); the boulders it throws out leave the fireball hot and are dark rock 1.2 s
 later (ninety of them orange for three seconds crossed the view as flat orange shapes).
+Since the evening of 2026-12-28 it is 17.12, the user's seventh list fixed in the game. Sir Bonesworth has no light
+in his skull, kicks where he swung both arms (a Meshy animation preset added to his own rig: Meshy has hooks and a
+kick, no overhand punch), and drops his crown and nothing else: the crown itself brings back The Crown, with no
+shard and no coins beside it. The typos' spill is letters, not red rectangles ("splashy text bursting out of the
+body and creating a puddle"): red characters thrown from the bite in pulses, falling as thrown things do and leaving
+marks where they land, and one pool that seeps outward under the bitten (`src/render/LetterSpill.ts`).
 Until 2026-12-28 no field of the entry changed with any of these. On 2026-12-28, at the user's word ("17 biomes",
 up to date with the current game, as strong as it can be), all six texts were brought to 17.9 and the draft saved
 (Save draft only): the overview counts 17 biomes and 23 bosses and names the lava sea, the glass break and the
@@ -42,6 +48,10 @@ ends on the Magma Troll. "District" and "places" are gone from every field: the 
 Later that day, with 17.11 live, the workflow's "up to v17.9" was set to "up to v17.11" and the draft saved (Save
 draft only; read back from the reloaded form: 3,429 characters, the other four texts of step 2 unchanged, 18
 pictures). The itch page's own text says "17 biomes to explore" since the same morning (`itch-page.md`).
+On the evening of 2026-12-28, with 17.12 live, "up to v17.11" was set to "up to v17.12" and the draft saved (Save
+draft only; read back from the reloaded form: 3,429 characters with the same checksum as the text below, the other
+four texts of step 2 unchanged, 18 pictures, the video field empty). No other text of the entry speaks of what 17.12
+changed.
 
 ## Step 1: About the project
 - Title: Cobalt Reverie
@@ -87,6 +97,12 @@ without asking. The same takes in the same order; the sky's eyes, the violet kin
 run about half a second longer so their lines can be read. Loudness -15.0 LUFS, true peak -1.4 dBFS. The reel's one
 caption is the user's pick too ("Get bitten and you turn into text"); the ten Build in Public clips are as they were
 (their captions tell how the game was made, they are not the trailer's lines).
+On the evening of 2026-12-28 the king's shot and the typos' bite were taken again from 17.12 and the six videos that
+show them cut again with no caption changed: the trailer (102.85 s, -15.0 LUFS, -1.4 dBFS, as before), the reel
+(32.2 s) and Build in Public clips 03, 04, 07 and 10 (41.5 to 41.9 s). In the king's shot he steps off the throne's
+step, lifts his knee to kick, and the knight breaks him at once (the user: "as soon as he steps of the throne and
+tries to punch the knight should strike and break him"); his crown lands in view and his bones lie to the end of the
+shot. In the bite red letters fly, mark the ground and pool. What they replaced is in `old/2026-12-28-evening/`.
 
 ### Images (18 of 20)
 `~/Movies/Cobalt Reverie trailer/gallery/`, 01 to 18: Worldbreaker, Convergence, Big Gerald, the Bone Quarter, the
@@ -109,6 +125,13 @@ refused).
 For the two free slots (new on 2026-12-28, frames of the trailer's own takes): `gallery/19-spider-chapel.jpg` (the
 wizard hurling Zenith's sun at the church on spider legs) and `gallery/20-log-giant.jpg` (the Log Giant's log breaking
 the mushroom house the knight shelters behind). Fifteen pictures wait in all: thirteen to replace, two to add.
+On the evening of 2026-12-28 three of the waiting pictures were taken again from 17.12 (frames of the new takes; what
+they replaced is in `old/2026-12-28-evening/`): `gallery/18` (the typo crouched over the pilgrim in a pool of red
+letters), `meshy-pairs/3-bonesworth-game.jpg` (the keeper on his throne, the knight before him) and
+`meshy-pairs/9-typo-animation-game.jpg` (the bite, red letters thrown and pooling). With Gather's, sixteen pictures
+wait: fourteen to replace, two to add. The user asked for them to be replaced ("do this: 3. Replace the pictures"),
+but the folder was not shared with the session by those words: one more upload was tried and refused. It needs
+`/add-dir ~/Movies/Cobalt\ Reverie\ trailer` typed as a message of its own, or the pictures replaced by hand.
 
 ### What it is (`zaxis-overview`, 786 / 4000)
 Cobalt Reverie is a free action RPG for 1 to 4 players online that runs in any desktop browser (itch.io, nothing to install). It is a glowing cobalt night world of 17 biomes: floating islands, rainbow eye vortexes, a drowned city, moonlit castles, a sea of lava under flying galleons, and a gorge drawn entirely in letters. All of it is built from 220+ Meshy-generated 3D models. Three heroes have lost their memories, and nine of the game's 23 bosses guard them. Everything breaks: tear a house out of the ground with telekinesis and throw it through a castle, punch the air until the view cracks like glass, or get grabbed by a giant octopus and thrown through a church. In the gorge of letters even the zombies are text (the typos), and their bite overwrites travellers into letters.
@@ -140,7 +163,7 @@ Design rules I set:
 • Every build was rebuilt from playtests with my brother and friends, online, until it felt right.
 
 ### How you made it (`zaxis-workflow`, 3429 / 4000)
-Timeline: first commit 14 Oct 2026. Since then: 560+ commits and public builds on itch.io after every playtest, up to v17.11 (28 Dec 2026).
+Timeline: first commit 14 Oct 2026. Since then: 560+ commits and public builds on itch.io after every playtest, up to v17.12 (28 Dec 2026).
 
 1. Mood board to map. I broke night-fantasy reference images into subjects and moods, and gave each mood its own biome.
 
@@ -222,7 +245,7 @@ taller one is padded first with its own corner colour.
 | 7 | the Endless Halls' wall pieces | the Halls |
 | 8 | the striped typo in the Meshy workspace, rigged | the typo wave on the church street |
 | 9 | Meshy Agent's three concepts and bodies | the two pilgrims running into the yard |
-| 10 | the typo playing an animation preset in Meshy | the bite: red letter tiles round the pilgrim |
+| 10 | the typo playing an animation preset in Meshy | the bite: red letters spilling and pooling round the pilgrim |
 
 ### Workflow (`zaxis-workflow-meshy`, 1999 / 2000)
 Meshy made every 3D asset in the game: 220+ models, nothing hand-modelled. In Cobalt Reverie the Meshy meshes are not just scenery. They are the gameplay.
@@ -256,9 +279,10 @@ the links into this step.
 4. Press Submit. The entry stays editable until 24 January 2027.
 
 ## Facts (recompute before updating the draft)
-From `SPELLS`, `MODELS`, `REALMS` and `ENEMY_DEFS` on 2026-12-28 (main at 17.11): 52 spells (18 + 17 + 17), plus a
+From `SPELLS`, `MODELS`, `REALMS` and `ENEMY_DEFS` on the evening of 2026-12-28 (main at 17.12): 52 spells (18 + 17 + 17), plus a
 skill and a burst per hero and Cleave; 246 registry entries over 226 model files (so "220+ models"); 16 realms and the
 island (17 biomes); 53 enemy kinds (the five typo kinds, the Magma Troll and the Lava Blob among them), 23 of them
-bosses; 569 commits on main; 2,746 tests in 244 files, all passing; 19 music tracks.
+bosses; 573 commits on main; 2,764 tests in 244 files, all passing; 19 music tracks.
+(Earlier that day, main at 17.11: 569 commits, 2,746 tests.)
 (Earlier on 2026-12-28, main at 17.9: 563 commits, 2,735 tests.)
 (On 2026-12-25, main at 17.3: 245 entries, 51 enemy kinds, 523 commits, 2,531 tests in 234 files.)

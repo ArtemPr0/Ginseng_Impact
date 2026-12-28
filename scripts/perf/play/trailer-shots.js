@@ -795,6 +795,11 @@ const SHOTS = [
       await tp(-1002, 3028, undefined, -1014, 3040);
       await vsleep(1500);
       log.push({ infect: G.typoInfect.start() });
+      // (The Gorge plays this scene by itself to whoever comes by the pond, and a take's set-up can outlast its first
+      // bites: what that one spilled is dried at once, or it lies fading by the pond while this one begins. Seen in
+      // the landscape take of 2026-12-28: red letters at the pond's edge for the first three seconds.)
+      const left = G.typoInfect.d?.spill;
+      if (left?.live) { log.push({ leftover: left.live }); left.fade(0.001); }
     },
     // (Over the pond, as the reel: the black water in the foreground, the yard's south bank six metres off. A long
     // lens, or the people are specks: it follows the two in from the left, then closes on where they fall. Upright
