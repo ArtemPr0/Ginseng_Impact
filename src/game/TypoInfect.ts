@@ -9,8 +9,8 @@
  * This is the scene's whole state as a pure function of the seconds since it began and of what happened to the
  * biters (InfectInput), so every machine, and a co-op guest who joins half way with the same clock and the same
  * list, is in the same phase. The driver (not here) owns the bodies: it places each actor at its pose (a mob through
- * Enemy.script), feeds each victim's `k` to PlainMask (amount = 1 - k, from = the bite) and throws LetterTiles for the
- * `tiles` it is handed, swaps a `turned` victim for a real zombie, and pays out for a `saved` one.
+ * Enemy.script), feeds each victim's `k` to PlainMask (amount = 1 - k, from = the bite) and has LetterSpill spurt for
+ * each `spill` it is handed, swaps a `turned` victim for a real zombie, and pays out for a `saved` one.
  *
  * Yaws are the mobs' own: the world direction (cos yaw, sin yaw). North is -z.
  */
@@ -41,8 +41,8 @@ export const RECEDE_S = 2;
 /** Saved: he stands thanking this long, then runs back out the way he came in this long. */
 export const THANKS_S = 4;
 export const LEAVE_S = 5;
-/** Letter-blocks out of each bite: `n` every `every` seconds. */
-export const TILE_BURST = { n: 6, every: 0.5 } as const;
+/** Letters spurting out of each bite (LetterSpill): a spurt of `n` every `every` seconds, a pulse. */
+export const SPILL_BURST = { n: 9, every: 0.5 } as const;
 /** Coins for a save: the first one, and each after. */
 export const SAVE_COINS = { first: 25, again: 8 } as const;
 
@@ -77,7 +77,7 @@ export interface VictimState {
   k: number;
   /** Where he is and what he plays; null once he is turned (a real zombie stands there now) or gone. */
   pose: Pose | null;
-  /** The bite the overwrite spreads from and the tiles come out of: world x, z, and its height over the ground there. */
+  /** The bite the overwrite spreads from and the letters spill out of: world x, z, and its height over the ground there. */
   bite: { x: number; z: number; h: number };
   fate: 'open' | 'saved' | 'turned';
 }
@@ -101,7 +101,7 @@ export interface InfectState {
 }
 
 export type InfectOutput =
-  | { kind: 'tiles'; t: number; victim: 0 | 1; x: number; z: number; h: number; n: number }
+  | { kind: 'spill'; t: number; victim: 0 | 1; x: number; z: number; h: number; n: number }
   | { kind: 'saved'; t: number; victim: 0 | 1; body: string; x: number; z: number }
   | { kind: 'turned'; t: number; victim: 0 | 1; body: string; x: number; z: number; yaw: number };
 
@@ -243,7 +243,7 @@ export function infectAt(t: number, inputs: readonly InfectInput[] = []): Infect
 const NONE: InfectOutput[] = [];
 
 /**
- * What the scene puts out after `from` and up to `to` (seconds in), in order: the tile bursts, and each victim's one
+ * What the scene puts out after `from` and up to `to` (seconds in), in order: the spurts of letters, and each victim's one
  * `saved` or `turned`. Asked for each frame with the last frame's time as `from`, everything comes exactly once; a
  * guest who joins late starts `from` its joining time and is told nothing that is already over.
  */
@@ -254,12 +254,12 @@ export function infectOutputs(from: number, to: number, inputs: readonly InfectI
   const within = (t: number): boolean => t > from && t <= to;
   for (const v of [0, 1] as const) {
     const alone = plan.alone[v], bite = BITES[v];
-    // Tiles while a biter is on him.
+    // A spurt at a time while a biter is on him.
     const until = Math.min(BITE_END, alone);
-    for (let j = Math.max(0, Math.floor((from - CATCH_S) / TILE_BURST.every)); ; j++) {
-      const t = CATCH_S + j * TILE_BURST.every;
+    for (let j = Math.max(0, Math.floor((from - CATCH_S) / SPILL_BURST.every)); ; j++) {
+      const t = CATCH_S + j * SPILL_BURST.every;
       if (t >= until || t > to) break;
-      if (within(t)) (out ??= []).push({ kind: 'tiles', t, victim: v, x: bite.x, z: bite.z, h: bite.h, n: TILE_BURST.n });
+      if (within(t)) (out ??= []).push({ kind: 'spill', t, victim: v, x: bite.x, z: bite.z, h: bite.h, n: SPILL_BURST.n });
     }
     if (plan.saved[v]) {
       const t = alone + RECEDE_S;

@@ -3,7 +3,7 @@ import type { EnemyDef } from '../data/enemies';
 import { MODELS } from '../data/models';
 import { Color, SRGBColorSpace } from 'three';
 import { ELEMENT_COLOR } from './Elements';
-import { attackClips, dissolveEdge, hpShare, pickMark, separate, SEPARATION, topplePose, turnToward, TURN_RATE } from './Enemy';
+import { Enemy, attackClips, dissolveEdge, hpShare, pickMark, separate, SEPARATION, topplePose, turnToward, TURN_RATE } from './Enemy';
 
 describe('attackClips', () => {
   it('throws (a boulder, a log, a cup) with the throw clip before the plain swing', () => {
@@ -26,6 +26,70 @@ describe('boss clip table', () => {
     expect(d.clips?.attack).toBe('combo');
     expect(d.clipFiles?.combo).toBe('vale-knight-swing.glb');
     expect(d.held?.model).toBe('greatsword');
+  });
+});
+
+// The playtest of 2026-12-28: "the punch animation should look like an overhand boxing punch rather than a 2 hand swing.
+// or if there is no overhand punch it should look like a kick". Meshy has no overhand punch: he kicks (Spartan_Kick,
+// added to the skeleton's own rig and cut to its own file).
+describe('Sir Bonesworth kicks', () => {
+  it('his attack is the kick clip of his own rig, not Meshy\'s two-handed Attack', async () => {
+    const d = MODELS['throne-keeper'];
+    expect(d.clips?.attack).toMatch(/^kick/);
+    expect(d.clipFiles?.kick).toBe('keeper-kick.glb');
+    const fs = (await import('node:fs' as string)) as { existsSync(path: string): boolean };
+    expect(fs.existsSync('public/models/keeper-kick.glb')).toBe(true);
+  });
+
+  // Found playing it (2026-12-28): called up within his reach of the knight he winds up in his first step, and his
+  // body is there a frame later. The wind-up's clip was started only in the step the wind-up began: he stood idle
+  // through all of it, and the blow landed out of nothing.
+  describe('a body that is there only after the wind-up began', () => {
+    const drive = (self: object, m: object, st: string, entered: boolean): void => (Enemy.prototype as unknown as { driveClips(m: object, st: string, entered: boolean): void }).driveClips.call(self, m, st, entered);
+    const rig = () => {
+      const struck: Array<[string, number]> = [];
+      const m = {
+        playing: '', finished: false, has: () => true,
+        play(k: string) { m.playing = k; return true; },
+        playStrike(k: string, seconds: number) { struck.push([k, seconds]); m.playing = k; return true; },
+        holdAt() {}, strideSpeed: () => 1,
+      };
+      return { m, struck };
+    };
+    const mob = (stateTime: number) => ({
+      script: null, scriptClip: '', oneShot: null as string | null, wantFlinch: false, wantSwing: null, status: { stun: 0 }, seatedNow: false, tauntT: 0, rising: 0, swung: false,
+      groundSpeed: 0, returning: false, gait: '', yaw: 0, moveDirX: 0, moveDirZ: 0, def: {}, yeet: null, toppleT: -1, currentAttack: null, brain: { p: { windup: 1.1 }, stateTime },
+    });
+
+    it('still swings: the clip starts when the body does, its blow landing when the hit is dealt', () => {
+      const { m, struck } = rig();
+      const self = mob(0.3);
+      drive(self, m, 'windup', false);
+      expect(struck.length).toBe(1);
+      expect(struck[0][0]).toBe('attack');
+      expect(struck[0][1]).toBeCloseTo(0.8, 9);
+      expect(self.oneShot).toBe('attack');
+      // Once: the steps after it leave the swing alone.
+      self.brain.stateTime = 0.4;
+      drive(self, m, 'windup', false);
+      drive(self, m, 'windup', false);
+      expect(struck.length).toBe(1);
+    });
+
+    it('a wind-up that began with its body there is as it was: the whole wind-up, once', () => {
+      const { m, struck } = rig();
+      const self = mob(0);
+      drive(self, m, 'windup', true);
+      self.brain.stateTime = 0.5;
+      drive(self, m, 'windup', false);
+      expect(struck).toEqual([['attack', 1.1]]);
+      // The next wind-up swings again.
+      drive(self, m, 'recover', true);
+      drive(self, m, 'chase', true);
+      self.brain.stateTime = 0;
+      drive(self, m, 'windup', true);
+      expect(struck.length).toBe(2);
+    });
   });
 });
 

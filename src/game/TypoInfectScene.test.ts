@@ -3,8 +3,8 @@ import type { Object3D, Vector3 } from 'three';
 import { ENEMY_DEFS, type EnemyDef, type TypoKind } from '../data/enemies';
 import { ASCII } from '../data/world';
 import type { PlainOptions } from '../render/PlainMask';
-import { BITE_S, CATCH_S, FALL_S, INFECT_EVERY, POND, RISE_S, SAVE_COINS, SPOTS, TILE_BURST, TURN_S, infectAt, infectEnd, infectOutputs } from './TypoInfect';
-import { BITERS, CUE, FIRST, GROUNDED, HUNT, LIVING, REACH, SAVED, TILE_FADE, TURNED, VICTIMS, TypoInfectScene, type InfectBody, type InfectMob, type TypoInfectDeps } from './TypoInfectScene';
+import { BITE_S, CATCH_S, FALL_S, INFECT_EVERY, POND, RISE_S, SAVE_COINS, SPOTS, SPILL_BURST, TURN_S, infectAt, infectEnd, infectOutputs } from './TypoInfect';
+import { BITERS, CUE, FIRST, GROUNDED, HUNT, LIVING, REACH, SAVED, SPILL_FADE, TURNED, VICTIMS, TypoInfectScene, type InfectBody, type InfectMob, type TypoInfectDeps } from './TypoInfectScene';
 
 /** A stand-in mob: what the scene reads of one, for these checks to change. */
 type Mob = { -readonly [K in keyof InfectMob]: InfectMob[K] } & { def: EnemyDef; x: number; z: number; hunt: number; gone: boolean };
@@ -27,7 +27,7 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
 
 interface Opts { guest?: boolean; versus?: boolean; wave?: boolean; has?: (k: TypoKind) => boolean; at?: { x: number; z: number }; clock?: { now: number }; quality?: 'high' | 'low' }
 
-/** The scene against stand-ins for the fight, the mask, the tiles, the bodies, the HUD and the session; everything it did is kept. */
+/** The scene against stand-ins for the fight, the mask, the spill, the bodies, the HUD and the session; everything it did is kept. */
 function setup(o: Opts = {}) {
   const flags = { guest: !!o.guest, versus: !!o.versus, wave: !!o.wave, quality: o.quality ?? ('high' as 'high' | 'low'), bodies: true };
   const clock = o.clock ?? { now: 1000 };
@@ -37,7 +37,7 @@ function setup(o: Opts = {}) {
   const bursts: Array<{ x: number; y: number; z: number; n: number; ground: number; t: number }> = [];
   const fades: number[] = [], levels: string[] = [];
   const said: string[] = [], sent: Array<[string, number[] | undefined]> = [], paid: number[] = [];
-  let ids = 100, tileSteps = 0, preloads = 0;
+  let ids = 100, spillSteps = 0, preloads = 0;
   let seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const combat: TypoInfectDeps['combat'] = {
@@ -54,10 +54,10 @@ function setup(o: Opts = {}) {
   const deps: TypoInfectDeps = {
     combat,
     mask: { add(root, opts) { const e = { root, opts, on: true }; masks.push(e); return () => { e.on = false; }; } },
-    tiles: {
+    spill: {
       burst(at, n, groundAt) { bursts.push({ x: at.x, y: at.y, z: at.z, n, ground: groundAt(at.x, at.z), t: scene.t }); },
       fade(seconds) { fades.push(seconds); },
-      update() { tileSteps++; },
+      update() { spillSteps++; },
       setQuality(level) { levels.push(level); },
     },
     body(model) {
@@ -98,7 +98,7 @@ function setup(o: Opts = {}) {
   /** Plays until a scene runs (at most `most` seconds). */
   const untilRunning = (most = 200, dt = 1 / 30) => { for (let t = 0; t < most && !scene.running; t += dt) step(dt, dt); return scene.running; };
   const untilOver = (most = 60, dt = 1 / 30, each?: () => void) => { for (let t = 0; t < most && scene.running; t += dt) step(dt, dt, each); return !scene.running; };
-  return { scene, deps, step, untilRunning, untilOver, flags, clock, players, mobs, despawned, bodies, masks, bursts, fades, levels, said, sent, paid, tileSteps: () => tileSteps, preloads: () => preloads };
+  return { scene, deps, step, untilRunning, untilOver, flags, clock, players, mobs, despawned, bodies, masks, bursts, fades, levels, said, sent, paid, spillSteps: () => spillSteps, preloads: () => preloads };
 }
 
 const kinds = (mobs: Mob[]) => mobs.map((m) => m.def.kind);
@@ -351,28 +351,28 @@ describe('the victims', () => {
   });
 });
 
-describe('the letter tiles', () => {
+describe('the spilled letters', () => {
   it('burst out of each bite on the scene\'s schedule, and the pool fades when it is over', () => {
     const s = setup();
     s.untilRunning();
     s.step(CATCH_S - 0.1);
     expect(s.bursts.length).toBe(0);
     s.untilOver();
-    const due = infectOutputs(0, TURN_S).filter((o) => o.kind === 'tiles');
+    const due = infectOutputs(0, TURN_S).filter((o) => o.kind === 'spill');
     expect(s.bursts.length).toBe(due.length);
-    expect(s.bursts.length).toBe(2 * Math.round(BITE_S / TILE_BURST.every));
+    expect(s.bursts.length).toBe(2 * Math.round(BITE_S / SPILL_BURST.every));
     s.bursts.forEach((b, i) => {
       const o = due[i];
-      expect([b.x, b.z, b.n]).toEqual([o.x, o.z, TILE_BURST.n]);
+      expect([b.x, b.z, b.n]).toEqual([o.x, o.z, SPILL_BURST.n]);
       expect(b.y).toBeCloseTo(GROUND + (o as { h: number }).h, 9);
       // (The ground it lands on is the yard's, asked of the world.)
       expect(b.ground).toBe(GROUND);
       expect(b.t).toBeGreaterThanOrEqual(o.t);
       expect(b.t).toBeLessThan(o.t + 0.05);
     });
-    expect(s.fades).toEqual([TILE_FADE]);
-    expect(TILE_FADE).toBe(4);
-    expect(s.tileSteps()).toBeGreaterThan(500);
+    expect(s.fades).toEqual([SPILL_FADE]);
+    expect(SPILL_FADE).toBe(4);
+    expect(s.spillSteps()).toBeGreaterThan(500);
   });
 
   it('are capped by the Quality level, told when it changes', () => {
@@ -409,7 +409,7 @@ describe('how it ends', () => {
     // Nothing more comes of it afterwards.
     s.step(30);
     expect(s.mobs.length).toBe(5);
-    expect(s.fades).toEqual([TILE_FADE]);
+    expect(s.fades).toEqual([SPILL_FADE]);
   });
 
   it('both of B\'s holders killed in time: he lives, thanks the player and pays once; no typo is made of him', () => {
@@ -480,18 +480,18 @@ describe('how it ends', () => {
 });
 
 describe('cut short', () => {
-  /** A scene in its bite, tiles on the ground. */
+  /** A scene in its bite, letters spilled on the ground. */
   const biting = (o: Opts = {}) => { const s = setup(o); s.untilRunning(); s.step(CATCH_S + 2); return s; };
   const released = (s: ReturnType<typeof setup>) => {
     expect(s.scene.running).toBe(false);
     for (const m of s.mobs) expect(m.script).toBeNull();
     for (const b of s.bodies) expect(b.disposed).toBe(true);
     for (const m of s.masks) expect(m.on).toBe(false);
-    expect(s.fades).toEqual([TILE_FADE]);
+    expect(s.fades).toEqual([SPILL_FADE]);
     expect(s.sent.at(-1)).toEqual(['end', undefined]);
   };
 
-  it('everyone leaves the realm: scripts cleared, bodies and masks gone, tiles fading, its typos taken out of the world', () => {
+  it('everyone leaves the realm: scripts cleared, bodies and masks gone, the spill drying, its typos taken out of the world', () => {
     const s = biting();
     moveTo(s.players[0], OUT);
     s.step(1 / 30);
@@ -620,7 +620,7 @@ describe('co-op', () => {
     return { host, guest, step, clock };
   }
 
-  it('a guest plays the host\'s scene for the eye: the same bodies in the same places, the same masks and tiles, the same clips on the same three typos', () => {
+  it('a guest plays the host\'s scene for the eye: the same bodies in the same places, the same masks and spill, the same clips on the same three typos', () => {
     const p = pair();
     for (let i = 0; i < 400 && !p.host.scene.running; i++) p.step(0.25);
     expect(p.host.scene.running).toBe(true);
@@ -642,7 +642,7 @@ describe('co-op', () => {
     }
     expect(p.guest.scene.running).toBe(false);
     expect(p.guest.bursts.map((b) => [b.x, b.z, b.n])).toEqual(p.host.bursts.map((b) => [b.x, b.z, b.n]));
-    expect(p.guest.fades).toEqual([TILE_FADE]);
+    expect(p.guest.fades).toEqual([SPILL_FADE]);
     for (const b of p.guest.bodies) expect(b.disposed).toBe(true);
     for (const m of p.guest.masks) expect(m.on).toBe(false);
     for (const m of p.guest.mobs) expect(m.script).toBeNull();
@@ -680,7 +680,7 @@ describe('co-op', () => {
     expect(g.bodies[0].at).toMatchObject({ x: SPOTS[0].x, z: SPOTS[0].z });
     expect(g.bursts.length).toBeLessThanOrEqual(2);
     for (let i = 0; i < 200 && g.scene.running; i++) g.step(0.25, 0.25);
-    expect(g.bursts.length).toBe(infectOutputs(CATCH_S + 3, TURN_S).filter((o) => o.kind === 'tiles').length);
+    expect(g.bursts.length).toBe(infectOutputs(CATCH_S + 3, TURN_S).filter((o) => o.kind === 'spill').length);
     // Played out by its own clock, the host's end not yet heard: the turned are the host's to make, not this screen's.
     expect(g.scene.running).toBe(false);
     expect(g.mobs).toEqual([]);
@@ -762,7 +762,7 @@ describe('co-op', () => {
     expect(g.mobs[0].script).toBeNull();
     for (const b of g.bodies) expect(b.disposed).toBe(true);
     for (const m of g.masks) expect(m.on).toBe(false);
-    expect(g.fades).toEqual([TILE_FADE]);
+    expect(g.fades).toEqual([SPILL_FADE]);
     expect(g.despawned).toEqual([]);
   });
 

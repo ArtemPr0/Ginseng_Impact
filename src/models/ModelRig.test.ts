@@ -114,3 +114,16 @@ describe('layerWeight (how hard a layer pulls against the clip under it)', () =>
     for (let s = 0; s <= 1.0001; s += 0.05) { const w = layerWeight(s, 30); expect(w).toBeGreaterThanOrEqual(last); last = w; }
   });
 });
+
+// Where a clip's blow lands, by its name (the wind-up of a move is fitted to it: ModelRig.playStrike).
+describe('strikeFraction', () => {
+  it('a kick lands as the leg straightens, later than a swing; a swing, a slam and a throw are where they were', async () => {
+    const { strikeFraction } = await import('./ModelRig');
+    expect(strikeFraction('kick')).toBeGreaterThan(0.4);
+    expect(strikeFraction('kick')).toBeLessThan(0.55);
+    expect(strikeFraction('Attack')).toBeCloseTo(0.38, 5);
+    expect(strikeFraction('charged_ground_slam')).toBeCloseTo(0.6, 5);
+    expect(strikeFraction('over_shoulder_throw')).toBeCloseTo(0.78, 5);
+    expect(strikeFraction('walking')).toBeCloseTo(0.4, 5);
+  });
+});

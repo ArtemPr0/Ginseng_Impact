@@ -1578,11 +1578,20 @@ const SHOTS = [
     // (The fourth look, 2026-12-27: "the skeleton walks too far, he should make a few steps after standing up from
     // the throne and then the knight breaks him". The knight waited 6.2 m from the seat and the king crossed four of
     // them; now he waits 4.7 m off, and the king is down off his step and three strides on when the blow lands.)
-    name: 'n5-bones', dur: 11, bubbles: true, expo: 1.2, fov: 42,
+    // (The playtest of 2026-12-28: "the skeleton takes too many steps. as soon as he steps of the throne and tries to
+    // punch the knight should strike and break him". The knight waits 3.4 m from the seat, inside the king's reach of
+    // where he comes down off his step: his kick starts there and then, and the blow lands with his knee up.)
+    name: 'n5-bones', dur: 11, bubbles: true, expo: 1.2, fov: 42, vert: { fov: 50 },
+    // (Upright: from between the knight and the throne while the king rises, the knight behind the camera; then back
+    // past the knight's right shoulder and out to their side as the king comes down, so neither hides the other.
+    // From behind the knight, as it was when he stood further off, his back covered the king and the blow.)
     vcam: (k, t) => {
-      const s = window.__seat, b = ease(Math.max(0, Math.min(1, (t - 3.4) / 1.6))), m = (p, q) => p + (q - p) * b;
-      cam.position.set(m(s.x + 1.2, s.x + 1.9), m(s.y + 1.3, s.y + 1.75), m(s.z + 4.6, s.z + 7.4));
-      cam.lookAt(m(s.x, s.x - 0.1), m(s.y + 1.0, s.y + 1.05), m(s.z, s.z + 2.6));
+      const s = window.__seat, b = ease(Math.max(0, Math.min(1, (t - 3.1) / 1.5))), m = (p, q) => p + (q - p) * b;
+      const V2 = window.__n5vcam ?? { x: 3.4, y: 1.6, z: 5.6, lz: 2.3 };
+      // (Once he is broken the view drifts to where his crown comes down: at the frame's edge it was half out of it.)
+      const c = ease(Math.max(0, Math.min(1, (t - 5.5) / 1.6)));
+      cam.position.set(m(s.x + 0.9, s.x + V2.x), m(s.y + 1.3, s.y + V2.y), m(s.z + 2.9, s.z + V2.z));
+      cam.lookAt(m(s.x, s.x - 0.1 + c * 0.45), m(s.y + 1.0, s.y + 1.0 - c * 0.15), m(s.z, s.z + V2.lz - c * 0.45));
     },
     setup: async () => {
       await hero_(0);
@@ -1590,7 +1599,7 @@ const SHOTS = [
       await waitFor(() => G.area.crown?.seat && G.area.crown.keeper, 15000);
       const s = G.area.crown.seat;
       window.__seat = s;
-      await tp(s.x, s.z + (window.__n5stand ?? 4.7), s.y + 1, s.x, s.z);
+      await tp(s.x, s.z + (window.__n5stand ?? 3.4), s.y + 1, s.x, s.z);
       let PL = null; G.scene.traverse((o) => { if (!PL && o.isPointLight) PL = o.constructor; });
       if (PL) { const k1 = new PL(0xd6e2ff, 26, 8, 1.4); k1.position.set(s.x + 1.3, s.y + 2.3, s.z + 2.4); G.scene.add(k1); }
       // (His crown is thrown off him any way round, as loot is: here it comes down on the floor before his throne,
@@ -1609,6 +1618,9 @@ const SHOTS = [
         p.vel.x = (s.x + to[0] - p.pos.x) / 0.85; p.vel.z = (s.z + to[1] - p.pos.z) / 0.85; p.vel.y = 7;
         window.__crown = p;
       });
+      // (Four seconds after he breaks he pulls himself together on his throne. Not in this take: it holds on his
+      // bones and his crown, and he broke most of a second sooner than he did, so he would be back before its end.)
+      each.push(() => { const kf = G.adventures.keeperFight; if (kf && !kf.e.alive) kf.beatenFor = Math.min(kf.beatenFor, 1); });
       await vsleep(2500);
     },
     // (A slow push in on him brooding and rising, low off his right; then round to their side as he walks.)
@@ -1616,19 +1628,23 @@ const SHOTS = [
       const s = window.__seat, a = ease(Math.min(1, t / 3.6)), b = ease(Math.max(0, Math.min(1, (t - 3.4) / 1.6))), m = (p, q) => p + (q - p) * b;
       // (Where it stood for the longer walk, turned toward the throne: a stride nearer the seat it is inside a pillar.)
       const B = window.__n5cam ?? { x: 4.8, z: 4.4, lz: 2.9 };
-      cam.position.set(m(s.x + 2.7 - a * 0.9, s.x + B.x), m(s.y + 0.95 - a * 0.1, s.y + 1.25), m(s.z + 4.8 - a * 1.4, s.z + B.z));
+      // (The knight stands 3.4 m off now: the push-in ends nearer the throne than his sword's point, which poked into
+      // the picture from the left.)
+      cam.position.set(m(s.x + 2.7 - a * 0.6, s.x + B.x), m(s.y + 0.95 - a * 0.1, s.y + 1.25), m(s.z + 4.6 - a * 1.9, s.z + B.z));
       cam.lookAt(m(s.x - 0.4, s.x - 0.3), m(s.y + 0.85, s.y + 1.0), m(s.z + 0.4, s.z + B.lz));
     },
     events: [
       [0.8, () => G.adventures.challengeKeeper()],
-      [4.9, () => log.push({ n5: G.area.crown.keeper.state, fighter: !!G.area.crown.fighter })],
+      [4.2, () => log.push({ n5: G.area.crown.keeper.state, fighter: !!G.area.crown.fighter })],
       // One blow, in his wind-up (early enough that his bones lie a while before the take ends).
-      [4.9, async () => {
+      [4.2, async () => {
         // (He may still be getting up: wait for the fighter, or a half-speed take swings at nothing and he lives.)
-        for (let i = 0; i < 120 && !G.area.crown.fighter?.alive; i++) await vsleep(DT);
-        // He walks up to the knight; his fist is drawn back; then the blow.
-        { const f0 = G.area.crown.fighter; for (let i = 0; i < 300 && f0?.alive && Math.hypot(f0.pos.x - hero().x, f0.pos.z - hero().z) > 2.3; i++) await vsleep(DT); log.push({ n5: 'reached', v: Math.round(V), st: f0?.brain?.state, d: f0 && +Math.hypot(f0.pos.x - hero().x, f0.pos.z - hero().z).toFixed(2) }); }
-        await vsleep(window.__n5wind ?? 600);
+        for (let i = 0; i < 180 && !G.area.crown.fighter?.alive; i++) await vsleep(DT);
+        // He is down off his step and within his reach of the knight: his kick winds up, his knee comes up; then the blow.
+        const f0 = G.area.crown.fighter;
+        for (let i = 0; i < 300 && f0?.alive && f0.brain?.state !== 'windup'; i++) await vsleep(DT);
+        log.push({ n5: 'windup', v: Math.round(V), st: f0?.brain?.state, d: f0 && +Math.hypot(f0.pos.x - hero().x, f0.pos.z - hero().z).toFixed(2) });
+        for (let i = 0; i < 120 && f0?.alive && f0.brain?.state === 'windup' && f0.brain.stateTime < (window.__n5wind ?? 0.66); i++) await vsleep(DT);
         const f = G.area.crown.fighter, s = window.__seat;
         face(f?.alive ? f.pos.x : s.x, f?.alive ? f.pos.z : s.z);
         aim(f?.alive ? f : s);

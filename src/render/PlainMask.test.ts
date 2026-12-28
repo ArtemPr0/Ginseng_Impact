@@ -121,6 +121,11 @@ describe('marks: what the mask says a body is (the playtest of 2026-12-26: the s
     expect(m.entries[0].mark).toBe('blood');
     expect(MARKS.plain).toEqual([1, 0, 0]);
     expect(MARKS.blood).toEqual([0, 1, 0]);
+    // (The spill's beads and their marks: the pool's channel, at a lower level. AsciiPass SPILL_LEVEL.)
+    expect(MARKS.spray[0]).toBe(0);
+    expect(MARKS.spray[2]).toBe(0);
+    expect(MARKS.spray[1]).toBeGreaterThan(0.3);
+    expect(MARKS.spray[1]).toBeLessThan(0.6);
     const pass = new PlainMaskPass();
     // (More than one channel to write them in.)
     expect(pass.target.texture.format).toBe(RGBAFormat);
@@ -329,11 +334,36 @@ describe('one turning is a typo\'s only where he is no longer plain', () => {
     expect(markOut('turning', 0)).toEqual([0, 0, 1]);
     for (const a of [0.2, 0.5, 0.8]) { const [r, , b] = markOut('turning', a); expect(r + b).toBeCloseTo(1, 9); }
   });
+  it('the pass says whether any of the spill is drawn this frame (the text pass looks for it only then)', () => {
+    const pass = new PlainMaskPass();
+    const { body, camera, scene } = stage();
+    const mask = pass.mask;
+    mask.add(body, { amount: () => 1 });
+    expect(pass.prepare(camera)).toBe(true);
+    expect(pass.spill).toBe(false);
+    let on = 1;
+    const beads = body.clone(); scene.add(beads);
+    const pool = body.clone(); scene.add(pool);
+    scene.updateMatrixWorld(true);
+    mask.add(beads, { amount: () => on, mark: 'spray', reach: 1e5 });
+    pass.prepare(camera);
+    expect(pass.spill).toBe(true);
+    on = 0;
+    pass.prepare(camera);
+    expect(pass.spill).toBe(false);
+    mask.add(pool, { amount: () => 1, mark: 'blood', reach: 1e5 });
+    pass.prepare(camera);
+    expect(pass.spill).toBe(true);
+    // (Off altogether: nothing of it.)
+    pass.prepare(camera, false);
+    expect(pass.spill).toBe(false);
+  });
   it('the others are as they were: a typo is a typo\'s at any amount, a plain body and spilled letters never are', () => {
     for (const a of [0, 0.5, 1]) {
       expect(markOut('typo', a)).toEqual([0, 0, 1]);
       expect(markOut('plain', a)).toEqual([a, 0, 0]);
       expect(markOut('blood', a)).toEqual([0, 1, 0]);
+      expect(markOut('spray', a)).toEqual([0, MARKS.spray[1], 0]);
     }
   });
 });

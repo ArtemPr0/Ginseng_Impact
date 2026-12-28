@@ -321,6 +321,8 @@ export class Enemy {
   /** Sitting at its spot (seated mobs), and seconds left of getting up. */
   private seatedNow = false;
   private rising = 0;
+  /** This wind-up's clip has been started (driveClips): once to a wind-up, whenever the body is first there for it. */
+  private swung = false;
   /** Neutral mobs fight only once hit. */
   private provoked = false;
   /** Patrol: which leg of the route it is walking. */
@@ -1721,12 +1723,17 @@ export class Enemy {
     // Gloating over a fallen hero: a little dance, when it is not swinging or on the move (models/Emotes.ts).
     if (this.tauntT > 0 && st !== 'windup' && st !== 'attack' && this.groundSpeed < 0.6 && m.play('dance')) return;
     if (this.rising > 0) { if (m.playing !== 'stand' && !m.play('stand', true, 1, STAND_UP)) m.play('idle'); return; }
+    if (st !== 'windup') this.swung = false;
     if (this.wantSwing) {
       const w = this.wantSwing; this.wantSwing = null;
-      if (m.playStrike(w.key, w.seconds)) { this.oneShot = 'attack'; return; }
+      if (m.playStrike(w.key, w.seconds)) { this.oneShot = 'attack'; this.swung = true; return; }
     }
-    if (entered && st === 'windup') {
-      const windup = this.brain.p.windup;
+    // (Or his body was not there when the wind-up began: a boss called up within his reach of the hero winds up in
+    // his first step, his model a frame behind. He stood idle through it and the blow landed out of nothing. The
+    // clip starts when the body does, timed to what is left of the wind-up.)
+    if (st === 'windup' && (entered || !this.swung)) {
+      this.swung = true;
+      const windup = entered ? this.brain.p.windup : Math.max(0.05, this.brain.p.windup - this.brain.stateTime);
       for (const key of attackClips(this.currentAttack?.kind)) if (m.playStrike(key, windup)) { this.oneShot = 'attack'; return; }
     }
     if (this.wantFlinch) {

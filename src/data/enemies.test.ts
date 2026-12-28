@@ -138,14 +138,15 @@ describe('the crocodiles lie on the riverbed (the playtest of 2026-11-22: "at th
 
 describe('Sir Bonesworth off his throne (round 2 of the co-op playtest, 2026-11-21)', () => {
   const d = ENEMY_DEFS['throne-keeper'];
-  it('one hit breaks him into bones; he drops his crown, one roll per player', () => {
+  it('one hit breaks him into bones; he drops his crown and nothing else (no coins: the playtest of 2026-12-28), one roll per player', () => {
     expect(d.maxHp).toBe(1);
+    expect(d.shards).toEqual([0, 0]);
     expect(d.collapse).toBe(true);
     expect(d.boss).toBeFalsy();
     expect(d.drops).toEqual([{ itemId: 'bonesworth-crown', chance: 1 }]);
     expect(d.name).toMatch(/Bonesworth/);
   });
-  it('swings slowly (one overhead blow) and never comes back by himself', () => {
+  it('winds his kick up slowly and never comes back by himself', () => {
     expect(d.brain.windup).toBeGreaterThanOrEqual(1);
     expect(d.seated).toBeFalsy();
     expect(d.respawn).toBeGreaterThan(1e5);

@@ -3,7 +3,7 @@
  * TypoInfect is its whole state as a pure function of the time and of what became of the biters; this owns the bodies.
  * The three who bite are real typos called up through the fight (CombatSystem.callUp), held to the scene's poses by
  * Enemy.script; the two pilgrims are bodies of their own in the gorge's group, kept plain in the text by PlainMask
- * until the overwrite takes them; the red letter tiles are LetterTiles'. A pilgrim nobody saved is swapped for a real
+ * until the overwrite takes them; the red letters that spill from the bite are LetterSpill's. A pilgrim nobody saved is swapped for a real
  * typo in his own body; one saved thanks the player, pays and runs off.
  *
  * Alone or as the host this runs the scene and decides everything. A guest plays the host's scene for the eye only,
@@ -30,8 +30,8 @@ export const FIRST = [6, 10] as const;
 export const HUNT = ENEMY_DEFS.typo.brain.aggroRange;
 /** A victim's size for the mask (m): the farthest any part of him is from his bite. */
 export const REACH = 1.9;
-/** Seconds the pool of tiles takes to clear once the scene is over. */
-export const TILE_FADE = 4;
+/** Seconds the spilled letters take to dry out once the scene is over. */
+export const SPILL_FADE = 4;
 /** Said as the scene begins, to a player in the gorge ('' for none): the rescue has ten seconds. */
 export const CUE = 'Screams by the dark pond';
 /** Said as a saved pilgrim pays. */
@@ -110,8 +110,8 @@ export interface TypoInfectDeps {
   };
   /** The bodies that stay plain in the text (Renderer.plainMask). */
   mask: { add(root: Object3D, opts: PlainOptions): () => void };
-  /** The red letter tiles (LetterTiles). */
-  tiles: {
+  /** The red letters spilling from the bites (LetterSpill): each burst is one spurt of `n` from the wound at `at`. */
+  spill: {
     burst(at: Vector3, n: number, groundAt: (x: number, z: number) => number): void;
     fade(seconds: number): void;
     update(dt: number): void;
@@ -268,8 +268,8 @@ export class TypoInfectScene {
     const d = this.d;
     this.clock += dt;
     const level = d.quality();
-    if (level !== this.level) { this.level = level; d.tiles.setQuality(level); }
-    d.tiles.update(dt);
+    if (level !== this.level) { this.level = level; d.spill.setQuality(level); }
+    d.spill.update(dt);
     const guest = d.guest();
     // (The session began or ended under a scene: it was the other role's, and goes.)
     if (this.run && this.run.guest !== guest) this.end(false);
@@ -378,7 +378,7 @@ export class TypoInfectScene {
     }
   }
 
-  /** One frame of a scene at `t`: everyone posed, the tiles thrown, the turned swapped, the saved thanked. */
+  /** One frame of a scene at `t`: everyone posed, the letters spilled, the turned swapped, the saved thanked. */
   private play(run: Run, t: number, dt: number): void {
     const d = this.d;
     const step = t - run.t;
@@ -396,7 +396,7 @@ export class TypoInfectScene {
       vic.body.update(dt);
     }
     for (const o of infectOutputs(run.prev, t, run.inputs, VICTIMS)) {
-      if (o.kind === 'tiles') d.tiles.burst(_at.set(o.x, d.groundAt(o.x, o.z) + o.h, o.z), o.n, d.groundAt);
+      if (o.kind === 'spill') d.spill.burst(_at.set(o.x, d.groundAt(o.x, o.z) + o.h, o.z), o.n, d.groundAt);
       else if (o.kind === 'saved') { if (!run.guest) this.saved(o.victim); }
       else {
         this.remove(run, o.victim);
@@ -482,8 +482,8 @@ export class TypoInfectScene {
   }
 
   /**
-   * The scene is over (played out, or cut short): the biters are their own again, the bodies and masks go, the pool
-   * of tiles fades, and (host) the next is counted from now. `tell`: the host says so to its friends.
+   * The scene is over (played out, or cut short): the biters are their own again, the bodies and masks go, the spilled
+   * letters dry out, and (host) the next is counted from now. `tell`: the host says so to its friends.
    */
   private end(tell: boolean): void {
     const run = this.run;
@@ -491,7 +491,7 @@ export class TypoInfectScene {
     this.run = null;
     for (let i = 0; i < 3; i++) { const e = run.mobs[i]; if (e && e.script === run.scripts[i]) e.script = null; }
     for (let v = 0; v < 2; v++) this.remove(run, v);
-    this.d.tiles.fade(TILE_FADE);
+    this.d.spill.fade(SPILL_FADE);
     if (run.guest) return;
     this.next = nextAt(this.clock, this.rnd);
     if (tell) this.d.send('end');

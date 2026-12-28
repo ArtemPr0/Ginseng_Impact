@@ -63,16 +63,20 @@ export interface PlainOptions {
   /** The body's size (m): the farthest any part of it is from `from`. Default PLAIN_REACH. */
   reach?: number;
   /**
-   * What the mask says it is (MARKS): a plain body; blood (LetterTiles: AsciiPass draws each of its cells as a red
-   * letter block); a typo (its glyphs in the infected's green); or a body turning into one (plain by its amount, and
-   * a typo's green where it is already text).
+   * What the mask says it is (MARKS): a plain body; blood (LetterSpill's pool: AsciiPass draws its cells as red
+   * letters on dark red); spray (LetterSpill's beads and their marks: red letters with nothing behind them); a typo
+   * (its glyphs in the infected's green); or a body turning into one (plain by its amount, and a typo's green where
+   * it is already text).
    */
   mark?: PlainMark;
 }
 
-export type PlainMark = 'plain' | 'blood' | 'typo' | 'turning';
-/** Each mark's channels of the mask: red (how plain, times the body's amount), green (blood), blue (a typo's). */
-export const MARKS: Record<PlainMark, readonly [number, number, number]> = { plain: [1, 0, 0], blood: [0, 1, 0], typo: [0, 0, 1], turning: [1, 0, 1] };
+export type PlainMark = 'plain' | 'blood' | 'spray' | 'typo' | 'turning';
+/**
+ * Each mark's channels of the mask: red (how plain, times the body's amount), green (the spill: its pool whole, its
+ * beads at a lower level, AsciiPass SPILL_LEVEL), blue (a typo's).
+ */
+export const MARKS: Record<PlainMark, readonly [number, number, number]> = { plain: [1, 0, 0], blood: [0, 1, 0], spray: [0, 0.4, 0], typo: [0, 0, 1], turning: [1, 0, 1] };
 
 /**
  * What the mask holds where a body of that mark shows, `a` of it still plain there (the shader's own sum): plain by
@@ -182,12 +186,14 @@ function shown(o: Object3D): boolean {
  */
 export class PlainMaskPass extends Pass {
   readonly mask = new PlainMask();
-  /** Red: how plain the frame is there (0 where no plain body shows). Green: blood. Blue: a typo (MARKS). */
+  /** Red: how plain the frame is there (0 where no plain body shows). Green: the spill. Blue: a typo (MARKS). */
   readonly target: WebGLRenderTarget;
   /** Worn by every body drawn into the mask: unlit, skinned with the body, discarding what the frame does not show. */
   readonly material: ShaderMaterial;
   private readonly holder = new Scene();
   private readonly live: PlainEntry[] = [];
+  /** Whether any of the spill (the marks 'blood' and 'spray') is drawn this frame: set by prepare. */
+  spill = false;
   private camera: Camera | null = null;
   /** The mask's share of the frame's resolution (PLAIN_SCALE). */
   private scale: number = PLAIN_SCALE.high;
@@ -248,6 +254,9 @@ export class PlainMaskPass extends Pass {
       }
     }
     this.enabled = live.length > 0;
+    let spill = false;
+    for (let i = 0; i < live.length && !spill; i++) spill = live[i].mark === 'blood' || live[i].mark === 'spray';
+    this.spill = spill;
     return this.enabled;
   }
 

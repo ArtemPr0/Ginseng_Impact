@@ -280,6 +280,31 @@ describe('a story item left on the ground (v15: a memory shard)', () => {
   });
 });
 
+// The review of 2026-12-28: The Crown rides on the crown itself now (no shard). The crown is headgear, not a key: left
+// lying five minutes, or thrown past the hall's floor, it was gone, its keeper beaten for good, the memory with it.
+describe('an item that carries a memory (the crown: The Crown)', () => {
+  it('waits on the ground for good, as a shard does', () => {
+    const field = new LootField(new Scene(), () => 0);
+    field.spawn([{ kind: 'item', itemId: 'bonesworth-crown', count: 1 }, { kind: 'item', itemId: 'yeti-pelt', count: 1 }], new Vector3());
+    const far = new Vector3(500, 0, 500);
+    for (let i = 0; i < 320; i++) field.update(1, far);
+    const ids = field.pickups.map((p) => (p.drop.kind === 'item' ? p.drop.itemId : ''));
+    expect(ids).toContain('bonesworth-crown');
+    expect(ids).not.toContain('yeti-pelt');
+  });
+
+  it('comes back to where it was dropped when it falls out of the world', () => {
+    const field = new LootField(new Scene(), () => 0);
+    field.spawn([{ kind: 'item', itemId: 'bonesworth-crown', count: 1 }], new Vector3(3, 5, 4));
+    const p = field.pickups[0];
+    p.pos.y = -250; p.landed = false;
+    field.update(0.05, new Vector3(500, 0, 500));
+    expect(field.pickups).toHaveLength(1);
+    expect(p.pos.y).toBeGreaterThan(-100);
+    expect(Math.hypot(p.pos.x - 3, p.pos.z - 4)).toBeLessThan(3);
+  });
+});
+
 describe('a story item that falls out of the world (v15)', () => {
   it('comes back to where it was dropped, not gone for good', () => {
     const field = new LootField(new Scene(), () => 0);

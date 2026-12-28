@@ -291,7 +291,7 @@ export const ENEMY_DEFS: Record<EnemyKind, EnemyDef> = {
   // Sir Bonesworth risen from the castle hall's throne to defend it (Adventures.challengeKeeper): one hit breaks him.
   'throne-keeper': {
     kind: 'throne-keeper', name: 'Sir Bonesworth', title: 'Keeper of the Throne', maxHp: 1, def: 0, atk: 40, speed: 2.2, element: 'fog', hover: 0, bodyRadius: 0.45, height: 1.75,
-    brain: { aggroRange: 14, attackRange: 2.0, windup: 1.1, recover: 1.2, attackCooldown: 1.4 }, respawn: 1e9, leash: 12, shards: [20, 30],
+    brain: { aggroRange: 14, attackRange: 2.0, windup: 1.1, recover: 1.2, attackCooldown: 1.4 }, respawn: 1e9, leash: 12, shards: [0, 0],
     drops: [{ itemId: 'bonesworth-crown', chance: 1 }], collapse: true,
   },
   // Out of the ground of the Alley of Graves while you walk it (CombatSystem.updateGraveRising): never respawned.

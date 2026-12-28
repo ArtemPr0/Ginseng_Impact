@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { CASTLE_HALL, REALMS } from '../data/world';
 
 // No GLB fetches or canvases in node.
-vi.mock('../models/ModelRig', () => ({ loadModelOrWarn: () => Promise.resolve(null), ModelRig: class {}, yawToRotation: (y: number) => y }));
+const asked = vi.hoisted(() => ({ ids: [] as string[] }));
+vi.mock('../models/ModelRig', () => ({ loadModelOrWarn: () => Promise.resolve(null), loadModel: (id: string) => { asked.ids.push(id); return Promise.resolve(null); }, ModelRig: class {}, yawToRotation: (y: number) => y }));
 vi.mock('../render/Glow', () => ({ glowSprite: () => new Group(), glowTexture: () => null }));
 vi.mock('../render/MoonFace', () => ({ faceMoon: () => ({ group: new Group(), ready: Promise.resolve(false), update: () => {}, tint: null }) }));
 
@@ -23,6 +24,12 @@ describe('the Moon Throne Hall inside the island castle', async () => {
   link.worn = () => worn;
   link.challenge = challenge;
   const doors = buildCastleHall(api as never, teleport, reward, () => 3, link as never);
+
+  // The review of 2026-12-28: his fighting body has a file of its own now (his kick). Asked for only when he became
+  // a fighter, he was nobody at the foot of his throne until it came down the wire, his first kick already winding up.
+  it('asks for the body he fights in as the hall is built, his kick with it: it is there before he rises', () => {
+    expect(asked.ids).toContain('throne-keeper');
+  });
 
   it('seats him with his soles on the throne\'s step, behind its front edge by what his rise counts on', async () => {
     const { STEP } = await import('./ThroneKeeper');

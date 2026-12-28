@@ -5,6 +5,7 @@ import { PALETTE } from '../render/palette';
 import { glowSprite } from '../render/Glow';
 import { disposeObject } from '../render/dispose';
 import type { DropEntry } from '../data/enemies';
+import { MEMORY_CARRIERS } from '../data/memories';
 
 /** One coin's geometry and gold, shared by every coin on the ground (disposeObject skips them: `userData.shared`). */
 const COIN_R = 0.13;
@@ -285,8 +286,9 @@ export class LootField {
         p.object.visible = true;
       }
       // Left lying for long, or fallen off the world: gone.
-      // (A story item, a key such as a memory shard, waits on the ground for good.)
-      const keep = p.drop.kind === 'item' && ITEMS[p.drop.itemId]?.kind === 'key';
+      // (A story item, a key such as a memory shard, waits on the ground for good. So does the thing a memory comes
+      // back with itself: the crown, which is headgear. Gone, its memory was gone with it, its keeper beaten for good.)
+      const keep = p.drop.kind === 'item' && (ITEMS[p.drop.itemId]?.kind === 'key' || MEMORY_CARRIERS.has(p.drop.itemId));
       if (keep && p.pos.y < -100 && p.home) { p.pos.copy(p.home); p.vel.set(0, 0, 0); p.landed = false; }
       if ((!keep && p.life > (p.drop.kind === 'shards' ? 120 : 300)) || p.pos.y < -100) { this.scene.remove(p.object); disposeObject(p.object, true); this.pickups.splice(i, 1); continue; }
       if (!p.landed) {

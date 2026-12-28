@@ -478,6 +478,7 @@ export class Renderer {
     const plain = this.plain.prepare(camera, this.plainOn && this.ascii.enabled);
     if (plain) { readableDepth(this.composer.renderTarget1); readableDepth(this.composer.renderTarget2); }
     this.ascii.setMask(plain ? this.plain.texture : null);
+    this.ascii.setSpill(plain && this.plain.spill);
     if (this.frameIndex++ % this.shadowEvery === 0) this.gl.shadowMap.needsUpdate = true;
     this.composer.render();
   }

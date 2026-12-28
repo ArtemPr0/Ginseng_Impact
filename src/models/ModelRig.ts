@@ -101,12 +101,19 @@ export function strideRate(def: Pick<ModelDef, 'stride'> | undefined, key: strin
 /**
  * Where in an action clip the blow lands (fraction of its length), from the hand bones' fastest swing / lowest
  * reach: Meshy's Attack swings at ~38%, the ground slam lands at ~60%, casts release around 45%, the over-shoulder
- * throw lets go at ~78% (the hands come over the head and down in front).
+ * throw lets go at ~78% (the hands come over the head and down in front), the Spartan kick's leg is straight at ~42% (measured on the keeper, frames at 0.36, 0.44, 0.52).
  */
 const STRIKE_AT: Array<[RegExp, number]> = [
   [/charged_ground_slam|slam/, 0.6], [/charged_spell_cast/, 0.45], [/mage_s\w*_cast|spell/, 0.32], [/zombie_scream|scream/, 0.3],
-  [/shouting|shout|roar/, 0.2], [/over_shoulder_throw|throw/, 0.78], [/attack|punch|slash|bite/, 0.38],
+  [/shouting|shout|roar/, 0.2], [/over_shoulder_throw|throw/, 0.78], [/kick/, 0.42], [/attack|punch|slash|bite/, 0.38],
 ];
+
+/** Where the blow of a clip named `name` lands, 0..1 (STRIKE_AT; 0.4 for a name it does not know). */
+export function strikeFraction(name: string): number {
+  const n = name.toLowerCase();
+  for (const [re, f] of STRIKE_AT) if (re.test(n)) return f;
+  return 0.4;
+}
 
 /** Clips that are not fighting (see ModelDef.faceForward): sitting, standing up, talking, drinking, kneeling. */
 const CALM_CLIP = /sit|stand_up|talk|drink|kneel|bow|lantern|torch/i;
@@ -575,9 +582,7 @@ export class ModelRig {
   strikeOf(key: ClipKey | string): number {
     const src = this.cutSrcs.get(key);
     if (src?.strike !== undefined) return src.strike;
-    const name = this.clipName(key);
-    for (const [re, f] of STRIKE_AT) if (re.test(name)) return f;
-    return 0.4;
+    return strikeFraction(this.clipName(key));
   }
 
   /**

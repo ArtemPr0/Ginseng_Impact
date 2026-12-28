@@ -73,8 +73,8 @@ import { DOOR as TYPO_DOOR } from './game/TypoWave';
 import { TypoWaveEvent } from './game/TypoWaveEvent';
 import { TURNED as INFECT_TURNED, TypoInfectScene, VICTIMS as INFECT_VICTIMS, type InfectMob } from './game/TypoInfectScene';
 import { infectSeen } from './game/TypoInfect';
-import { LetterTiles } from './render/LetterTiles';
-import { drainStep } from './render/AsciiPass';
+import { LetterSpill } from './render/LetterSpill';
+import { cellAtMetre, drainStep, textCell } from './render/AsciiPass';
 import { TypoMarks, livingMark } from './game/TypoMarks';
 import { ScriptedBody } from './world/ScriptedBody';
 import { Ending, type AwakenLook } from './game/Ending';
@@ -677,13 +677,14 @@ adventures.tracked = () => typoWave.tracker();
 area.interactables.push({ pos: new Vector3(TYPO_DOOR.x, ASCII.y, TYPO_DOOR.z), range: TYPO_DOOR.range, zone: ASCII.id, label: () => typoWave.label(), act: () => typoWave.knock() });
 // "Typos infect" (round 11, Dg-6zsGzvl-): by the Gorge's dark pond two pilgrims in full colour are run down by typos
 // and overwritten into text from the bite outward; stop a pilgrim's biters in time and he lives. Alone or as the host
-// this runs it; a guest plays the host's scene for the eye ('typo-infect' world events). Its bodies and its tiles are
+// this runs it; a guest plays the host's scene for the eye ('typo-infect' world events). Its bodies and its spill are
 // in the Gorge's own group: gone from view with the Gorge.
 const gorge = area.realmGroup(ASCII.id) ?? scene;
-const letterTiles = new LetterTiles(qualityLevel ?? 'high');
-gorge.add(letterTiles.mesh);
-// (Spilled letters are blood in the text: each of their cells a red character on dark red. AsciiPass, BLOOD_INK.)
-renderer.plainMask.add(letterTiles.mesh, { amount: () => (letterTiles.live > 0 ? 1 : 0), mark: 'blood', reach: 1e5 });
+const letterSpill = new LetterSpill(qualityLevel ?? 'high');
+gorge.add(letterSpill.root);
+// (Spilled letters are blood in the text. The pool: red characters on dark red. The beads in the air and their marks
+// on the ground: red characters with nothing behind them. AsciiPass, SPILL_LEVEL.)
+letterSpill.register(renderer.plainMask);
 // (Marked bodies are characters like everything else in the text world, whole cells: the playtest of 2026-12-27.
 // renderer.setPlainText(false) draws them as the scene's own pixels again; those are cut out by their own outline,
 // which has cleaner edges than whole glyph cells.)
@@ -704,7 +705,7 @@ const typoInfect = new TypoInfectScene({
     enemyByNet: (id) => combat.enemyByNet(id),
   },
   mask: renderer.plainMask,
-  tiles: letterTiles,
+  spill: letterSpill,
   // (Each takes a typo's own light as he goes to text: the text of him reads as theirs does, and the swap is not seen.)
   body: (model) => new ScriptedBody(model, gorge, { glow: ENEMY_DEFS[INFECT_TURNED[0]].glow, tint: INFECT_TURNED.map((k) => ENEMY_DEFS[k]).find((d) => d.model === model)?.tint }),
   groundAt: (x, z) => world.heightAt(x, z, ASCII.y + 0.5),
@@ -1071,6 +1072,8 @@ function applySave(s: SaveV1): void {
     const sp: { x: number; z: number; sitY?: number } = ENEMY_SPAWNS.find((e) => e.kind === m.boss) ?? { x: LAYOUT.head.x, z: LAYOUT.head.z + 14 };
     combat.loot.spawn([drop], new Vector3(sp.x, (sp.sitY !== undefined ? world.heightAt(sp.x, sp.z, sp.sitY + 2) : world.heightAt(sp.x, sp.z)) + 1, sp.z));
   }
+  // (A save that holds the crown but not The Crown, from before the crown carried it: back now, without the reel.)
+  for (const m of memories.carried((id) => inventory.count(id) > 0 || (id === 'bonesworth-crown' && worldState.flags.has('crown-won')))) winMemory(m.id, false, false);
   if (memories.complete) events.emit({ kind: 'feat', what: 'memories' });
   showXp();
   openedChests.clear();
@@ -1606,6 +1609,8 @@ function step(dt: number): void {
       const move = iceSurf.riding ? { x: iceSurf.dirX, z: iceSurf.dirZ } : live && (!combat.busy || onTheMove) && chargeK > 0 ? tpc.moveToWorld(input.moveAxis()) : { x: 0, z: 0 };
       const space = live && input.justPressed('Space');
       typoWave.update(dt);
+      // (A bead of the spill far from the eye is drawn a letter's cell wide, or it would fall between the cells.)
+      if (letterSpill.live > 0) letterSpill.sight(camera.position, cellAtMetre(camera.fov, renderer.gl.domElement.height, textCell(renderer.gl.getPixelRatio()).w));
       typoInfect.update(dt);
       // (While the typos are upon him, or their scene or their wave runs, the text world drains of its own colour:
       // the living, the infected and blood keep theirs. It comes back when they are dead or he has left them.)

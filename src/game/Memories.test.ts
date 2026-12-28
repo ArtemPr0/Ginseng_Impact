@@ -114,3 +114,28 @@ describe('the crown in the flashbacks sits on Sir Aldric\'s head', async () => {
     expect(Math.hypot(knight.x - throne.x, knight.z - throne.z)).toBeGreaterThan(1.1);
   });
 });
+
+// The playtest of 2026-12-28: "the skeleton shouldn't drop that crystal object, he should only drop the crown". The
+// crystal was The Crown's shard: his crown carries that memory now.
+describe('The Crown comes back with the crown itself, not a shard', () => {
+  const crown = MEMORIES[0];
+  it('names the crown as its carrier, and the crown names the memory', () => {
+    expect(crown.id).toBe('crown');
+    expect(crown.carrier).toBe('bonesworth-crown');
+    expect(ITEMS[crown.carrier!]).toBeDefined();
+    expect(memoryOfItem('bonesworth-crown')).toBe('crown');
+    for (const m of MEMORIES.slice(1)) expect(m.carrier, m.id).toBeUndefined();
+  });
+  it('Sir Bonesworth leaves no shard, slain now or in an old save', () => {
+    const mem = new Memories();
+    expect(mem.shardDrop('throne-keeper', [])).toBeNull();
+    expect(mem.owed(new Set(['throne-keeper', MEMORIES[3].boss])).map((x) => x.id)).toEqual([MEMORIES[3].id]);
+  });
+  it('a save that holds the crown without the memory gets it back; nobody else does', () => {
+    const mem = new Memories();
+    expect(mem.carried(() => false)).toEqual([]);
+    expect(mem.carried((id) => id === 'bonesworth-crown').map((x) => x.id)).toEqual(['crown']);
+    mem.unlock('crown');
+    expect(mem.carried(() => true)).toEqual([]);
+  });
+});

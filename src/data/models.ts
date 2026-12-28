@@ -4,7 +4,7 @@
  *
  * Clip names are matched case-insensitively and by substring, so "Idle", "idle_01" and "Armature|Idle" all work.
  */
-export type ClipName = 'idle' | 'walk' | 'run' | 'jump' | 'attack' | 'heavy' | 'cast' | 'hit' | 'death' | 'sit' | 'kneel' | 'roar' | 'fly' | 'drink' | 'bow' | 'lantern' | 'offer' | 'talk' | 'swim' | 'swimIdle' | 'throw' | 'punch' | 'grab' | 'stand' | 'climb' | 'dodge' | 'combo' | 'slam' | 'spell' | 'upslash' | 'quick' | 'roll' | 'aimWalk' | 'surf' | 'bite' | 'fall' | 'lie';
+export type ClipName = 'idle' | 'walk' | 'run' | 'jump' | 'attack' | 'heavy' | 'cast' | 'hit' | 'death' | 'sit' | 'kneel' | 'roar' | 'fly' | 'drink' | 'bow' | 'lantern' | 'offer' | 'talk' | 'swim' | 'swimIdle' | 'throw' | 'punch' | 'grab' | 'stand' | 'climb' | 'dodge' | 'combo' | 'slam' | 'spell' | 'upslash' | 'quick' | 'roll' | 'aimWalk' | 'surf' | 'bite' | 'fall' | 'lie' | 'kick';
 
 export interface ModelDef {
   file: string;
@@ -224,7 +224,9 @@ export const MODELS: Record<string, ModelDef> = {
     // (Its own Attack clip curls it into a ball mid-air: the playtest of 2026-11-18, round 4. Sir Aldric's slash, rotations only.)
     clips: { ...BOSS_CLIPS, attack: 'combo', heavy: 'combo', combo: 'combo' } },
   'grave-skeleton': { file: 'skeleton.glb', height: 1.75, label: 'skeletons rising from the graves (the Alley of Graves)', clips: { ...NPC_CLIPS('idle'), idle: 'idle_02|combat_stance|idle', attack: 'attack', hit: 'hit_reaction|hit', stand: 'sit_to_stand|stand', death: 'dying|death' }, emoteHead: false },
-  'throne-keeper': { file: 'skeleton.glb', height: 1.75, label: 'Sir Bonesworth off his throne (the castle hall)', clips: { ...NPC_CLIPS('idle'), idle: 'idle_02|combat_stance|idle', attack: 'attack', hit: 'hit_reaction|hit', stand: 'sit_to_stand|stand', death: 'dying|death' }, emoteHead: false },
+  // (His blow is a kick: Meshy's Spartan_Kick, added to the skeleton's own rig and cut to its own file. The playtest of
+  // 2026-12-28: "an overhand boxing punch rather than a 2 hand swing. or if there is no overhand punch ... a kick".)
+  'throne-keeper': { file: 'skeleton.glb', clipFiles: { kick: 'keeper-kick.glb' }, height: 1.75, label: 'Sir Bonesworth off his throne (the castle hall)', clips: { ...NPC_CLIPS('idle'), idle: 'idle_02|combat_stance|idle', attack: 'kick|attack', hit: 'hit_reaction|hit', stand: 'sit_to_stand|stand', death: 'dying|death' }, emoteHead: false },
   'skeleton-banner': { file: 'skeleton-banner.glb', height: 1.85, label: 'skeleton standard-bearer with banner and trident (Hollow Jack)', clips: NPC_CLIPS('banner'), emoteHead: false },
   'witch-cook': { file: 'witch-cook.glb', height: 1.8, label: 'skeleton cook in a chef hat with a spoon (Mother Marrow)', clips: NPC_CLIPS('stir') },
   bride: { file: 'bride.glb', height: 1.8, legDamp: 0.65, label: 'the Pale Bride', clips: NPC_CLIPS('walk') },

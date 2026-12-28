@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Texture } from 'three';
-import { DRAIN, typoInk, TEXT_CELL, sheetGlyph, textCell, ASCII_RAMP, AsciiPass, BLOOD_INK, GLYPH_SHEET, GLYPH_VARIANTS, GREEN_INK, greenLevel, INK, inkLevel, LETTERS, PLAIN_GLYPH, SPILL, TYPO_INK, cellNoise, cellPlain, drained, drainStep, glyphAt, glyphAtlas, glyphSheet, glyphVariant, matrixState, outlineMask, rampIndex, tearOffset, PLAIN_LIFT, plainLift } from './AsciiPass';
+import { MARKS } from './PlainMask';
+import { DRAIN, typoInk, TEXT_CELL, sheetGlyph, textCell, ASCII_RAMP, AsciiPass, BLOOD_INK, SPILL_LEVEL, SPRAY_GLYPH, cellAtMetre, spillFill, spillGlyph, GLYPH_SHEET, GLYPH_VARIANTS, GREEN_INK, greenLevel, INK, inkLevel, LETTERS, PLAIN_GLYPH, SPILL, TYPO_INK, cellNoise, cellPlain, drained, drainStep, glyphAt, glyphSheet, glyphVariant, matrixState, outlineMask, rampIndex, tearOffset, PLAIN_LIFT, plainLift } from './AsciiPass';
 
 describe('the glyph ramp', () => {
   it('dark is a space, the brightest the densest glyph, and the ramp only gets denser', () => {
@@ -129,11 +130,6 @@ describe('plain cells (PlainMask; Dg-6zsGzvl-: people in full colour in the text
     expect(pass.uniforms.uMaskEdge.value).toBe(1);
     pass.setOutline(false);
     expect(pass.uniforms.uMaskEdge.value).toBe(0);
-  });
-
-  it('glyphAtlas: one strip for everything that draws glyphs (none without a page to draw it on)', () => {
-    expect(glyphAtlas()).toBe(glyphAtlas());
-    expect(glyphAtlas()).toBeNull();
   });
 });
 
@@ -316,14 +312,86 @@ describe('the text world is many different characters, all of it', () => {
     expect(SPILL.split('').filter((g) => g === '@').length).toBeGreaterThanOrEqual(GLYPH_VARIANTS / 2);
     expect(new Set(SPILL).size).toBeGreaterThanOrEqual(3);
     expect(SPILL).not.toMatch(/[ .,:;'`-]/);
-    // The letter is the bright red, its cell a dark one: red all over, and still a letter.
+    // The letter is the bright red, the pool's cell a dark one: red all over, and still a letter.
     expect(BLOOD_INK.ink[0]).toBeGreaterThan(BLOOD_INK.cell[0] * 3);
     expect(BLOOD_INK.cell[0]).toBeGreaterThan(0.08);
     expect(BLOOD_INK.cell[0]).toBeGreaterThan(Math.max(BLOOD_INK.cell[1], BLOOD_INK.cell[2]) * 4);
     const f = new AsciiPass().material.fragmentShader;
-    // Its glyph is read from the sheet's own column for spilled letters, past the levels of light.
-    expect(f).toContain('glyph(uCount, vr, inCell)');
     expect(f).not.toMatch(/step\(vec2\(/);
+  });
+  // The playtest of 2026-12-28: "the blood looks like red rectangles instead of looking like splashy text bursting out
+  // of the body and creating a puddle". Every spilled thing was a red cell with a letter in it: blocks.
+  it('a bead of the spill is a red letter with no red cell behind it; only inside the pool is the cell red', () => {
+    const rag = SPILL_LEVEL.rag / 2;
+    // The mask's levels (PlainMask MARKS): a bead and its mark under the pool's, both over nothing.
+    expect(MARKS.spray[1]).toBeGreaterThan(SPILL_LEVEL.letter * 2);
+    expect(MARKS.spray[1] + rag).toBeLessThanOrEqual(SPILL_LEVEL.pool[0] + 1e-9);
+    expect(MARKS.blood[1] - rag).toBeGreaterThanOrEqual(SPILL_LEVEL.pool[1] - 1e-9);
+    for (const n of [0, 0.25, 0.5, 0.75, 1]) {
+      // Whatever the cell's own noise: a bead's cell is never filled, the pool's middle always is.
+      expect(spillFill(MARKS.spray[1], n)).toBe(0);
+      expect(spillFill(MARKS.spray[1] * 0.5, n)).toBe(0);
+      expect(spillFill(MARKS.blood[1], n)).toBe(1);
+    }
+    // The pool's rim is ragged: of the cells half under it, some are filled and some are loose letters.
+    const mid = (SPILL_LEVEL.pool[0] + SPILL_LEVEL.pool[1]) / 2;
+    expect(spillFill(mid, 0)).toBeLessThan(0.3);
+    expect(spillFill(mid, 1)).toBeGreaterThan(0.7);
+    let last = 0;
+    for (let g = 0; g <= 1.0001; g += 0.02) { const k = spillFill(g, 0.5); expect(k).toBeGreaterThanOrEqual(last); last = k; }
+    const f = new AsciiPass().material.fragmentShader;
+    // A cell is the spill's by how much of it the spill covers (five points of it), not by its middle alone: a bead
+    // between two middles is still a letter, and the pool's rim cell is a loose one.
+    expect(f.split('texture2D(tMask').length - 1).toBeGreaterThanOrEqual(6);
+    expect(f).toContain(`blood > ${SPILL_LEVEL.letter.toFixed(2)}`);
+    expect(f).toContain(`smoothstep(${SPILL_LEVEL.pool[0].toFixed(2)}, ${SPILL_LEVEL.pool[1].toFixed(2)},`);
+    // The red cell comes in with the fill only.
+    expect(f).toMatch(/mix\(vec3\(0\.0\), vec3\([^)]*\), fill\)/);
+  });
+  // The review of 2026-12-28: the five reads were made for every pixel of every masked frame, a wave of forty marked
+  // typos and no spill among them.
+  it('the spill is looked for only while there is one: its reads sit behind the pass\'s own switch', () => {
+    const pass = new AsciiPass();
+    expect(pass.uniforms.uSpill.value).toBe(0);
+    pass.setSpill(true);
+    expect(pass.uniforms.uSpill.value).toBe(1);
+    pass.setSpill(false);
+    expect(pass.uniforms.uSpill.value).toBe(0);
+    const f = pass.material.fragmentShader;
+    expect(f).toMatch(/uniform [^;]*\buSpill\b/);
+    const gate = f.indexOf('if (uSpill > 0.5)');
+    expect(gate).toBeGreaterThan(0);
+    // Every read of the mask's green is after the switch, and before the typo's blue.
+    const typo = f.indexOf('texture2D(tMask, c).b');
+    for (let i = f.indexOf(').g'); i >= 0; i = f.indexOf(').g', i + 1)) { if (f.lastIndexOf('texture2D(tMask', i) > f.lastIndexOf('scene(', i)) { expect(i).toBeGreaterThan(gate); expect(i).toBeLessThan(typo); } }
+  });
+  it('which letter: the pool\'s cells and a share of the loose ones are SPILL\'s, the rest letters of the heavy half of the ramp', () => {
+    const n = ASCII_RAMP.length;
+    // (A filled cell: SPILL's column, past the levels of light.)
+    for (const pick of [0, 0.3, 0.6, 0.99]) expect(spillGlyph(1, pick)).toBe(n);
+    expect(spillGlyph(0, 0)).toBe(n);
+    expect(spillGlyph(0, SPRAY_GLYPH.spill - 0.01)).toBe(n);
+    const seen = new Set<number>();
+    for (let pick = SPRAY_GLYPH.spill; pick < 1; pick += 0.01) {
+      const g = spillGlyph(0, pick);
+      expect(g).toBeGreaterThanOrEqual(SPRAY_GLYPH.least);
+      expect(g).toBeLessThanOrEqual(n - 1);
+      seen.add(g);
+    }
+    // Many different letters, none of them a dot or a dash.
+    expect(seen.size).toBeGreaterThanOrEqual(8);
+    for (const g of seen) for (let v = 0; v < GLYPH_VARIANTS; v++) expect(glyphAt(g, v)).not.toMatch(/[ .,:;'`_~^"-]/);
+    expect(SPRAY_GLYPH.spill).toBeGreaterThan(0.2);
+    expect(SPRAY_GLYPH.spill).toBeLessThan(0.6);
+    const f = new AsciiPass().material.fragmentShader;
+    expect(f).toContain('glyph(gi, vr, inCell)');
+  });
+  it('cellAtMetre: how wide a letter\'s cell is a metre from the eye (so a far bead can be drawn a cell wide)', () => {
+    // 1080 rows, a 5 px cell, a 50 degree view: 1080 px span 2 tan(25 deg) m a metre off.
+    expect(cellAtMetre(50, 1080, 5)).toBeCloseTo(5 * 2 * Math.tan((25 * Math.PI) / 180) / 1080, 9);
+    expect(cellAtMetre(50, 2160, 10)).toBeCloseTo(cellAtMetre(50, 1080, 5), 9);
+    expect(cellAtMetre(30, 1080, 5)).toBeLessThan(cellAtMetre(50, 1080, 5));
+    expect(cellAtMetre(50, 0, 5)).toBe(0);
   });
   it('a marked body (the people the typos chase) is characters too, in its own colours and bright: a filled figure of text', () => {
     const pass = new AsciiPass();
@@ -375,10 +443,9 @@ describe('the text world is many different characters, all of it', () => {
     expect(f).toContain('float vr = floor(h(cell.x * 3.17 + cell.y * 17.31 + 5.7) * uVariants);');
     for (const name of ['uCols', 'uVariants']) expect(f, name).toMatch(new RegExp(`uniform [^;]*\\b${name}\\b`));
   });
-  it('glyphSheet: one sheet, shared, none without a page to draw it on (the strip is still LetterTiles\' own)', () => {
+  it('glyphSheet: one sheet, shared, none without a page to draw it on', () => {
     expect(glyphSheet()).toBe(glyphSheet());
     expect(glyphSheet()).toBeNull();
-    expect(glyphAtlas()).toBeNull();
   });
 });
 
