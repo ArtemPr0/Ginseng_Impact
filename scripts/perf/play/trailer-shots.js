@@ -336,6 +336,9 @@ const SHOTS = [
       walk('magma-troll', [1034, -905], [1036, -894]);
     }]],
     cam: (k) => { const e = ease(k); cam.position.set(...mix([1045.5, 2.6, -872], [1044.5, 2.0, -879], e)); cam.lookAt(...mix([1046.5, 2.6, -900], [1046.5, 2.9, -902], e)); },
+    // (Upright the frame is a third as wide: the troll walked its left edge, half out of it. The camera stands in his
+    // road instead, so he comes up the middle with the blobs either side.)
+    vcam: (k) => { const e = ease(k); cam.position.set(...mix([1044.6, 2.6, -872], [1043.4, 2.0, -879], e)); cam.lookAt(...mix([1043.2, 2.6, -900], [1043.0, 2.9, -902], e)); },
   },
   // Goblin Hollow: the dragon fountain under the violet moon.
   vista('s10-goblins', 4.2, [-1006, -872], [-1011, 2.4, -870], [-1008.5, 2.6, -874], [-996, 3, -900], [-996, 3.6, -900], 4500),

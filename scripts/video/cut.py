@@ -2,7 +2,7 @@
 """python3 scripts/video/cut.py <spec.json> <name> [<name>...]: cuts the named videos of a spec (scripts/video/cuts.py
 writes it), in the trailer's look, at any frame size.
 
-spec[name] = {"size": [W, H], "raw": dir, "cards": dir, "music": file, "mstart": seconds, "mvol": 0.8,
+spec[name] = {"size": [W, H], "raw": dir, "cards": dir, "music": file, "mstart": seconds, "mvol": 0.8, "maxrate": Mbit/s|absent,
               "segs": [[shot, seconds, start, card|null, transition, flag...], ...],
               "sfx": [[seconds into the video, sound file, gain, longest it may ring], ...], "out": file}
 
@@ -146,8 +146,11 @@ def cut(spec: dict, name: str) -> None:
         mix.append(f'[s{j}]')
     chains.append(f"{''.join(mix)}amix=inputs={len(mix)}:normalize=0:duration=first,alimiter=limit=0.95,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000[aout]")
     Path(s['out']).parent.mkdir(parents=True, exist_ok=True)
+    # (A ceiling for a clip posted from a phone: a world of small letters is all fine detail, and at this quality a
+    # 42 s clip of it came to 397 MB, past what a phone app takes (TikTok on an iPhone: 287 MB).)
+    cap = ['-maxrate', f"{s['maxrate']}M", '-bufsize', f"{2 * s['maxrate']}M"] if s.get('maxrate') else []
     args += ['-filter_complex', ';'.join(chains), '-map', '[vout]', '-map', '[aout]',
-             '-c:v', 'libx264', '-preset', 'slow', '-crf', '15', '-pix_fmt', 'yuv420p', '-r', str(FPS),
+             '-c:v', 'libx264', '-preset', 'slow', '-crf', '15', *cap, '-pix_fmt', 'yuv420p', '-r', str(FPS),
              '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', '-t', f'{total:.2f}', s['out']]
     subprocess.run(args, check=True)
     print(f"{s['out']}: {total:.1f}s, {len(segs)} segs, {len(card_inputs)} cards, {len(mix) - 1} sounds, {W}x{H} at {FPS} fps")
