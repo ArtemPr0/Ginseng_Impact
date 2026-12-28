@@ -86,6 +86,8 @@ EV = {
     'n7-fungus': [(0.4, 'grow', 0.8), (3.6, 'grow', 0.6)],
     'g9-spider': [(1.0, 'bow-release', 0.8), (1.3, 'ice-shatter', 0.5), (4.5, 'bow-release', 0.8)],
     'g13-sunken': [(0.2, 'bubbles', 0.5, 3.0)],
+    # (The Star Sea's shore: the lava under everything, a magma troll walking up to the camera from 1 s on.)
+    's9-starsea': [(0.0, 'fire-loop', 0.3, 5.0), (1.3, 'stomp', 0.3), (2.1, 'stomp', 0.38), (2.9, 'stomp', 0.46), (3.3, 'growl', 0.5), (3.7, 'stomp', 0.55), (4.5, 'stomp', 0.65)],
     'h1-heroes': [(0.95, 'swing-heavy', 0.8), (4.35, 'bow-release', 0.8), (7.55, 'staff-cast', 0.8)],
     'n1-coop': [(0.4, 'sip', 0.7), (3.7, 'munch', 0.6)],
     'g23-infect': [(1.2, 'step-grass', 0.7), (2.0, 'growl', 0.6), (4.6, 'body-fall', 0.9), (5.4, 'munch', 0.8), (8.0, 'munch', 0.7), (10.8, 'munch', 0.7), (13.3, 'rustle', 0.6), (16.6, 'roar', 0.6)],
@@ -145,15 +147,15 @@ EV['v:g1-limbs-slow'] = pack(3.12, 3.4, 4.35)
 
 # The trailer's own words (they replace the first trailer's, which trailer-cards.js still holds).
 for name, text, size, y in [
-    ('g20', 'Break the world like glass', 50, 0.86), ('s5', 'The Lune Quarter', 50, 0.86), ('s9', 'The Star Sea', 50, 0.86),
-    ('s7', 'The Bone Quarter', 50, 0.86), ('heroes', f'Three heroes. {SPELLS} spells.', 50, 0.86),
-    ('g14', 'Paint the world red and black', 50, 0.86), ('g16', 'Hurl a sun', 50, 0.86),
-    ('g15', 'Lift the ground. Drop it burning.', 50, 0.86), ('g21', 'Two orbs become one', 50, 0.86),
-    ('g3', 'Open a black hole in a castle', 50, 0.86), ('g4', 'Lift a whole house', 50, 0.86),
-    ('n2', 'Big Gerald grabs you', 50, 0.86), ('g1', 'Skeletons fall to pieces', 50, 0.86),
-    ('g24', 'A world rewritten as text', 50, 0.86), ('n1', 'Play with friends', 50, 0.86),
+    ('g20', 'Punch the world. It breaks.', 50, 0.86), ('s5', 'A grape-soda kingdom', 50, 0.86), ('s9', 'The floor is lava. Obviously.', 50, 0.86),
+    ('s7', 'The moon wears sunglasses', 50, 0.86), ('heroes', f'Three heroes. {SPELLS} spells. Zero chill.', 50, 0.86),
+    ('g14', 'Trap them in your red world', 50, 0.86), ('g16', 'A church with legs? Drop the sun.', 50, 0.86),
+    ('g15', 'Lift the ground. Drop it burning.', 50, 0.86), ('g21', 'Mix red magic with blue. Run.', 50, 0.86),
+    ('g3', 'Feed a castle to a black hole', 50, 0.86), ('g4', 'Pick up a house. No, really.', 50, 0.86),
+    ('n2', 'Giant octopus. Not a hug.', 50, 0.86), ('g1', 'Skeletons leave in pieces', 50, 0.86),
+    ('g24', 'Enter different worlds and dimensions', 44, 0.86), ('n1', 'Bring friends. Blame them later.', 50, 0.86),
     ('g6', 'Grow a mushroom. Ride it.', 50, 0.86),
-    ('g22', 'Then burn the whole horde', 50, 0.86), ('g23', 'One bite, and you are a typo too', 50, 0.86),
+    ('g22', 'Too many zombies? Use fire.', 50, 0.86), ('g23', "One bite and you're a typo too", 50, 0.86),
 ]:
     CARDS[name] = [[text, 500, size, y]]
 CARDS['title'] = [['COBALT REVERIE', 700, 128, 0.44], ['A FREE ACTION RPG IN YOUR BROWSER', 500, 34, 0.56]]
@@ -168,18 +170,18 @@ CLIPS = {
     S('g20-worldbreak', 4.2, 0.5, card('a0', 'I made a game where', 'everything breaks', 'Cobalt Reverie · free in your browser'), 0.3, 'end:4.7'),
     S('g3-castle', 4.6, 3.4, card('a1', 'A black hole in a castle', 'it swallows the stones, then blasts them out')),
     S('g21-convergence', 4.2, 0.5, card('a3', 'Two orbs become one', 'and carve a road through everything')),
-    S('g4-house', 4.6, 0.2, card('a4', 'Lift a whole house', "Orlan's telekinesis", 'every house is a real Meshy 3D model')),
-    S('g16-zenith', 4.2, 0.3, card('a5', 'Hurl a sun', 'at the Spider Chapel')),
+    S('g4-house', 4.6, 0.2, card('a4', 'Pick up a whole house', 'with your mind', 'every house is a real Meshy 3D model')),
+    S('g16-zenith', 4.2, 0.3, card('a5', 'Hurl a sun', 'at a church that grew legs')),
     S('g15-gather', 4.8, 1.4, card('a6', 'Lift the ground itself', 'drop it burning')),
     S('g12-snail', 3.4, 4.5, card('a7', 'Throw a wall', 'at a giant snail')),
-    S('g17-moonfall', 3.0, 0.5, card('a8', 'Or drop a moon', "Sir Aldric's Moonfall"), 0.3, 'end:3.6'),
+    S('g17-moonfall', 3.0, 0.5, card('a8', 'Or drop a moon', 'the knight calls it Moonfall'), 0.3, 'end:3.6'),
     OUTRO,
   ]),
   'bip-02-octopus-boss': ('boss', 80, [
     # (2026-12-26: he is in the first frame and takes the knight within two seconds of it, then the same again slowly.
     # The clip used to open on the city's street and show his one wide take three times over, two seconds of each
     # part a repeat of the one before; now the wide take runs once through, its grab slowed.)
-    S('n2-coil', 4.2, 1.0, card('b0', 'My octopus boss', 'grabs you and throws you', 'Big Gerald · the Sunken City'), 0.3, 'end:6.3'),
+    S('n2-coil', 4.2, 1.0, card('b0', 'My octopus boss', 'grabs you and throws you', 'his name is Big Gerald'), 0.3, 'end:6.3'),
     S('n2-coil', 4.5, 3.05, card('b1', 'He winds an arm round you', 'and lifts you off the seabed'), 0.3, 'slow', 'end:6.3'),
     still('octopus', 4.2, card('b2', 'Step 1: the body', 'Meshy, from a text prompt', 'a crowned deep-sea octopus king')),
     still('gerald-tentacle', 4.2, card('b3', 'Step 2: ONE tentacle', 'also Meshy, copied 8 times round him')),
@@ -211,22 +213,22 @@ CLIPS = {
     # (The clip is the fight shown once and once slowly, no part of it twice: the model itself fills what that left.)
     still('skeleton', 4.0, card('d9', 'One Meshy model', 'rigged and animated in Meshy', 'walk · slash · die')),
     S('s3-cathedral', 3.4, 0.0, card('d1', 'They guard a cathedral', 'of glass and moonlight')),
-    S('g17-moonfall', 3.0, 0.5, card('d4', 'Or drop a moon on them', "Sir Aldric's Moonfall"), 0.3, 'end:3.6'),
+    S('g17-moonfall', 3.0, 0.5, card('d4', 'Or drop a moon on them', 'the knight calls it Moonfall'), 0.3, 'end:3.6'),
     # (He rises at 4.8 and steps down; the blow is at 5.65, his crown on the stone from 6.3.)
     S('n5-bones', 4.0, 1.9, card('d5', 'Their king rises', 'Sir Bonesworth defends his throne'), 0.3, 'end:5.95'),
     S('n5-bones', 2.6, 5.75, card('d6', 'One hit and he breaks', 'and drops his crown'), 0.3, 'end:9.6'),
     S('s7-bones', 3.4, 0.2, card('d8', 'They have a quarter of their own', 'under a moon in sunglasses')),
-    S('g9-spider', 4.4, 1.2, card('d7', 'Stranger things walk the snow', 'the Spider Chapel')),
+    S('g9-spider', 4.4, 1.2, card('d7', 'Stranger things walk the snow', 'this chapel has legs')),
     OUTRO,
   ]),
   'bip-05-mushroom-walk': ('dream', 10, [
-    S('g6-mushrooms', 4.2, 0.4, card('e0', 'How I built', 'a mushroom you can ride', "Wren's power in Cobalt Reverie")),
+    S('g6-mushrooms', 4.2, 0.4, card('e0', 'How I built', 'a mushroom you can ride', "the archer's power in Cobalt Reverie")),
     # (The fungus take passes behind towers at about 5 s and 8 s in portrait: its parts keep to its clear stretches.)
     S('n7-fungus', 4.0, 0.4, card('e1', 'Hold Space', 'a mushroom grows under him'), 0.3, 'end:4.7'),
     S('g6-mushrooms', 4.4, 1.6, card('e2', 'Run to steer it', 'the stalk follows his path')),
     S('h1-heroes', 3.0, 3.4, card('e3', 'Wren: bow, ice and fungus', 'his mushroom took four versions'), 0.3, 'end:6.3'),
     S('g6-mushrooms', 4.6, 0.6, card('e4', 'Now: one big mushroom', 'small ones round its stem', 'the stem used to lag the cap: fixed'), 0.3, 'slow'),
-    S('s5-lune', 3.6, 0.0, card('e5', 'Built to cross all of this', "Yung Lune's kingdom")),
+    S('s5-lune', 3.6, 0.0, card('e5', 'Built to cross all of this', 'a kingdom the colour of grape soda')),
     S('n7-fungus', 4.0, 9.2, card('e6', 'Then ride it anywhere', 'over walls, over the plaza')),
     S('s4-village', 3.6, 0.0, card('e7', 'Every note came from playtests', "mine, my brother's, our friends'")),
     OUTRO,
@@ -251,7 +253,7 @@ CLIPS = {
     S('g23-infect', 4.8, 14.8, card('k4', '...and get up as typos', None, 'one shader pass + a mask of who is still human')),
     still('typo-stripe', 4.0, card('k5', 'One Meshy body', 'one set of zombie animations', 'shared by every zombie and victim')),
     S('g22-typo-wave', 5.0, 0.4, card('k6', 'Knock on the church door', 'three waves: 5, 15, 40')),
-    S('g22-typo-wave', 5.0, 5.4, card('k7', "Sir Aldric's blade lights the first", 'then fire jumps zombie to zombie')),
+    S('g22-typo-wave', 5.0, 5.4, card('k7', "The knight's blade lights the first", 'then fire jumps zombie to zombie')),
     OUTRO,
   ]) if TYPOS else ('graveyard', 60, [
     S('s8-gorge', 4.0, 0.2, card('k0', 'I turned part of my game', 'into TEXT', 'the Glyph Gorge · Cobalt Reverie')),
@@ -288,7 +290,7 @@ CLIPS = {
     S('g21-convergence', 4.2, 0.5, card('i5', 'Two orbs become one', 'Convergence')),
     S('g16-zenith', 4.0, 0.3, card('i6', 'A sun, hurled down', 'Zenith')),
     S('h1-heroes', 2.8, 3.5, card('i7', 'Wren', 'bow, ice and fungus'), 0.3, 'end:6.35'),
-    S('g9-spider', 3.8, 0.8, card('i9', 'He hunts the Spider Chapel', 'across the snow')),
+    S('g9-spider', 3.8, 0.8, card('i9', 'He hunts a chapel on spider legs', 'across the snow')),
     S('g6-mushrooms', 4.2, 0.6, card('i8', 'And grows mushrooms to climb', 'hold Space, run to steer')),
     OUTRO,
   ]),
@@ -297,10 +299,10 @@ CLIPS = {
     S('s2-falls', 3.6, 0.0, card('j1', 'A Stone Head tells them', 'the bosses stole their past')),
     S('n2-coil', 2.6, 0.6, card('j2', 'Nine memories', 'each guarded by a boss'), 0.3, 'end:6.3'),
     S('n5-bones', 4.4, 5.0, card('j3', 'Beat one...', None, 'and the squad sees a flashback')),
-    S('n3-memory', 4.4, 0.6, card('j4', "Sir Aldric's throne", 'Wren and the Frog King', 'Orlan who painted the moon')),
+    S('n3-memory', 4.4, 0.6, card('j4', 'A knight who lost his throne', 'an archer and a Frog King', 'a wizard who painted the moon')),
     S('n3-memory', 4.2, 11.4, card('j8', 'Each one is a piece', 'of who they were')),
     S('s7-bones', 4.0, 0.2, card('j5', f'{PLACES} biomes', 'each with its own sky')),
-    S('s9-starsea', 4.0, 0.2, card('j6', 'A sea of stars, a gorge of text', 'a harbour under a moon in sunglasses')),
+    S('s9-starsea', 4.0, 0.9, card('j6', 'A sea of lava, a gorge of text', 'a harbour under a moon in sunglasses')),
     S('g13-sunken', 4.0, 1.8, card('j7', 'One way home', 'win back who you were')),
     OUTRO,
   ]),
@@ -413,36 +415,42 @@ for name, (mus, mst, segs) in CLIPS.items():
 # can you add more scenes ... to show how impressive, unique and creative it is": the contest's rules give the entry
 # video no length limit (read 2026-12-26), so two more places (the Star Sea, the Bone Quarter), two more spells
 # (the sun, the red domain) and the text world with its typos are in, each one thing to a part as before.
+# The fifth look (2026-12-27 evening): "the captions should be more exciting and funny ... more relatable because the
+# person watching doesn't know who big gerald is. make sure all captions in the video are more exciting and funny."
+# So every card speaks to a stranger: plain words, a joke where the shot carries one, no name he has not met (an
+# octopus, not Big Gerald; a kingdom the colour of grape soda, not the Lune Quarter), and no more words than its part
+# gives time to read (about three a second). The text world's card is the user's own line.
 for name, lines in {
     't-title': [['COBALT REVERIE', 700, 128, 0.44], [f'THREE HEROES · {SPELLS} SPELLS · {BOSSES} BOSSES · {PLACES} BIOMES', 500, 34, 0.54]],
-    't-n1': [['Play with friends', 500, 50, 0.86]],
+    't-n1': [['Bring friends. Blame them later.', 500, 50, 0.86]],
     't-meshy': [[f'{MODELS} models. Every one made with Meshy.', 500, 50, 0.9]],
-    't-s2': [['Eyes in the sky that never close', 500, 56, 0.82]],
-    't-s5': [['The Lune Quarter', 500, 56, 0.82]],
-    't-g13': [['The Sunken City', 500, 56, 0.82]],
-    't-n2': [['Big Gerald grabs you. Then throws you.', 500, 50, 0.86]],
+    't-s2': [['The sky is watching. Act normal.', 500, 50, 0.86]],
+    't-s5': [['A kingdom the colour of grape soda', 500, 50, 0.86]],
+    't-g13': [['Take a walk on the sea floor', 500, 50, 0.86]],
+    't-n2': [["Get grabbed by a giant octopus. It's not a hug.", 500, 50, 0.86]],
     't-g1': [['They come in packs. They leave in pieces.', 500, 50, 0.86]],
-    't-g2': [['Sir Aldric splits the earth', 500, 50, 0.86]],
-    't-g3': [['Orlan opens a black hole in the castle', 500, 50, 0.86]],
-    't-g21': [['Two orbs become one', 500, 50, 0.86]],
-    't-n5': [['Beat the king. Take his crown.', 500, 50, 0.86]],
-    't-b1': [['The Cyclops stares back', 500, 50, 0.86]],
-    't-b3': [['Ten arrows for the Marsh Sovereign', 500, 50, 0.86]],
-    't-b2': [['The Log Giant breaks whatever you hide behind', 500, 50, 0.86]],
-    't-s9': [['The Star Sea', 500, 56, 0.82]],
-    't-s7': [['The Bone Quarter', 500, 56, 0.82]],
-    't-g16': [['Hurl a sun at the Spider Chapel', 500, 50, 0.86]],
-    't-g14': [['Paint the world red and black', 500, 50, 0.86]],
-    't-g24': [['A world rewritten as text', 500, 50, 0.86]],
-    't-g23': [['Typos pull the pilgrims down', 500, 50, 0.86]],
-    't-g23b': [['...and they get up as typos', 500, 50, 0.86]],
-    't-g22': [['Burn the whole horde', 500, 50, 0.86]],
-    't-g8': [['Fire through the fog beasts', 500, 50, 0.86]],
-    't-g12': [['Raise a wall. Throw it back.', 500, 50, 0.86]],
-    't-g4': [['Lift a whole house', 500, 50, 0.86]],
-    't-g10': [['Throw a knight through a house', 500, 50, 0.86]],
-    't-g11': [['Or at a stone king', 500, 50, 0.86]],
-    't-g20': [['Split the world in two', 500, 50, 0.86]],
+    't-g2': [['Stomp until the ground gives up', 500, 50, 0.86]],
+    't-g3': [["Don't like a castle? Feed it to a black hole.", 500, 50, 0.86]],
+    't-g21': [['Mix red magic with blue. Stand well back.', 500, 50, 0.86]],
+    # (Seven words: its part shows the card for 2.5 s only, until the blow.)
+    't-n5': [['Beat the skeleton king. Keep the crown.', 500, 50, 0.86]],
+    't-b1': [['A one-eyed giant. He saw you first.', 500, 50, 0.86]],
+    't-b3': [['Swamp monster? Ten arrows should do it.', 500, 50, 0.86]],
+    't-b2': [['Hide behind a house. He breaks the house.', 500, 50, 0.86]],
+    't-s9': [['Flying pirate ships. The floor is lava.', 500, 50, 0.86]],
+    't-s7': [['Here, the moon wears sunglasses', 500, 50, 0.86]],
+    't-g16': [['A church grew spider legs. Drop the sun on it.', 500, 50, 0.86]],
+    't-g14': [['Trap them in your own red world. No exits.', 500, 50, 0.86]],
+    't-g24': [['Enter different worlds and dimensions', 500, 50, 0.86]],
+    't-g23': [['Zombies made of letters. They bite.', 500, 50, 0.86]],
+    't-g23b': [['Get bitten. Become a typo.', 500, 50, 0.86]],
+    't-g22': [['Too many zombies? Fire fixes that.', 500, 50, 0.86]],
+    't-g8': [["A tornado, but on fire. You're welcome.", 500, 50, 0.86]],
+    't-g12': [['Giant snail? Build a wall. Throw the wall.', 500, 50, 0.86]],
+    't-g4': [['Pick up a house. No, really.', 500, 50, 0.86]],
+    't-g10': [['Throw a knight through a house. He started it.', 500, 50, 0.86]],
+    't-g11': [['Or straight into a giant stone face', 500, 50, 0.86]],
+    't-g20': [['Punch the world. It breaks like glass.', 500, 50, 0.86]],
     't-g6': [['Grow a mushroom. Ride it.', 500, 50, 0.86]],
     't-end': [['COBALT REVERIE', 700, 112, 0.36], ['PLAY FREE IN YOUR BROWSER · 1 TO 4 PLAYERS', 500, 36, 0.5],
               ['artempr0.itch.io/cobalt-reverie', 500, 46, 0.6], ['Every 3D model made with Meshy', 500, 34, 0.86]],
@@ -462,7 +470,8 @@ TRAILER = [
     S('s2-falls', 2.4, 0.4, 't-s2', 0.6),
     S('s5-lune', 2.6, 0.4, 't-s5', 0.6),
     S('g13-sunken', 2.6, 2.4, 't-g13', 0.4),
-    S('s9-starsea', 2.6, 0.6, 't-s9', 0.5),
+    # (3.4 s of it since the fifth look: the troll needs the time to come up the shore.)
+    S('s9-starsea', 3.4, 1.5, 't-s9', 0.5),
     # The fights and the bosses ("show more bosses and fights").
     S('n2-gerald', 4.2, 2.6, 't-n2', 0.25),
     # (The five come in, one lands its blow, his swing breaks three; the two behind them fall to the next.)
