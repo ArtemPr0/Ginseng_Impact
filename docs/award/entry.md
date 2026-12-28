@@ -20,6 +20,12 @@ frame's top edge, which showed while the world was split); a mob thrown at the g
 it strikes and goes on into it; the Spider Chapel's webs are ribbons that show from afar; the Glyph Gorge is drawn
 wholly in characters of many kinds, its people too (the living in their own colours, the typos green, the spilled
 letters red); Matrix vision keeps its light and shade.
+Since 2026-12-28 it is 17.9, the user's fifth list fixed in the game: the Star Sea's land lies in a sea of lava that
+runs to the horizon, with a shore of cooled rock to walk on, and has mobs of its own (Magma Trolls and Lava Blobs,
+both bodies the game already had, restyled); falling in burns and puts the hero back on the street. The Sunken
+City's floor has no edge to see. The Glyph Gorge is drawn in letters as small as the reels' (5 by 8 px at 1080p, where
+they were 8 by 12.8: two and a half times as many on screen), its horde in the reels' striped and coloured shirts. The Cyclops stands on two whole feet (his right
+lower leg is a mirror of his left: a repair of the same Meshy model).
 No field of the entry changes with any of these.
 
 ## Step 1: About the project
@@ -49,20 +55,28 @@ skeleton pack, the Marsh Sovereign, the Log Giant, the skeleton king, the black 
 the Bone Quarter, a house lifted, the knight thrown, the sentry into the stone king, Zenith, the Crimson Domain, the
 Glyph Gorge, the typos, the burning wave, Convergence, the mushroom ride, the Meshy grid, the end card. Loudness
 -15.0 LUFS, true peak -1.1 dBFS. Its thumbnail is a frame of the Worldbreaker's break under the title.
+Since 2026-12-28 it runs 100.8 s, the user's fifth list on top of the fourth (the 100 s cut is kept in
+`old/2026-12-27-evening/`). Every caption is rewritten for someone who has never seen the game: plain words, a joke,
+no name he has not met ("Get grabbed by a giant octopus. It's not a hug.", "Flying pirate ships. The floor is lava.";
+the text world's is the user's own, "Enter different worlds and dimensions"). The Star Sea is shot from its shore:
+lava to the horizon, a Magma Troll walking up, Lava Blobs on the rock, a galleon overhead. The octopus and the Sunken
+City stand on a floor with no edge. The text world is at the reels' letter size, and its wave is seen from high up
+with a long lens, as the reel sees it. Same order of scenes. Loudness -15.1 LUFS, true peak -1.2 dBFS.
 
 ### Images (18 of 20)
 `~/Movies/Cobalt Reverie trailer/gallery/`, 01 to 18: Worldbreaker, Convergence, Big Gerald, the Bone Quarter, the
 black hole over the castle, the Star Sea, the Glyph Gorge, the Crimson Domain, Moonfall, co-op (the three heroes), the
 island, the Lune Quarter, Gather, Goblin Hollow, the Sunken City, the ice snail, the typo wave, the typos infecting.
 (The form shows them in the order its uploads finished, not this one.)
-Waiting to go into the draft (since 2026-12-26, more since the evening of 2026-12-27): twelve pictures. Six of the
-gallery: the Worldbreaker (`gallery/01`, taken again on the evening of 2026-12-27: the break round his fists), Big
-Gerald (`gallery/03`), the Glyph Gorge (`gallery/07`), co-op (`gallery/10`, one hero of each kind), the typo wave
-(`gallery/17`) and the typos infecting (`gallery/18`); 07, 17 and 18 show the text world as 17.7 draws it. Six game
-sides in `meshy-pairs/`: 1 to 3 (Big Gerald, his tentacle, the skeleton king with his smaller crown) and 7 to 9 (the
-zombies, in the text world as it is now; pairs 8 to 10 of the draft). The draft still holds the frames of 25 December
-(kept in `old/2026-12-25-evening/`; those of the afternoon of the 26th in `old/2026-12-26-afternoon/`, those of the
-morning of the 27th in `old/2026-12-27-morning/`): uploads from that folder are not open to Claude's session.
+Waiting to go into the draft (since 2026-12-26, more since 2026-12-27 and 2026-12-28): thirteen pictures. Seven of
+the gallery: the Worldbreaker (`gallery/01`, the break round his fists), Big Gerald (`gallery/03`), the Star Sea
+(`gallery/06`, new on 2026-12-28: the lava sea and its mobs), the Glyph Gorge (`gallery/07`), co-op (`gallery/10`, one
+hero of each kind), the typo wave (`gallery/17`) and the typos infecting (`gallery/18`). 03, 07, 17 and 18 were taken
+again on 2026-12-28: the sea floor with no edge, the text world as 17.9 draws it. Six game sides in `meshy-pairs/`:
+1 to 3 (Big Gerald, his tentacle, the skeleton king with his smaller crown) and 7 to 9 (the zombies; pairs 8 to 10 of
+the draft); 1, 2, 7, 8 and 9 were taken again on 2026-12-28. The draft still holds the frames of 25 December (kept in
+`old/2026-12-25-evening/`; later sets in `old/2026-12-26-afternoon/`, `old/2026-12-27-morning/` and
+`old/2026-12-27-evening/`): uploads from that folder are not open to Claude's session.
 
 ### What it is (`zaxis-overview`, 612 / 4000)
 Cobalt Reverie is a free action RPG for up to 4 players online that runs in any desktop browser (itch.io, no install). It is set in a glowing cobalt night kingdom of floating islands, rainbow eye vortexes, a drowned city and moonlit castles, built from 220+ Meshy-generated 3D models. Three heroes have lost their memories, and nine bosses guard them. Everything breaks: tear a house out of the ground with telekinesis and throw it through a castle, or get grabbed by a giant octopus and thrown through a church. One gorge is drawn entirely in letters, and its zombies, the typos, overwrite travellers into text.

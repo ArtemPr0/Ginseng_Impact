@@ -386,12 +386,15 @@ def cut_segs(segs):
     return [[*g[:5], *[f for f in g[5:] if not f.startswith('end:')]] for g in segs]
 
 
+# (The upright videos are posted from a phone: 44 Mbit/s keeps a 42 s clip under 240 MB whatever is in it. Only the text
+# world comes near it; the trailer, for YouTube, has no ceiling.)
+PHONE_MBIT = 44
 spec = {}
 for name, (mus, mst, segs) in CLIPS.items():
     fit(name, segs, WORK / 'raw-v')
 for name, (mus, mst, segs) in CLIPS.items():
     spec[name] = {'size': [1080, 1920], 'raw': str(WORK / 'raw-v'), 'cards': str(WORK / 'raw' / 'cards'), 'music': str(MUS / f'{mus}.m4a'),
-                  'mstart': mst, 'mvol': 0.7, 'segs': cut_segs(segs), 'sfx': sounds(segs, WORK / 'raw-v'),
+                  'mstart': mst, 'mvol': 0.7, 'segs': cut_segs(segs), 'sfx': sounds(segs, WORK / 'raw-v'), 'maxrate': PHONE_MBIT,
                   'out': str(OUT / 'build in public' / f'{name}.mp4')}
 
 # The contest trailer (16:9) and the reel (9:16), over HoliznaCC0's "Clouds" (CC0).
@@ -543,7 +546,7 @@ spec['trailer'] = {'size': [1920, 1080], 'raw': str(WORK / 'raw'), 'cards': str(
                    'mstart': 83, 'mvol': 0.7, 'segs': cut_segs(TRAILER), 'sfx': sounds(TRAILER, WORK / 'raw'), 'look': 'calm',
                    'out': str(OUT / 'cobalt-reverie-trailer.mp4')}
 spec['reel'] = {'size': [1080, 1920], 'raw': str(WORK / 'raw-v'), 'cards': str(WORK / 'raw' / 'cards'), 'music': str(MUS / 'lean.m4a'),
-                'mstart': 97.1, 'mvol': 0.7, 'segs': cut_segs(REEL), 'sfx': sounds(REEL, WORK / 'raw-v'),
+                'mstart': 97.1, 'mvol': 0.7, 'segs': cut_segs(REEL), 'sfx': sounds(REEL, WORK / 'raw-v'), 'maxrate': PHONE_MBIT,
                 'out': str(OUT / 'cobalt-reverie-reel.mp4')}
 
 (WORK / 'spec.json').write_text(json.dumps(spec, indent=1))
