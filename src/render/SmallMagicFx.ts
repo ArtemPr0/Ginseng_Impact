@@ -8,7 +8,7 @@
 import {
   AdditiveBlending, BackSide, NormalBlending, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Euler, Group, HalfFloatType,
   IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera,
-  PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, TorusGeometry, Vector3, WebGLRenderTarget, type Material,
+  PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, TorusGeometry, Vector3, WebGLRenderTarget, type ColorRepresentation, type Material,
 } from 'three';
 
 const SPHERE = new SphereGeometry(1, 24, 16);
@@ -220,6 +220,16 @@ export function beamOf(name: string, color: number): Mesh<CylinderGeometry, Mesh
   return m;
 }
 
+/**
+ * The light inside Gather's ball of rock (unit radius; scale it): a plain solid ball of its colour. Solid, so the bead
+ * and the beam behind it are hidden and a gap between two rocks shows light, never the sky.
+ */
+export function emberOf(name: string, color: number): Mesh<SphereGeometry, MeshBasicMaterial> {
+  const m = new Mesh(SPHERE, new MeshBasicMaterial({ color, fog: false }));
+  m.name = name;
+  return m;
+}
+
 /** The Thunder Spear: a white core in a blue-white glow, 2.4 m long along its local +y. */
 export function spearOf(): Group {
   const g = new Group();
@@ -361,22 +371,64 @@ export class Rocks {
   readonly mesh: InstancedMesh<IcosahedronGeometry, MeshStandardMaterial>;
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
+  /** The seam's uniforms: the ball's middle; full light inside x, none outside y (m from the middle), its strength z; its colour. */
+  private readonly core = { value: new Vector3() };
+  private readonly band = { value: new Vector3(0, 0, 0) };
+  private readonly tint = { value: new Color(0xffffff) };
 
-  constructor(name: string, readonly count: number) {
+  /**
+   * `seamed` (Gather's crust): the stone glows where it is nearer a point (the ball's middle) than the seam, which is
+   * only down in the crevices between rocks packed round it: light from inside, seen in the cracks. Set by `seam()`.
+   */
+  constructor(name: string, readonly count: number, seamed = false) {
     this.mesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshStandardMaterial({
       color: 0x5e5044, roughness: 0.95, metalness: 0, flatShading: true, emissive: 0xff5a14, emissiveIntensity: 0,
     }), count);
     this.mesh.name = name;
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = true;
+    if (seamed) {
+      this.mesh.userData.seam = { core: this.core.value, band: this.band.value };
+      this.mesh.material.onBeforeCompile = (sh) => {
+        sh.uniforms.uSeamCore = this.core;
+        sh.uniforms.uSeamBand = this.band;
+        sh.uniforms.uSeamColor = this.tint;
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vSeamAt;')
+          .replace('#include <project_vertex>', `#include <project_vertex>
+  vec4 seamAt = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+    seamAt = instanceMatrix * seamAt;
+  #endif
+  vSeamAt = ( modelMatrix * seamAt ).xyz;`);
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vSeamAt;\nuniform vec3 uSeamCore;\nuniform vec3 uSeamBand;\nuniform vec3 uSeamColor;')
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance += uSeamColor * ( uSeamBand.z * ( 1.0 - smoothstep( uSeamBand.x, uSeamBand.y, distance( vSeamAt, uSeamCore ) ) ) );`);
+      };
+      this.mesh.material.customProgramCacheKey = () => 'rocks-seam';
+    }
     for (let i = 0; i < count; i++) this.place(i, new Vector3(0, -1e4, 0), new Vector3(0, 0, 0), 0);
   }
 
-  place(i: number, at: Vector3, spin: Vector3, size: number): void {
-    this.q.setFromAxisAngle(spin.lengthSq() > 1e-9 ? spin.clone().normalize() : new Vector3(0, 1, 0), spin.length());
+  /** Rock `i` at `at`, turned by `spin` (an axis whose length is the angle, or a quaternion), `size` across. */
+  place(i: number, at: Vector3, spin: Vector3 | Quaternion, size: number): void {
+    if ((spin as Quaternion).isQuaternion) this.q.copy(spin as Quaternion);
+    else {
+      const v = spin as Vector3;
+      this.q.setFromAxisAngle(v.lengthSq() > 1e-9 ? v.clone().normalize() : new Vector3(0, 1, 0), v.length());
+    }
     this.m.compose(at, this.q, new Vector3(size * 1.2, size * 0.85, size));
     this.mesh.setMatrixAt(i, this.m);
     this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** The seam of light: round `core`, full within `inner` m of it and gone by `outer`, of `color`, `strength` bright (0: none). */
+  seam(core: Vector3, inner: number, outer: number, color: ColorRepresentation, strength: number): void {
+    this.core.value.copy(core);
+    // (Never a band of no width: the shader's smoothstep between two equal edges is undefined.)
+    this.band.value.set(inner, Math.max(outer, inner + 1e-3), strength);
+    this.tint.value.set(color);
   }
 
   /** 0 (cold stone) to 1 (burning through). */

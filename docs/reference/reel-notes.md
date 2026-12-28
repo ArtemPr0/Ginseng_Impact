@@ -495,6 +495,11 @@ Frames: `docs/reference/frames/r10/<code>-<seconds>.jpg` (every 0.8–1 s, saved
   beam and pack round the bead into a ball of rock in a sunburst halo; then it falls, catches fire, and bursts:
   a field of boulders with fires.
 - In game: **Gather**, Sir Aldric's (earth). ✅ Key 9.
+- 2026-12-28 (the user, of a frame from our reel: "should be fully filled with rocks so the light bulb that gets rocks
+  attached to it isn't visible and you can only see some light coming off the tiny cracks inbetween rocks"): the ball
+  is now a closed crust of 90 rocks laid as a sunflower, which swallows the bead as the first rocks reach it and grows
+  as more come on; a solid ember sits under the rocks and the rocks glow down in the crevices between them, so the
+  light shows only in the cracks (`CRUST` in combat/SmallMagic.ts, `Rocks.seam` in render/SmallMagicFx.ts).
 
 # Round 11 (2026-12-25): two Small Magic spells and ztryfu's typos (frames in `docs/reference/frames/r11/`)
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Group, Matrix4, Quaternion, Vector3, type InstancedMesh, type Mesh, type Object3D, type ShaderMaterial } from 'three';
 import { SpellCast, type SpellHost } from './SpellCast';
 import { fakeHost } from './spellHost.fixture';
@@ -6,7 +6,7 @@ import { createControllerState } from '../player/CharacterController';
 import { SPELLS, PAGE1, PAGE2, PAGE3 } from './Spells';
 import { BAR } from './SpellBar';
 import { EARTH_DUST } from './ReelMoves';
-import { AZURE, CONVERGENCE, DOMAIN, EXPLOSION, GATHER, HOLLOW, RIFT, SPEAR, WORLDBREAK, ZENITH, convergenceScreen, worldbreakScreen } from './SmallMagic';
+import { AZURE, CONVERGENCE, CRUST, DOMAIN, EXPLOSION, GATHER, HOLLOW, RIFT, SPEAR, WORLDBREAK, ZENITH, convergenceScreen, crustDir, worldbreakScreen } from './SmallMagic';
 import { shatterCue } from '../render/ShatterPass';
 
 function mob(x: number, z: number, y = 0) {
@@ -155,6 +155,207 @@ describe('Sir Aldric: Gather (DgUujBBOdyv)', () => {
     let up = false;
     cast('knight', 'gather', new Vector3(0, 0, 12), [boss], GATHER.rise + GATHER.pull, { each: () => { up ||= boss.held || boss.pos.y > 0.5; } });
     expect(up).toBe(false);
+  });
+
+  /**
+   * The ball as the scene holds it, seen from afar along `eye` (a unit vector): parallel rays `px` apart over its
+   * face, each ending on a rock (the mesh's own icosahedra, as placed), on the glow inside, on the bead, or on nothing.
+   * `bright`: the share of the face that is light at full strength (the glow itself, or rock deeper in a crevice than
+   * the seam's full-light radius); `warm`: that plus the rock in the seam's soft band; `crack`: how broad the
+   * broadest bright patch is (m); `far`: the outermost rock's centre from the ball's; `ember`: the glow's radius.
+   */
+  function faceOf(scene: Object3D, eye: Vector3, px = 0.025) {
+    const rocks = named(scene, 'gather-rocks')[0] as InstancedMesh;
+    const glow = named(scene, 'gather-glow')[0] as Mesh | undefined;
+    const bead = named(scene, 'gather-bead')[0] as Object3D | undefined;
+    const seam = rocks.userData.seam as { core: Vector3; band: Vector3 } | undefined;      // band: full light inside x, none outside y, strength z
+    // (The rock: a convex solid, so a ray is inside it between its last entry and its first exit of the face planes.)
+    const pos = rocks.geometry.getAttribute('position');
+    const planes: Array<{ n: Vector3; d: number }> = [];
+    for (let i = 0; i < pos.count; i += 3) {
+      const a = new Vector3().fromBufferAttribute(pos, i), b = new Vector3().fromBufferAttribute(pos, i + 1), c = new Vector3().fromBufferAttribute(pos, i + 2);
+      const nrm = b.clone().sub(a).cross(c.clone().sub(a)).normalize(), d = nrm.dot(a);
+      planes.push(d < 0 ? { n: nrm.negate(), d: -d } : { n: nrm, d });
+    }
+    const m = new Matrix4(), sc = new Vector3(), at = new Vector3(), q = new Quaternion();
+    const placed: Array<{ inv: Matrix4; at: Vector3; r: number; pu: number; pv: number }> = [];
+    for (let i = 0; i < rocks.count; i++) {
+      rocks.getMatrixAt(i, m);
+      m.decompose(at, q, sc);
+      if (Math.max(sc.x, sc.y, sc.z) < 1e-3) continue;
+      placed.push({ inv: m.clone().invert(), at: at.clone(), r: 0.5 * Math.max(sc.x, sc.y, sc.z), pu: 0, pv: 0 });
+    }
+    const centre = (glow ?? bead)!.getWorldPosition(new Vector3());
+    const glowR = glow && glow.visible ? glow.scale.x : 0;
+    let beadR = 0;
+    if (bead?.parent && bead.visible) for (const c of bead.children) if (c.visible) beadR = Math.max(beadR, c.scale.x * bead.scale.x);
+    const lit = seam && seam.band.z > 0 ? seam.band : null;
+    const sphere = (o: Vector3, r: number) => {      // (a ray along `eye` from o: how far to the ball of radius r round the centre)
+      const oc = o.clone().sub(centre), b = oc.dot(eye), disc = b * b - (oc.lengthSq() - r * r);
+      return disc < 0 ? Infinity : -b - Math.sqrt(disc);
+    };
+    const u = new Vector3().crossVectors(eye, Math.abs(eye.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)).normalize(), v = new Vector3().crossVectors(eye, u);
+    const far = Math.max(0, ...placed.map((k) => k.at.distanceTo(centre)));
+    // (The picture is of the ball, not of the rocks still on their way up to it; one of those in front of it still hides it.)
+    const half = GATHER.ball + 1, N = Math.ceil((2 * half) / px);
+    for (const k of placed) { k.pu = k.at.clone().sub(centre).dot(u); k.pv = k.at.clone().sub(centre).dot(v); }
+    const seen = new Uint8Array(N * N), o = new Vector3(), lo = new Vector3(), ld = new Vector3(), rel = new Vector3(), zero = new Vector3();
+    const n = { all: 0, bright: 0, warm: 0, bead: 0 };
+    for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) {
+      const pu = -half + (ix + 0.5) * px, pv = -half + (iy + 0.5) * px;
+      o.copy(centre).addScaledVector(u, pu).addScaledVector(v, pv).addScaledVector(eye, -20);
+      let rock = Infinity;
+      for (const k of placed) {
+        if ((k.pu - pu) ** 2 + (k.pv - pv) ** 2 > k.r * k.r) continue;
+        lo.copy(o).applyMatrix4(k.inv);
+        ld.copy(eye).applyMatrix4(k.inv).sub(zero.set(0, 0, 0).applyMatrix4(k.inv));
+        const stretch = ld.length();
+        ld.normalize();
+        let t0 = -Infinity, t1 = Infinity, out = false;
+        for (const f of planes) {
+          const den = f.n.dot(ld), gap = f.d - f.n.dot(lo);
+          if (Math.abs(den) < 1e-12) { if (gap < 0) { out = true; break; } continue; }
+          if (den < 0) t0 = Math.max(t0, gap / den); else t1 = Math.min(t1, gap / den);
+        }
+        if (!out && t0 <= t1 && t1 > 0) rock = Math.min(rock, t0 / stretch);
+      }
+      const g = glowR ? sphere(o, glowR) : Infinity, b = beadR ? sphere(o, beadR) : Infinity;
+      const first = Math.min(rock, g, b);
+      if (first === Infinity) continue;
+      n.all++;
+      if (first === b && b < Math.min(rock, g)) { n.bead++; continue; }
+      const deep = first === rock ? rel.copy(o).addScaledVector(eye, rock).distanceTo(centre) : 0;
+      const full = first !== rock || (!!lit && deep < lit.x);
+      if (full) { n.bright++; seen[iy * N + ix] = 1; }
+      if (full || (!!lit && deep < lit.y)) n.warm++;
+    }
+    // (How broad the broadest bright patch is: how many times it can be shaved by a ray all round before it is gone.)
+    let mask = Array.from(seen, (w) => w === 1), wide = 0;
+    while (mask.some(Boolean)) {
+      wide++;
+      mask = mask.map((on, i) => on && !!mask[i - 1] && !!mask[i + 1] && !!mask[i - N] && !!mask[i + N]);
+    }
+    const all = Math.max(1, n.all);
+    return { rocks: placed.length, bead: n.bead / all, bright: n.bright / all, warm: n.warm / all, crack: wide ? (2 * wide - 1) * px : 0, far, ember: glowR };
+  }
+  const EYES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1], [1, 1, 1], [-1, 0.5, -0.7], [0.6, -0.7, 0.4]].map(([x, y, z]) => new Vector3(x, y, z).normalize());
+  /** `run` with Math.random drawn from `seed` (the crust's rocks are sized, leant and turned at random: a test of what it looks like must see the same crust every time). */
+  function seeded<T>(seed: number, run: () => T): T {
+    let k = seed >>> 0;
+    const spy = vi.spyOn(Math, 'random').mockImplementation(() => { k = (k * 1664525 + 1013904223) >>> 0; return k / 4294967296; });
+    try { return run(); } finally { spy.mockRestore(); }
+  }
+  const T1 = GATHER.rise, T2 = T1 + GATHER.pull;
+  /** Casts Gather with no mobs and looks at the ball from every side at each of `times` (s since the cast). */
+  function faces(times: number[], px?: number, eyes = EYES) {
+    const out: Array<Array<ReturnType<typeof faceOf>>> = times.map(() => []);
+    cast('knight', 'gather', new Vector3(0, 0, 12), [], Math.max(...times) + 0.1, { each: (t, _h, scene) => {
+      const i = times.findIndex((at) => Math.abs(t + 0.05 - at) < 0.024);     // (`each` runs after the tick that began at t)
+      if (i >= 0) for (const eye of eyes) out[i].push(faceOf(scene, eye, px));
+    } });
+    return out;
+  }
+
+  it('the ball is a closed crust of rock before it falls: the bead is hidden, and the light inside shows only in thin cracks', () => {
+    // (User, 2026-12-28: "should be fully filled with rocks so the light bulb that gets rocks attached to it isn't
+    // visible and you can only see some light coming off the tiny cracks inbetween rocks".)
+    for (const seed of [1, 2, 3]) {
+      const seen = seeded(seed, () => faces([T2 - 0.4, T2 - 0.05, T2 + GATHER.fall * 0.5]));
+      for (const at of seen) {
+        expect(at.length).toBe(EYES.length);
+        for (const f of at) {
+          expect(f.rocks).toBe(GATHER.rocks);                 // every rock is out of the ground
+          expect(f.far).toBeLessThan(GATHER.ball + 0.3);      // and on the ball, none still on its way
+          expect(f.bead).toBe(0);                             // the bead is never seen
+          // (Three crusts, each from a seed. Over 40 others seen from these sides: 2.3 to 9.6% of the face had some
+          // light, at most 0.9% full light, and the broadest patch of that was 0.225 m.)
+          expect(f.warm).toBeGreaterThan(0.01);               // some light gets out, down in the crevices
+          expect(f.warm).toBeLessThan(0.15);                  // but little of the face has any
+          expect(f.bright).toBeLessThan(0.02);                // far less of it is light at full strength
+          expect(f.crack).toBeLessThanOrEqual(0.3);           // and no crack is broad (the ball is 4.4 m across)
+        }
+      }
+    }
+  }, 30000);
+  it('the ball grows as the rocks reach it, closed at every size: once the first are on, the bead is not seen again', () => {
+    const times = [0.25, 0.5, 0.75, 1, 1.25, 1.5].map((s) => T1 + CRUST.fly + s);
+    expect(times[times.length - 1]).toBeLessThan(T2);
+    const seen = seeded(4, () => faces(times, 0.04));
+    for (const at of seen) for (const f of at) {
+      expect(f.bead).toBe(0);
+      expect(f.bright).toBeLessThan(0.04);                    // (the newest rocks are still closing on the bottom, where the beam comes in)
+    }
+    const size = seen.map((at) => at[0].ember);
+    for (let i = 1; i < size.length; i++) expect(size[i]).toBeGreaterThan(size[i - 1]);
+    expect(size[0]).toBeGreaterThan(0);
+    expect(size[0]).toBeLessThan(GATHER.ball * 0.7);
+  }, 30000);
+  it('a mob drawn up rides the crust as it grows: it is never left hanging in the air off a ball still small', () => {
+    const a = mob(0.5, 12);
+    const centre = new Vector3(0, GATHER.up, 12);
+    const off: number[] = [];
+    cast('knight', 'gather', new Vector3(0, 0, 12), [a], T2, { each: (t, _h, scene) => {
+      if (t < T1 + 1.25) return;                                  // (it has reached the ball 1.1 s into the pull)
+      const ember = named(scene, 'gather-glow')[0];
+      off.push(a.pos.distanceTo(centre) - ember.scale.x);         // how far outside the light under the rocks it is held
+    } });
+    expect(off.length).toBeGreaterThan(20);
+    expect(a.held).toBe(true);
+    for (const d of off) { expect(d).toBeGreaterThan(0.2); expect(d).toBeLessThan(0.7); }
+  });
+  it('one rock in three leaves a pit where it came out of the ground, and when the ball bursts every boulder flies: none is left lying under it', () => {
+    const T3 = T2 + GATHER.fall;
+    let low = Infinity, flying = 0, looked = false;
+    // (At 240 frames a second, on a floor the burst cannot dig: the ball is all but down on its last frame, and its
+    // lowest rocks were taken for landed the moment they were thrown.)
+    const r = seeded(5, () => cast('knight', 'gather', new Vector3(0, 0, 12), [], T3 + 0.3, { dt: 1 / 240, each: (t, _h, scene) => {
+      if (looked || t < T3 + 0.2) return;
+      looked = true;
+      const rocks = named(scene, 'gather-rocks')[0] as InstancedMesh;
+      const m = new Matrix4(), at = new Vector3(), q = new Quaternion(), sc = new Vector3();
+      for (let i = 0; i < rocks.count; i++) { rocks.getMatrixAt(i, m); m.decompose(at, q, sc); if (sc.x > 0.1) { flying++; low = Math.min(low, at.y); } }
+    } }));
+    expect(r.asked.dig.filter((d) => d.r === 0.6 && d.t < T2).length).toBe(Math.ceil(GATHER.rocks / CRUST.pits));
+    expect(flying).toBe(GATHER.rocks);
+    expect(low).toBeGreaterThan(0.6);                             // (thrown up at 5 m/s or more a quarter of a second ago)
+  });
+  it('when it bursts the light inside is gone with the bead, the rocks lie as cold boulders, and at the end nothing of it is left', () => {
+    const T3 = T2 + GATHER.fall;
+    let seam = -1, ember = true, bead = true, lying = 0;
+    const r = cast('knight', 'gather', new Vector3(0, 0, 12), [], T3 + GATHER.rest + 0.5, { each: (t, _h, scene) => {
+      if (Math.abs(t - (T3 + 3)) > 0.024) return;
+      const rocks = named(scene, 'gather-rocks')[0] as InstancedMesh;
+      seam = (rocks.userData.seam as { band: Vector3 }).band.z;
+      ember = named(scene, 'gather-glow').some((o) => o.visible);
+      bead = named(scene, 'gather-bead').length > 0;
+      const m = new Matrix4(), at = new Vector3(), q = new Quaternion(), sc = new Vector3();
+      for (let i = 0; i < rocks.count; i++) { rocks.getMatrixAt(i, m); m.decompose(at, q, sc); if (sc.x > 0.1 && at.y < 1.5) lying++; }
+    } });
+    expect(seam).toBe(0);
+    expect(ember).toBe(false);
+    expect(bead).toBe(false);
+    expect(lying).toBe(GATHER.rocks);
+    expect(named(r.scene, 'gather-')).toEqual([]);
+  });
+  it('the crust is a sunflower of however many rocks are on it: the first at the top, the newest at the bottom, evenly spread', () => {
+    const d = new Vector3();
+    for (const n of [1, 2, 7, 30, GATHER.rocks]) {
+      const pts = Array.from({ length: n }, (_, j) => crustDir(j, n, new Vector3()));
+      for (const p of pts) expect(p.length()).toBeCloseTo(1, 6);
+      if (n < 7) continue;
+      expect(pts[0].y).toBeGreaterThan(0.8);
+      expect(pts[n - 1].y).toBeLessThan(-0.8);
+      // (Evenly: no two closer than 0.6 of the spacing of a perfect packing, none further from its nearest than 1.3 of it.)
+      const even = Math.sqrt((8 * Math.PI) / (Math.sqrt(3) * n));
+      for (const p of pts) {
+        const near = Math.min(...pts.filter((o) => o !== p).map((o) => o.distanceTo(p)));
+        expect(near).toBeGreaterThan(even * 0.6);
+        expect(near).toBeLessThan(even * 1.3);
+      }
+    }
+    // (A rock not yet on the ball heads for the bottom, where the beam comes in; and the ball spreads smoothly as one more comes on.)
+    expect(crustDir(40, 12, d).y).toBe(-1);
+    expect(crustDir(5, 30, new Vector3()).distanceTo(crustDir(5, 30.2, new Vector3()))).toBeLessThan(0.02);
   });
 });
 

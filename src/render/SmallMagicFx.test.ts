@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AdditiveBlending, Group, Matrix4, Quaternion, Vector3 } from 'three';
-import { Scars, Slabs, Slashes } from './SmallMagicFx';
+import { AdditiveBlending, Group, Matrix4, Quaternion, ShaderChunk, ShaderLib, Vector3 } from 'three';
+import { Rocks, Scars, Slabs, Slashes, emberOf } from './SmallMagicFx';
 
 /** How bright cut `s` of `cuts` is drawn (0..1). */
 const lit = (cuts: Slashes, s = 0) => (cuts.mesh.geometry.attributes.aA.array as Float32Array)[s * 6];
@@ -171,5 +171,98 @@ describe('Scars: the glowing gash a spell leaves on the ground (Convergence)', (
     const m = new Matrix4(), p = new Vector3();
     scars.mesh.getMatrixAt(0, m);
     expect(p.setFromMatrixPosition(m).x).toBeCloseTo(20, 5);
+  });
+});
+
+describe('Rocks: seams of light between them (Gather, 2026-12-28: the light shows only in the cracks between the rocks)', () => {
+  const chunks = ShaderChunk as unknown as Record<string, string>;
+  const resolve = (src: string): string => src.replace(/^[ \t]*#include +<([\w\d./]+)>/gm, (_m, name: string) => {
+    const c = chunks[name];
+    if (c === undefined) throw new Error('missing chunk ' + name);
+    return resolve(c);
+  });
+  const balance = (s: string, open: string, close: string) => s.split(open).length - s.split(close).length;
+  const compiled = (rocks: Rocks) => {
+    const shader = { uniforms: {} as Record<string, { value: unknown }>, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader };
+    (rocks.mesh.material.onBeforeCompile as unknown as (s: typeof shader, r: null) => void)(shader, null);
+    return { uniforms: shader.uniforms, vert: resolve(shader.vertexShader), frag: resolve(shader.fragmentShader) };
+  };
+  const matrix = (rocks: Rocks, i: number) => { const m = new Matrix4(); rocks.mesh.getMatrixAt(i, m); return m; };
+
+  it('a rock is turned by an axis-angle vector (a tumbling boulder) or by a quaternion (a rock set in the crust)', () => {
+    const rocks = new Rocks('t', 2);
+    const q = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.7);
+    rocks.place(0, new Vector3(1, 2, 3), new Vector3(0, 0, 0.7), 2);
+    rocks.place(1, new Vector3(1, 2, 3), q, 2);
+    const a = matrix(rocks, 0).elements, b = matrix(rocks, 1).elements;
+    for (let i = 0; i < 16; i++) expect(b[i]).toBeCloseTo(a[i], 6);
+    const at = new Vector3(), turn = new Quaternion(), size = new Vector3();
+    matrix(rocks, 1).decompose(at, turn, size);
+    expect(at.toArray()).toEqual([1, 2, 3]);
+    expect(turn.angleTo(q)).toBeLessThan(1e-6);
+  });
+  it('with no seam asked for, the stone is the stock material (the other spells\' rocks are untouched)', () => {
+    const plain = new Rocks('t', 1);
+    const c = compiled(plain);
+    expect(c.vert).toBe(resolve(ShaderLib.standard.vertexShader));
+    expect(c.frag).toBe(resolve(ShaderLib.standard.fragmentShader));
+    expect(plain.mesh.userData.seam).toBeUndefined();
+  });
+  it('with a seam, the rock glows where it is nearer the ball\'s middle than the seam: its patch sits in the standard shader, whole', () => {
+    const rocks = new Rocks('t', 1, true);
+    const c = compiled(rocks);
+    const stockV = resolve(ShaderLib.standard.vertexShader), stockF = resolve(ShaderLib.standard.fragmentShader);
+    for (const [mine, stock] of [[c.vert, stockV], [c.frag, stockF]]) {
+      expect(mine).not.toMatch(/#include/);
+      expect(mine.length).toBeGreaterThan(stock.length);
+      expect(balance(mine, '{', '}')).toBe(balance(stock, '{', '}'));
+      expect(balance(mine, '(', ')')).toBe(balance(stock, '(', ')'));
+    }
+    // The vertex stage hands on where the rock's surface is in the world (through the instance's own matrix)…
+    expect(c.vert).toMatch(/varying vec3 vSeamAt;/);
+    expect(c.vert.indexOf('varying vec3 vSeamAt;')).toBeLessThan(c.vert.indexOf('void main()'));
+    const set = c.vert.indexOf('vSeamAt = '), made = c.vert.indexOf('vec3 transformed = vec3( position );');
+    expect(made).toBeGreaterThan(0);                    // (three's own line: if it is renamed, this test must say so, not pass)
+    expect(set).toBeGreaterThan(made);
+    expect(c.vert.slice(set - 400, set)).toMatch(/instanceMatrix \*/);
+    // …and the fragment stage adds the light to what the stone gives off, after three has set that up.
+    for (const name of ['uSeamCore', 'uSeamBand', 'uSeamColor']) {
+      expect(c.frag).toMatch(new RegExp(`uniform vec3 ${name};`));
+      expect(c.uniforms[name]).toBeDefined();
+    }
+    const add = c.frag.indexOf('totalEmissiveRadiance += uSeamColor'), own = c.frag.indexOf('vec3 totalEmissiveRadiance = emissive;'), end = c.frag.indexOf('gl_FragColor = vec4( outgoingLight, diffuseColor.a );');
+    expect(own).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(0);
+    expect(add).toBeGreaterThan(own);
+    expect(add).toBeLessThan(end);
+  });
+  it('seam() aims it; the scene can read where it is; and its strength is nothing until it is set', () => {
+    const rocks = new Rocks('t', 1, true);
+    const c = compiled(rocks);
+    expect((c.uniforms.uSeamBand.value as Vector3).z).toBe(0);
+    rocks.seam(new Vector3(4, 5, 6), 1.9, 2.0, 0xff8000, 0.8);
+    expect((c.uniforms.uSeamCore.value as Vector3).toArray()).toEqual([4, 5, 6]);
+    expect((c.uniforms.uSeamBand.value as Vector3).toArray()).toEqual([1.9, 2.0, 0.8]);
+    const col = c.uniforms.uSeamColor.value as { r: number; g: number; b: number };
+    expect(col.r).toBeGreaterThan(col.g);
+    expect(col.g).toBeGreaterThan(col.b);
+    const seen = rocks.mesh.userData.seam as { core: Vector3; band: Vector3 };
+    expect(seen.core).toBe(c.uniforms.uSeamCore.value);
+    expect(seen.band).toBe(c.uniforms.uSeamBand.value);
+    // (Switched off with no width, it still has one: GLSL's smoothstep between two equal edges is undefined.)
+    rocks.seam(new Vector3(), 0, 0, 0xff8000, 0);
+    expect(seen.band.y).toBeGreaterThan(seen.band.x);
+    expect(seen.band.z).toBe(0);
+    rocks.seam(new Vector3(), 2, 1.5, 0xff8000, 1);
+    expect(seen.band.y).toBeGreaterThan(seen.band.x);
+  });
+  it('the ember inside is a plain ball of its colour, drawn solid (it hides the bead and the beam behind it)', () => {
+    const e = emberOf('gather-glow', 0xfff0d8);
+    expect(e.name).toBe('gather-glow');
+    expect(e.material.transparent).toBe(false);
+    expect(e.material.depthWrite).toBe(true);
+    expect(e.material.fog).toBe(false);
+    e.geometry.computeBoundingSphere();
+    expect(e.geometry.boundingSphere!.radius).toBeCloseTo(1, 5);
   });
 });
