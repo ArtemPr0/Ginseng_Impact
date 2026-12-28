@@ -155,7 +155,7 @@ for name, text, size, y in [
     ('n2', 'Giant octopus. Not a hug.', 50, 0.86), ('g1', 'Skeletons leave in pieces', 50, 0.86),
     ('g24', 'Enter different worlds and dimensions', 44, 0.86), ('n1', 'Bring friends. Blame them later.', 50, 0.86),
     ('g6', 'Grow a mushroom. Ride it.', 50, 0.86),
-    ('g22', 'Too many zombies? Use fire.', 50, 0.86), ('g23', "One bite and you're a typo too", 50, 0.86),
+    ('g22', 'Too many zombies? Use fire.', 50, 0.86), ('g23', 'Get bitten and you turn into text', 50, 0.86),
 ]:
     CARDS[name] = [[text, 500, size, y]]
 CARDS['title'] = [['COBALT REVERIE', 700, 128, 0.44], ['A FREE ACTION RPG IN YOUR BROWSER', 500, 34, 0.56]]
@@ -423,38 +423,44 @@ for name, (mus, mst, segs) in CLIPS.items():
 # So every card speaks to a stranger: plain words, a joke where the shot carries one, no name he has not met (an
 # octopus, not Big Gerald; a kingdom the colour of grape soda, not the Lune Quarter), and no more words than its part
 # gives time to read (about three a second). The text world's card is the user's own line.
+# The sixth look (2026-12-28): "the captions you made were more stupid than funny (some of them) ... give me options to
+# pick from for every scene". Every line below is the user's own pick, scene by scene, from four options (three new
+# and the one that stood): mostly the plain exciting one that says what you do; four of the jokes were kept (the
+# friends, the grape soda, the black hole, and the octopus has a new one). Change none without asking.
+# (Reading time: no line faster than about 16 characters a second. The sky's eyes, the violet kingdom and the moon
+# each run half a second longer for it, the sea floor 0.6 s; all four takes hold what the camera adds.)
 for name, lines in {
     't-title': [['COBALT REVERIE', 700, 128, 0.44], [f'THREE HEROES · {SPELLS} SPELLS · {BOSSES} BOSSES · {PLACES} BIOMES', 500, 34, 0.54]],
     't-n1': [['Bring friends. Blame them later.', 500, 50, 0.86]],
     't-meshy': [[f'{MODELS} models. Every one made with Meshy.', 500, 50, 0.9]],
-    't-s2': [['The sky is watching. Act normal.', 500, 50, 0.86]],
+    't-s2': [['Explore a world that watches you', 500, 50, 0.86]],
     't-s5': [['A kingdom the colour of grape soda', 500, 50, 0.86]],
-    't-g13': [['Take a walk on the sea floor', 500, 50, 0.86]],
-    't-n2': [["Get grabbed by a giant octopus. It's not a hug.", 500, 50, 0.86]],
-    't-g1': [['They come in packs. They leave in pieces.', 500, 50, 0.86]],
+    't-g13': [['Walk the sea floor. Fish carry the lanterns.', 500, 50, 0.86]],
+    't-n2': [['Fight a giant octopus. He fights dirty.', 500, 50, 0.86]],
+    't-g1': [['Smash whole packs of skeletons to pieces', 500, 50, 0.86]],
     't-g2': [['Stomp until the ground gives up', 500, 50, 0.86]],
     't-g3': [["Don't like a castle? Feed it to a black hole.", 500, 50, 0.86]],
-    't-g21': [['Mix red magic with blue. Stand well back.', 500, 50, 0.86]],
+    't-g21': [[f'Cast {SPELLS} spells. This one splits the land.', 500, 50, 0.86]],
     # (Seven words: its part shows the card for 2.5 s only, until the blow.)
-    't-n5': [['Beat the skeleton king. Keep the crown.', 500, 50, 0.86]],
+    't-n5': [[f'Beat {BOSSES} bosses. Start with the king.', 500, 50, 0.86]],
     't-b1': [['A one-eyed giant. He saw you first.', 500, 50, 0.86]],
-    't-b3': [['Swamp monster? Ten arrows should do it.', 500, 50, 0.86]],
-    't-b2': [['Hide behind a house. He breaks the house.', 500, 50, 0.86]],
-    't-s9': [['Flying pirate ships. The floor is lava.', 500, 50, 0.86]],
-    't-s7': [['Here, the moon wears sunglasses', 500, 50, 0.86]],
-    't-g16': [['A church grew spider legs. Drop the sun on it.', 500, 50, 0.86]],
-    't-g14': [['Trap them in your own red world. No exits.', 500, 50, 0.86]],
+    't-b3': [['Hunt a swamp monster with magic arrows', 500, 50, 0.86]],
+    't-b2': [['Fight a giant who throws whole trees', 500, 50, 0.86]],
+    't-s9': [['Cross a sea of lava under flying ships', 500, 50, 0.86]],
+    't-s7': [['Even the moon wears sunglasses', 500, 50, 0.86]],
+    't-g16': [['Hurl a sun at a church on spider legs', 500, 50, 0.86]],
+    't-g14': [['Pull enemies into your own crimson world', 500, 50, 0.86]],
     't-g24': [['Enter different worlds and dimensions', 500, 50, 0.86]],
-    't-g23': [['Zombies made of letters. They bite.', 500, 50, 0.86]],
-    't-g23b': [['Get bitten. Become a typo.', 500, 50, 0.86]],
-    't-g22': [['Too many zombies? Fire fixes that.', 500, 50, 0.86]],
-    't-g8': [["A tornado, but on fire. You're welcome.", 500, 50, 0.86]],
-    't-g12': [['Giant snail? Build a wall. Throw the wall.', 500, 50, 0.86]],
-    't-g4': [['Pick up a house. No, really.', 500, 50, 0.86]],
-    't-g10': [['Throw a knight through a house. He started it.', 500, 50, 0.86]],
-    't-g11': [['Or straight into a giant stone face', 500, 50, 0.86]],
-    't-g20': [['Punch the world. It breaks like glass.', 500, 50, 0.86]],
-    't-g6': [['Grow a mushroom. Ride it.', 500, 50, 0.86]],
+    't-g23': [['A world where even the zombies are text', 500, 50, 0.86]],
+    't-g23b': [['Get bitten and you turn into text', 500, 50, 0.86]],
+    't-g22': [['Survive waves of 40 zombies', 500, 50, 0.86]],
+    't-g8': [['Burn everything with a tornado of fire', 500, 50, 0.86]],
+    't-g12': [['Build a wall, then throw it at a giant snail', 500, 50, 0.86]],
+    't-g4': [['Lift entire houses with telekinesis', 500, 50, 0.86]],
+    't-g10': [['Use your enemies to knock down buildings', 500, 50, 0.86]],
+    't-g11': [['Or smash them into a giant stone face', 500, 50, 0.86]],
+    't-g20': [['Break the world with your bare fists', 500, 50, 0.86]],
+    't-g6': [['Grow a giant mushroom and ride it into the sky', 500, 50, 0.86]],
     't-end': [['COBALT REVERIE', 700, 112, 0.36], ['PLAY FREE IN YOUR BROWSER · 1 TO 4 PLAYERS', 500, 36, 0.5],
               ['artempr0.itch.io/cobalt-reverie', 500, 46, 0.6], ['Every 3D model made with Meshy', 500, 34, 0.86]],
 }.items():
@@ -470,9 +476,9 @@ TRAILER = [
     # (The mushroom in Wren's fingers, up to his mouth, and eaten: it is in his hand 2.8 s into the take.)
     S('n1-coop', 2.8, 2.5, 't-n1', 0.5),
     # The places.
-    S('s2-falls', 2.4, 0.4, 't-s2', 0.6),
-    S('s5-lune', 2.6, 0.4, 't-s5', 0.6),
-    S('g13-sunken', 2.6, 2.4, 't-g13', 0.4),
+    S('s2-falls', 2.9, 0.4, 't-s2', 0.6),
+    S('s5-lune', 3.1, 0.4, 't-s5', 0.6),
+    S('g13-sunken', 3.2, 2.4, 't-g13', 0.4),   # (3.2 s: eight words to read)
     # (3.4 s of it since the fifth look: the troll needs the time to come up the shore.)
     S('s9-starsea', 3.4, 1.5, 't-s9', 0.5),
     # The fights and the bosses ("show more bosses and fights").
@@ -499,7 +505,7 @@ TRAILER = [
     # (The Bone Quarter is seen once, as one scene: its street and its gang, then the house lifted out of its row.
     # Its vista used to stand with the other places and the throw came half a minute later, the same street twice.
     # The split earth is gone from the trailer for the same reason: it was fought on the Lune plaza the vista shows.)
-    S('s7-bones', 1.9, 1.3, 't-s7', 0.3),
+    S('s7-bones', 2.4, 1.3, 't-s7', 0.3),
     S('g4-house', 4.2, 0.1, 't-g4', 0.25),
     # (All of it at half speed, from a take recorded at half the game's step: at full speed the knight is 20 frames
     # from Orlan's hand to the wall.)
