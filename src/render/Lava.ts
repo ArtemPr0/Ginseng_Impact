@@ -98,9 +98,10 @@ export function lavaSea(x: number, z: number, r: number, y: number, lands: Reado
  * The shore a land has in lava: a low bank at the land's edge (`bank` m out, down to `lip` m over the lava), then a
  * shelf of cooled crust out to the shore's line (shoreLine: `line` m, least and most), sloping to the lava's level and
  * `bump` m rough, then under it (`under` m down, `past` m on). A column of it every `step` m along the edge, `shelf`
- * rows across the shelf. Solid to stand on (shoreFootprints): `seg` m of edge to a box, kept `margin` m inside the line.
+ * rows across the shelf. Solid to stand on (shoreFootprints): kept `margin` m inside the line, a column's step in up to
+ * `split` boxes so that none loses more than `fine` m of shelf, a corner in strips `strip` m wide.
  */
-export const SHORE = { step: 1.3, bank: 0.6, shelf: 6, line: [3, 20] as const, lip: 0.13, bump: 0.05, under: 0.4, past: 2.5, seg: 2.6, margin: 0.3 } as const;
+export const SHORE = { step: 1.3, bank: 0.6, shelf: 6, line: [3, 20] as const, lip: 0.13, bump: 0.05, under: 0.4, past: 2.5, margin: 0.3, fine: 0.5, split: 8, strip: 0.65 } as const;
 
 type Gap = { x: number; z: number; r: number };
 
@@ -169,6 +170,31 @@ function sides(hw: number, hd: number): Array<{ ax: number; az: number; tx: numb
   });
 }
 
+type Side = ReturnType<typeof sides>[number];
+
+/**
+ * The shore's line at each of a side's columns, from its start to the corner it ends at (the land at (x, z)): the
+ * mesh's own columns (lavaShore), the shelf between two of them straight; the last is the corner's, drawn round it.
+ */
+function sideLines(x: number, z: number, sd: Side, around: number, gaps: ReadonlyArray<Gap>): number[] {
+  const n = Math.ceil(sd.len / SHORE.step);
+  return Array.from({ length: n + 1 }, (_, k) => lineAt(x + sd.ax + sd.tx * sd.len * (k / n), z + sd.az + sd.tz * sd.len * (k / n), sd.s0 + sd.len * (k / n), around, gaps));
+}
+
+/**
+ * How far out from the land's edge the drawn shelf runs, toward any point of the world: read off the mesh's own
+ * columns (straight between two; one line round a corner). What stands on the shore is measured against this.
+ */
+export function shoreReach(x: number, z: number, hw: number, hd: number, gaps: ReadonlyArray<Gap> = []): (wx: number, wz: number) => number {
+  const around = (hw + hd) * 4, sds = sides(hw, hd), lines = sds.map((sd) => sideLines(x, z, sd, around, gaps));
+  return (wx, wz) => {
+    const { s } = shoreAt(wx - x, wz - z, hw, hd);
+    const i = Math.max(0, sds.findIndex((sd) => s < sd.s0 + sd.len));
+    const l = lines[i], n = l.length - 1, u = Math.min(n, Math.max(0, ((s - sds[i].s0) / sds[i].len) * n)), k = Math.min(n - 1, Math.floor(u));
+    return l[k] + (l[k + 1] - l[k]) * (u - k);
+  };
+}
+
 /**
  * The shore of a land (`hw` × `hd` m either side of (x, z), its floor at `top`) in lava `drop` m below it: a low bank
  * of dark rock at the land's edge, a shelf of cooled crust running out a different way at every step, and the lava's
@@ -235,27 +261,40 @@ export function lavaShore(x: number, z: number, hw: number, hd: number, top: num
 }
 
 /**
- * The shore's shelf as ground (nothing in the game is walked through): a box for every SHORE.seg m of each side, out
- * as far as the shelf runs anywhere along it less the margin, and a disc round each corner; their tops at the shelf's
- * middle height, a step under the land. None where the shelf is narrower than the bank is wide (a river's mouth).
+ * The shore's shelf as ground (nothing in the game is walked through; nobody stands on the lava): the drawn rock,
+ * column for column. Each step of a side between two of the mesh's columns is a box out to the nearer of their lines
+ * less the margin, or several where the line runs in or out fast (none losing more than SHORE.fine m of shelf); each
+ * corner's quarter-round is a stair of strips inside its arc. Their tops at the shelf's middle height, a step under
+ * the land. None where the shelf is narrower than the bank is wide (a river's mouth).
+ * (Until the review of 2026-12-28 a box took the least line of 2.6 m of shore, so 5 m of drawn shelf by a river's
+ * mouth had nothing under it, and each corner was a whole disc, which held the hero up on open lava beside it.)
  */
-export function shoreFootprints(x: number, z: number, hw: number, hd: number, top: number, drop: number, gaps: ReadonlyArray<Gap> = []): Array<{ kind: 'box'; x: number; z: number; hw: number; hd: number; top: number } | { kind: 'cyl'; x: number; z: number; r: number; top: number }> {
+export function shoreFootprints(x: number, z: number, hw: number, hd: number, top: number, drop: number, gaps: ReadonlyArray<Gap> = []): Array<{ kind: 'box'; x: number; z: number; hw: number; hd: number; top: number }> {
   const S = SHORE, at = top - drop + S.lip / 2, around = (hw + hd) * 4;
   const out: ReturnType<typeof shoreFootprints> = [];
+  // (A box by two opposite corners: the land's sides run along the axes, and so do their ways out.)
+  const box = (ax: number, az: number, bx: number, bz: number): void => { out.push({ kind: 'box', x: (ax + bx) / 2, z: (az + bz) / 2, hw: Math.abs(bx - ax) / 2, hd: Math.abs(bz - az) / 2, top: at }); };
   for (const sd of sides(hw, hd)) {
-    const n = Math.ceil(sd.len / S.seg), seg = sd.len / n;
+    const lines = sideLines(x, z, sd, around, gaps), n = lines.length - 1, step = sd.len / n;
+    const ex = x + sd.ax, ez = z + sd.az;
     for (let k = 0; k < n; k++) {
-      let reach = Infinity;
-      for (let i = 0; i <= 4; i++) { const a = (k + i / 4) * seg; reach = Math.min(reach, lineAt(x + sd.ax + sd.tx * a, z + sd.az + sd.tz * a, sd.s0 + a, around, gaps)); }
-      reach -= S.margin;
-      if (reach < S.bank) continue;
-      const mid = (k + 0.5) * seg;
-      out.push({ kind: 'box', x: x + sd.ax + sd.tx * mid + sd.nx * reach / 2, z: z + sd.az + sd.tz * mid + sd.nz * reach / 2,
-        hw: Math.abs(sd.tx) * seg / 2 + Math.abs(sd.nx) * reach / 2, hd: Math.abs(sd.tz) * seg / 2 + Math.abs(sd.nz) * reach / 2, top: at });
+      const m = Math.min(S.split, Math.max(1, Math.ceil(Math.abs(lines[k + 1] - lines[k]) / S.fine)));
+      for (let i = 0; i < m; i++) {
+        const reach = Math.min(lines[k] + (lines[k + 1] - lines[k]) * (i / m), lines[k] + (lines[k + 1] - lines[k]) * ((i + 1) / m)) - S.margin;
+        if (reach < S.bank) continue;
+        const a0 = (k + i / m) * step, a1 = (k + (i + 1) / m) * step;
+        box(ex + sd.tx * a0, ez + sd.tz * a0, ex + sd.tx * a1 + sd.nx * reach, ez + sd.tz * a1 + sd.nz * reach);
+      }
     }
-    const bx = x + sd.ax + sd.tx * sd.len, bz = z + sd.az + sd.tz * sd.len;
-    const r = lineAt(bx, bz, sd.s0 + sd.len, around, gaps) - S.margin;
-    if (r >= S.bank) out.push({ kind: 'cyl', x: bx, z: bz, r, top: at });
+    // The corner this side ends at: out along this side's way out and the next side's (this one's turned a quarter).
+    const r = lines[n] - S.margin;
+    if (r < S.bank) continue;
+    const bx = ex + sd.tx * sd.len, bz = ez + sd.tz * sd.len, m = Math.ceil(r / S.strip);
+    for (let i = 0; i < m; i++) {
+      const u0 = r * (i / m), u1 = r * ((i + 1) / m), v = Math.sqrt(Math.max(0, r * r - u1 * u1));
+      if (v < 0.05) continue;
+      box(bx + sd.nx * u0, bz + sd.nz * u0, bx + sd.nx * u1 - sd.nz * v, bz + sd.nz * u1 + sd.nx * v);
+    }
   }
   return out;
 }

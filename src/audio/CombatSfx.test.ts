@@ -19,7 +19,7 @@ function fakeAudio(unlocked = true) {
 describe('hitMaterial', () => {
   it('maps the bony, stony and ghostly kinds and calls the rest flesh', () => {
     for (const k of ['skeleton', 'grave-skeleton', 'diamond-wizard']) expect(hitMaterial(k)).toBe('bone');
-    for (const k of ['crystalsentry', 'troll', 'warden', 'cyclops']) expect(hitMaterial(k)).toBe('stone');
+    for (const k of ['crystalsentry', 'troll', 'magma-troll', 'warden', 'cyclops']) expect(hitMaterial(k)).toBe('stone');
     for (const k of ['shade', 'rivershade', 'blood-eye', 'dmt-entity', 'trip-wizard']) expect(hitMaterial(k)).toBe('ghost');
     for (const k of ['vale-knight', 'mail-knight', 'galaxy-knight', 'fish-guard']) expect(hitMaterial(k)).toBe('metal');
     for (const k of ['beast', 'yeti', 'croc', 'loggiant']) expect(hitMaterial(k)).toBe('flesh');

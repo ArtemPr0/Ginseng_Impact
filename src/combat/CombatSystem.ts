@@ -3861,9 +3861,9 @@ export class CombatSystem {
     this.spawnProjectile(from.clone(), dir.multiplyScalar(s.speed), 'enemy', s.atk, 1, 'rot', s.radius ?? 0.6, s.color, 0, 0, 0, 0, s.size ?? 1, s.kind ?? 'bolt', { poison: s.poison });
   }
 
-  /** Damage from the world itself (the toxic stream; the Star Sea's lava, as `element`): a hit and, if given, poison. */
-  hazard(atk: number, poison?: { dps: number; seconds: number }, element: Element = 'rot'): void {
-    this.damagePlayer(atk, element);
+  /** Damage from the world itself (the toxic stream, the Star Sea's lava): a hit and, if given, poison. */
+  hazard(atk: number, poison?: { dps: number; seconds: number }): void {
+    this.damagePlayer(atk, null);
     if (poison) this.poisonPlayer(poison.dps, poison.seconds);
   }
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CLOUD_LEVEL, STARSEA, REALMS, fallLine } from '../data/world';
+import { CLOUD_LEVEL, STARSEA, REALMS, fallLine, fallenFrom } from '../data/world';
 import { ENEMY_DEFS, ENEMY_SPAWNS } from '../data/enemies';
 import { MODELS } from '../data/models';
+import { SHORE } from '../render/Lava';
 import { RAIL, SHIPS, STAR_ARRIVAL, STAR_FLOOR, STAR_SEA, STAR_SHOP, STAR_TOWERS, TOWER_HALF, starBridge, starRiver, starShores, surferAt } from './StarSea';
 
 const onFloor = (x: number, z: number) => Math.abs(x - STARSEA.x) <= STAR_FLOOR.hw && Math.abs(z - STARSEA.z) <= STAR_FLOOR.hd;
@@ -64,6 +65,30 @@ describe('The Star Sea (vael.stry, Dfe2AcaPqWM): a realm of its own', () => {
     expect(fallLine(STARSEA)).toBe(STARSEA.y - STARSEA.sink!);
     expect(STAR_SEA.burn).toBeGreaterThan(0);
   });
+  // The review of 2026-12-28: the realm's radius (170) ended short of the landing at the rail bridge's far end, so out
+  // there the game took the hero for being on the island (its music, its map, its fall line).
+  it('the realm holds both its lands and their shores, out to where the rock goes under', () => {
+    for (const sh of starShores()) {
+      const far = SHORE.line[1] + SHORE.past;
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        expect(Math.hypot(sh.x + sx * (sh.hw + far) - STARSEA.x, sh.z + sz * (sh.hd + far) - STARSEA.z), `${sh.x},${sh.z}`).toBeLessThan(STARSEA.radius);
+      }
+    }
+  });
+  // The review of 2026-12-28: the landing at the rail bridge's far end lies past the realm's radius, and who fell in
+  // the lava off its shore sank 70 m unburnt and woke on the island.
+  it('off either land he has fallen in the Star Sea\'s lava, the far landing\'s shore too; on the land he has not', () => {
+    for (const sh of starShores()) {
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
+        const p = { x: sh.x + sx * (sh.hw + SHORE.line[1] + SHORE.past), y: fallLine(STARSEA) - 0.1, z: sh.z + sz * (sh.hd + SHORE.line[1] + SHORE.past) };
+        expect(fallenFrom(p, 'starsea')?.realm?.id, `${p.x},${p.z}`).toBe('starsea');
+        expect(fallenFrom({ ...p, y: STARSEA.y }, 'starsea'), `${p.x},${p.z}`).toBeNull();
+      }
+    }
+    // (The island: its own line, far under it, and no realm to go back to.)
+    expect(fallenFrom({ x: 0, y: -20, z: 40 }, null)).toBeNull();
+    expect(fallenFrom({ x: 0, y: -71, z: 40 }, null)).toEqual({ realm: undefined });
+  });
   // "also there should be a few mobs around there like lava mobs ... add some cool lava mobs in there."
   it('the lava has its own: trolls of cooling slag and blobs of it, on the land, clear of what stands there', () => {
     const mine = ENEMY_SPAWNS.filter((m) => Math.hypot(m.x - STARSEA.x, m.z - STARSEA.z) < STARSEA.radius);
@@ -81,6 +106,10 @@ describe('The Star Sea (vael.stry, Dfe2AcaPqWM): a realm of its own', () => {
         for (const [rx, , rz] of river) expect(Math.hypot(x - rx, z - rz), m.kind).toBeGreaterThan(2.4 + r);
         expect(Math.hypot(x - STAR_SHOP.x, z - STAR_SHOP.z)).toBeGreaterThan(8);
         expect(Math.hypot(x - STAR_ARRIVAL.x, z - STAR_ARRIVAL.z)).toBeGreaterThan(20);
+        // (Nor within sight of the realm's middle, where who fell in the lava is put back, or of the shop's customer.)
+        const sight = ENEMY_DEFS[m.kind].brain?.aggroRange ?? 12;
+        expect(Math.hypot(x - STARSEA.x, z - STARSEA.z), `${m.kind} by the middle`).toBeGreaterThan(sight + 4);
+        expect(Math.hypot(x - STAR_SHOP.x, z - STAR_SHOP.z), `${m.kind} by the shop`).toBeGreaterThan(sight + 4);
       }
     }
     // (A blob is a blob of the lava: by the shore it hopped out at.)

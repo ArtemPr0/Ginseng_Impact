@@ -443,7 +443,8 @@ export const ASCII: RealmDef = { id: 'ascii', name: 'The Glyph Gorge', x: -1000,
  * surfs, his potion shop on the way, flying galleons with cyan-lit keels moored off its edge under a purple moon, and
  * a red-lit rail bridge running on from its north end into the vortex. World/StarSea.ts.
  */
-export const STARSEA: RealmDef = { id: 'starsea', name: 'The Star Sea', x: 1000, z: -900, y: 0, radius: 170, sink: 2.4, fog: { color: 0x1a0828, density: 0.006 } };
+// (Its radius holds both lands and their shores: the landing at the rail bridge's far end is 175 m out, its shelf 200.)
+export const STARSEA: RealmDef = { id: 'starsea', name: 'The Star Sea', x: 1000, z: -900, y: 0, radius: 210, sink: 2.4, fog: { color: 0x1a0828, density: 0.006 } };
 /**
  * Goblin Hollow (round 9: vael.stry's goblin village, DfaZGEXvxZt): crooked red-windowed houses round a cobbled
  * market square crowded with goblins under a huge purple moon, a blue goblin merchant with a crystal ball, a dragon-head
@@ -495,6 +496,18 @@ export const CLOUD_LEVEL: Record<Zone, number | null> = {
 /** The height under which a hero has fallen out of a realm (main.ts takes them back to its middle). */
 export function fallLine(realm: Pick<RealmDef, 'y' | 'sink'>): number {
   return realm.y - (realm.sink ?? 30);
+}
+
+/**
+ * Whether a hero at `p` has fallen out of the world, and out of what: null while he has not; else the realm he fell
+ * from (main.ts takes him back to its middle), or none (the island: back to its spawn). The realm is the one he is
+ * in (`here`), held as realmAt holds it. (Until the review of 2026-12-28 it was whichever realm's radius he was
+ * inside: the Star Sea's far landing lies past that realm's, so who fell in the lava off its shore sank 70 m unburnt
+ * and woke on the island.)
+ */
+export function fallenFrom(p: { x: number; y: number; z: number }, here: string | null): { realm: RealmDef | undefined } | null {
+  const realm = realmAt(p.x, p.z, here);
+  return p.y < (realm ? fallLine(realm) : -70) ? { realm } : null;
 }
 
 /** A sky as reflected in water and polished ground (SKY_SHARED's horizon, mid, zenith and cloud colours). */

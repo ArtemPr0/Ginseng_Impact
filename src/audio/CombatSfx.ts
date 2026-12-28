@@ -8,7 +8,7 @@ export type SwingKind = 'blade' | 'bow' | 'staff';
 /** Every enemy kind that is not flesh (the rest are); the knights and the fish guards wear plate. */
 const MATERIALS = new Map<string, HitMaterial>([
   ['skeleton', 'bone'], ['grave-skeleton', 'bone'], ['diamond-wizard', 'bone'],
-  ['crystalsentry', 'stone'], ['troll', 'stone'], ['warden', 'stone'], ['cyclops', 'stone'], ['cyclops-lord', 'stone'],
+  ['crystalsentry', 'stone'], ['troll', 'stone'], ['magma-troll', 'stone'], ['warden', 'stone'], ['cyclops', 'stone'], ['cyclops-lord', 'stone'],
   ['vale-knight', 'metal'], ['mail-knight', 'metal'], ['galaxy-knight', 'metal'], ['fish-guard', 'metal'],
   ['shade', 'ghost'], ['rivershade', 'ghost'], ['blood-eye', 'ghost'], ['dmt-entity', 'ghost'], ['trip-wizard', 'ghost'],
 ]);

@@ -38,7 +38,7 @@ import { CleaveSystem, CLEAVE_COOLDOWN } from './combat/CleaveSystem';
 import { Game } from './core/Game';
 import { Input, isTyping } from './core/Input';
 import { STAR_SEA } from './world/StarSea';
-import { ASCII, CLOUD_LEVEL, DISTRICT_AIR, fallLine, GALAXY, LAYOUT, leanDistrict, keepInRealm, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
+import { ASCII, CLOUD_LEVEL, DISTRICT_AIR, fallenFrom, GALAXY, LAYOUT, leanDistrict, keepInRealm, REALM_SKY, REALMS, VALE, ZONE_LIGHT } from './data/world';
 import { kingdomNight, kingdomSkyColors } from './world/Kingdom';
 import { Inventory } from './items/Inventory';
 import { riverAt, WORLD } from './world/Terrain';
@@ -1711,10 +1711,11 @@ function step(dt: number): void {
         }
       }
       // Fallen out of the world: back on the island's spawn, or, out of a realm, back in the middle of that realm.
-      const fallRealm = REALMS.find((r) => Math.hypot(controller.pos.x - r.x, controller.pos.z - r.z) < r.radius);
-      if (controller.pos.y < (fallRealm ? fallLine(fallRealm) : -70)) {
-        // (Into the Star Sea's lava: it burns.)
-        if (fallRealm?.id === 'starsea') combat.hazard(STAR_SEA.burn, undefined, 'blood');
+      const fell = fallenFrom(controller.pos, area.realm);
+      if (fell) {
+        const fallRealm = fell.realm;
+        // (Into the Star Sea's lava: it burns, unless a blow has only just landed: the grace every hit gives.)
+        if (fallRealm?.id === 'starsea') combat.hazard(STAR_SEA.burn);
         const to = fallRealm ? { x: fallRealm.x, z: fallRealm.z, y: world.heightAt(fallRealm.x, fallRealm.z, fallRealm.y + 60) } : SPAWN;
         teleport(to.x, to.y, to.z, controller.yaw);
         controller.flung = 0;

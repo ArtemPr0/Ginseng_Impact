@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ShaderMaterial } from 'three';
-import { LAVA_LOOK, SHORE, lavaColor, lavaSea, lavaShore, shoreAt, shoreFootprints, shoreHeight, shoreLine } from './Lava';
+import { LAVA_LOOK, SHORE, lavaColor, lavaSea, lavaShore, shoreAt, shoreFootprints, shoreHeight, shoreLine, shoreReach } from './Lava';
 
 // The playtest of 2026-12-27, the fifth look, the Star Sea: "the lava looks more like fire, and the lava should also
 // go to the end of the shot so you can't see it breaking". It was sheets of yellow streaks hung off the land's edge,
@@ -91,28 +91,74 @@ describe('the sea and its shore', () => {
     expect(shoreLine(128, 128)).toBeCloseTo(shoreLine(0, 128), 6);
   });
   // The user's standing rule: nothing to walk through. What looks like rock is rock.
-  it('the shelf is rock to stand on: solid a step under the land, never past where the crust goes under', () => {
+  it('the shelf is rock to stand on: solid a step under the land, and nearly all of what is drawn', () => {
     const feet = shoreFootprints(...land);
-    expect(feet.length).toBeGreaterThan(100);
+    expect(feet.length).toBeGreaterThan(300);
     const top = -0.5 + SHORE.lip / 2;
     let area = 0;
     for (const f of feet) {
       expect(f.top).toBeCloseTo(top, 6);
       // (A step the hero walks up: under CharacterController's stepHeight.)
       expect(0 - f.top).toBeLessThan(0.5);
-      if (f.kind !== 'box') continue;
       area += f.hw * f.hd * 4;
-      // Every corner of it is over the shelf: inside the shoreline there.
-      for (const [cx, cz] of [[f.x - f.hw, f.z - f.hd], [f.x + f.hw, f.z - f.hd], [f.x + f.hw, f.z + f.hd], [f.x - f.hw, f.z + f.hd]]) {
-        const { out, s } = shoreAt(cx - 1000, cz + 900, 38, 75);
-        expect(out, `${cx},${cz}`).toBeLessThanOrEqual(shoreLine(s, 452) + 1e-6);
-      }
     }
-    // Most of the shelf's sides (the corners are discs): its mean width less the margin, round the land.
+    // The shelf's own area: its line along the four sides, and a quarter-round at each corner.
     let shelf = 0;
-    for (let s = 0; s < 452; s += 0.5) shelf += shoreLine(s, 452) * 0.5;
-    expect(area / shelf).toBeGreaterThan(0.7);
+    for (let s = 0; s < 452; s += 0.25) shelf += shoreLine(s, 452) * 0.25;
+    for (const s of [0, 76, 226, 302]) shelf += Math.PI * shoreLine(s, 452) ** 2 / 4;
+    expect(area / shelf).toBeGreaterThan(0.85);
     expect(area / shelf).toBeLessThanOrEqual(1);
+  });
+  // The review of 2026-12-28: by a river's mouth 5 m of drawn shelf had no ground (a box took the least line of its
+  // 2.6 m, and none at all where that was under the bank), and a corner's disc held the hero up on open lava 2 m past
+  // the rock of the sides beside it. The ground is the drawn rock, column for column.
+  const lands: Array<[string, readonly [number, number, number, number, number, number], Array<{ x: number; z: number; r: number }>]> = [
+    ['the street, its river\'s mouth open', land, [{ x: 1004.3, z: -825, r: 5 }]],
+    ['the landing', [996, -1061, 18, 14, 0, 0.5], []],
+  ];
+  const within = (f: ReturnType<typeof shoreFootprints>[number], px: number, pz: number): boolean => Math.abs(px - f.x) <= f.hw + 1e-6 && Math.abs(pz - f.z) <= f.hd + 1e-6;
+  // (Points of the shore: `out` m from the land's edge, along each side and round each corner.)
+  const round = (x: number, z: number, hw: number, hd: number, each: (px: number, pz: number, nx: number, nz: number) => void): void => {
+    for (let a = -hw; a <= hw; a += 0.31) { each(x + a, z - hd, 0, -1); each(x + a, z + hd, 0, 1); }
+    for (let a = -hd; a <= hd; a += 0.31) { each(x - hw, z + a, -1, 0); each(x + hw, z + a, 1, 0); }
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) for (let d = 5; d <= 85; d += 5) each(x + sx * hw, z + sz * hd, sx * Math.cos(d * Math.PI / 180), sz * Math.sin(d * Math.PI / 180));
+  };
+  for (const [name, l, gaps] of lands) {
+    it(`${name}: no ground past the drawn rock (nobody stands on the lava)`, () => {
+      const [x, z, hw, hd] = l, reach = shoreReach(x, z, hw, hd, gaps);
+      for (const f of shoreFootprints(...l, gaps)) {
+        // (Every one a box, its sides along the land's: over the shelf at its four corners, it is over it throughout,
+        // the shelf's line straight between two columns and round at a corner.)
+        expect(f.kind).toBe('box');
+        for (const [px, pz] of [[f.x - f.hw, f.z - f.hd], [f.x + f.hw, f.z - f.hd], [f.x + f.hw, f.z + f.hd], [f.x - f.hw, f.z + f.hd]]) {
+          expect(shoreAt(px - x, pz - z, hw, hd).out, `${px.toFixed(2)},${pz.toFixed(2)}`).toBeLessThanOrEqual(reach(px, pz) + 1e-6);
+        }
+      }
+    });
+    it(`${name}: the drawn shelf is ground all over, to within a stride of where it goes under`, () => {
+      const [x, z, hw, hd] = l, reach = shoreReach(x, z, hw, hd, gaps), feet = shoreFootprints(...l, gaps);
+      let n = 0;
+      round(x, z, hw, hd, (px, pz, nx, nz) => {
+        for (let out = SHORE.bank + 0.05; ; out += 0.4) {
+          const qx = px + nx * out, qz = pz + nz * out;
+          if (out > reach(qx, qz) - SHORE.margin - 0.75) break;
+          n++;
+          expect(feet.some((f) => within(f, qx, qz)), `${qx.toFixed(2)},${qz.toFixed(2)} (${out.toFixed(2)} m out of ${reach(qx, qz).toFixed(2)})`).toBe(true);
+        }
+      });
+      expect(n).toBeGreaterThan(2000);
+    });
+  }
+  it('the ground is read off the drawn rock: the mesh\'s own columns, straight between them', () => {
+    const gaps = [{ x: 1004.3, z: -825, r: 5 }];
+    const shore = lavaShore(...land, gaps), reach = shoreReach(1000, -900, 38, 75, gaps);
+    const pos = shore.geometry.getAttribute('position'), rows = SHORE.shelf + 3;
+    for (let i = 0; i < pos.count; i += rows) {
+      // (Each column's row at the lava's line, against the reach asked a little short of it.)
+      const j = i + SHORE.shelf + 1, ex = pos.getX(i), ez = pos.getZ(i), lx = pos.getX(j), lz = pos.getZ(j);
+      const line = Math.hypot(lx - ex, lz - ez);
+      expect(reach(1000 + ex + (lx - ex) * 0.999, -900 + ez + (lz - ez) * 0.999), `column ${i / rows}`).toBeCloseTo(line, 3);
+    }
   });
   it('at a river\'s mouth there is only the bank: the water falls into lava, not onto rock, and no shelf stands there', () => {
     const gap = [{ x: 1006, z: -825, r: 5 }];
@@ -128,6 +174,6 @@ describe('the sea and its shore', () => {
     expect(out(cut, 6)).toBeLessThan(0.6);
     // (And untouched away from it.)
     expect(out(cut, -25)).toBeCloseTo(out(open, -25), 6);
-    for (const f of shoreFootprints(...land, gap)) if (f.z > -826) expect(Math.abs(f.x - 1006) - (f.kind === 'box' ? f.hw : f.r), `${f.x}`).toBeGreaterThan(2);
+    for (const f of shoreFootprints(...land, gap)) if (f.z > -826) expect(Math.abs(f.x - 1006) - f.hw, `${f.x}`).toBeGreaterThan(2);
   });
 });

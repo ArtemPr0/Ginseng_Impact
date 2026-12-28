@@ -638,8 +638,9 @@ export const ENEMY_SPAWNS: ReadonlyArray<EnemySpawn> = [
   { kind: 'lean-bubble', x: 1063.5, z: -6.85, exact: true }, { kind: 'lean-bubble', x: 1067.5, z: -10.85, exact: true }, { kind: 'lean-bubble', x: 1065.5, z: -5.85, exact: true },
   { kind: 'lean-bubble', x: 1078, z: 3.45, exact: true }, { kind: 'lean-bubble', x: 1082, z: 7.45, exact: true },
   // The Star Sea (1000, -900): magma trolls walking the street between the river and the lamps, lava blobs on the
-  // shore they hopped out at, down both long edges between the towers.
-  { kind: 'magma-troll', x: 992, z: -880, exact: true, patrol: [[992, -880], [992, -894]] },
+  // shore they hopped out at, down both long edges between the towers. (None within sight of the realm's middle, where
+  // who fell in the lava is put back, or of the potion shop: the first troll walked 10 m from one and 12 from the other.)
+  { kind: 'magma-troll', x: 992, z: -862, exact: true, patrol: [[992, -862], [992, -876]] },
   { kind: 'magma-troll', x: 1020, z: -940, exact: true, patrol: [[1020, -940], [1020, -928]] },
   { kind: 'magma-troll', x: 982, z: -950, exact: true, patrol: [[982, -950], [982, -962]] },
   { kind: 'lava-blob', x: 968, z: -890, exact: true }, { kind: 'lava-blob', x: 968, z: -906, exact: true }, { kind: 'lava-blob', x: 968, z: -962, exact: true },
