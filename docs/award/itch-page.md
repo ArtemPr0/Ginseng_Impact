@@ -1,6 +1,7 @@
 # The itch.io page (artempr0.itch.io/cobalt-reverie)
 
-The page's text as saved on 2026-12-25 (project 5236850, Edit game). Keep this file and the page the same: the
+The page's text as saved on 2026-12-25 (project 5236850, Edit game), with "17 places to walk" made "17 biomes to
+explore" on 2026-12-28 (the user's word for them). Keep this file and the page the same: the
 numbers come from `docs/award/entry.md` "Facts". Five screenshots were added the same day (Big Gerald, Convergence,
 the Bone Quarter, Worldbreaker, co-op). Still to set by hand on that page: "Gameplay video or trailer" (the
 YouTube link).
@@ -11,7 +12,7 @@ Short description: A browser action RPG for one to four players where every buil
 
 Cobalt Reverie is an action RPG you play in the browser, alone or online with up to three friends. Three heroes wake
 with no memory on an island under a cobalt night sky, and win back nine lost memories from the bosses that hold them.
-There are 17 places to walk, 23 bosses and 52 spells, and every building breaks where it is hit.
+There are 17 biomes to explore, 23 bosses and 52 spells, and every building breaks where it is hit.
 
 **Play together**
 - Host a room and send your friends its five-letter code or the link. Everyone picks a hero and the host starts.

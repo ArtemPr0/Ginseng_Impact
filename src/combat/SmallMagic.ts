@@ -8,7 +8,7 @@
  * Sir Aldric's Worldbreaker (the quake reels DhEHHzEOGeE, DhGN75ANhdA, DhI91CLu9oh) and Orlan's Convergence (the
  * twin-orb reels DhDfL5aPBKW, DhGU7qWOhUU).
  */
-import { Color, Vector3 } from 'three';
+import { Color, Quaternion, Vector3 } from 'three';
 import type { CasterStamp, SpellHost } from './SpellCast';
 import type { SpellDef } from './Spells';
 import type { Enemy } from './Enemy';
@@ -21,7 +21,7 @@ import type { ShatterCue, ShatterLevels } from '../render/ShatterPass';
 import { spellCut, spellTiming } from '../characters/heroClips';
 import { rolling } from '../player/CharacterController';
 import { Lightning } from '../render/Lightning';
-import { GlowOrb, RiftFx, Rocks, Scars, Slabs, Slashes, ZenithSun, beamOf, disposeGroup, domeOf, spearOf } from '../render/SmallMagicFx';
+import { GlowOrb, RiftFx, Rocks, Scars, Slabs, Slashes, ZenithSun, beamOf, disposeGroup, domeOf, emberOf, spearOf } from '../render/SmallMagicFx';
 
 /** What the spell system lends these spells. */
 export interface MagicKit {
@@ -39,8 +39,18 @@ export interface MagicKit {
 
 /** Crimson Domain: its circle (m), the orb's rise before it opens (s), how long the world stays red, a cut every `every` s, one blow per mob per `cut` s. */
 export const DOMAIN = { radius: 10, open: 0.8, last: 4, every: 0.09, cut: 0.3, fade: 0.5 } as const;
-/** Gather: the bead rises `up` m in `rise` s, pulls the ground up for `pull` s into a ball (`ball` m), which falls in `fall` s; its rocks lie `rest` s. */
-export const GATHER = { up: 14, rise: 1.0, pull: 2.8, fall: 0.9, radius: 7, rocks: 30, ball: 1.7, rest: 8 } as const;
+/** Gather: the bead rises `up` m in `rise` s, pulls the ground up for `pull` s into a ball of `rocks` rocks (`ball` m to their middles), which falls in `fall` s; its rocks lie `rest` s. */
+export const GATHER = { up: 14, rise: 1.0, pull: 2.8, fall: 0.9, radius: 7, rocks: 90, ball: 1.7, rest: 8 } as const;
+/**
+ * Gather's ball is a closed crust (2026-12-28, the user: "fully filled with rocks so the light bulb that gets rocks
+ * attached to it isn't visible and you can only see some light coming off the tiny cracks inbetween rocks"). Its
+ * rocks are `size` across (give or take half of `vary`), each lying flat on the ball and leaning up to `tilt` off
+ * it. All have left the ground `by` of the way through the pull and take `fly` s to arrive, so the ball is whole
+ * before it falls. A solid ember `glow` m outside the rocks' middles closes what gaps are left; the rocks glow from
+ * `seam` m outside their middles inward, fully by `soft` m deeper (only the walls of the crevices between them are
+ * that deep), `light` bright. One rock in `pits` leaves a pit and a puff where it came out of the ground.
+ */
+export const CRUST = { size: 1.15, vary: 0.25, tilt: 0.25, by: 0.55, fly: 0.8, glow: 0.17, seam: 0.28, soft: 0.08, light: 1.4, pits: 3 } as const;
 /** Azure Pull: the orb rolls at `speed` m/s to the crosshair, lives `life` s, takes what is within `radius`, spins it `core` m round itself, crushes every `tick` s, spits it out at `out` m/s. */
 export const AZURE = { speed: 4, life: 4.5, radius: 6, core: 1.4, tick: 0.5, out: 13, height: 1.6 } as const;
 /** Thunder Spear: the charge in the hand (s), the throw (m/s), the burst (m), its bolts, the rain under him for `rain` s, a bolt every `every` s. */
@@ -86,6 +96,24 @@ type Task = (dt: number) => boolean;
 const UP = new Vector3(0, 1, 0);
 const BOLT = 0xcfe8ff;
 const _v = new Vector3();
+const _d = new Vector3();
+const _n = new Vector3();
+const _q = new Quaternion();
+const _q2 = new Quaternion();
+const _turn = new Quaternion();
+
+/** The sunflower's angle from one seed to the next. */
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+
+/**
+ * Where rock `j` sits on a crust of `n` rocks (a unit vector; `n` need not be whole): a sunflower from the top down,
+ * so however many are on, they are spread evenly and the ball is closed. One more coming on (at the bottom, where the
+ * beam brings it) moves every other a little way up. A rock not on yet (`j` past `n`) is at the bottom.
+ */
+export function crustDir(j: number, n: number, out: Vector3): Vector3 {
+  const y = Math.max(-1, 1 - (2 * j + 1) / Math.max(n, 1e-6)), r = Math.sqrt(Math.max(0, 1 - y * y)), a = j * GOLDEN;
+  return out.set(Math.cos(a) * r, y, Math.sin(a) * r);
+}
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
@@ -526,32 +554,37 @@ export class SmallMagic {
 
   /**
    * (DgUujBBOdyv) A black bead rises over the crosshair in a sunburst; a white beam joins it to the ground, and rocks,
-   * turf, the house and the mobs there are pulled up the beam and packed round it into a ball of rock. Then it falls,
-   * catches fire, and bursts: a field of boulders and fires.
+   * turf, the house and the mobs there are pulled up the beam and packed round it into a ball of rock: a closed crust
+   * that swallows the bead and grows as the rocks come on, its light seen only in the cracks between them (CRUST).
+   * Then it falls, catches fire, and bursts: a field of boulders and fires.
    */
   private gather(s: SpellDef, aim: Vector3): void {
-    const h = this.h, k = this.k, R = GATHER.radius;
+    const h = this.h, k = this.k, R = GATHER.radius, N = GATHER.rocks, BEAD = 0.55;
     const at = this.ground(aim.clone());
     const top = new Vector3(at.x, at.y + GATHER.up, at.z);
     const bead = new GlowOrb('gather-bead', 0xfff0d8, { core: 0x050505, rings: 0, shell: 0.14, halo: 0.24 });
-    bead.group.scale.setScalar(0.55);
+    bead.group.scale.setScalar(BEAD);
     bead.group.position.set(at.x, at.y + 1, at.z);
     const beam = beamOf('gather-beam', 0xfff4e0);
     beam.visible = false;
-    const rocks = new Rocks('gather-rocks', GATHER.rocks);
-    h.scene.add(bead.group, beam, rocks.mesh);
+    const rocks = new Rocks('gather-rocks', N, true);
+    const glow = emberOf('gather-glow', 0xfff0d8);
+    glow.visible = false;
+    h.scene.add(bead.group, beam, rocks.mesh, glow);
     const light = h.lights?.hold(0xfff0d8, 0, 30);
-    interface Rock { from: Vector3; dir: Vector3; u: number; size: number; spin: Vector3; p: Vector3; v?: Vector3; rest?: boolean }
+    /** A rock: where it left the ground; how it lies in the crust (its lean off the ball, its turn on it); its tumble on the way; then, thrown, its flight. */
+    interface Rock { from: Vector3; lean: Vector3; roll: number; axis: Vector3; u: number; size: number; q: Quaternion; spin: Vector3; p: Vector3; v?: Vector3; rest?: boolean }
     const stones: Rock[] = [];
     const lifted = new Map<Enemy, { from: Vector3; dir: Vector3; u: number }>();
     const done = this.keep(() => {
-      bead.dispose(); disposeGroup(beam); rocks.dispose();
+      bead.dispose(); disposeGroup(beam); disposeGroup(glow); rocks.dispose();
       for (const e of lifted.keys()) e.held = false;
       lifted.clear();
       if (light) light.done = true;
     });
     const T1 = GATHER.rise, T2 = T1 + GATHER.pull, T3 = T2 + GATHER.fall;
     const ball = top.clone();
+    const hot = new Color(0xfff0d8), fire = new Color(0xff8a30), tint = new Color();
     let t = 0, tearAt = T1, trail = 0, landed = false, turn = 0;
     h.audio.spell('charge');
     const onBall = (dir: Vector3, r: number, out: Vector3) =>
@@ -560,25 +593,40 @@ export class SmallMagic {
       t += dt;
       turn += dt * 0.9;
       bead.update(dt);
+      // How many rocks are on the ball (each counts as it comes in, over the last quarter of its flight). The crust is
+      // a sunflower of that many at a size to match, so it is closed from the first handful, and grows.
+      let on = 0;
+      for (const r of stones) on += smooth(clamp01((r.u - 0.75) / 0.25));
+      const rad = GATHER.ball * Math.sqrt(on / N);
       if (t < T1) {
         bead.group.position.y = at.y + 1 + (GATHER.up - 1) * smooth(t / T1);
         ball.copy(bead.group.position);
       } else if (t < T2) {
         ball.copy(top);
         bead.group.position.copy(top);
+        // The first rocks close over the bead, and it is not seen again.
+        const gone = smooth(clamp01((on - 1) / 4));
+        bead.group.scale.setScalar(BEAD * (1 - gone));
+        bead.group.visible = gone < 0.98;
         beam.visible = true;
         beam.scale.set(0.28 + 0.07 * Math.sin(t * 40), GATHER.up, 0.28 + 0.07 * Math.sin(t * 40));
         beam.position.set(at.x, at.y + GATHER.up / 2, at.z);
         if (light) { light.pos.copy(top); light.intensity = 16; }
         const u = (t - T1) / GATHER.pull;
-        // The ground comes up the beam, a rock at a time, each leaving a pit where it was.
-        while (stones.length < Math.min(GATHER.rocks, Math.ceil(GATHER.rocks * u * 1.25))) {
+        // The ground comes up the beam, a rock at a time, some leaving a pit where they were.
+        const want = Math.min(N, Math.ceil((N * u) / CRUST.by));
+        while (stones.length < want) {
           const a = Math.random() * Math.PI * 2, r = 1 + Math.sqrt(Math.random()) * R;
           const from = this.ground(new Vector3(at.x + Math.cos(a) * r, at.y, at.z + Math.sin(a) * r), 3);
-          const dir = new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-          stones.push({ from, dir, u: 0, size: 0.6 + Math.random() * 0.7, spin: new Vector3(Math.random(), Math.random(), Math.random()), p: from.clone() });
-          h.dig(from.x, from.z, 0.6, 0.12);
-          h.fx.dust(from, 0.6);
+          stones.push({
+            from, lean: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5), roll: Math.random() * Math.PI * 2,
+            axis: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), u: 0,
+            size: CRUST.size * (1 - CRUST.vary / 2 + Math.random() * CRUST.vary), q: new Quaternion(), spin: new Vector3(), p: from.clone(),
+          });
+          if ((stones.length - 1) % CRUST.pits === 0) {
+            h.dig(from.x, from.z, 0.6, 0.12);
+            h.fx.dust(from, 0.6);
+          }
         }
         if (t >= tearAt) { tearAt += 0.4; h.tear?.(at.x, at.z, R, 5); }
         for (const e of h.enemies) {
@@ -590,9 +638,9 @@ export class SmallMagic {
       } else if (t < T3) {
         // It falls and catches fire.
         beam.visible = false;
+        bead.group.visible = false;
         const u = Math.min(1, (t - T2) / GATHER.fall);
         ball.set(at.x, top.y + (at.y + GATHER.ball - top.y) * u * u, at.z);
-        bead.group.position.copy(ball);
         rocks.burn(u);
         if (light) { light.pos.copy(ball); light.intensity = 10 + 20 * u; }
         if ((trail -= dt) <= 0) {
@@ -603,6 +651,8 @@ export class SmallMagic {
       } else if (!landed) {
         landed = true;
         bead.dispose();
+        glow.visible = false;
+        rocks.seam(ball, 0, 1, fire, 0);
         if (light) light.done = true;
         for (const e of lifted.keys()) { e.held = false; e.pos.y = h.heightAt(e.pos.x, e.pos.z, e.pos.y + 1); }
         const struck = k.blast(at, R, s.mult, 9, 0.12);
@@ -619,14 +669,28 @@ export class SmallMagic {
         h.smash(at.x, at.y + 1, at.z, R * 0.5, 'skill');
         h.pulse?.(0.7);
         h.audio.spell('rumble');
-        // The ball breaks into a field of boulders.
-        for (const r of stones) {
+        // The ball breaks into a field of boulders: one in three whole, the rest broken smaller; each tumbles on from how it lay.
+        for (let i = 0; i < stones.length; i++) {
+          const r = stones[i];
           const dx = r.p.x - at.x, dz = r.p.z - at.z, d = Math.hypot(dx, dz) || 1, sp = 5 + Math.random() * 7;
           r.v = new Vector3((dx / d) * sp, 5 + Math.random() * 4, (dz / d) * sp);
           r.u = 1;
+          if (i % 3) r.size *= 0.45 + Math.random() * 0.4;
+          const w = Math.min(1, Math.abs(r.q.w)), half = Math.sqrt(1 - w * w);
+          r.spin.set(r.q.x, r.q.y, r.q.z).multiplyScalar(half > 1e-4 ? ((r.q.w < 0 ? -2 : 2) * Math.acos(w)) / half : 0);
         }
       }
-      // The rocks: up the beam onto the ball, round with it, then thrown out and lying where they land.
+      if (!landed) {
+        // The light inside: an ember under the rocks, and their own glow down in the crevices; white-hot, then fire as it falls.
+        tint.lerpColors(hot, fire, clamp01((t - T2) / GATHER.fall));
+        glow.visible = on > 0.5;
+        glow.position.copy(ball);
+        glow.scale.setScalar(Math.max(0.01, rad + CRUST.glow * Math.min(1, on / 8)));
+        glow.material.color.copy(tint).multiplyScalar(CRUST.light);
+        rocks.seam(ball, rad + CRUST.seam - CRUST.soft, rad + CRUST.seam, tint, on > 0.5 ? CRUST.light : 0);
+      }
+      // The rocks: up the beam to the bottom of the ball and onto it, round with it, then thrown out and lying where they land.
+      _turn.setFromAxisAngle(UP, -turn);
       for (let i = 0; i < stones.length; i++) {
         const r = stones[i];
         if (r.v) {
@@ -634,24 +698,31 @@ export class SmallMagic {
             r.v.y -= 9.81 * dt;
             r.p.addScaledVector(r.v, dt);
             const g = h.heightAt(r.p.x, r.p.z, r.p.y + 1);
-            if (r.p.y <= g + r.size * 0.3) { r.p.y = g + r.size * 0.3; r.rest = true; }
+            // (Only on its way down: the lowest rocks of a ball all but on the ground are thrown up like the rest.)
+            if (r.v.y < 0 && r.p.y <= g + r.size * 0.3) { r.p.y = g + r.size * 0.3; r.rest = true; }
             r.spin.multiplyScalar(1 + dt);
           }
-        } else if (r.u < 1) {
-          r.u = Math.min(1, r.u + dt / 0.8);
-          const e = smooth(r.u);
-          onBall(r.dir, GATHER.ball, _v);
-          r.p.lerpVectors(r.from, _v, e);
-          r.p.y += Math.sin(e * Math.PI) * 2;
-        } else onBall(r.dir, GATHER.ball, r.p);
+        } else {
+          if (r.u < 1) r.u = Math.min(1, r.u + dt / CRUST.fly);
+          crustDir(i, on, _d);
+          onBall(_d, rad, _v);
+          // (Flat on the ball where it sits, leaning its own way, turned with the ball.)
+          r.q.setFromUnitVectors(UP, _n.copy(_d).addScaledVector(r.lean, CRUST.tilt).normalize()).multiply(_q2.setFromAxisAngle(UP, r.roll)).premultiply(_turn);
+          if (r.u < 1) {
+            const e = smooth(r.u);
+            r.p.lerpVectors(r.from, _v, e);
+            r.p.y += Math.sin(e * Math.PI) * 2;
+            r.q.multiply(_q.setFromAxisAngle(r.axis, (1 - e) * 5));
+          } else r.p.copy(_v);
+        }
         const shrink = landed ? Math.max(0, Math.min(1, (T3 + GATHER.rest - t) / 1)) : Math.min(1, r.u * 3);
-        rocks.place(i, r.p, r.spin, r.size * shrink);
+        rocks.place(i, r.p, r.v ? r.spin : r.q, r.size * shrink);
       }
       if (landed) rocks.burn(Math.max(0, 1 - (t - T3) / 3));
       for (const [e, m] of lifted) {
         if (!e.alive) { e.held = false; lifted.delete(e); continue; }
         m.u = Math.min(1, m.u + dt / 1.1);
-        onBall(m.dir, GATHER.ball + 0.6, _v);
+        onBall(m.dir, rad + 0.6, _v);      // (on the crust as it is now: a mob is not left hanging off a ball still small)
         const q = smooth(m.u);
         e.pos.x = m.from.x + (_v.x - m.from.x) * q;
         e.pos.y = m.from.y + (_v.y - m.from.y) * q;
