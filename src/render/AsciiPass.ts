@@ -40,7 +40,7 @@ export function sheetGlyph(cell: { w: number; h: number }): { w: number; h: numb
   return { w: cell.w * 2, h: cell.h * 2 };
 }
 
-/** Glyphs from empty to dense: one to a level of light (LetterTiles draws its tiles from this strip). */
+/** Glyphs from empty to dense: one to a level of light. */
 export const ASCII_RAMP = ' .,:-~=+*oeswqpdbm#%$@';
 
 /**
@@ -167,11 +167,41 @@ export function plainLift(v: number): number { return Math.min(1, v * PLAIN_LIFT
 export const PLAIN_GLYPH = { least: 14, cell: 0.26, vivid: 1.25 } as const;
 
 /**
- * A cell of spilled letters (the mask's blood mark; Dg-6zsGzvl-'s red "@"s round the bitten): one of SPILL's glyphs
- * in this red (`ink`) on a dark red cell (`cell`). Its own colours, not the scene's: through the ramp they came out
- * as orange glyphs among the grass's green ones. (They were solid red tiles for a day: blocks, not text.)
+ * The spilled letters' own colours (LetterSpill; Dg-6zsGzvl-'s red "@"s round the bitten): a letter in this red
+ * (`ink`), and in the pool a dark red cell (`cell`) behind it. Not the scene's: through the ramp they came out as
+ * orange glyphs among the grass's green ones. (They were solid red tiles for a day: blocks, not text. Then every one
+ * a red cell with a letter in it for three: red rectangles. SPILL_LEVEL.)
  */
 export const BLOOD_INK = { ink: [1.0, 0.1, 0.08], cell: [0.2, 0.0, 0.01] } as const;
+
+/**
+ * The spill in the text (LetterSpill, the mask's green): a cell's level is how much of it the spill covers (five points
+ * of the cell) times the mask's level there (PlainMask MARKS: a bead or its mark on the ground `spray`, the pool
+ * `blood`). Over `letter` the cell is a red letter on the dark. The pool's dark red comes in behind the letter from
+ * `pool[0]` to `pool[1]`, each cell up to `rag` / 2 early or late by its own noise: a bead's cell is never filled (a
+ * red block in the air: the playtest of 2026-12-28, "red rectangles"), the pool's middle always is, and its rim is
+ * ragged, loose letters round it.
+ */
+export const SPILL_LEVEL = { letter: 0.12, pool: [0.55, 0.88] as const, rag: 0.2 } as const;
+/** A loose letter of the spill: `spill` of them are SPILL's glyphs, the rest letters of the ramp from level `least` up. */
+export const SPRAY_GLYPH = { spill: 0.35, least: 10 } as const;
+
+/** How much of the pool's dark red a cell of the spill has behind its letter: `level` as SPILL_LEVEL, `n` the cell's own noise (0..1). Mirrors the shader. */
+export function spillFill(level: number, n: number): number {
+  return sstep(SPILL_LEVEL.pool[0], SPILL_LEVEL.pool[1], level + (n - 0.5) * SPILL_LEVEL.rag);
+}
+
+/** The sheet column of a spill cell's letter: SPILL's (ASCII_RAMP.length) in the pool, else by the cell's own `pick` (0..1). Mirrors the shader. */
+export function spillGlyph(fill: number, pick: number): number {
+  const n = ASCII_RAMP.length;
+  if (fill > 0.5 || pick < SPRAY_GLYPH.spill) return n;
+  return Math.floor(SPRAY_GLYPH.least + ((n - 1 - SPRAY_GLYPH.least) * (pick - SPRAY_GLYPH.spill)) / (1 - SPRAY_GLYPH.spill) + 0.5);
+}
+
+/** How wide (m) a letter's cell of `cellPx` px is a metre from the eye, in a view `fovDeg` tall over `heightPx` rows. */
+export function cellAtMetre(fovDeg: number, heightPx: number, cellPx: number): number {
+  return heightPx > 0 ? (cellPx * 2 * Math.tan((fovDeg * Math.PI) / 360)) / heightPx : 0;
+}
 
 /**
  * A typo's cell (the mask's typo mark): its glyph in the body's own colour as the scene drew it, before the drain,
@@ -220,6 +250,7 @@ const SHADER = {
     tGlyphs: { value: null as Texture | null },
     tMask: { value: null as Texture | null },
     uMaskOn: { value: 0 },
+    uSpill: { value: 0 },
     uMaskEdge: { value: 0 },
     uPlainLift: { value: PLAIN_LIFT },
     uRes: { value: new Vector2(1, 1) },
@@ -243,7 +274,7 @@ const SHADER = {
     uniform sampler2D tGlyphs;
     uniform sampler2D tMask;
     uniform vec2 uRes;
-    uniform float uCell, uCellH, uCount, uCols, uVariants, uMix, uGreen, uDrain, uTear, uTime, uMaskOn, uMaskEdge, uPlainLift, uPlainText;
+    uniform float uCell, uCellH, uCount, uCols, uVariants, uMix, uGreen, uDrain, uTear, uTime, uMaskOn, uSpill, uMaskEdge, uPlainLift, uPlainText;
     varying vec2 vUv;
     float h(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
     // One glyph of the sheet: column i (a level of light, or uCount: the spilled letters' own), variant v, at inCell
@@ -303,14 +334,20 @@ const SHADER = {
       vec3 green = mix(vec3(0.0, 0.025, 0.01), vec3(0.25, 1.0, 0.4) * mix(${GREEN_INK.lo.toFixed(2)}, ${GREEN_INK.hi.toFixed(2)}, pow(clamp(l * ${GREEN_INK.gain.toFixed(2)}, 0.0, 1.0), ${GREEN_INK.curve.toFixed(2)})), mask);
       ascii = mix(ascii, green, uGreen);
       // A plain body (PlainMask, Dg-6zsGzvl-): its cells stay as the scene drew them, each turning to its glyph at its
-      // own moment. The mask is read once per cell, at its middle; no mask is all glyphs.
+      // own moment. The mask is read once per cell, at its middle (the spill's level at five points of it, while there
+      // is a spill: uSpill); no mask is all glyphs.
       float a = 0.0;
       if (uMaskOn > 0.5) {
-        // Spilled letters (the mask's blood mark, BLOOD_INK): a red character, the reel's "@"s, on a dark red cell.
-        float blood = texture2D(tMask, c).g;
-        if (blood > 0.3) {
-          float letter = glyph(uCount, vr, inCell);
-          ascii = mix(vec3(${BLOOD_INK.cell.map((v) => v.toFixed(2)).join(', ')}), vec3(${BLOOD_INK.ink.map((v) => v.toFixed(2)).join(', ')}), letter);
+        // Spilled letters (LetterSpill; the mask's green, SPILL_LEVEL): a red letter on the dark wherever the spill
+        // covers enough of the cell, the pool's dark red behind it only well inside the pool (spillFill, spillGlyph).
+        float blood = 0.0;
+        if (uSpill > 0.5) blood = (texture2D(tMask, c).g * 2.0 + texture2D(tMask, c + q).g + texture2D(tMask, c - q).g + texture2D(tMask, c + vec2(q.x, -q.y)).g + texture2D(tMask, c + vec2(-q.x, q.y)).g) / 6.0;
+        if (blood > ${SPILL_LEVEL.letter.toFixed(2)}) {
+          float fill = smoothstep(${SPILL_LEVEL.pool[0].toFixed(2)}, ${SPILL_LEVEL.pool[1].toFixed(2)}, blood + (h(cell.x * 1.93 + cell.y * 7.77 + 2.3) - 0.5) * ${SPILL_LEVEL.rag.toFixed(2)});
+          float pick = h(cell.x * 5.11 + cell.y * 9.37 + 1.1);
+          float gi = (fill > 0.5 || pick < ${SPRAY_GLYPH.spill.toFixed(2)}) ? uCount : floor(${SPRAY_GLYPH.least.toFixed(1)} + (uCount - 1.0 - ${SPRAY_GLYPH.least.toFixed(1)}) * (pick - ${SPRAY_GLYPH.spill.toFixed(2)}) / ${(1 - SPRAY_GLYPH.spill).toFixed(2)} + 0.5);
+          float letter = glyph(gi, vr, inCell);
+          ascii = mix(mix(vec3(0.0), vec3(${BLOOD_INK.cell.map((v) => v.toFixed(2)).join(', ')}), fill), vec3(${BLOOD_INK.ink.map((v) => v.toFixed(2)).join(', ')}), letter);
         }
         // A typo (the mask's typo mark, TYPO_INK): a figure of letters in the body's own colours, by its own light.
         if (texture2D(tMask, c).b > 0.3) {
@@ -342,32 +379,6 @@ const SHADER = {
       gl_FragColor = vec4(mix(orig, mix(ascii, mix(lit, vivid, uPlainText), plain), uMix), 1.0);
     }`,
 };
-
-let atlas: Texture | null | undefined;
-
-/**
- * The glyph strip: every ramp glyph white on black, side by side (glyph `i` of ASCII_RAMP spans u i/n..(i+1)/n). One
- * texture, shared by all that draw glyphs (this pass, LetterTiles): never disposed with one of them.
- */
-export function glyphAtlas(): Texture | null {
-  if (atlas !== undefined) return atlas;
-  atlas = null;
-  if (typeof document === 'undefined') return null;
-  const w = 32, h = 52, n = ASCII_RAMP.length;
-  const c = document.createElement('canvas');
-  c.width = w * n; c.height = h;
-  const g = c.getContext('2d');
-  if (!g) return null;
-  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#fff'; g.font = `bold ${Math.round(h * 0.78)}px "Courier New", ui-monospace, monospace`;
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (let i = 0; i < n; i++) g.fillText(ASCII_RAMP[i], w * (i + 0.5), h * 0.54);
-  const t = new CanvasTexture(c);
-  t.minFilter = LinearFilter; t.magFilter = LinearFilter; t.generateMipmaps = false;
-  t.flipY = true;
-  atlas = t;
-  return t;
-}
 
 const sheets = new Map<string, Texture | null>();
 
@@ -427,6 +438,11 @@ export class AsciiPass extends ShaderPass {
   /** How far the text world's own colours are drained (0..1, DRAIN): the typos are about. */
   setDrain(drain: number): void {
     this.uniforms.uDrain.value = drain;
+  }
+
+  /** Whether any of the spill is in this frame's mask (PlainMaskPass.spill): its five reads a cell are made only then. */
+  setSpill(on: boolean): void {
+    this.uniforms.uSpill.value = on ? 1 : 0;
   }
 
   /** The plain mask for this frame (PlainMaskPass's target: 1 where a body stays as drawn), or null: all glyphs. */

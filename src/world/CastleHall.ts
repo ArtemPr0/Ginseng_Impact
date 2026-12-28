@@ -19,14 +19,14 @@ import { darkHollow } from '../render/Floors';
 import { glowSprite } from '../render/Glow';
 import { patchRetint } from '../render/Materials';
 import { faceMoon } from '../render/MoonFace';
-import type { ModelRig } from '../models/ModelRig';
+import { loadModel, type ModelRig } from '../models/ModelRig';
 import type { Footprint } from './Colliders';
 import { hallFloor, hallFloorAt, hallShell, THRONE, throneSolid } from './HallShell';
 import { fire } from './Fire';
 import type { Interactable, Teleport } from './Interact';
 import { modelLandmark } from './ModelLandmark';
 import { brood, keeperSpot, risePose, RISE, TAKE_IT, ThroneKeeper } from './ThroneKeeper';
-import { BoneBend, boneIn } from '../models/BoneBend';
+import { BoneBend } from '../models/BoneBend';
 import type { DialogueNode } from '../game/Dialogue';
 import type { RealmApi } from './Realms';
 import { waterRibbon } from './Water';
@@ -152,12 +152,6 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
   let keeperRoot: Group | null = null;
   let keeperBase: Vector3 | null = null;
   let keeperUp = false;
-  // His eyes: two red embers in the skull, kindled as he rises and burning while he fights (the playtest of 2026-11-22).
-  const eyes = [glowSprite(0xff2a1a, 0.07, 0.95), glowSprite(0xff2a1a, 0.07, 0.95)];
-  const eyeGlow = new Group();
-  eyeGlow.add(...eyes);
-  eyeGlow.visible = false;
-  api.vfx({ group: eyeGlow, update: () => {} });
   const bend = new BoneBend();
   /** The hall's "forward" for him (toward the door, +z) and the axis a bow turns about (up × forward). */
   const BOW = new Vector3(1, 0, 0);
@@ -174,6 +168,9 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
     yaw: face(Math.PI / 2), clip: 'sit', collider: 'none',
     update: (_dt, root, model) => { keeperRoot = root; keeperRig = model; link.keeperRig = model; },
   }));
+  // (The body he fights in, his kick's own file with it: asked for now. Asked for when he became a fighter he was
+  // nobody at the foot of his throne until it came, his first kick already winding up.)
+  void loadModel('throne-keeper');
   // (His own fit: a bare skull is narrower than a helmeted head. Yours, once it is won, is CROWN_FIT.)
   const CROWN_H = MODELS['giant-crown'].height * (KEEPER_CROWN.width / CROWN_MODEL_WIDTH);
   const head = new Vector3();
@@ -264,7 +261,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
       const worn = link.worn?.() ?? false;
       if (pose) {
         // The rise (the playtest of 2026-11-22: "stands up in a really cool way, as if he's really dangerous"): his
-        // eyes kindle, he uncoils from his seat into his combat stance (a blend held to the beat), cracks his neck, and
+        // he uncoils from his seat into his combat stance (a blend held to the beat), cracks his neck, and
         // walks down off the step (he lunged off it until 2026-12-26: "does a weird jump ... he should walk").
         // (A blend from his seated clip to his combat stance, weighted by the beat: the sit-to-stand clip sits him further
         // back than the throne's sitting pose, inside its back, and played from there he vanished into the stone.)
@@ -276,7 +273,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
           if (!sitAction.isRunning()) sitAction.play();
           sitAction.setEffectiveWeight(1 - pose.stand);
           standAction.setEffectiveWeight(Math.max(0.001, pose.stand));
-          // (This frame's blend now, not next frame's: his crown and eyes are set on this pose.)
+          // (This frame's blend now, not next frame's: his crown is set on this pose.)
           rig.update(0);
         }
         // (He stands up on the step, a stride off the seat, and comes down to the floor only in the lunge, past its edge:
@@ -310,7 +307,7 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
           if (skull) bend.bend(skull, BOW, 0.42 + breath);
           for (const side of [/left_?arm$/i, /right_?arm$/i]) { const arm = rig.bone(side); if (arm) bend.bend(arm, BOW, 0.35); }
         } else if (!worn && keeper.state === 'seated') {
-          // Crowned: brooding under the crown, now and then lifting his skull to the door, eyes flaring (ThroneKeeper.brood).
+          // Crowned: brooding under the crown, now and then lifting his skull to the door (ThroneKeeper.brood).
           sigh += dt;
           brooding = brood(sigh);
           const spine = rig.bone(/spine0?2$/i) ?? rig.bone(/spine0?1$/i);
@@ -321,29 +318,6 @@ export function buildCastleHall(api: RealmApi, teleport: Teleport, reward: (what
           if (skull) bend.bend(skull, BOW, brooding.head);
           if (link.crownRoot?.visible && keeper.skullCrown(link.owns?.() ?? false)) { kr.updateMatrixWorld(true); skullSeat(link.crownRoot, 0.4, 0.1); }
         }
-      }
-    }
-    // His eyes: on his skull while he rises, on the risen keeper's while he fights.
-    const fe = link.fighter;
-    let eyeHead: Object3D | null = null;
-    let fwdYaw = Math.PI / 2;
-    let glowK = 0;
-    if (pose && rig) { eyeHead = rig.bone(/head$/i); glowK = pose.eyes; }
-    else if (brooding && rig && keeper.state === 'seated') { eyeHead = rig.bone(/head$/i); glowK = brooding.eyes; }
-    else if (keeper.state === 'up' && fe?.alive && fe.object) {
-      eyeHead = boneIn(fe.object, /head$/i); glowK = 1; fwdYaw = fe.yaw ?? fwdYaw;
-    }
-    eyeGlow.visible = !!eyeHead && glowK > 0.02;
-    if (eyeHead && eyeGlow.visible) {
-      eyeHead.getWorldPosition(head);
-      const fx = Math.cos(fwdYaw), fz = Math.sin(fwdYaw);
-      // (Bowed over: the sockets come forward and down with the skull.)
-      const a = brooding && !pose ? brooding.spine + brooding.neck + brooding.head : 0;
-      const up = 0.07 * Math.cos(a) - 0.1 * Math.sin(a), fwd = 0.1 * Math.cos(a) + 0.07 * Math.sin(a);
-      for (let i = 0; i < 2; i++) {
-        const side = i === 0 ? -1 : 1;
-        eyes[i].position.set(head.x + fx * fwd - fz * side * 0.04, head.y + up, head.z + fz * fwd + fx * side * 0.04);
-        eyes[i].scale.setScalar(0.07 * glowK);
       }
     }
     moon.update(dt);

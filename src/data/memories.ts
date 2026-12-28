@@ -3,7 +3,8 @@ import { CROWN_HEIGHT } from '../world/Crown';
 
 /**
  * "Who We Were" (v15, the user's story of 2026-11-21): the three heroes have forgotten who they are. Nine memories,
- * three each, are held by the bosses of the world; a slain memory boss drops a glowing shard (shared loot), and
+ * three each, are held by the bosses of the world; a slain memory boss drops a glowing shard (shared loot; Sir
+ * Bonesworth's memory rides on his crown instead: `carrier`), and
  * whoever picks it up wins it back for the whole squad, in a flashback staged on the memory stage
  * (world/MemoryStage.ts). All nine move the Stone Head's chain on (silence told→five); after the Hollow King, the
  * homecoming (FINALE) plays before the credits.
@@ -37,6 +38,11 @@ export interface Memory {
   title: string;
   /** The enemy kind that holds it. */
   boss: string;
+  /**
+   * The item that brings it back in place of a shard: that boss's own prize (Sir Bonesworth's crown: "he should only
+   * drop the crown", the playtest of 2026-12-28). Its boss leaves no shard.
+   */
+  carrier?: string;
   /** What the hero says, in the journal, once it is back. */
   gist: string;
   /** What the hero says as the shard is picked up, before the flashback. */
@@ -60,7 +66,7 @@ const said = (lines: Array<[string, string]>) => lines.map(([who, text], i) => (
 export const MEMORIES: readonly Memory[] = [
   // ----- Sir Aldric -----
   {
-    id: 'crown', hero: 'knight', title: 'The Crown', boss: 'throne-keeper',
+    id: 'crown', hero: 'knight', title: 'The Crown', boss: 'throne-keeper', carrier: 'bonesworth-crown',
     gist: 'The throne was mine. Bonesworth only kept it warm for me. For a very long time.',
     hint: "I'd swear I've sat on that throne...",
     actors: [
@@ -276,8 +282,12 @@ export const FINALE: { title: string; actors: readonly Actor[]; scene: Cinematic
 /** The shard a memory drops: a key item named for it (items/Items.ts). */
 export const shardItem = (id: MemoryId): string => `memory-${id}`;
 
+/** The memory an item brings back when it is picked up: its shard, or the item that carries it. */
+/** The items that bring a memory back themselves (a memory's `carrier`): kept on the ground like its shard was (Loot). */
+export const MEMORY_CARRIERS: ReadonlySet<string> = new Set(MEMORIES.flatMap((m) => (m.carrier ? [m.carrier] : [])));
+
 export function memoryOfItem(itemId: string): MemoryId | null {
-  const m = MEMORIES.find((x) => shardItem(x.id) === itemId);
+  const m = MEMORIES.find((x) => shardItem(x.id) === itemId || x.carrier === itemId);
   return m ? m.id : null;
 }
 

@@ -29,7 +29,7 @@ function setup() {
       enemyByNet: () => undefined,
     },
     mask: { add: () => () => {} },
-    tiles: { burst() {}, fade() {}, update() {}, setQuality() {} },
+    spill: { burst() {}, fade() {}, update() {}, setQuality() {} },
     body, groundAt: () => 0, hud: { announce() {} }, has: () => true, players: () => players, quality: () => 'high',
     waveRunning: () => false, guest: () => false, versus: () => false, now: () => now, send() {}, pay: (n) => { paid.push(n); }, rnd: () => 0.5,
   };

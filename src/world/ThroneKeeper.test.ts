@@ -133,17 +133,18 @@ describe('a word with Sir Bonesworth (the playtest of 2026-11-22)', () => {
   });
   // (The playtest of 2026-12-26, the third: "the skeleton king does a weird jump, instead he should walk towards the
   // knight". He left the step in a hop, half a second through the air with his feet together.)
-  it('the rise: his eyes light first, he stands on the beat, cracks his neck, then walks down off the throne\'s step: no hop', async () => {
+  it('the rise: he stands at once (no eyes to light: the playtest of 2026-12-28), cracks his neck, then walks down off the throne\'s step: no hop', async () => {
     const { risePose, RISE } = await import('./ThroneKeeper');
-    const a = risePose(0.2), b = risePose(RISE.stand[0] + 0.5), c = risePose(RISE.stand[1] + 0.05), d = risePose(RISE.len);
-    expect(a.eyes).toBeGreaterThan(0);
+    const a = risePose(0.1), b = risePose(RISE.stand[0] + 0.5), c = risePose(RISE.stand[1] + 0.05), d = risePose(RISE.len);
+    expect('eyes' in a).toBe(false);
+    expect('eyes' in RISE).toBe(false);
+    expect(RISE.stand[0]).toBeLessThanOrEqual(0.3);
     expect(a.stand).toBe(0);
     expect(b.stand).toBeGreaterThan(0);
     expect(b.stand).toBeLessThan(1);
     expect(c.stand).toBe(1);
     expect(Math.abs(c.neck)).toBeGreaterThan(0);
     expect(d.forward).toBeGreaterThan(0.5);
-    expect(d.eyes).toBe(1);
     for (let t = 0; t <= RISE.len; t += 0.05) { const p = risePose(t); expect(p.stand).toBeGreaterThanOrEqual(0); expect(p.lift).toBe(0); }
     // He walks it: his stride shows from the moment he sets off, and he covers the ground at a walk (under 2 m/s).
     expect(risePose(RISE.walk[0] - 0.05).walk).toBe(0);
@@ -166,25 +167,25 @@ describe('beaten, his crown is on the floor, not on his skull (the playtest of 2
 });
 
 // The playtest of 2026-11-28: "sitting in a cool mysterious way". Crowned on his throne he broods: skull bowed under the
-// crown, the eyes two faint embers; now and then he lifts his skull toward the door and they flare, then sinks again.
+// crown; now and then he lifts his skull toward the door, then sinks again. (No ember eyes: the playtest of 2026-12-28,
+// "there is some red light bulb in the skeleton's head - remove it".)
 describe('brood (the seated keeper, crowned)', () => {
-  it('bows his skull and keeps his eyes as faint embers most of the time', async () => {
+  it('bows his skull most of the time, and lights nothing in it', async () => {
     const { brood } = await import('./ThroneKeeper');
     let bowed = 0, n = 0;
     for (let t = 0; t < 30; t += 0.1) {
       const b = brood(t); n++;
       if (b.head > 0.25) bowed++;
-      expect(b.eyes).toBeGreaterThan(0.15);
-      expect(b.eyes).toBeLessThanOrEqual(1);
+      expect('eyes' in b).toBe(false);
     }
     expect(bowed / n).toBeGreaterThan(0.6);
   });
-  it('lifts his skull and flares his eyes now and then (at least once in 12 s), smoothly', async () => {
+  it('lifts his skull now and then (at least once in 12 s), smoothly', async () => {
     const { brood } = await import('./ThroneKeeper');
     let lifted = false, maxStep = 0, prev = brood(0).head;
     for (let t = 0; t < 12; t += 1 / 60) {
       const b = brood(t);
-      if (b.head < 0.08 && b.eyes > 0.7) lifted = true;
+      if (b.head < 0.08) lifted = true;
       maxStep = Math.max(maxStep, Math.abs(b.head - prev)); prev = b.head;
     }
     expect(lifted).toBe(true);

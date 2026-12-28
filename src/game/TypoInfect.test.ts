@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BITE_S, CATCH_S, FALL_S, INFECT_CLIPS, INFECT_EVERY, INFECT_NEAR, LEAVE_S, LIE_S, POND, RECEDE_S, RISE_S, RUN_S, SAVE_COINS, SAVE_K, SPOTS, START, THANKS_S,
-  TILE_BURST, TURN_S, VICTIM_BODIES, biterDown, biterProvoked, infectAt, infectEnd, infectNear, infectOutputs, nextAt, saveCoins,
+  SPILL_BURST, TURN_S, VICTIM_BODIES, biterDown, biterProvoked, infectAt, infectEnd, infectNear, infectOutputs, nextAt, saveCoins,
   type InfectInput, type InfectOutput, type Pose,
   infectSeen,
 } from './TypoInfect';
@@ -34,7 +34,7 @@ describe('the scene\'s clock (Dg-6zsGzvl-: run in, tackled, bitten, a heap, up a
     expect(POND).toEqual({ x: -1014, z: 3036 });
     expect(INFECT_EVERY).toEqual([75, 110]);
     expect(INFECT_NEAR).toBe(45);
-    expect(TILE_BURST).toEqual({ n: 6, every: 0.5 });
+    expect(SPILL_BURST).toEqual({ n: 9, every: 0.5 });
     expect(SAVE_COINS).toEqual({ first: 25, again: 8 });
   });
 
@@ -296,8 +296,8 @@ describe('rescue: a victim all of whose biters are gone before the overwrite is 
     expect(pose(A(CATCH_S).pose)).toMatchObject({ clip: 'idle', x: SPOTS[0].x, z: SPOTS[0].z });
     expect(A(CATCH_S + THANKS_S)).toMatchObject({ phase: 'leave' });
     expect(infectAt(2, inputs).biters[0].pose).toBeNull();
-    // No bite, no tiles.
-    expect(play(inputs).filter((o) => o.kind === 'tiles' && o.victim === 0)).toHaveLength(0);
+    // No bite, no spill.
+    expect(play(inputs).filter((o) => o.kind === 'spill' && o.victim === 0)).toHaveLength(0);
     const saved = play(inputs).filter((o) => o.kind === 'saved');
     expect(saved).toHaveLength(1);
     expect(saved[0].t).toBeCloseTo(2 + RECEDE_S, 9);
@@ -348,30 +348,30 @@ describe('what the scene puts out', () => {
     expect(infectOutputs(30, 31, [])).toBe(infectOutputs(31, 32, []));
   });
 
-  it('tiles: six every half second from each victim\'s bite while he is bitten', () => {
-    const tiles = play([]).filter((o) => o.kind === 'tiles');
-    const per = BITE_S / TILE_BURST.every;
-    expect(tiles).toHaveLength(per * 2);
+  it('the spill: a spurt every half second from each victim\'s bite while he is bitten', () => {
+    const spurts = play([]).filter((o) => o.kind === 'spill');
+    const per = BITE_S / SPILL_BURST.every;
+    expect(spurts).toHaveLength(per * 2);
     for (const v of [0, 1] as const) {
-      const mine = tiles.filter((o) => o.victim === v);
+      const mine = spurts.filter((o) => o.victim === v);
       expect(mine).toHaveLength(per);
       expect(mine[0].t).toBeCloseTo(CATCH_S, 9);
-      expect(mine[per - 1].t).toBeCloseTo(BITE_END - TILE_BURST.every, 9);
+      expect(mine[per - 1].t).toBeCloseTo(BITE_END - SPILL_BURST.every, 9);
       const bite = infectAt(8).victims[v].bite;
-      for (const o of mine) expect(o).toMatchObject({ n: TILE_BURST.n, x: bite.x, z: bite.z, h: bite.h });
+      for (const o of mine) expect(o).toMatchObject({ n: SPILL_BURST.n, x: bite.x, z: bite.z, h: bite.h });
     }
     // None before the catch, none after the bite.
     expect(infectOutputs(-1, CATCH_S - EPS, [])).toHaveLength(0);
     expect(infectOutputs(BITE_END - EPS, TURN_S - EPS, [])).toHaveLength(0);
   });
 
-  it('tiles stop the moment a victim\'s last biter is gone', () => {
-    const tiles = play([biterDown(0, 9), biterDown(1, 7)]).filter((o) => o.kind === 'tiles');
-    const a = tiles.filter((o) => o.victim === 0), b = tiles.filter((o) => o.victim === 1);
+  it('the spurts stop the moment a victim\'s last biter is gone', () => {
+    const spurts = play([biterDown(0, 9), biterDown(1, 7)]).filter((o) => o.kind === 'spill');
+    const a = spurts.filter((o) => o.victim === 0), b = spurts.filter((o) => o.victim === 1);
     expect(Math.max(...a.map((o) => o.t))).toBeLessThan(9);
-    expect(a).toHaveLength(Math.ceil((9 - CATCH_S) / TILE_BURST.every));
+    expect(a).toHaveLength(Math.ceil((9 - CATCH_S) / SPILL_BURST.every));
     // (B still has one holder: his go on.)
-    expect(b).toHaveLength(BITE_S / TILE_BURST.every);
+    expect(b).toHaveLength(BITE_S / SPILL_BURST.every);
   });
 });
 

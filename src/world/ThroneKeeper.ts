@@ -44,20 +44,22 @@ const MOPE: ReadonlyArray<readonly [string, string]> = [
   ['You look good without it.', 'Do not. I see my reflection in the moon. Bald. Three hundred years bald.'],
 ];
 
-/** The rise, as he gets up to fight for his crown (seconds from asking): the playtest of 2026-11-22. */
+/**
+ * The rise, as he gets up to fight for his crown (seconds from asking): the playtest of 2026-11-22. (No eyes kindling
+ * first: the two red embers in his skull read as "some red light bulb in the skeleton's head", the playtest of
+ * 2026-12-28. He is on his way up a breath after he is asked.)
+ */
 export const RISE = {
-  /** His eyes kindle while he still sits. */
-  eyes: [0, 0.7] as const,
   /** Up off the seat (CastleHall blends his seated clip into his combat stance by this beat: menace takes its time). */
-  stand: [0.7, 2.4] as const,
+  stand: [0.2, 1.9] as const,
   /** Standing tall: his head cracks to one side and back. */
-  neck: [2.4, 3.0] as const,
+  neck: [1.9, 2.5] as const,
   /**
    * Down off the throne's step at a walk, to where he fights. (The playtest of 2026-12-26: "the skeleton king does a
    * weird jump, instead he should walk towards the knight". It was a lunge: half a second in the air, feet together.)
    */
-  walk: [3.0, 4.0] as const,
-  len: 4.0,
+  walk: [2.5, 3.5] as const,
+  len: 3.5,
   /** How far forward of his seat he stands on the step, off the seat's front (m). */
   off: 0.3,
   /** How far forward of the seat he has walked by its end (m): on the floor, clear of the step's edge (STEP.front). */
@@ -68,16 +70,15 @@ export const RISE = {
 export const STEP = { front: 0.75 } as const;
 
 /**
- * How he looks at `t` seconds into the rise: eyes 0..1, stand 0..1 through the clip, neck twist (rad), and where his feet
+ * How he looks at `t` seconds into the rise: stand 0..1 through the clip, neck twist (rad), and where his feet
  * are: `forward` of his seat (m), `drop` 0..1 from the step's top down to the floor before it, `lift` over that (m;
  * none: he walks), and `walk`, how much of his stride shows (0..1).
  * He stands up ONTO the step, a stride off the seat, and comes down only once past its edge: he was lowered to the floor
  * where he sat, through the stone, his legs in it to the knee (the playtest of 2026-12-26).
  */
-export function risePose(t: number): { eyes: number; stand: number; neck: number; forward: number; drop: number; lift: number; walk: number; shake: number } {
+export function risePose(t: number): { stand: number; neck: number; forward: number; drop: number; lift: number; walk: number; shake: number } {
   const k = (r: readonly [number, number]) => Math.max(0, Math.min(1, (t - r[0]) / (r[1] - r[0])));
   const ease = (x: number) => x * x * (3 - 2 * x);
-  const eyes = ease(k(RISE.eyes));
   const stand = ease(k(RISE.stand));
   const n = k(RISE.neck);
   // (A crack to the side and back: two quick jerks.)
@@ -91,7 +92,7 @@ export function risePose(t: number): { eyes: number; stand: number; neck: number
   const drop = ease(Math.max(0, Math.min(1, (forward - edge) / (RISE.reach - edge))));
   // The floor answers him: a rumble while he stands, a footfall as he comes off the step.
   const shake = t >= RISE.stand[0] && t < RISE.stand[1] ? 0.12 : l >= 1 && t < RISE.len + 0.2 ? 0.2 : 0;
-  return { eyes, stand, neck, forward, drop, lift: 0, walk: ease(Math.min(1, l / 0.3)), shake };
+  return { stand, neck, forward, drop, lift: 0, walk: ease(Math.min(1, l / 0.3)), shake };
 }
 
 export class ThroneKeeper {
@@ -188,15 +189,15 @@ export const BROOD = { cycle: 9, liftAt: 6.2, liftFor: 2.0, bow: 0.34 } as const
 
 /**
  * Crowned on his throne (the playtest of 2026-11-28: "sitting in a cool mysterious way"): bend angles (rad, forward)
- * for his spine, neck and skull, and how bright his eyes burn (0-1). Bowed under the crown, the eyes two faint embers;
- * once a cycle he lifts his skull to the door and they flare, then he sinks back.
+ * for his spine, neck and skull. Bowed under the crown; once a cycle he lifts his skull to the door, then he sinks
+ * back. (His sockets are dark: no ember eyes, the playtest of 2026-12-28.)
  */
-export function brood(t: number): { spine: number; neck: number; head: number; eyes: number } {
+export function brood(t: number): { spine: number; neck: number; head: number } {
   const c = ((t % BROOD.cycle) + BROOD.cycle) % BROOD.cycle;
   const u = (c - BROOD.liftAt) / BROOD.liftFor;
   // 0 → 1 → 0 over the lift, eased at both ends (no snap).
   const up = u > 0 && u < 1 ? Math.sin(Math.PI * u) ** 2 : 0;
   const breath = Math.sin(t * 0.8) * 0.03;
   const head = BROOD.bow * (1 - up) + breath;
-  return { spine: 0.12 * (1 - up) + breath, neck: 0.18 * (1 - up), head: Math.max(0, head), eyes: Math.min(1, 0.25 + 0.75 * up + Math.abs(breath)) };
+  return { spine: 0.12 * (1 - up) + breath, neck: 0.18 * (1 - up), head: Math.max(0, head) };
 }
