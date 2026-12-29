@@ -1,3 +1,6 @@
+/** Seconds after losing the lock in which a refused request keeps the pause screen (Chrome refuses for about one). */
+const REFUSED_AFTER_UNLOCK = 2;
+
 /** Keyboard + pointer-lock mouse input with per-step edge detection. Call `endStep()` after each fixed update. */
 export class Input {
   private readonly down = new Set<string>();
@@ -16,6 +19,8 @@ export class Input {
   locked = false;
   /** Playing without pointer lock, the browser having refused it. */
   private soft = false;
+  /** When the pointer lock was last lost (performance.now), for a refusal that follows it. */
+  private unlockedAt = -Infinity;
 
   /**
    * @param free Debug mode (`?at=` in the URL): behaves as if the pointer were locked so screenshots and
@@ -34,7 +39,8 @@ export class Input {
     window.addEventListener('blur', () => this.releaseAll());
     canvas.addEventListener('mousedown', (e) => {
       if (!this.locked && !this.free) {
-        if (!this.uiOpen && !this.hold) void canvas.requestPointerLock();
+        // (A refusal is the 'pointerlockerror' below; left uncaught, its promise put up the page's crash box.)
+        if (!this.uiOpen && !this.hold) (canvas.requestPointerLock() as Promise<void> | undefined)?.catch?.(() => {});
         return;
       }
       this.mouseDownSet.add(e.button);
@@ -53,12 +59,15 @@ export class Input {
       this.locked = document.pointerLockElement === this.canvas;
       this.pressed.clear();
       this.mousePressed.clear();
-      if (!this.locked) this.releaseAll();
+      if (!this.locked) { this.unlockedAt = performance.now(); this.releaseAll(); }
     });
     // A browser or embed that refuses the lock must not leave the player on the title: play on with the plain mouse
     // (movementX still turns the camera). Esc leaves, as the browser's own unlock would.
+    // Not so just after the player left the lock: a browser refuses a click that follows Esc too soon, and the plain
+    // mouse (a cursor over the game) is worse than the pause screen for one more click.
     document.addEventListener('pointerlockerror', () => {
       if (this.free || this.hold || this.uiOpen) return;
+      if (performance.now() - this.unlockedAt < REFUSED_AFTER_UNLOCK * 1000) return;
       this.soft = true;
       this.locked = true;
       this.pressed.clear();

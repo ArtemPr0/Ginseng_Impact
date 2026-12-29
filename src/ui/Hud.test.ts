@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BannerQueue, DamageNumbers, Hud, type HudActions, type NumberStyle } from './Hud';
+import { BannerQueue, CONTROLS, DamageNumbers, Hud, type HudActions, type NumberStyle } from './Hud';
 import { Inventory } from '../items/Inventory';
 import { ROSTER } from '../characters/roster';
 import { BABBLE_CPS } from '../audio/Babble';
@@ -522,11 +522,49 @@ describe('Hud spell bar (2026-11-16; ten keys since round 10)', () => {
     expect(html).toMatch(/picked[^>]*title="Convergence"/);
     expect(html).toContain('>⇧8<');
   });
-  it('the controls list names the two new keys (round 11)', () => {
+  it('the title lists its controls as a few keys, each with what it does (2026-12-29: it was one paragraph of 1,100 characters)', () => {
     const root = stubContainer();
     new Hud(root as unknown as HTMLElement);
-    expect(root.innerHTML).toContain("0: Aldric's Worldbreaker");
-    expect(root.innerHTML).toContain("SHIFT+8: Orlan's Convergence");
+    expect(CONTROLS.length).toBeLessThanOrEqual(12);
+    for (const [key, does] of CONTROLS) {
+      expect(key.length).toBeLessThanOrEqual(12);
+      expect(does.length).toBeLessThanOrEqual(66); // (a line, never a paragraph again)
+      expect(root.innerHTML).toContain(`<div class="hud-key">${key}</div><div class="hud-does">${does}</div>`);
+    }
+    const keys = CONTROLS.map(([k]) => k);
+    for (const k of ['WASD', 'SPACE', 'LEFT CLICK', 'RIGHT CLICK', '1 – 0', 'F1 F2 F3', 'ESC']) expect(keys).toContain(k);
+    // The second and third bars are still told of (the spells themselves are named on the bar, not here).
+    expect(CONTROLS.map(([, d]) => d).join(' ')).toContain('SHIFT or ALT');
+    // What no bar tells: each hero's own trick keeps a row (the grab, the mushroom rise and the ice, what telekinesis does with a click).
+    const row = (key: string) => CONTROLS.find(([k]) => k === key)?.[1] ?? '';
+    expect(row('KNIGHT')).toMatch(/G grabs.*throws/);
+    expect(row('ARCHER')).toMatch(/hold SPACE.*mushrooms.*ice.*X lets go/);
+    expect(row('WIZARD')).toMatch(/7 lifts.*RIGHT CLICK.*throws.*release/);
+    expect(root.innerHTML).not.toContain("Aldric's Worldbreaker");
+  });
+  it('nothing of the game\'s HUD shows under the title or the pause screen: the root is "veiled" while the prompt is up', () => {
+    const root = stubContainer();
+    const hud = new Hud(root as unknown as HTMLElement);
+    expect(root.classList.contains('veiled')).toBe(true); // (the title, before the first frame)
+    hud.setLocked(false);
+    expect(root.classList.contains('veiled')).toBe(true);
+    hud.setLocked(true);
+    expect(root.classList.contains('veiled')).toBe(false);
+    hud.setLocked(false); // (the pause screen)
+    expect(root.classList.contains('veiled')).toBe(true);
+  });
+  it('a panel (the bag, a talk) is no veil: the HUD stays behind it, dimmed, as before', () => {
+    const root = stubContainer();
+    const hud = new Hud(root as unknown as HTMLElement);
+    hud.bind(actions, new Inventory());
+    hud.setParty(ROSTER, 0);
+    hud.setLocked(true);
+    hud.inventoryPanel();
+    hud.setLocked(false);
+    expect(root.classList.contains('veiled')).toBe(false);
+    hud.close();
+    hud.setLocked(false);
+    expect(root.classList.contains('veiled')).toBe(true);
   });
   it('swaps to the next hero\'s bar on a switch', () => {
     const root = stubContainer();

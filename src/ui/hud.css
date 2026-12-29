@@ -29,7 +29,7 @@ body { font-family: var(--font-body); color: var(--moon); }
   font-family: var(--font-title); font-weight: 700; font-size: clamp(36px, 6vw, 72px); letter-spacing: 0.3em; color: var(--moon);
   text-shadow: 0 0 1px var(--electric), 0 0 2px var(--electric);
 }
-.hud-press { font-family: var(--font-title); font-size: 16px; letter-spacing: 0.2em; color: var(--electric); animation: blink 1s steps(2, end) infinite; }
+.hud-press { font-family: var(--font-title); font-size: 16px; letter-spacing: 0.2em; color: var(--moon); text-shadow: 0 0 6px var(--electric); animation: blink 1s steps(2, end) infinite; }
 .hud-new-game {
   font-family: var(--font-title); font-size: 14px; letter-spacing: 0.18em; color: var(--electric);
   background: transparent; border: 1px solid var(--panel-border); border-radius: 2px; padding: 8px 18px;
@@ -37,7 +37,25 @@ body { font-family: var(--font-body); color: var(--moon); }
 }
 .hud-quality { margin-top: 8px; font-size: 12px; opacity: 0.85; }
 .hud-new-game:hover { box-shadow: inset 0 0 10px rgba(79, 124, 255, 0.35); }
-.hud-controls { font-size: 12px; letter-spacing: 0.08em; color: var(--cloth); opacity: 0.8; }
+/* The keys: a key and what it does, a row each (Hud.ts CONTROLS), on a dark plate so they read over a bright world. */
+.hud-controls {
+  display: grid; grid-template-columns: max-content minmax(0, max-content); column-gap: 18px; row-gap: 5px; margin-top: 6px; padding: 12px 20px;
+  max-width: calc(100vw - 32px);
+  font-size: 12px; letter-spacing: 0.08em; color: var(--cloth); text-align: left;
+  background: rgba(5, 6, 15, 0.55); border: 1px solid var(--panel-border); border-radius: 2px;
+}
+.hud-key { font-family: var(--font-title); letter-spacing: 0.14em; color: var(--moon); text-align: right; }
+/* Under the veil (the title, the pause screen: Hud.setLocked) none of the game's HUD shows: the map, the bars, the hint.
+   Panels, the curtain and the cinema bars are let through. */
+#hud.veiled > :not(.hud-prompt):not(.hud-panel):not(.hud-curtain):not(.hud-cinema) { visibility: hidden; }
+/* A short frame (itch embeds the game at 960 x 540): the title closes up so the keys end inside it. */
+@media (max-height: 620px) {
+  .hud-prompt { gap: 9px; }
+  .hud-wordmark { font-size: clamp(30px, 5vw, 48px); }
+  .hud-quality { margin-top: 0; }
+  .hud-new-game { padding: 6px 16px; }
+  .hud-controls { row-gap: 2px; margin-top: 2px; padding: 8px 18px; }
+}
 @keyframes blink { 50% { opacity: 0.2; } }
 .hud-active { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); min-width: 260px; padding: 8px 16px 10px; text-align: center; }
 .hud-name { font-family: var(--font-title); font-weight: 700; font-size: 20px; letter-spacing: 0.12em; text-transform: uppercase; }
