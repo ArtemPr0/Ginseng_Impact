@@ -190,6 +190,27 @@ function typed(line: string): string {
   return [...line].map((ch, i) => `<span class="dlg-ch" style="animation-delay:${(i / BABBLE_CPS).toFixed(3)}s">${ESC[ch] ?? ch}</span>`).join('');
 }
 
+/**
+ * The keys, on the title and the pause screen: a key and what it does, a row each. (Until 2026-12-29 this was one
+ * paragraph of 1,100 characters that named every spell: nobody could read it, and it was the first thing a new player
+ * saw. The spells are named on the bar; the bottom hint repeats the keys in play. What no bar tells keeps a row per
+ * hero: the grab, the mushroom rise and the ice, what telekinesis does with a click.)
+ */
+export const CONTROLS: ReadonlyArray<readonly [string, string]> = [
+  ['WASD', 'move · SHIFT sprint · R dodge'],
+  ['SPACE', 'jump · again to fly (hold to rise) · C dive · X land'],
+  ['LEFT CLICK', 'attack · hold for a heavy blow'],
+  ['1 – 0', 'pick a spell · SHIFT or ALT + a number: bars two and three'],
+  ['RIGHT CLICK', 'hold to aim the spell, release to cast · ESC cancels'],
+  ['V', 'freeze time and cut along a line you draw'],
+  ['F1 F2 F3', 'switch hero: knight, archer, wizard'],
+  ['KNIGHT', 'G grabs a mob: click swings it, G throws it'],
+  ['ARCHER', 'hold SPACE: mushrooms lift him · on his ice C dives, X lets go'],
+  ['WIZARD', '7 lifts what glows: hold RIGHT CLICK, click throws, release drops'],
+  ['E / F', 'talk, loot, open doors · TAB lock on · I bag · J journal'],
+  ['ESC', 'pause · hold Q to revive a friend'],
+];
+
 /** DOM HUD: action-RPG layout, dark-fantasy skin. Panels (talk, shop, inventory) take the pointer. */
 export class Hud {
   private readonly root: HTMLElement;
@@ -253,9 +274,10 @@ export class Hud {
 
   constructor(container: HTMLElement) {
     this.root = container;
+    container.classList.add('veiled'); // (the title is up from the first frame)
     container.innerHTML = `
       <div class="hud-prompt" id="hud-prompt"><div class="hud-subtitle">A SILENT KINGDOM BEYOND THE FOG</div><div class="hud-wordmark">COBALT REVERIE</div><div class="hud-press" id="hud-press">CLICK TO ENTER THE FOG</div><button type="button" class="hud-new-game" id="hud-new-game" style="display:none">NEW GAME</button><button type="button" class="hud-new-game hud-quality" id="hud-quality">QUALITY: AUTO</button>
-        <div class="hud-controls">WASD move · SHIFT sprint · SPACE jump, again to fly (hold to rise) · Wren: hold SPACE to grow mushrooms under him · C dive · X land · LMB attack (hold to charge a heavy) · 1-0 pick a spell (8, 9, 0: Aldric's Crimson Domain and Gather, Wren's Azure Pull and Thunder Spear, Orlan's Zenith, Explosion and Hollow; 0: Aldric's Worldbreaker, a quake down a lane 26 m long; SHIFT+1-0: the second page, the reel moves; SHIFT+8: Orlan's Convergence, a sphere that ploughs a trench 60 m; ALT+1-0: the third, Aldric's standing stones, rubble wave and Moonfall, Wren's whirlwind, wind dash and ice surf (on the ice the stick steers, SPACE climbs, C dives, X lets go), Orlan's Rift: walk through the tear to be where you aimed) · hold RMB to aim it (release casts, ESC cancels) · Orlan's Telekinesis (7): hold RMB on something glowing to lift it (a house too, whole), LMB throws it at the crosshair, release sets it down · G (Sir Aldric) grab a mob in his sword hand, LMB swing it, G throw it · R dodge · TAB lock on · E / F talk / loot · I inventory · F1 F2 F3 switch hero · ESC pause</div></div>
+        <div class="hud-controls">${CONTROLS.map(([key, does]) => `<div class="hud-key">${key}</div><div class="hud-does">${does}</div>`).join('')}</div></div>
       <div class="hud-boss panel" id="hud-boss"><div class="hud-boss-name" id="hud-boss-name"></div><div class="hud-boss-title" id="hud-boss-title"></div><div class="hud-boss-bar"><div class="hud-boss-fill" id="hud-boss-fill"></div></div><div class="hud-boss-more" id="hud-boss-more"></div></div>
       <div class="hud-shards panel" id="hud-shards"><span class="hud-shard-glyph hud-coin">●</span><span id="hud-shards-n">0</span><span class="hud-shards-pop" id="hud-shards-pop"></span></div>
       <div class="hud-active panel"><div class="hud-name" id="hud-name"></div><div class="hud-title" id="hud-title"></div>
@@ -667,8 +689,12 @@ export class Hud {
   }
 
   setLocked(locked: boolean): void {
-    this.q('#hud-prompt').style.display = locked || this.panel !== 'none' ? 'none' : 'flex';
+    // The veil: the title, and the same screen as the pause. Nothing of the HUD shows under it (hud.css): the map, the
+    // bars and the hint ran through the wordmark and the keys. A panel is no veil; the HUD stays behind it, dimmed.
+    const veil = !locked && this.panel === 'none';
+    this.q('#hud-prompt').style.display = veil ? 'flex' : 'none';
     this.root.classList.toggle('locked', locked);
+    this.root.classList.toggle('veiled', veil);
   }
 
   // ---------- panels ----------
