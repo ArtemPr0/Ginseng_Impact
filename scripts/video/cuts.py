@@ -272,6 +272,9 @@ CLIPS = {
     S('g20-worldbreak', 3.4, 0.9, card('h0', 'From Meshy model', 'to game in under an hour', f'{MODELS}+ models · one person'), 0.3, 'end:4.7'),
     still('skeleton', 3.6, card('h1', '1. Image-to-3D', 'a reference cropped onto plain ground')),
     S('g1-limbs', 3.8, 1.4, card('h2', '2. Rig + animate in Meshy', 'biped auto-rig, presets: walk, slash, die')),
+    # (2026-12-29: the contest's "show how it is done" angle asks for one problem met and how it was fixed, and this
+    # clip had none. The knight lifts his cup and the archer stands close: rigged bodies whose skin holds.)
+    S('h1-heroes', 4.2, 0.2, card('hp', 'Problem: skin tore when a limb bent', None, 'fix: cut triangles stretched past 4x, smooth the weights')),
     still('village-house', 3.6, card('h3', '3. Texture + Remesh', '~30k triangles for the web')),
     S('g4-house', 4.4, 0.2, card('h4', '4. Into the engine', 'real size, collision baked from the mesh')),
     S('g15-gather', 4.4, 1.8, card('h5', "The mesh breaks where it's hit", 'sliced into chunks on the fly')),
