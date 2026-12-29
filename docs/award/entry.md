@@ -51,7 +51,10 @@ and the keys as one paragraph of 1,100 characters; and a refused pointer lock pu
 wrong" box. Now the title and the pause screen show nothing of the HUD, the keys are twelve short rows that fit
 itch's 960 x 540 embed, and a refused lock is caught (within 2 s of leaving the lock it keeps the pause screen).
 Measured on the built game at 25 Mbit: the title is up in about 5 s with 4 MB down; the world streams in behind it
-(about 100 MB by 40 s, about 300 MB for the island in all).
+(about 100 MB by 40 s, about 300 MB for the island in all). The live
+build, loaded cold from itch's own address after the push (build #2951829): the title within 2 s, twelve key rows,
+no HUD under it, no error box, a clean console; itch sends the island compressed, about 200 MB, all of it down
+within 10 s on a fast line.
 
 **Build in Public (not judged; the pool is paid in the order posts are received).** Each video must be new, show the
 finished entry, run 40 s or more, explain what is seen (voice or captions), carry #ZAxisAwards, the Meshy tag and a
