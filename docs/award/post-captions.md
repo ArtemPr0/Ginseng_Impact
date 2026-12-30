@@ -9,15 +9,70 @@ into the entry's Build in Public step. Rules read on 2026-12-25:
 - Up to 10 posts. They stay public and unedited until 31 January 2027; views are counted that day, and paid
   promotion does not count.
 - On Meshy's "My works" page the platforms you post on must be connected and PayPal added.
-- What a post earns (official rules, section 8, read again on 2026-12-25): $40 once the video is approved, or more by
-  its views on 31 January: $60 at 2,000, $75 at 10,000, $150 at 50,000, $250 at 100,000, $700 at 250,000. Only the
-  highest step is paid for a video. The pool is $150,000 for all entrants and is paid in the order videos are
-  submitted, so post and submit early.
+- What a post earns (the form's step 4, read again on 2026-12-30): $40 once the video is approved, or more by its
+  views: $60 from 2,000, $75 from 10,000, $150 from 50,000, $250 from 100,000, $700 from 250,000, $1,250 from
+  500,000, $2,000 from 1,000,000, $5,000 from 5,000,000. Only the highest step is paid for a video; at most $50,000
+  for one entrant. Views are counted until seven days after 24 January. The pool is $150,000 for all entrants: when
+  it is spent no new post is taken and approved posts stop earning, so post and submit early.
 - These rewards are paid through PayPal only, to an account in your own name. (The judged cash prizes are paid by
   bank transfer.)
 - Views and likes do not affect the judged awards (section 9): posting is for these rewards only.
 - Ten videos count in all, whatever the platforms. Putting the same clip on TikTok, Instagram Reels and YouTube
   Shorts gives it three chances at views; submit one link for each clip.
+
+## The posting plan (written 2026-12-30)
+
+What views can win, and what they cannot. The judged prizes ignore views and likes (rules, section 9): they are
+decided on the entry, where the trailer is the first thing a judge sees. Views pay only through Build in Public, by
+the steps above. Nobody can make a video go viral on demand. From a new or small account most clips land between a
+few hundred and a few thousand views, so ten approved clips are $400 at the least, a clip past 2,000 views is $60, one
+breakout past 100,000 is $250. What can be done is to give every clip its best chance, and to be early.
+
+Which video goes where.
+- The trailer (103 s, 16:9): YouTube, public. It is the entry's video link, so it comes first. Thumbnail:
+  `cobalt-reverie-thumbnail.jpg` (the new cover). Post it natively too on X, on Reddit and in an itch.io devlog. It
+  is not one of the ten paid posts: the ten clips fill those places, and upright short video collects views far
+  faster than a landscape trailer.
+- The reel (32 s, 9:16): the opener for reach on TikTok, Instagram Reels and YouTube Shorts, pinned to the top of
+  each profile. It cannot be paid as it is: Build in Public asks for 40 s or more. A longer cut (41 s or more) would
+  qualify, in place of the weakest clip; that is a change to a video the user approved, so it waits for their word.
+- The ten clips (41.5 to 43.1 s, 9:16): the ten paid posts. Each goes natively to TikTok, Instagram Reels and
+  YouTube Shorts (and X); one link for each clip is submitted on step 4.
+
+When. Now: the pool has been open since 16 November and closes when it is spent, and a clip posted early has longer
+to gather views before the count on 31 January.
+1. Day 0 (as soon as possible): upload the trailer to YouTube, paste its link into the entry, press Submit (posts
+   are tied to the entry). Connect each platform and PayPal on Meshy's "My works" page.
+2. Days 1 to 5: two clips a day, about 13:00 and 19:00 UK time (morning and early afternoon in North America, the
+   evening in Europe). Not all ten at once: a burst from one account competes with itself. Strongest hooks first:
+   01 everything breaks, 02 octopus boss, 07 typos, 05 mushroom walk, 09 three heroes, 06 endless halls, 03 online
+   co-op, 04 skeletons, 10 story, 08 workflow. The reel goes up on day 1 between the two.
+3. Submit each clip's link on step 4 the same day: the TikTok link by default (a new account is shown to strangers
+   most readily there), or another platform's if after a few hours it is plainly ahead.
+4. Until 31 January: leave every post public and unedited, and answer comments.
+
+How, on every post.
+- Upload the file itself on each platform. Never re-post a download that carries another platform's watermark.
+- The first line of the text is the hook (the captions below start with it). Then the Meshy tag, #ZAxisAwards, the
+  paid-partnership label or #ad, three or four more tags at most.
+- The link: clickable on X and in a YouTube description; on TikTok, Instagram and Shorts put it in the profile and
+  in a pinned comment ("Play free in your browser: artempr0.itch.io/cobalt-reverie").
+- Pin a question as the first comment ("Which hero would you pick?") and answer every comment in the first hour:
+  early replies and watch-through are what the platforms reward.
+- Ask a handful of friends to watch to the end and comment on the day. Real people only: bought views and bots are
+  against the rules and the reward is taken back.
+
+Where else to show it (the same days, one place a day, each by its own rules).
+- X: the trailer, then a thread of three clips. Tag @MeshyAI and @threejs; say it is three.js, peer-to-peer co-op,
+  and written with Claude Code. Among developers, "one person and AI tools, eleven weeks, a co-op RPG of 17 biomes in
+  a browser tab" is the line most likely to travel.
+- Reddit: r/WebGames (a link straight to the game; it must play without an account, and it does), r/threejs,
+  r/playmygame, r/aigamedev, r/ClaudeAI. Say plainly that the models are AI-generated: several game communities
+  remove or vote down AI-made work, so read each one's rules and skip those that forbid it.
+- Hacker News: "Show HN: Cobalt Reverie, a co-op action RPG in the browser (three.js, WebRTC)", on a weekday
+  afternoon UK time, with a first comment on how it is built. It either catches or sinks within the hour.
+- Discord: Meshy's own server (the showcase channel) and three.js's.
+- itch.io: a devlog with the trailer; devlogs reach itch's own feed.
 
 Game link: https://artempr0.itch.io/cobalt-reverie
 
