@@ -4,6 +4,15 @@ The text of every field of the draft entry on meshy.ai as it was saved on 2026-1
 reloaded form by length and checksum), so it is never again only in the draft. Numbers come from the code (see
 "Facts" at the end) and must be recomputed before each update of the draft.
 
+## When the results come, and where (official rules, read 2026-12-30)
+
+Submission 17 Nov 2026 to 24 Jan 2027 23:59 UTC; initial review 25 to 29 Jan; final judging 1 to 14 Feb; winners
+announced on or around 17 Feb 2027; winner notification 18 to 26 Feb; the ceremony in person during GDC 2027.
+"Potential winners will be notified by email at the address associated with their Meshy account" (the Gmail of the
+account artem.prokhorov19, shown under Meshy > Settings > Profile) and must reply within 14 days of the request
+with proof of identity, age and country, or the prize is lost. Build in Public rewards may come as a redemption link
+to the same address, redeemed to PayPal.
+
 ## Submit pressed twice, refused by Meshy (2026-12-30, about 02:50 and 03:00)
 
 The user answered "ok" to "Shall I press Submit on the Z-Axis entry now?". Both presses of "Отправить работу" came
