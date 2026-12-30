@@ -153,6 +153,30 @@ click the field ONCE (the list of quarter hours opens), Cmd+A, type `19:00`, Ret
 sometimes leaves it at 00:00, so read the field back (`ytcp-video-visibility-select input`) before "Done"; then
 "Done" and the page's "Save" ("Changes saved", the card says "Scheduled").
 
+## Clip 01 on TikTok, the first numbers, and Meshy's last check (2026-12-30, about 16:30)
+
+The user dragged `01-bip-01-everything-breaks.mp4` into TikTok Studio and said "do the rest".
+
+- TikTok, clip 01: the caption typed, the Meshy mention and the four hashtags each picked from the list (the editor
+  marks all five with the class `mention`; the mention reads `@meshy.ai`); the link moved in front of the tags, as
+  on the reel, with a dash where the caption has a full stop; cover = the "EVERYTHING BREAKS" frame at 0:03 (drag
+  the strip's marker about 30 px); "Show more" > "Disclose post content" on > "Branded content" (the preview then
+  carries "Paid partnership"; under it: "By posting, you agree to our Branded Content Policy and Music Usage
+  Confirmation"); "AI-generated content" left off, as on YouTube; Now, Everyone, Post. Under review for about two
+  minutes, then Public: `tiktok.com/@cobalt.reverie/video/7725135266243038486`.
+- The first numbers, read at 16:40: clip 01 on YouTube (public since 13:00, as scheduled) 366 views and 2
+  comments; the reel after about 13.5 hours: YouTube 247, Instagram 93, TikTok 0 (TikTok Studio's Posts list; the
+  profile page put up the slider puzzle, left alone). By the plan's own rule ("another platform's if after a few
+  hours it is plainly ahead") the link to submit is YouTube's.
+- Step 4 of the entry: the link field takes `https://www.youtube.com/shorts/166I6mbjsi8`; "Отправить публикацию"
+  then opens a dialog, "Последняя проверка", naming the platform and the link, with two unticked boxes and its own
+  "Отправить публикацию": (a) the engagement under the post is organic, and the reward may be taken back if it was
+  bought, made by bots or otherwise artificial; (b) within 14 days after the results a valid PayPal account in the
+  entrant's own name and any other details will be given, and rewards not claimed by then are cancelled. They are
+  the user's declarations: not ticked, the dialog left open, the user asked. No link is submitted yet.
+- What follows for the plan: one paid link a clip and it is YouTube's, so the TikTok and Instagram copies of the
+  ten clips earn nothing more from Meshy; they are optional (reach only).
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
