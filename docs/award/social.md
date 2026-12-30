@@ -75,14 +75,15 @@ the public page. After it passes the code can come out.
   back afterwards.
 - TikTok: connected on 2026-12-30 (the user had put the code in the bio; the check passed at the next press). The
   code line was taken out afterwards, once the user had cleared TikTok's puzzle; the public page shows the clean bio.
-- YouTube: NOT connected. The code is at the end of the channel description and shows on the public page, but
-  Meshy's check (`.../zaxis/account/social-accounts/verify`, body `{"platform":"YouTube"}`) answers 503 with
-  `{"code":"InternalError"}` every time (six tries over an hour). A one-line description holding only a sentence
-  and the code failed the same way, so the description is not the cause; the full text was put back. The same
-  evening Meshy's check of the trailer link also failed. It blocks nothing: a clip's link can be the TikTok or
-  Instagram one. A retry is set for 08:17 the same morning; take the code out once it passes. The wider fault:
-  Meshy's `.../zaxis/videos/validate` answers 503 `upstream_unavailable` ("The video platform did not answer") for
-  any YouTube link, a well-known public video included, so the entry's Submit is refused too (see `entry.md`).
+- YouTube: connected on 2026-12-30 at 08:18 ("YouTube Подключено ArtemCobaltReverie", 3 of 5 platforms). Through
+  the night Meshy's check (`.../zaxis/account/social-accounts/verify`, body `{"platform":"YouTube"}`) had answered
+  503 `{"code":"InternalError"}` every time (six tries over an hour; a one-line description holding only a sentence
+  and the code failed the same way, so the description was never the cause). The 08:17 retry answered 200
+  "Your account has been verified." at the first press. The code ` 7Y0F1X` was then taken out of the end of the
+  channel description (Customisation > Profile > Description: select just those characters, Backspace, click away
+  from the hashtag suggestion, Publish; "Changes published"). The same fault had Meshy's `.../zaxis/videos/validate`
+  answer 503 `upstream_unavailable` ("The video platform did not answer") for any YouTube link, a well-known public
+  video included, so the entry's Submit was refused three times (02:50, 03:00, 05:07; see `entry.md`).
 - PayPal: added by the user and shown as "Проверено" (2026-12-30, 02:40).
 
 ## The first posts (2026-12-30, about 03:00)
