@@ -65,6 +65,21 @@ Done and live (checked on the public page: five screenshots loaded, the banner, 
 - "Gameplay video or trailer": the YouTube trailer, shown above the screenshots (2026-12-30).
 - Untouched: the page's text and the game upload (17.13). "Release status" still reads "In development".
 
+## The accounts on Meshy ("Мои работы", for Build in Public)
+
+Connecting is not a sign-in. "+ Подключиться" asks for the handle, shows a six-character code (the same code each
+time for that account), the code goes anywhere in the bio or channel description, and "Проверить сейчас" reads
+the public page. After it passes the code can come out.
+
+- Instagram: connected by the user on 2026-12-30. Their code had replaced the bio's second line; the line was put
+  back afterwards.
+- TikTok: connected on 2026-12-30 (the user had put the code in the bio; the check passed at the next press). The
+  code line is still in the bio: TikTok's puzzle stopped the edit.
+- YouTube: NOT connected. The code is at the end of the channel description and shows on the public page, but
+  Meshy's check (`.../zaxis/account/social-accounts/verify`) answered 503 three times in ten minutes. The same
+  evening its check of the trailer link also failed. Retry later; take the code out once it passes.
+- PayPal: not added as of 2026-12-30 (the page says "Не добавлено"). The user's to type.
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
