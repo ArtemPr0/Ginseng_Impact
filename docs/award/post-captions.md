@@ -32,7 +32,8 @@ The accounts (set up 2026-12-30; `docs/award/social.md`): YouTube @ArtemCobaltRe
 TikTok @cobalt.reverie. One picture on all three (the wizard), the main world on the banners.
 
 Which video goes where.
-- The trailer (103 s, 16:9): YouTube, public. It is the entry's video link, so it comes first. Thumbnail:
+- The trailer (103 s, 16:9): on YouTube, public, since 2026-12-30: https://youtu.be/CQFA1411tOI
+  It is the entry's video link. Thumbnail:
   `cobalt-reverie-thumbnail.jpg` (the cover: the main world; a custom thumbnail needs the channel verified by phone).
   Post it natively too on X, on Reddit and in an itch.io devlog. It
   is not one of the ten paid posts: the ten clips fill those places, and upright short video collects views far
