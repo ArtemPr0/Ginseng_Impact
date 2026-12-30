@@ -80,8 +80,28 @@ the public page. After it passes the code can come out.
   `{"code":"InternalError"}` every time (six tries over an hour). A one-line description holding only a sentence
   and the code failed the same way, so the description is not the cause; the full text was put back. The same
   evening Meshy's check of the trailer link also failed. It blocks nothing: a clip's link can be the TikTok or
-  Instagram one. A retry is set for 08:17 the same morning; take the code out once it passes.
+  Instagram one. A retry is set for 08:17 the same morning; take the code out once it passes. The wider fault:
+  Meshy's `.../zaxis/videos/validate` answers 503 `upstream_unavailable` ("The video platform did not answer") for
+  any YouTube link, a well-known public video included, so the entry's Submit is refused too (see `entry.md`).
 - PayPal: added by the user and shown as "Проверено" (2026-12-30, 02:40).
+
+## The first posts (2026-12-30, about 03:00)
+
+The user dragged `00-reel.mp4` into YouTube Studio and TikTok Studio (a file of 100 MB is over the 10 MB a tool
+upload may carry); the rest was done in the page.
+
+- YouTube: title and description typed, "not made for kids", paid promotion "No" (the reel is not a paid post; the
+  ten clips get "Yes"), AI use "No" (YouTube lists four cases: a real person, real footage, a realistic scene, AI
+  music; none applies to game footage with CC0 music), Public. It is a Short: `youtube.com/shorts/j1J8lH5qMRg`.
+- TikTok: the caption editor is Draft.js. A mention or hashtag is only a real one when picked from the list that
+  opens while typing (type it without a trailing space, wait about 3 s, click the first row); typed with a space it
+  stays plain text. `#browsergame` has no row. The default cover was the black first frame: "Edit cover", drag the
+  frame marker along the strip (the reel uses the main-world title at 0:03), "Save". After "Post" the row reads
+  "Content under review" and "Private" for a minute, then "Public". Link:
+  `tiktok.com/@cobalt.reverie/video/7724926176250318102`.
+- TikTok Studio's upload page then offers "A video you were editing wasn't saved": its "Discard" asks to discard
+  "permanently"; "Not now" was chosen and the notice left alone.
+- Instagram: "Создать" in the left bar opens "Создание публикации" with a drop area; it waits for the user's drag.
 
 ## How it was done (for the next time)
 
