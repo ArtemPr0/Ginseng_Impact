@@ -13,6 +13,20 @@ account artem.prokhorov19, shown under Meshy > Settings > Profile) and must repl
 with proof of identity, age and country, or the prize is lost. Build in Public rewards may come as a redemption link
 to the same address, redeemed to PayPal.
 
+## Submitted (2026-12-30, 08:24)
+
+The fourth press of "Отправить работу" went through: `POST .../zaxis/entries/<id>/submit` answered 200 with
+`"displayId":"PJ-243","status":"submitted","reviewStatus":"pending"`, and the page showed "Ваша работа отправлена. Мы
+проверим работу и добавим её в Галерею после одобрения. Редактировать её можно до 24 янв. 2027 г." On "Мои работы" the
+row reads Cobalt Reverie, Игры, "На проверке". The card's "Отправить ещё" starts a second entry: never press it.
+
+- Read back before the press, as before each one: no "Не заполнено", video `CQFA1411tOI`, 20 pictures, the main-world
+  cover, the three boxes ticked by the user, the button live.
+- The three refused presses (02:50, 03:00, 05:07) all got 503 `upstream_unavailable` from Meshy's YouTube lookup. It
+  came back about 08:15: the YouTube account check passed at 08:18 (`social.md`), Submit at 08:24. About seven hours.
+- The entry stays editable until 24 Jan 2027 23:59 UTC. The Build in Public posts (step 4) can be added at any time
+  until then; none is submitted yet.
+
 ## Submit pressed twice, refused by Meshy (2026-12-30, about 02:50 and 03:00)
 
 The user answered "ok" to "Shall I press Submit on the Z-Axis entry now?". Both presses of "Отправить работу" came

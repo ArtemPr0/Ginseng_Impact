@@ -125,6 +125,34 @@ first two; a new channel takes about ten a day), so they wait a day.
   `VIDEO_HAS_ALTERED_CONTENT_NO`, `PRIVATE`), `#toggle-button` shows the advanced part, `#next-button` three times,
   and "Save" wants a real click. About one tool round a clip.
 
+## The eight clips get their dates (2026-12-30, about 08:35)
+
+Once the entry was submitted (`entry.md`), the eight private clips were set to go public by themselves, two a day
+at 13:00 and 19:00 UK time (the channel's "Local Time", GMT+0000), in the posting order of `post-captions.md`:
+
+| When (UK) | Clip | Video id |
+|---|---|---|
+| 30 Dec 13:00 | 01 everything breaks | `166I6mbjsi8` |
+| 30 Dec 19:00 | 02 octopus boss | `b2YrMy7Yq6U` |
+| 31 Dec 13:00 | 03 typos (bip-07) | `zhULHnqcEEI` |
+| 31 Dec 19:00 | 04 mushroom walk (bip-05) | `VYFolDa33YA` |
+| 1 Jan 13:00 | 05 three heroes (bip-09) | `RLR2lS8ED9k` |
+| 1 Jan 19:00 | 06 endless halls (bip-06) | `hZ-l0xknuBw` |
+| 2 Jan 13:00 | 07 online co-op (bip-03) | `jxX75jS84DA` |
+| 2 Jan 19:00 | 08 skeletons (bip-04) | `lvP2YtMFgxg` |
+
+Content > Shorts lists all eight as "Scheduled" with these dates. Clips 09 and 10 still have to be dragged in again
+(the daily upload limit); they are meant for 3 Jan, 13:00 and 19:00. No clip is on TikTok or Instagram yet, and no
+link is submitted on the entry's step 4 yet: which platform's link to submit for each clip (TikTok's by the plan,
+or YouTube's now that YouTube is connected and needs no drag) was put to the user.
+
+Driving the scheduler: open `studio.youtube.com/video/<id>/edit`; scroll `ytcp-video-metadata-visibility` to the
+middle and click its `#select-button`; a real click on the "Schedule" row opens it; click the date box, triple-click
+the "Enter date" field at the top of the calendar, type `31 Dec 2026`, Return (the calendar closes); for the time,
+click the field ONCE (the list of quarter hours opens), Cmd+A, type `19:00`, Return. A triple-click on the time field
+sometimes leaves it at 00:00, so read the field back (`ytcp-video-visibility-select input`) before "Done"; then
+"Done" and the page's "Save" ("Changes saved", the card says "Scheduled").
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
