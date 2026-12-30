@@ -4,6 +4,33 @@ The text of every field of the draft entry on meshy.ai as it was saved on 2026-1
 reloaded form by length and checksum), so it is never again only in the draft. Numbers come from the code (see
 "Facts" at the end) and must be recomputed before each update of the draft.
 
+## The check before submitting (2026-12-30, late)
+
+The user agreed to the three declarations in chat and ticked them, then asked for a check of everything, a rating
+and what can realistically be won, before submitting. Nothing was submitted in this pass.
+
+- **The form, read back.** The six texts match this file by length and checksum (569, 3213, 2938, 2299, 2339 and
+  1999). Review step: Cobalt Reverie, Games, individual work, United Kingdom, the main-world cover, video
+  `CQFA1411tOI`, 20 pictures, the itch link, five Meshy features, 10 pairs, Claude Code; no field flagged, three
+  boxes ticked, "Отправить работу" live. "Мои работы" lists the entry as a draft.
+- **The live game** (itch build 2951829, a cold profile, muted headless Chrome): title up, 250 files and 168 MB
+  down in 28 s, none failed, no error box, console clean; a real click (CDP) clears the title and shows the HUD;
+  holding W for 5 s moves the hero 22 m. A scripted click does nothing: the page wants a trusted one.
+- **Prizes** (official rules, section 10). Each track: Gold US$5,000, Silver US$3,000, Bronze US$1,000 (each with
+  a trophy, a year of Meshy Ultra, up to US$1,000 of travel), places 4 to 10 US$300 and a year of Meshy Premium.
+  Best Use of Meshy, across all tracks: US$5,000 / 3,000 / 1,000. One track award an entry at most, tool awards on
+  top. A tool award needs the tool in a substantial role and proof of use (screenshots of the workflow). Country is
+  the one declared and is verified with identity before any prize.
+- **The rules' own wording of the criteria** (section 9), sharper than the track page: Creativity 40, "originality
+  of the idea, design and world-building, and the human creative decisions behind the work"; Craft 30, production
+  quality and whether it plays as intended; AI Innovation 30, how essential and how skilful the AI use is.
+- **Claude's rating, an estimate and not a fact**: Creativity 6.5 of 10 (the look and subjects come from other
+  people's pictures, said in the entry; what is the user's is the combination, the rules of play and the story),
+  Craft 7.5, AI Innovation 8.5 to 9; about 7.5 weighted. About 1 in 3 for the ten finalists, under 1 in 10 for a
+  medal, about 1 in 15 for Best Use of Meshy; Build in Public US$400 to 600 if the ten clips go up soon.
+- **Accounts on Meshy**: Instagram and TikTok connected; YouTube not (Meshy's check returned 503 three times);
+  PayPal not added, though the user believed it was. Details in `social.md`.
+
 ## Late on 2026-12-30 (the trailer live, its link in the draft; what stops Submit)
 
 The user dragged the trailer into YouTube (326 MB is over the upload tool's 10 MB cap), solved TikTok's puzzle and
