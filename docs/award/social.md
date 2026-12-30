@@ -101,7 +101,13 @@ upload may carry); the rest was done in the page.
   `tiktok.com/@cobalt.reverie/video/7724926176250318102`.
 - TikTok Studio's upload page then offers "A video you were editing wasn't saved": its "Discard" asks to discard
   "permanently"; "Not now" was chosen and the notice left alone.
-- Instagram: "Создать" in the left bar opens "Создание публикации" with a drop area; it waits for the user's drag.
+- Instagram: "Создать" in the left bar opens "Создание публикации" with a drop area. After the user's drag: the
+  crop button (bottom left) > "9:16", "Далее"; the cover strip under "Фото обложки" moves by the distance dragged,
+  in coarse steps (a few pixels is a second), and the first frame is black: the reel's cover is the Worldbreaker
+  shot under the pink sky (the title frame could not be reached; a cover file can go into the hidden file input
+  beside "Выбрать на компьютере"); "Далее"; the caption is plain text (@meshy.ai and the hashtags need no picking);
+  the Facebook switch under "Где поделиться" stays off; "Поделиться" takes about 40 s for 100 MB. Link:
+  `instagram.com/cobalt.reverie/reel/DhjpxfsKJD9/`.
 
 ## How it was done (for the next time)
 

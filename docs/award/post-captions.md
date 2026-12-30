@@ -48,7 +48,7 @@ Which video goes where.
   the list, and the editor writes @meshy.ai as a real mention.
 - The reel, posted public on 2026-12-30 (not a paid post, so no #ad): YouTube Short
   https://youtube.com/shorts/j1J8lH5qMRg and TikTok https://www.tiktok.com/@cobalt.reverie/video/7724926176250318102
-  (Instagram waits for the file to be dragged in). Text as posted: "A silent kingdom beyond the fog 🌙 Cobalt
+  and Instagram https://www.instagram.com/cobalt.reverie/reel/DhjpxfsKJD9/ (there with @meshy.ai). Text as posted: "A silent kingdom beyond the fog 🌙 Cobalt
   Reverie: a free co-op action RPG in your browser. 3 heroes, 52 spells, 23 bosses, and everything breaks. Play
   free: artempr0.itch.io/cobalt-reverie - every 3D model made with @MeshyAI #indiegame #gamedev #browsergame #coop"
   (the link before the tag, so the tag stays a clean mention).
