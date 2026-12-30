@@ -4,6 +4,25 @@ The text of every field of the draft entry on meshy.ai as it was saved on 2026-1
 reloaded form by length and checksum), so it is never again only in the draft. Numbers come from the code (see
 "Facts" at the end) and must be recomputed before each update of the draft.
 
+## Late on 2026-12-30 (the trailer live, its link in the draft; what stops Submit)
+
+The user dragged the trailer into YouTube (326 MB is over the upload tool's 10 MB cap), solved TikTok's puzzle and
+verified the channel by phone, and said to do the rest.
+
+- **The trailer**: https://youtu.be/CQFA1411tOI, Public, 1080p60, 103 s, the main-world thumbnail, the title and
+  description of `post-captions.md`. YouTube's required answers: not made for kids; no paid promotion (it is the
+  entry's own video, not a paid Build in Public post); "No" to the AI question, which covers only realistic-looking
+  scenes, real people or places and AI music. Checked from outside: oEmbed returns it, the watch page is playable.
+- **The draft**: the link is in step 2's video field (saved; the review step lists `CQFA1411tOI` and flags nothing).
+  On entry the form said it could not verify the video just then and would check again on submission.
+- **The itch page**: the same link in "Gameplay video or trailer"; the trailer plays above the screenshots.
+- **TikTok**: picture and bio set (`social.md`).
+- **Not submitted.** The review step ends with three boxes that must be ticked before "Отправить работу" unlocks:
+  the work is original and the user owns its materials or the rights, with AI-made parts within their tools' terms;
+  it was finished after 1 February 2026 and has no discriminatory, offensive, excessively violent or sexual
+  content; Z-Axis Awards and partners may use and promote it. They are the user's own declarations and a grant of
+  rights, so Claude left them unticked and asked.
+
 ## The evening of 2026-12-30 (the main world back as the cover; the accounts and the itch page)
 
 The user, after the morning's pass: "do whatever increases the chance of winning ... i opened my youtube channel, the
@@ -186,7 +205,8 @@ changed.
 ## Step 2: Project details
 
 ### Video
-Empty until the trailer is on YouTube (the form takes a YouTube or Bilibili link).
+https://www.youtube.com/watch?v=CQFA1411tOI (in the draft since 2026-12-30; the form takes up to five YouTube or
+Bilibili links).
 File: `~/Movies/Cobalt Reverie trailer/cobalt-reverie-trailer.mp4`. Since 2026-12-26 this is the November trailer
 re-made (its calm look and thin captions, the staging faults of that cut put right, the Endless Halls and the memory
 scene left out, Worldbreaker and Convergence added); the cut of 25 December is kept in `old/2026-12-25-evening/`.
@@ -384,9 +404,8 @@ public and unedited until 31 January 2027. The user posts them, connects each pl
 "My works" page, and pastes the links into this step.
 
 ## What only the user can do
-1. Watch the trailer once (the king's kick at about 37 to 43 s, the red letters at about 77 to 84 s), upload it to
-   YouTube as public, and paste its link into the Video field of step 2. Every one of the 40 entries opened leads
-   with a video; ours cannot be placed without it.
+1. Done on 2026-12-30: the trailer is on YouTube and its link is in step 2. Left: tick the three declarations at
+   the foot of the review step (see "Late on 2026-12-30") and press Submit.
 2. Read the five texts on the review step and say what to word differently. The one point that needs the user's own
    judgement: how the idea speaks of the pictures the look came from.
 3. Look at the cover on step 1 (the main world again, by the user's word of 2026-12-30).

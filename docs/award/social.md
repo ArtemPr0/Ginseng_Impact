@@ -31,8 +31,9 @@ Done and live (checked on the public channel page).
 - Upload defaults: tags (cobalt reverie, browser game, free game, co-op rpg, action rpg, indie game, gamedev,
   three.js, meshy, z-axis awards), category Gaming, video language English.
 - Left as the user set them: the name "Artem (Cobalt Reverie)" and the handle. Left empty: contact e-mail, country.
-- The user's: phone verification (Settings > Channel > Feature eligibility showed "Intermediate features:
-  Eligible", not enabled), which custom thumbnails need; and the trailer upload itself (326 MB).
+- Verified by phone by the user on 2026-12-30 (custom thumbnails need it). The trailer went up the same day
+  (https://youtu.be/CQFA1411tOI): the user dragged the 326 MB file in, the rest was filled in for them.
+- Description links become clickable only after YouTube's "one-off verification" (the user's, optional).
 
 ## Instagram: @cobalt.reverie
 
@@ -45,9 +46,12 @@ Picture and bio done and live (checked on the profile page).
 
 ## TikTok: @cobalt.reverie (name "Cobalt Reverie")
 
-Not set. The site put a slider puzzle over the profile on every visit, and that is the user's to solve.
-- Picture `avatar-1000.jpg`; bio (65 of 80): "Free co-op RPG in your browser. 23 bosses, 52 spells. Play free ↓".
-- A website field needs a Business account or 1,000 followers; until then the address goes in a pinned comment.
+Done and live on 2026-12-30, once the user had solved the slider puzzle the site puts over "Edit profile".
+- Picture `avatar-1000.jpg`; bio (77 of 80): "Free co-op browser RPG. 23 bosses, 52 spells.
+  artempr0.itch.io/cobalt-reverie". The address is in the text: a website field needs a Business account or 1,000
+  followers. It also goes in a pinned comment under each video.
+- The profile page shows a change one save late (a minute or two): a save that seems lost has usually landed.
+  Reload before saving again, or a second save overwrites the first.
 
 ## itch.io: artempr0.itch.io/cobalt-reverie (project 5236850)
 
@@ -58,13 +62,18 @@ Done and live (checked on the public page: five screenshots loaded, the banner, 
   960 x 540); cover `docs/award/cover-630x500.png` (the main world, as before).
 - Screenshots, in order: gallery 01 three heroes, 02 Big Gerald, 05 the Cyclops, 06 the green dragon, 07 a house
   lifted. One of the five they replaced showed rings under the heroes.
-- Untouched: the page's text and the game upload (17.13). Empty: "Gameplay video or trailer".
+- "Gameplay video or trailer": the YouTube trailer, shown above the screenshots (2026-12-30).
+- Untouched: the page's text and the game upload (17.13). "Release status" still reads "In development".
 
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
 - YouTube Studio > Customisation > Profile has three hidden file inputs (banner, picture, watermark); a banner
   upload opens a crop dialog, then Publish.
+- A video: open Studio's upload box (`.../videos/upload?d=ud`), show the file in Finder (`open -R`), the user drags
+  it in; then title, description, the thumbnail's hidden file input, the audience answer, "Show more" for paid
+  promotion and the AI question, Next three times, Public, Publish. A hashtag typed in the description opens a
+  suggestion list: type a space before pressing Enter.
 - itch builds its file inputs on the click, outside `<body>`. Patch `HTMLInputElement.prototype.click` (and
   `showPicker`) in the page to catch a file input instead of opening the picker, append it to `document.body`, and
   upload to it. The patch is lost on each navigation. "Replace Cover Image" shows only on hover: click it from script.

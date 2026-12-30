@@ -4,8 +4,8 @@ The page's text as saved on 2026-12-25 (project 5236850, Edit game), with "17 pl
 explore" on 2026-12-28 (the user's word for them). Keep this file and the page the same: the
 numbers come from `docs/award/entry.md` "Facts". Five screenshots were added the same day (Big Gerald, Convergence,
 the Bone Quarter, Worldbreaker, co-op); on 2026-12-30 they gave way to five of the entry's gallery, and the page got
-its own colours, banner and Run-game picture (`docs/award/social.md`). Still to set by hand on that page: "Gameplay
-video or trailer" (the YouTube link).
+its own colours, banner and Run-game picture (`docs/award/social.md`). "Gameplay video or trailer" holds the YouTube trailer since
+2026-12-30 (https://www.youtube.com/watch?v=CQFA1411tOI).
 
 Short description: A browser action RPG for one to four players where every building breaks.
 
