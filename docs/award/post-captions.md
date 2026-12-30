@@ -28,9 +28,13 @@ the steps above. Nobody can make a video go viral on demand. From a new or small
 few hundred and a few thousand views, so ten approved clips are $400 at the least, a clip past 2,000 views is $60, one
 breakout past 100,000 is $250. What can be done is to give every clip its best chance, and to be early.
 
+The accounts (set up 2026-12-30; `docs/award/social.md`): YouTube @ArtemCobaltReverie, Instagram @cobalt.reverie,
+TikTok @cobalt.reverie. One picture on all three (the wizard), the main world on the banners.
+
 Which video goes where.
 - The trailer (103 s, 16:9): YouTube, public. It is the entry's video link, so it comes first. Thumbnail:
-  `cobalt-reverie-thumbnail.jpg` (the new cover). Post it natively too on X, on Reddit and in an itch.io devlog. It
+  `cobalt-reverie-thumbnail.jpg` (the cover: the main world; a custom thumbnail needs the channel verified by phone).
+  Post it natively too on X, on Reddit and in an itch.io devlog. It
   is not one of the ten paid posts: the ten clips fill those places, and upright short video collects views far
   faster than a landscape trailer.
 - The reel (32 s, 9:16): the opener for reach on TikTok, Instagram Reels and YouTube Shorts, pinned to the top of
