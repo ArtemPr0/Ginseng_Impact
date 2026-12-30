@@ -177,6 +177,29 @@ The user dragged `01-bip-01-everything-breaks.mp4` into TikTok Studio and said "
 - What follows for the plan: one paid link a clip and it is YouTube's, so the TikTok and Instagram copies of the
   ten clips earn nothing more from Meshy; they are optional (reach only).
 
+## The first link handed in, and who ticks the boxes (2026-12-30, about 18:00)
+
+- The user ticked both boxes in the open "Последняя проверка" dialog and pressed its send button themselves.
+  Step 4's list "ВАШИ ПУБЛИКАЦИИ" now has one row: id 1160795, the clip 01 title, YouTube / ArtemCobaltReverie,
+  Cobalt Reverie PJ-243, published Dec 30 13:00 UTC, sent Dec 30 17:42 UTC, status "Идет проверка", every money
+  column a dash. The row has a button "Убрать" (remove): never press it.
+- The user's words the same evening: "you need to tick all the boxes for me from now on and make sure every
+  video we post goes to competition". Read as a standing instruction for this campaign: for each clip, type its
+  YouTube link, tick the same two statements (organic views; PayPal in the entrant's own name within 14 days) and
+  send. Limit I keep: only those two statements. If the dialog ever shows other text, stop and show the user.
+- Seven session one-shots are set for six minutes after each publish time (02: 30 Dec 19:06, 03 and 04: 31 Dec,
+  05 and 06: 1 Jan, 07 and 08: 2 Jan). They live only in the open session and fire only while it is idle; each
+  also hands in any earlier public clip that is missing from the list.
+- Step 4 read again for the user's question "does tik tok and instagram not count?": the link field accepts
+  "TikTok · Instagram · YouTube · X · Facebook / Bilibili · Xiaohongshu · Douyin". The limit is "Максимум отправок
+  10" for the campaign, so ten links in all, not ten a platform. Ten clips, ten places: one link a clip, and it
+  is the copy with the most views (YouTube's). The TikTok and Instagram copies cannot earn on top; the user was
+  told they need not drag anything there any more.
+- Numbers at 18:00: clip 01 on YouTube 431 views and 2 comments (5 hours), the reel 267 on YouTube.
+- Clips 09 and 10 still need the user's drag onto YouTube (refused on the 30th by the daily upload limit). The
+  upload dialog is left open in the YouTube Studio tab (`.../videos/upload?d=ud` opens it directly). The TikTok
+  and Instagram tabs were closed.
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
