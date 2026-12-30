@@ -33,20 +33,25 @@ TikTok @cobalt.reverie. One picture on all three (the wizard), the main world on
 
 Which video goes where.
 - The trailer (103 s, 16:9): on YouTube, public, since 2026-12-30: https://youtu.be/CQFA1411tOI
-  It is the entry's video link.
-- Read again on the form's step 4 (2026-12-30): a paid clip is refused unless it has #ZAxisAwards and the Meshy
-  tag (@MeshyAI on TikTok and YouTube, @meshy.ai on Instagram), runs 40 s or more, has captions and shows "the
-  finished entry you submitted" (so the entry is submitted first). Views are counted from the approval until 7
-  days after the campaign ends, so each link goes into step 4 the day the clip goes up. TikTok's web upload takes
-  one file at a time; YouTube's takes many. The files in posting order are hard links in
-  `~/Movies/Cobalt Reverie trailer/upload these/` (00 the reel, 01 to 10 the clips).
-- The reel's post text (not a paid post, so no #ad): "A silent kingdom beyond the fog 🌙 Cobalt Reverie: a free
-  co-op action RPG in your browser. 3 heroes, 52 spells, 23 bosses, and everything breaks. Every 3D model made
-  with @MeshyAI. Play free: https://artempr0.itch.io/cobalt-reverie #indiegame #gamedev #browsergame #coop" Thumbnail:
-  `cobalt-reverie-thumbnail.jpg` (the cover: the main world; a custom thumbnail needs the channel verified by phone).
-  Post it natively too on X, on Reddit and in an itch.io devlog. It
+  It is the entry's video link. Thumbnail: `cobalt-reverie-thumbnail.jpg` (the cover: the main world; a custom
+  thumbnail needs the channel verified by phone). Post it natively too on X, on Reddit and in an itch.io devlog. It
   is not one of the ten paid posts: the ten clips fill those places, and upright short video collects views far
   faster than a landscape trailer.
+- Read again on the form's step 4 (2026-12-30): a paid clip is refused unless it has #ZAxisAwards and the Meshy
+  tag, runs 40 s or more, has captions and shows "the finished entry you submitted" (so the entry is submitted
+  first; the link field does work on a draft). Views are counted from the approval until 7 days after the campaign
+  ends, so each link goes into step 4 the day the clip goes up. TikTok's web upload takes one file at a time;
+  YouTube's takes many. The files in posting order are hard links in
+  `~/Movies/Cobalt Reverie trailer/upload these/` (00 the reel, 01 to 10 the clips).
+- The Meshy tag, platform by platform: YouTube @MeshyAI; Instagram @meshy.ai; TikTok: the form says @MeshyAI, but
+  that is the account's name there and its handle is @meshy.ai (313K followers): type @MeshyAI, pick "MeshyAI" from
+  the list, and the editor writes @meshy.ai as a real mention.
+- The reel, posted public on 2026-12-30 (not a paid post, so no #ad): YouTube Short
+  https://youtube.com/shorts/j1J8lH5qMRg and TikTok https://www.tiktok.com/@cobalt.reverie/video/7724926176250318102
+  (Instagram waits for the file to be dragged in). Text as posted: "A silent kingdom beyond the fog 🌙 Cobalt
+  Reverie: a free co-op action RPG in your browser. 3 heroes, 52 spells, 23 bosses, and everything breaks. Play
+  free: artempr0.itch.io/cobalt-reverie - every 3D model made with @MeshyAI #indiegame #gamedev #browsergame #coop"
+  (the link before the tag, so the tag stays a clean mention).
 - The reel (32 s, 9:16): the opener for reach on TikTok, Instagram Reels and YouTube Shorts, pinned to the top of
   each profile. It cannot be paid as it is: Build in Public asks for 40 s or more. A longer cut (41 s or more) would
   qualify, in place of the weakest clip; that is a change to a video the user approved, so it waits for their word.

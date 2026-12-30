@@ -4,6 +4,20 @@ The text of every field of the draft entry on meshy.ai as it was saved on 2026-1
 reloaded form by length and checksum), so it is never again only in the draft. Numbers come from the code (see
 "Facts" at the end) and must be recomputed before each update of the draft.
 
+## Submit pressed twice, refused by Meshy (2026-12-30, about 02:50 and 03:00)
+
+The user answered "ok" to "Shall I press Submit on the Z-Axis entry now?". Both presses of "Отправить работу" came
+back with the red line "Сейчас не удалось проверить ваше видео, поэтому работа не отправлена. Повторите попытку
+через несколько минут." The entry is still a draft (PJ-243); nothing in it changed.
+
+- The cause is on Meshy's side: `POST .../zaxis/videos/validate` answers 503, `reason: upstream_unavailable`, "The
+  video platform did not answer, try again later". A well-known public YouTube link, added on step 2 as a test and
+  removed again, got the same answer, so it is not our trailer. The YouTube account check fails the same hour.
+- Before each press the review step was read back: no "Не заполнено", video `CQFA1411tOI`, 20 pictures, the
+  main-world cover, the three boxes ticked by the user.
+- Retries are set for 05:07 and 08:23 (session-only). If it still fails then, the next step is Meshy's support,
+  with the number PJ-243. The form stays open until 24 Jan 2027.
+
 ## The check before submitting (2026-12-30, late)
 
 The user agreed to the three declarations in chat and ticked them, then asked for a check of everything, a rating
