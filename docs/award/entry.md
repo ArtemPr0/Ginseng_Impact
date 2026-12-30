@@ -4,6 +4,25 @@ The text of every field of the draft entry on meshy.ai as it was saved on 2026-1
 reloaded form by length and checksum), so it is never again only in the draft. Numbers come from the code (see
 "Facts" at the end) and must be recomputed before each update of the draft.
 
+## The evening of 2026-12-30 (the main world back as the cover; the accounts and the itch page)
+
+The user, after the morning's pass: "do whatever increases the chance of winning ... i opened my youtube channel, the
+insta and tik tok accounts ... format them add pictures description and get all the pages ready so we can make the
+posts and then submit the application", and then: "the picture for comp uses the frog king world now, but i want it
+to use the previous image we had of the main world and use it for banners too".
+
+- **Cover.** The island cover is back in the draft (`docs/award/cover-1920x1080.png`, the same file as before the
+  morning; Save draft only, read back after a reload: one cover, the island). The heroes before the Frog God stay as
+  gallery picture 04 and as option 1 in `cover options/` (`docs/award/cover-2026-12-30.jpg`). Seen at card size
+  (320 x 180) beside the other three, the island cover's title, waterfall and vortex read.
+- **Banners.** The same view taken again without text at 2560 x 1440 (`scripts/perf/play/award-cover.js` gives the
+  camera) under the cover's own title: the YouTube banner (the title inside the 1546 px strip every device shows),
+  the itch banner (a 1920 x 317 strip of it), the picture behind itch's Run game button (960 x 540 exactly: itch
+  does not scale it) and the YouTube thumbnail (the cover at 1280 x 720). Files in `docs/award/social/`.
+- **The accounts and the itch page**: `docs/award/social.md` has each one's state, pictures and texts.
+- Not done, the user's: TikTok's puzzle (then its picture and bio), Instagram's link (phone app only), the
+  channel's phone verification (custom thumbnails), the trailer upload (326 MB), Submit.
+
 ## The pass of 2026-12-30 (the whole game, the best pictures)
 
 The user, on the draft as it stood: the cover "is really low quality", and the texts "mention the most recent stuff
@@ -16,6 +35,7 @@ stored file was 1920 x 1080. The public gallery's cards (about 321 x 180) use a 
 a picture at 958 x 539 from the same 1280 px copy, under a strip of thumbnails 126 x 70. So a judge never sees more
 than 1280 px, and what counts is how a picture reads small: bold, bright, one big subject. The old cover (the dark
 island, a thin title) and most of the old gallery (wide dark-blue views, nine of seventeen from December) failed that.
+(That was Claude's reading of the cover. The user wanted the island back and it went back the same evening: above.)
 
 **What changed in the draft (Save draft only; read back after a reload).**
 - Cover: the three heroes before the Frog God in the Frog King's Dream, "COBALT REVERIE" in the game's own title
@@ -157,9 +177,11 @@ changed.
 - Title: Cobalt Reverie
 - Category: Games
 - Country: GB
-- Cover (since 2026-12-30): the three heroes before the Frog God, the title in Cinzel
-  (`cover options/1-heroes-and-the-frog-god (in the draft).jpg`, 1920 x 1080). Two alternatives beside it; the
-  island cover and the three of 2026-12-29 are in `old/2026-12-30/cover options/`.
+- Cover: the main world (the island: the waterfall, the eye vortex, the gold tree, the spires, the sky's eyes) under
+  "A SILENT KINGDOM BEYOND THE FOG / COBALT REVERIE" (`cover options/0-main-world (in the draft).png`, 1920 x 1080,
+  the repo's `docs/award/cover-1920x1080.png`). For the morning of 2026-12-30 it was the three heroes before the
+  Frog God; the user asked for the main world back. Options 1 to 3 wait beside it; the three of 2026-12-29 are in
+  `old/2026-12-30/cover options/`.
 
 ## Step 2: Project details
 
@@ -367,7 +389,7 @@ public and unedited until 31 January 2027. The user posts them, connects each pl
    with a video; ours cannot be placed without it.
 2. Read the five texts on the review step and say what to word differently. The one point that needs the user's own
    judgement: how the idea speaks of the pictures the look came from.
-3. Look at the new cover on step 1 and say if one of the other two in `cover options/` should take its place.
+3. Look at the cover on step 1 (the main world again, by the user's word of 2026-12-30).
 4. Decide the two consent boxes on step 3 (both are ticked in the draft).
 5. Post the Build in Public clips and paste their links (optional; the pool is paid in the order received).
 6. Press Submit. The entry stays editable until 24 January 2027.
