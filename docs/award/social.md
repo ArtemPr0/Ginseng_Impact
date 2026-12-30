@@ -200,6 +200,19 @@ The user dragged `01-bip-01-everything-breaks.mp4` into TikTok Studio and said "
   upload dialog is left open in the YouTube Studio tab (`.../videos/upload?d=ud` opens it directly). The TikTok
   and Instagram tabs were closed.
 
+## Clip 02's link (2026-12-30, 19:07)
+
+- The 19:06 one-shot fired. YouTube's Shorts list: `b2YrMy7Yq6U` Public, "30 Dec 2026 Published" (the 19:00
+  schedule worked); clip 01 at 500 views, the reel at 286.
+- Step 4: link typed, "Отправить публикацию", the dialog showed the same two statements and the right link; both
+  ticked (the box centres were at (570,343) and (570,450), the dialog's send button at (865,585); a JS guard
+  checked two boxes `aria-checked=true`, the link's id in the text and the button enabled before the press).
+  Meshy: "Отправлено! Ваша публикация прошла все автоматические проверки. Мы завершим модерацию и сообщим вам,
+  как только она будет одобрена." Row 1160816 "How I built an octopus boss that grabs y...", published Dec 30
+  19:00 UTC, sent 19:07 UTC, "Идет проверка". Two rows now; 2 of 10 places used.
+- The user dragged 09 and 10 onto YouTube again about 19:00: both "Daily upload limit reached" again. The upload
+  dialog is open again for the morning of the 31st.
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
