@@ -1,8 +1,48 @@
 # Cobalt Reverie: the Z-Axis Awards entry (Gaming track)
 
-The text of every field of the draft entry on meshy.ai as it was saved on 2026-12-29 (each text checked against the
+The text of every field of the draft entry on meshy.ai as it was saved on 2026-12-30 (each text checked against the
 reloaded form by length and checksum), so it is never again only in the draft. Numbers come from the code (see
 "Facts" at the end) and must be recomputed before each update of the draft.
+
+## The pass of 2026-12-30 (the whole game, the best pictures)
+
+The user, on the draft as it stood: the cover "is really low quality", and the texts "mention the most recent stuff
+we did only ... address the game as a whole rather than the recent changes only ... take the best models and
+pictures from the game ... make it perfect and exciting so the people judging the competition would want to go and
+play my game." The videos stay as they are ("the videos are good tho, the reel and trailer").
+
+**Why the cover looked soft.** The form previews the cover from a 480 x 270 copy stretched to about 1,060 px; the
+stored file was 1920 x 1080. The public gallery's cards (about 321 x 180) use a 1280 px copy, and an entry page shows
+a picture at 958 x 539 from the same 1280 px copy, under a strip of thumbnails 126 x 70. So a judge never sees more
+than 1280 px, and what counts is how a picture reads small: bold, bright, one big subject. The old cover (the dark
+island, a thin title) and most of the old gallery (wide dark-blue views, nine of seventeen from December) failed that.
+
+**What changed in the draft (Save draft only; read back after a reload).**
+- Cover: the three heroes before the Frog God in the Frog King's Dream, "COBALT REVERIE" in the game's own title
+  face with "Three heroes · 23 bosses · co-op in your browser" under it. Two more wait in `cover options/` (the
+  Cyclops in the rainbow river; the party under the Vale's green dragon).
+- Gallery: all 20 replaced again, in an order that walks the whole game (list under "Images").
+- Texts: the overview, the idea, the workflow and the note rewritten for the whole game (11,358 characters with the
+  unchanged AI text). The idea now tours the island and its portals, the three heroes and what all of them do (fly,
+  swim, climb, sip), the 52 spells, the 23 bosses, the talk (about 1,800 written lines, ten quests, shops, charms,
+  hired companions) and both stories with their ending. The workflow opens on the game's growth from 14 October,
+  month by month. The note is a walk a judge can follow from the first step (bridge, Cyclops, the three heroes'
+  tricks, then each portal by where it stands).
+- A fact corrected: "a 55 m cathedral" is gone (the cathedral stands at 0.65 of its model, about 36 m).
+
+**How the new pictures were taken.** In the built game (17.13) in a muted headless Chrome: the camera pinned, the
+render scale locked at 2 (2560 x 1440, reduced to 1920 x 1080), the HUD absent (the WebGL canvas alone), mobs
+calmed, the exposure raised for the night biomes, and for four staged shots one or two key lights added as a
+photographer would (the same staging the trailer's co-op shot uses). The three heroes together are the host and two
+co-op guests (`?mpbots=2&mode=coop`), their co-op rings hidden. Nothing in a picture is painted in afterwards except
+the cover's title and the three name plates. The tools are scratch files, not in the repo.
+
+**Build in Public, read again on the form's step 4.** One pool of $150,000 for everyone; when it is spent no new
+post is taken and approved posts stop earning. A video earns by its views, counted until seven days after 24 January:
+$40 once approved, $60 from 2,000 views, $75 from 10,000, $150 from 50,000, $250 from 100,000, $700 from 250,000,
+$1,250 from 500,000, $2,000 from 1,000,000, $5,000 from 5,000,000; at most 10 posts and $50,000 a campaign. The reel
+(32.2 s) is under the 40 s floor and cannot earn as it is; the ten clips (41.5 to 43.1 s) and the trailer (102.9 s)
+can. The plan for posting is in `post-captions.md`.
 
 ## The pass of 2026-12-29 ("make my application perfect")
 
@@ -117,10 +157,9 @@ changed.
 - Title: Cobalt Reverie
 - Category: Games
 - Country: GB
-- Cover: the island cover ("A silent kingdom beyond the fog / COBALT REVERIE"), unchanged since November.
-  It is dark and low in contrast, and such covers recede in the gallery's grid (cards about 330 px wide). Three
-  options wait in `~/Movies/Cobalt Reverie trailer/cover options/` (the three heroes, the Worldbreaker, Big Gerald,
-  each under the title); the user picks.
+- Cover (since 2026-12-30): the three heroes before the Frog God, the title in Cinzel
+  (`cover options/1-heroes-and-the-frog-god (in the draft).jpg`, 1920 x 1080). Two alternatives beside it; the
+  island cover and the three of 2026-12-29 are in `old/2026-12-30/cover options/`.
 
 ## Step 2: Project details
 
@@ -168,49 +207,61 @@ tries to punch the knight should strike and break him"); his crown lands in view
 shot. In the bite red letters fly, mark the ground and pool. What they replaced is in `old/2026-12-28-evening/`.
 
 ### Images (20 of 20)
-In the draft since 2026-12-29, in this order (the form keeps the order of upload; files in
-`~/Movies/Cobalt Reverie trailer/gallery/`): 01 Worldbreaker, 03 Big Gerald, 06 the Star Sea, 17 the typo wave, 10
-co-op (the three heroes), 09 Moonfall, 04 the Bone Quarter, 12 the Lune Quarter, 11 the island, 19 the Spider Chapel,
-07 the Glyph Gorge, 18 the typos infecting, 05 the black hole over the castle, 13 Gather, 20 the Log Giant, 02
-Convergence, 15 the Sunken City, then three work stages made on 2026-12-29 (the form's hint asks for them): 21 one
-Meshy tentacle beside Big Gerald holding the knight overhead, 22 the rigged zombie in the Meshy workspace beside the
-horde, 23 the village house as generated beside the house lifted whole. They took the places of 08 the Crimson
-Domain, 14 Goblin Hollow and 16 the ice snail, which stay in the folder.
-Every frame is from 17.9 or later (the earlier sets are in `old/`). Uploads work since the user shared the folder
-with the session: `/add-dir ~/Movies/Cobalt Reverie trailer`, typed with plain spaces as a message of its own (a
-backslash before a space is taken literally and fails).
+In the draft since 2026-12-30, in this order (the form keeps the order of upload; files in
+`~/Movies/Cobalt Reverie trailer/gallery/`, numbered as they stand in the form): 01 the three heroes, one panel each
+with a name plate (Sir Aldric, Wren, Orlan); 02 Big Gerald; 03 Yung Lune on his throne between the moonsap falls; 04
+the heroes before the Frog God; 05 the Cyclops in the rainbow river; 06 the party under the green dragon; 07 a house
+lifted whole under the moon in sunglasses; 08 the eye vortex; 09 the Star Sea; 10 the Worldbreaker; 11 skeletons
+bursting under the Stone Head; 12 Moonfall; 13 the Spider Chapel and Zenith's sun; 14 the typo wave burning; 15 the
+Log Giant's mushroom house; 16 the mushroom ride over the Lune Quarter; 17 the skeleton king on his throne; then the
+three work stages of 2026-12-29 (18 the tentacle, 19 the rigged zombie, 20 the village house). New on 2026-12-30:
+01, 03, 04, 05, 06 (captured that day) and 07, 08, 11, 16, 17 (frames of the trailer's own takes). The set of
+2026-12-29 is in `old/2026-12-30/gallery/`.
+Uploads work since the user shared the folder with the session: `/add-dir ~/Movies/Cobalt Reverie trailer`, typed
+with plain spaces as a message of its own (a backslash before a space is taken literally and fails). One file a call.
+The cover has no file input until "Replace cover" is pressed; pressing it only clears the picture and shows the
+drop zone, whose hidden input then takes the file.
 
-### What it is (`zaxis-overview`, 529 / 4000)
-Cobalt Reverie is a free action RPG for 1 to 4 players online, set in a night world you can pull apart: lift a whole house with telekinesis and throw it through a castle, or get seized by a giant octopus and thrown through a church. One of its 17 biomes is drawn entirely in letters, and the zombies there, the typos, overwrite travellers into text. The game is complete and live now in any desktop browser at artempr0.itch.io/cobalt-reverie, with nothing to install. Every 3D model in it, 220+ of them, was generated with Meshy.
+### What it is (`zaxis-overview`, 569 / 4000)
+Cobalt Reverie is a free open-world action RPG for 1 to 4 players online. Three heroes wake with no memory in a night kingdom that has lost its sound: 17 biomes, 23 bosses, 52 spells, a full story with an ending, and a world you can pull apart. Lift a whole house and throw it through a castle. Get seized by a giant octopus and thrown through a church. Lick the Frog King and wake in his dream. It is finished and live now in any desktop browser at artempr0.itch.io/cobalt-reverie, with nothing to install. Every 3D model in it, 220+ of them, was generated with Meshy.
 
-### The idea (`zaxis-concept`, 2116 / 4000)
-I wanted to walk inside the dreamlike AI art I kept scrolling past at night: navy skies, neon waterfalls pouring off floating rocks, giant glowing mushrooms, eye vortexes in the ground. Those pictures are beautiful but frozen. Cobalt Reverie is that look as a real place, at real scale, that you and your friends can explore, fight in and break apart.
+### The idea (`zaxis-concept`, 3213 / 4000)
+I wanted to walk inside the dreamlike AI art I kept scrolling past at night: navy skies, neon waterfalls pouring off floating rocks, giant glowing mushrooms, an eye-shaped vortex in the ground. Those pictures are beautiful but frozen. Cobalt Reverie is that look as a real place, at real scale, that you and your friends can explore, fight in and break apart.
+
+The world: one island and the doors out of it. On the island, a rainbow eye vortex under a candle-lit bridge, a 9 m cyclops wading in the river, a talking Stone Head, a cathedral, a lantern village, a snowfield with a yeti. Through its portals: the Lune Quarter, where Yung Lune holds court between falls of purple moonsap among skeletons in gold grills; the Sunken City, a drowned street ruled by an octopus; the Dragon's Vale, whose green dragon wants a book; the Frog King's Dream, a rainbow fever under a column of eyes; a sea of lava; a quarter where the moon wears sunglasses; and the Glyph Gorge, drawn entirely in letters, where zombies called typos overwrite travellers into text.
 
 What you do there:
-• Break the world. The wizard lifts a whole house and hurls it at a castle; the knight grabs a monster and swings it as a club; the archer grows a giant mushroom under his feet and rides its stalk over the rooftops. Only what is hit breaks, and the rubble stays to be walked on.
-• Fight bosses that use the world on you. Big Gerald, an octopus who stole the church bell, seizes a player with one of eight tentacles and throws them through buildings; a friend can hit the arm to make him let go.
-• Cross the Glyph Gorge, a biome drawn entirely in small glowing letters. Its zombies are typos: they tackle a traveller, red letters spill out, and he is overwritten into text and gets up as one of them. Kill the biters in time and he lives.
+• Play three heroes, swapped at a keypress. Sir Aldric the knight grabs a monster and swings it as a club. Wren the archer grows a giant mushroom under his feet and rides its stalk over the rooftops. Orlan the wizard lifts a whole house and throws it. All three fly, swim, climb, and stop to sip from their cups.
+• Cast 52 spells: a black hole that swallows a house and spits it back out, a fire tornado, time frozen while you draw the line a cut will follow, a punch that cracks the view like glass, a moon pulled down from the sky.
+• Break what you hit. Buildings fall into their own pieces and the rubble stays to be walked on. Monsters lose limbs and keep coming: a one-legged skeleton hops.
+• Fight 23 bosses that use the world on you. Big Gerald the octopus seizes a player with one of eight tentacles and throws them through buildings; a friend can hit the arm to make him let go. A second cyclops climbs out of a grave. A chapel walks the snow on spider legs.
+• Talk. About 1,800 written lines, and the townsfolk notice what you did ("You licked the frog. Your pupils are moons. I will sell you nothing tonight."). Ten quests with choices, shops, charms, companions for hire.
 
-The story, "Who We Were": three heroes wake in a silent kingdom with no memory. A great Stone Head tells them that nine of this world's bosses hold their memories. Win one back and the whole squad watches it as a flashback inside the game: Sir Aldric on a throne he once owned, Wren as a tadpole beside the Frog King, Orlan painting a face on the moon.
+The story. The kingdom has lost its sound, and the heroes their past. A great Stone Head sends them after both. Nine bosses hold their memories, and each one won back plays as a flashback for the whole squad: Sir Aldric on a throne he once owned, Wren as a tadpole beside the Frog King, Orlan painting a face on the moon. Beat the Hollow King and the sound returns: a concert, fireworks, credits, then New Game+.
 
-Together or alone: up to 4 friends join with a 5-letter code and play the whole story in co-op, or fight each other in four arenas. The whole story can also be played alone.
+Together or alone: up to 4 friends join with a 5-letter code and play the whole story in co-op, or fight each other in four arenas.
 
-What is mine. The pictures gave me the mood and the subjects: single frames were my references for Meshy. What I built on them is the game: the story, the rules of play, the layout of 17 biomes (each with one mood, one sky, one palette), and three rules I held to: real-world scale (6 m houses, a 55 m cathedral, a 9 m cyclops), something new every 40-50 m at walking pace, and no gore (limbs pop off in a gold puff and the monster keeps fighting; a one-legged skeleton hops).
+What is mine. The pictures gave me the mood and the subjects: single frames were my references for Meshy. What I built on them is the game: the story, the rules of play, the layout of 17 biomes (each with one mood, one sky, one palette), and three rules I held to: real-world scale (a house is 6 m tall, the cyclops 9 m), something new every 40-50 m at walking pace, and no gore (limbs pop off in a gold puff).
 
-### How you made it (`zaxis-workflow`, 2556 / 4000)
-Timeline: first commit 14 Oct 2026; since then 575+ commits and a public build on itch.io after every playtest, up to v17.13 (29 Dec 2026).
+### How you made it (`zaxis-workflow`, 2938 / 4000)
+First commit 14 Oct 2026; 580+ commits since, and a public build on itch.io after every playtest, up to v17.13 (29 Dec 2026). It grew in the open:
+• Mid October: an island to climb, glide and swim across, the first hundred Meshy models, the first bosses, quests, trade and hired companions.
+• Late October: the Lune Quarter, the Sunken City and the Dragon's Vale; music for each biome; loot, charms and saving.
+• November: the ending; then destruction, the spell bars and the black hole; then online co-op, PvP and the memory story.
+• December: the Glyph Gorge, the Star Sea, Goblin Hollow, the Bone Quarter and the last spells.
 
+How each thing is made:
 1. Pictures to a map. I broke night-fantasy reference images into subjects and moods and gave each mood its own biome.
 2. Meshy for every 3D model. Image-to-3D from a frame cropped onto a plain background; Text-to-3D where no clean frame existed. I looked at every draft before texturing and threw away the broken ones (melted hands, fused legs). Then texture, and Remesh to about 30k triangles for the web.
-3. Rig and animate in Meshy. Humanoids take the biped auto-rig and animation presets. All Meshy bipeds share one skeleton, so a preset added once is cut to a small clip file any body can play: one set of zombie moves drives a horde of forty. Creatures that cannot take a biped rig move by code.
+3. Rig and animate in Meshy. Humanoids take the biped auto-rig and animation presets. All Meshy bipeds share one skeleton, so a preset added once is cut to a small clip file any body can play. Creatures that cannot take a biped rig move by code.
 4. Into the engine: custom TypeScript and Three.js, with peer-to-peer online play over WebRTC. I directed it; Claude Code, an AI coding agent, wrote the code. Each model gets its real-world size, a collision grid baked from its own mesh, and chunks for destruction.
 
 What went wrong and how I fixed it:
 • Torn skin. Rigged monsters tore into sheets when a limb bent. A survey plays every clip and lists triangles stretched past 4x; tools cut them and smooth the weights. Every mob is now under about 5% stretched surface.
 • Destruction that broke too much. Meshes are sliced into chunks with a support graph, so a hit knocks out only what it touches and only unsupported pieces fall.
 • Two players, two worlds. My first co-op playtest found 24 things one player saw and the other did not (a boss on one screen only, loot that stayed after a friend took it). Each became a test and a fix, checked in real two-browser sessions.
-• A model with no foot. The Cyclops came out of Meshy with one leg ending in an open tube. I kept the model: my mesh tools cut the good foot's sole level, close it, and mirror that leg onto the other side on its own bones.
-• A world as text. The Glyph Gorge is one shader pass that redraws the frame as letters in cells of 5 by 8 pixels, with a mask of who is still alive, so the living keep their colours until a bite rewrites them.
+• A model with no foot. The Cyclops came out of Meshy with one leg ending in an open tube. I kept the model: my mesh tools close the good foot's sole and mirror that leg onto the other side on its own bones.
+• A cup that fits a hand. Each hero's fingers are solved joint by joint onto the cup, and a sip brings the rim to where the lips were measured.
 • Weight. 220+ models in one browser tab needed LOD, culling, a light budget, lazy loading and a quality setting that steps down on slow laptops.
 
 Every change is covered by 2,700+ automated tests and replayed by a bot in a headless browser before it ships. Then a playtest round: 10 to 30 notes from me, my brother or a friend, a new build, and again.
@@ -234,18 +285,24 @@ What it changed. I am one person. A world of this size (17 biomes, three playabl
 
 What still took a person: choosing every subject, the story, the layout of the world, real-world sizes, the look of each biome, the feel of combat, and hundreds of playtest calls about what felt wrong.
 
-### Anything else (`zaxis-creatorsNote`, 1777 / 4000)
+### Anything else (`zaxis-creatorsNote`, 2339 / 4000)
 For judges, the shortest way in:
 
 1. Open artempr0.itch.io/cobalt-reverie in Chrome, Edge or Firefox on a desktop or laptop with a mouse, and click the title. Nothing to install, no account. The title is up within seconds and the world streams in behind it, so for the first minute or two things may pop in. Quality starts on Auto and steps down by itself; on an older laptop click QUALITY on the title until it says LOW.
 2. The whole story can be played alone. Friends are optional: Play With Friends on the title, Host a Room, send the 5-letter code or link (up to 4 players, co-op or PvP).
 
-Five things to try in the first five minutes:
+The first five minutes:
+• Walk straight ahead. The flagstone road leads to a wooden bridge over the rainbow eye vortex, and the Cyclops stands in the river to your right.
 • F3 for Orlan. Hold right click on the black hole spell, aim at a house, release: it is swallowed and blasted back out.
 • F2 for Wren. Hold Space and run: a giant mushroom grows under him and its stalk follows his path over the rooftops.
 • F1 for Sir Aldric. Press G on a skeleton, swing him into his friends, then throw him through a house.
+
+Then further out:
+• The lantern arch at the end of the village street, a few steps from where you start, is the road to the Dragon's Vale.
+• Past the bridge, to the west: the whirlpool in the lily pond goes down to the Sunken City and Big Gerald. Beyond it the Frog King sits in his hollow, and the swirling portal by the face tree leads to the Lune Quarter, where Yung Lune holds court.
+• North over the causeway, the great Stone Head starts the story.
 • Press F at the island castle's door, walk to the throne and ask Sir Bonesworth for it.
-• The letter biome: the green vortex in the dead wood at the north of the island leads to the Glyph Gorge. Press F at the church door there and three waves of text zombies (5, 15, then 40) pour down the road. Set one on fire and it spreads.
+• The green vortex in the dead wood at the north of the island leads to the Glyph Gorge. Press F at the church door there and three waves of text zombies (5, 15, then 40) pour down the road. Set one on fire and it spreads.
 
 Keys (the title and the pause screen list them): WASD move, Space jump and again to fly, left click attack, 1-0 pick a spell, hold right click to aim it and release to cast.
 
@@ -295,14 +352,14 @@ Problems I fixed on top: torn skin on rigs (find triangles stretched past 4x, cu
 Left: the raw Meshy output, as generated. Right: the same model in the game.
 
 ## Step 4: Build in Public (optional)
-Up to 10 posts, $40 for each approved video and more by views, paid through PayPal only, in the order received until
-the pool is spent. Nothing is posted yet. The ten vertical clips (41.5 to 43.1 s, captions on every part) are in
-`~/Movies/Cobalt Reverie trailer/build in public/`, and their post texts in `docs/award/post-captions.md` (a copy,
-`POST CAPTIONS.txt`, sits beside the clips). Every post carries #ZAxisAwards, the Meshy tag for its platform
-(@MeshyAI on TikTok, YouTube and X; @meshy.ai on Instagram; @Meshy on Facebook), the paid-partnership label or #ad,
-and the game link, and stays public and unedited until 31 January 2027. The rules and the three angles are in the
-pass of 2026-12-29 above. The user posts them, connects each platform once and PayPal on Meshy's "My works" page,
-and pastes the links into this step.
+Up to 10 posts; each approved video earns $40 and more by its views (the steps are in the pass of 2026-12-30
+above), paid through PayPal only, from one pool that closes when it is spent. Nothing is posted yet. The ten vertical
+clips (41.5 to 43.1 s, captions on every part) are in `~/Movies/Cobalt Reverie trailer/build in public/`, and their
+post texts and the posting plan in `docs/award/post-captions.md` (copies, `POST CAPTIONS.txt` and `POSTING PLAN.txt`,
+sit in the folder). Every post carries #ZAxisAwards, the Meshy tag for its platform (@MeshyAI on TikTok, YouTube and
+X; @meshy.ai on Instagram; @Meshy on Facebook), the paid-partnership label or #ad, and the game link, and stays
+public and unedited until 31 January 2027. The user posts them, connects each platform once and PayPal on Meshy's
+"My works" page, and pastes the links into this step.
 
 ## What only the user can do
 1. Watch the trailer once (the king's kick at about 37 to 43 s, the red letters at about 77 to 84 s), upload it to
@@ -310,13 +367,17 @@ and pastes the links into this step.
    with a video; ours cannot be placed without it.
 2. Read the five texts on the review step and say what to word differently. The one point that needs the user's own
    judgement: how the idea speaks of the pictures the look came from.
-3. Pick a cover, or keep the island (`cover options/`).
+3. Look at the new cover on step 1 and say if one of the other two in `cover options/` should take its place.
 4. Decide the two consent boxes on step 3 (both are ticked in the draft).
 5. Post the Build in Public clips and paste their links (optional; the pool is paid in the order received).
 6. Press Submit. The entry stays editable until 24 January 2027.
 7. The billing banner on meshy.ai (a failed renewal payment) is the user's alone.
 
 ## Facts (recompute before updating the draft)
+On 2026-12-30 (main at 17.13, no game change): 581 commits on main; 109 model files committed by 15 Oct and 168 by 20
+Oct; about 1,830 dialogue lines in four books (`src/data/dialogue/`); ten quests; ten memories, nine held by bosses;
+four arenas; the ending (`src/game/Ending.ts`): the Hollow King dead, the sound back, the concert, fireworks, credits,
+New Game+. The cathedral stands at 0.65 of its model, so no text gives its height.
 On 2026-12-29 (main at 17.13): the same 52 spells, 246 registry entries, 16 realms and the island, 53 enemy kinds, 23
 bosses; 248 GLB files in `public/models`, 227 of them with a mesh (21 hold only clips), 66 rigged bodies, 70
 different clip names, 4.5 million triangles, 318 MB; the first models committed 14 Oct 2026, the last bodies 25 Dec
