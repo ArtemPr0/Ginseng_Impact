@@ -109,6 +109,21 @@ upload may carry); the rest was done in the page.
   the Facebook switch under "Где поделиться" stays off; "Поделиться" takes about 40 s for 100 MB. Link:
   `instagram.com/cobalt.reverie/reel/DhjpxfsKJD9/`.
 
+## The ten clips on YouTube (2026-12-30, about 03:30)
+
+The user dragged all ten onto the upload box. Eight uploaded (01 to 08 in posting order); `09-bip-10-story` and
+`10-bip-08-meshy-workflow` were refused with "Daily upload limit reached" (the trailer and the reel were the day's
+first two; a new channel takes about ten a day), so they wait a day.
+
+- Each of the eight: title = the caption's hook plus `@MeshyAI #ZAxisAwards #ad`; description = the caption from
+  `post-captions.md`; not made for kids; "Yes, my video includes paid promotion"; AI use "No"; saved Private. Their
+  dates are set once the entry is submitted.
+- Driving the dialog: Content > Shorts lists the drafts; "Edit draft" opens the same dialog as an upload. Focus a
+  `#textbox` from the page, select its contents, then type with the keyboard; the radios take a scripted click
+  (`tp-yt-paper-radio-button[name=...]`, names `VIDEO_MADE_FOR_KIDS_NOT_MFK`, `VIDEO_PAID_PRODUCT_PLACEMENT_NOTIFY`,
+  `VIDEO_HAS_ALTERED_CONTENT_NO`, `PRIVATE`), `#toggle-button` shows the advanced part, `#next-button` three times,
+  and "Save" wants a real click. About one tool round a clip.
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
