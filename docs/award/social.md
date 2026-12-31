@@ -256,6 +256,32 @@ The user dragged `01-bip-01-everything-breaks.mp4` into TikTok Studio and said "
   1160816 (clip 02) 7, the new row none yet.
 - The YouTube tab is back on the upload dialog (`.../videos/upload?d=ud`) for the user's drag of 09 and 10.
 
+## Clips 09 and 10 on YouTube (2026-12-31, about 14:40 to 16:20)
+
+- 14:40: the user said 9 and 10 were uploaded. The list showed two new drafts, "09 eclipse" and "10 giants": two of
+  the silent song clips from `for the song (no music)/`, not the contest clips. Both sets are numbered 01 up, so
+  "9 and 10" meant either; the song folder was also the Finder window left open. Next time a second set of files
+  gets a different kind of name. The two drafts (`dw07jXhgRR8`, `m_K8SqtN12c`; which is which was not read) are
+  private and wait for the user's word to be deleted.
+- The user could not find the YouTube tab (it sits in the session's tab group). `open -a "Google Chrome" <the
+  upload URL>` puts the upload box in front in a new tab of their own window, and `open -R` on the two files shows
+  them in Finder. A tab opened that way is outside the session's group: the drop lands there, and the drafts are
+  then driven from the session's own tab ("Edit draft" in Content > Shorts).
+- About 16:00 the user dragged the right two; YouTube took both this time (no daily limit). Filled in as the
+  other eight (title = hook plus `@MeshyAI #ZAxisAwards #ad`, description = the caption from `post-captions.md`,
+  not made for kids, "Yes, my video includes paid promotion", altered content "No", saved Private), then dated
+  through `studio.youtube.com/video/<id>/edit` with the steps above (the same coordinates worked for both).
+
+| When (UK) | Clip | Video id |
+|---|---|---|
+| 3 Jan 13:00 | 09 the story (bip-10) | `hIGVsEcAWXQ` |
+| 3 Jan 19:00 | 10 Meshy workflow (bip-08) | `uxUPuHvK2Rk` |
+
+- Read back from the list's own data (`ytcp-video-row`'s `.video.scheduledPublishingDetails`, the time in seconds):
+  04 2026-12-31 19:00, 05 and 06 on 1 Jan 13:00 and 19:00, 07 and 08 on 2 Jan, 09 2027-01-03 13:00, 10 19:00 (UTC,
+  which is UK time in winter). Views at 16:15: clip 01 560, clip 02 79, clip 03 104 after three hours, the reel 395.
+- Two more one-shots hand the links to Meshy: 3 Jan 13:06 (09) and 19:06 (10). With those, all ten places are used.
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
