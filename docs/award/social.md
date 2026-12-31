@@ -243,6 +243,19 @@ The user dragged `01-bip-01-everything-breaks.mp4` into TikTok Studio and said "
   portrait frame (PI/7.5 here); one take of the face tree had a shadow sweep across the face for two seconds (taken
   again); the demon read as murk at any distance and was dropped for the log giant.
 
+## Clip 03's link (2026-12-31, 13:06)
+
+- The 13:06 one-shot fired. YouTube's Shorts list: `zhULHnqcEEI` Public, "31 Dec 2026 Published" (the 13:00
+  schedule worked); 04 to 08 still "Scheduled", 09 and 10 still not uploaded.
+- Step 4: link typed (read back, 42 characters), "Отправить публикацию", the dialog showed the same two statements
+  and the right link; both ticked (same places: boxes at (570,343) and (570,450), the dialog's send button at
+  (864,585); here the boxes are `input[type=checkbox]` inside the dialog, read as `checked`, and the send button is
+  disabled until both are). Meshy: "Отправлено! Ваша публикация прошла все автоматические проверки." Row 1160975
+  "I turned part of my game into TEXT...", published Dec 31 13:00 UTC, sent 13:06 UTC, "Идет проверка".
+- Three rows now, all "Идет проверка"; 3 of 10 places used. Meshy's own view column: 1160795 (clip 01) 492,
+  1160816 (clip 02) 7, the new row none yet.
+- The YouTube tab is back on the upload dialog (`.../videos/upload?d=ud`) for the user's drag of 09 and 10.
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
