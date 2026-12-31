@@ -310,6 +310,19 @@ no contest tag, no Meshy tag, no paid label on any of them, and none goes to Mes
 - Advice given: one clip a day on all three around 16:30, strongest first (05, 04, 07, 02, 12, 11, 08, 03, 10, 09,
   06 last), two a day only if one passes about 1,000 views in a day. Written into `SONG CAPTIONS.txt`.
 
+## Clip 04's link (2026-12-31, 19:06)
+
+- The 19:06 one-shot fired. YouTube's Shorts list: `VYFolDa33YA` Public, "31 Dec 2026 Published" (the 19:00
+  schedule worked); 05 to 10 "Scheduled" for 1, 2 and 3 Jan.
+- Step 4: the list held three rows (01, 02, 03), so only 04 was missing. Link typed (read back, 42 characters),
+  "Отправить публикацию"; the dialog showed the same two statements and the right link; both ticked (read as
+  `checked`, the send button enabled only then) and sent. Meshy: "Отправлено! Ваша публикация прошла все
+  автоматические проверки." Row 1161061 "My archer grows a mushroom and rid...", published Dec 31 19:00 UTC, sent
+  19:06 UTC, "Идет проверка".
+- Four rows now, all "Идет проверка"; 4 of 10 places used. Meshy's own view column: 1160795 (clip 01) 560,
+  1160816 (clip 02) 79, 1160975 (clip 03) 104, the new row none yet.
+- Next one-shots: 1 Jan 13:06 (05 `RLR2lS8ED9k`) and 19:06 (06 `hZ-l0xknuBw`).
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
