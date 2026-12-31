@@ -37,6 +37,15 @@ for s in $SHOTS; do
     n4-*|n6-*) at=-1000,2600 ;;
     n7-*) at=962,-19 ;;
     n5-*) at=-1000,1600 ;;
+    # The song clips' tableaux (the m… shots): each biome's own spawn; the island's (mi-*) is the default.
+    mk-*) at=1000,-8 ;;
+    ms-*) at=-1000.5,22 ;;
+    mv-*) at=1000,940 ;;
+    mg-*) at=0,-930 ;;
+    md-*) at=0,2560 ;;
+    mb-*) at=1010,-1836 ;;
+    mt-*) at=994,-836 ;;
+    mm-*) at=-1000,1602 ;;
     *) at=-2,50 ;;
   esac
   suf=''; [ -n "${SLOW:-}" ] && suf='-slow'

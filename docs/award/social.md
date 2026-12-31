@@ -213,6 +213,36 @@ The user dragged `01-bip-01-everything-breaks.mp4` into TikTok Studio and said "
 - The user dragged 09 and 10 onto YouTube again about 19:00: both "Daily upload limit reached" again. The upload
   dialog is open again for the morning of the 31st.
 
+## The song clips (2026-12-31, about 01:25 to 04:45)
+
+- The user's request: they post the song videos themselves from the phone and add the sound in the app (TikTok,
+  Instagram, YouTube Shorts all offer it); I make the clips and put them on the Mac. "Like 9" asked; twelve made, so
+  the weakest can be skipped.
+- Where: `~/Movies/Cobalt Reverie trailer/for the song (no music)/`: `00-reel-no-music.mp4` (the 32 s reel, silent)
+  and `01-the-eye.mp4` … `12-old-gods.mp4`.
+- The shape, measured from the four reference reels the user sent: 16.0 s, portrait, four tableaux of exactly 4.0 s,
+  hard cuts at 4, 8 and 12 s, a fade in over 0.5 s and out over 0.7 s, a near-still camera on one centred subject, no
+  text. The reels' low-resolution dither is not copied (the PS1 look was rejected for the game). Each file: 1080x1920,
+  60 fps, H.264, one video stream and no audio stream, video range, BT.709.
+- What each shows: 01 the eye (eye vortex and bridge, the Cyclops, the falling islands, the blood eye); 02 moonsap
+  court (castle, carriage, the skeleton wizard and the floating cups, the throne); 03 snow quarter (spider house,
+  plague doctor, the monk at the portal, the dragon under the ringed planet); 04 frog dream (checkerboard avenue,
+  floating island, rainbow wizard, the frog); 05 sunken city (lantern street, giant skull, the guard, the crowned
+  octopus before the cathedral); 06 alley of graves (the alley, the witch, a skeleton, the tower on the crag); 07 bone
+  quarter (the moon in sunglasses, the lowrider, Slim, the boss); 08 star sea (tower, star wizard, lava blob, ghost
+  galleon); 09 eclipse (spire, standard-bearer, log giant, the red-eyed head); 10 giants (Hollow King, yeti, colossus,
+  wyrm); 11 dragon's vale (village, crowned stone head, floating castle, the dragon); 12 old gods (face tree, the eye
+  pond, the world tree, the caged face-moon hall).
+- The rules for these posts: they never go to Meshy and never carry #ad, #ZAxisAwards, a Meshy tag or a paid label
+  (a commercial song has no place in a contest clip); the song is never baked into a file by me.
+- To make them again: `VERTICAL=1 PORT=<preview> bash scripts/video/batch.sh <work> <m… shots>`, then
+  `python3 scripts/video/song.py <work>/raw-v <out> [clip…]`. The takes are in
+  `~/Movies/Cobalt Reverie trailer/work-song/raw-v/` (about 5 GB; safe to delete once the clips are posted).
+- What went wrong on the way: a mob on its beat turned its back mid-take and stood somewhere else in every take
+  (`who.put` stands it on a mark, `p.hold` stops it there); the wide cuts' vignette took a quarter of the light on a
+  portrait frame (PI/7.5 here); one take of the face tree had a shadow sweep across the face for two seconds (taken
+  again); the demon read as murk at any distance and was dropped for the log giant.
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
