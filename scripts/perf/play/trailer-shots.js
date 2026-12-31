@@ -1709,7 +1709,136 @@ const SHOTS = [
   vista('s6-outro', 6, [-2, 50], [-30, 40, 70], [-10, 46, 90], [10, 0, -10], [10, 2, -20], 2500),
 ];
 
+/**
+ * The song clips (2026-12-31): silent 16 s portrait clips the user posts with a sound added in the app, each four
+ * tableaux of 4 s with hard cuts, built like the reference reels they sent (scripts/video/song.py cuts them). A
+ * tableau is one subject in the middle of the frame under the sky, the camera near still: it pushes from `a` to `b`
+ * looking from `la` to `lb`, at one steady speed (an eased push starts and ends still, and a part cut hard into the
+ * next would slow down just before the cut). The hero is taken out of the picture: these are places, not play.
+ * `more.stage()` sets the scene (a mob stood where the camera looks), `more.fov` is the lens (50 unless said).
+ */
+const tableau = (name, stand, a, b, la, lb, more = {}) => ({
+  name, dur: 4.2, expo: more.expo, fov: more.fov ?? 50, vert: { fov: more.fov ?? 50 },
+  setup: async () => {
+    await tp(stand[0], stand[1], stand[2]);
+    G.tpc.update = () => { cam.position.set(...a); cam.lookAt(...la); };
+    await more.stage?.();
+    for (const r of G.rigs) { hide.push(r.root); if (r.trailObject) hide.push(r.trailObject); }
+    await vsleep(more.settle ?? 3500);
+  },
+  events: more.events,
+  cam: (k) => { cam.position.set(...mix(a, b, k)); cam.lookAt(...mix(la, lb, k)); },
+});
+/**
+ * A tableau beside a body that may walk (a mob by its kind, the one nearest `who.near`, or one of the folk by id):
+ * the camera keeps its place by it, `p.r` metres off at `p.deg` (counted from the body's own facing with `p.front`,
+ * read once so a turn of its head does not swing the picture), `p.camH` up, looking `p.lookUp` above its feet. A
+ * camera stood on the ground instead would find a patrolling mob anywhere along its beat, or gone from the frame.
+ * For a take that must look the same every time: `who.put` stands a mob on a mark, `p.hold` stops it there (below).
+ */
+const beside = (name, stand, who, p, more = {}) => {
+  let body = null, ang = (p.deg * Math.PI) / 180;
+  const at = (k) => {
+    const o = body?.pos ?? { x: who.near[0], y: stand[2] ?? 0, z: who.near[1] }, r = p.r * (1 - (p.push ?? 0.07) * k);
+    cam.position.set(o.x + Math.cos(ang) * r, o.y + p.camH, o.z + Math.sin(ang) * r);
+    cam.lookAt(o.x, o.y + p.lookUp + (p.tilt ?? 0) * k, o.z);
+  };
+  return {
+    name, dur: 4.2, expo: more.expo, fov: more.fov ?? 68, vert: { fov: more.fov ?? 68 },
+    setup: async () => {
+      await tp(stand[0], stand[1], stand[2]);
+      G.tpc.update = () => at(0);
+      for (const r of G.rigs) { hide.push(r.root); if (r.trailObject) hide.push(r.trailObject); }
+      await vsleep(more.settle ?? 3500);
+      const far = (m) => Math.hypot(m.pos.x - who.near[0], m.pos.z - who.near[1]);
+      body = who.npc ? G.area.npcs.find((n) => n.def.id === who.npc) : C.enemies.filter((m) => m.alive && m.def.kind === who.kind).sort((x, y) => far(x) - far(y))[0];
+      if (!body) throw new Error(`${name}: no ${who.npc ?? who.kind} here`);
+      // (`who.put` [x, z, facing in degrees], a mob: it is stood on that mark facing that way before the camera reads its
+      // facing. A mob on its beat is somewhere else in every take, with something else behind it.)
+      if (who.put && !who.npc) {
+        const [px, pz, deg] = who.put;
+        body.pos.x = body.spawn.x = px; body.pos.z = body.spawn.z = pz;
+        if (!body.def.flying) body.pos.y = G.world.heightAt(px, pz, body.pos.y + 3);
+        body.yaw = (deg * Math.PI) / 180; body.object.rotation.y = Math.PI / 2 - body.yaw;
+      }
+      if (p.front) ang += body.yaw ?? Math.PI / 2 - (body.object?.rotation.y ?? 0);
+      // (`p.hold`, a mob: it stops on its beat and keeps its facing, so the face the camera came round to stays turned
+      // to it for the whole part; left to walk, the blood eye showed its back two seconds in.)
+      if (p.hold && !who.npc) {
+        const yaw0 = body.yaw;
+        body.spawn.patrol = undefined;
+        each.push(() => { if (!body.alive) return; body.yaw = yaw0; body.object.rotation.y = Math.PI / 2 - yaw0; });
+      }
+      log.push({ beside: name, who: who.npc ?? who.kind, at: [body.pos.x, body.pos.y, body.pos.z].map((v) => +v.toFixed(1)), deg: Math.round((ang * 180) / Math.PI) });
+      await vsleep(p.hold ? 1500 : 500); // (a stopped mob's walk has to blend out)
+    },
+    cam: (k) => at(k),
+  };
+};
+const SONG = [
+  tableau('md-avenue', [-42, 2545, 3], [-42, 2.4, 2566], [-42, 2.7, 2559], [-42, 7, 2480], [-42, 8, 2480], { fov: 62 }),
+  tableau('md-island', [-40, 2530, 3], [-30.63, 6.5, 2536.37], [-32.7, 6.5, 2534.3], [-65, 27, 2502], [-65, 27.0, 2502], { fov: 68 }),
+  beside('md-wizard', [66, 2640, 8], { kind: 'trip-wizard', near: [62, 2628] }, { r: 5.4, deg: 60, camH: 0.7, lookUp: 1.05, push: 0.1 }, { fov: 50 }),
+  tableau('md-frog', [30, 2520, 3], [37.48, 2.0, 2509.48], [34.85, 2.0, 2506.85], [0, 17, 2472], [0, 18.0, 2472], { fov: 68 }),
+  tableau('md-facetree', [84, 2614, 3], [77.34, 3.1, 2607.34], [78.94, 3.1, 2608.94], [104, 13, 2634], [104, 13.0, 2634], { fov: 68 }),
+  tableau('ms-street', [-1000, 60, -46], [-1000, -45, 50], [-1000, -44.8, 44], [-1000, -40, -60], [-1000, -39, -60], { fov: 58 }),
+  tableau('ms-skull', [-930, -55, -46], [-922.48, -46.8, -51.0], [-924.28, -46.8, -49.96], [-945, -43, -38], [-945, -43.0, -38], { expo: 1.15 }),
+  beside('ms-guard', [-990, -52, -46], { kind: 'fish-guard', near: [-994, -60.5] }, { r: 4.0, deg: 60, camH: 0.7, lookUp: 1.5, push: 0.08, tilt: 0.2 }, { fov: 68 }),
+  beside('ms-octopus', [-985, -133, -46], { kind: 'octopus', near: [-998.8, -132.9], put: [-998.8, -132.9, -90] }, { r: 21, deg: 0, camH: 2.8, lookUp: 4.4, push: 0.07, front: true, hold: true }, { fov: 68 }),
+  tableau('ms-nave', [-1020, -136, -46], [-1026.66, -44.9, -142.66], [-1025.33, -44.9, -141.33], [-1000, -35, -116], [-1000, -35.0, -116], { fov: 68 }),
+  tableau('mg-alley', [0, -940, 3], [0, 3, -948], [0, 3.2, -956], [0, 10, -1095], [0, 11, -1095], { fov: 60 }),
+  beside('mg-witch', [0, -1070, 3], { kind: 'grave-witch', near: [4.5, -1083] }, { r: 5.2, deg: 120, camH: 0.65, lookUp: 1.0, push: 0.1 }, { fov: 50, expo: 1.15 }),
+  beside('mg-necro', [-18, -1076, 3], { kind: 'necromancer', near: [-10, -1084] }, { r: 3.8, deg: 180, camH: 0.8, lookUp: 1.15, push: 0.08 }, { fov: 68, expo: 1.35 }),
+  tableau('mg-tower', [-20, -1110, 3], [-32.81, 3.84, -1127.81], [-30.84, 3.84, -1125.84], [0, 16, -1095], [0, 17.0, -1095], { fov: 68 }),
+  beside('mg-skeleton', [4, -1072, 3], { kind: 'grave-skeleton', near: [12, -1081] }, { r: 4.8, deg: 180, camH: 1.2, lookUp: 1.05, push: 0.1 }, { fov: 50, expo: 1.2 }),
+  tableau('mb-moon', [990, -1800, 3], [972, 3, -1786], [968.5, 3.2, -1786.5], [830, 36, -1812], [830, 38, -1812], { fov: 68 }),
+  tableau('mb-lowrider', [1004, -1828, 3], [998.34, 1.2, -1833.82], [998.48, 1.2, -1834.31], [1000, 1.0, -1840], [1000, 1.0, -1840], { fov: 68 }),
+  beside('mb-slim', [994, -1776, 3], { npc: 'bones-slim', near: [985, -1781] }, { r: 4.6, deg: 8, camH: 1.3, lookUp: 1.6, push: 0.08, tilt: 0.2 }, { fov: 68 }),
+  beside('mb-boss', [1018, -1806, 3], { npc: 'bones-boss', near: [1009, -1810] }, { r: 5.4, deg: 0, camH: 1.3, lookUp: 1.1, push: 0.08, tilt: 0.2 }, { fov: 68, expo: 1.15 }),
+  tableau('mk-castle', [925, 30, 26], [930.7, 27.4, 37.7], [928.92, 27.4, 35.92], [901, 38, 8], [901, 38.0, 8], { fov: 68 }),
+  tableau('mk-carriage', [940, 10, 26], [935.5, 26.1, 6.83], [935.3, 26.1, 6.48], [933, 26.05, 2.5], [933, 26.05, 2.5], { fov: 62 }),
+  beside('mk-cups', [972, 12, 26], { kind: 'diamond-wizard', near: [963.4, 7.7] }, { r: 4.0, deg: 0, camH: 1.0, lookUp: 0.45, push: 0.08 }, { fov: 68, expo: 1.3 }),
+  tableau('mk-king', [1006, -84, 26], [1002.8, 26.1, -89.45], [1002.58, 26.1, -89.84], [1000, 26.0, -94.3], [1000, 26.3, -94.3], { fov: 68, expo: 1.1 }),
+  tableau('mk-dragon', [1002, -84, 26], [999.07, 26.0, -87.93], [998.51, 26.0, -88.49], [992, 26.0, -95], [992, 26.0, -95], { fov: 68 }),
+  beside('mk-spider', [1000, 96, 30], { kind: 'spiderchapel', near: [978.4, 100.1] }, { r: 37, deg: 52, camH: 2.2, lookUp: 15.4, push: 0.05 }, { fov: 68 }),
+  tableau('mk-plague', [976, 60, 28], [980.9, 27.2, 64.9], [981.27, 27.2, 64.9], [985.5, 27.0, 64.9], [985.5, 27.0, 64.9], { fov: 62, expo: 1.15 }),
+  tableau('mk-monk', [1002, 24, 26], [1005.7, 25.3, 28.52], [1005.88, 25.3, 28.83], [1008, 25.1, 32.5], [1008, 25.1, 32.5], { fov: 62 }),
+  beside('mk-hermit', [986, 52, 26], { kind: 'brazier-hermit', near: [980, 44] }, { r: 4.0, deg: 60, camH: 0.67, lookUp: 1.05, push: 0.08, tilt: 0.2 }, { fov: 68 }),
+  tableau('mv-village', [1010, 975, 3], [1006, 2.2, 992], [1005.8, 2.4, 986], [1004, 4, 930], [1004, 5, 930], { fov: 68 }),
+  tableau('mv-head', [935, 915, 3], [944.94, 7.5, 911.98], [943.15, 7.5, 912.46], [915, 15.5, 920], [915, 15.5, 920], { fov: 68, expo: 1.6 }),
+  tableau('mv-castle', [1085, 940, 3], [1088.99, 7.8, 951.01], [1091.04, 7.8, 948.96], [1130, 20, 910], [1130, 20.0, 910], { fov: 68 }),
+  tableau('mv-dragon', [1006, 925, 3], [1000, 2, 931], [1000, 2.2, 927.5], [1000, 8, 892], [1000, 8.6, 892], { fov: 68 }),
+  tableau('mt-tower', [1004, -846, 3], [1002, 4, -849], [998.5, 4.2, -850.3], [946, 16, -870], [946, 17, -870], { fov: 68, expo: 1.15 }),
+  tableau('mt-galleon', [975, -860, 3], [920.54, 5.9, -844.54], [922.07, 5.9, -846.07], [946, 15, -870], [946, 15.0, -870], { fov: 68, expo: 1.25 }),
+  beside('mt-wizard', [996, -900, 3], { npc: 'star-wizard', near: [988, -906] }, { r: 4.6, deg: 0, camH: 1.3, lookUp: 1.15, push: 0.08, tilt: 0.3 }, { fov: 68, expo: 1.3 }),
+  tableau('mt-troll', [1004, -862, 3], [1001.5, 0.9, -869], [1000.6, 0.95, -869], [985, 1.7, -869], [985, 1.8, -869], { expo: 1.3, events: [[0, () => { const e = C.enemies.filter((m) => m.alive && m.def.kind === 'magma-troll').sort((p, q) => Math.hypot(p.pos.x - 986, p.pos.z - -869) - Math.hypot(q.pos.x - 986, q.pos.z - -869))[0]; if (e) { e.pos.x = 986; e.pos.z = -869; e.pos.y = G.world.heightAt(986, -869, 3); e.spawn = { ...e.spawn, x: 986, z: -869, patrol: [[986, -869], [998, -869]] }; e.leg = 1; e.yaw = Math.atan2(-869 - -869, 998 - 986); } }]] }),
+  beside('mt-blob', [976, -884, 3], { kind: 'lava-blob', near: [968, -890] }, { r: 3.4, deg: 0, camH: 0.5, lookUp: 0.75, push: 0.08 }, { fov: 68, expo: 1.15 }),
+  tableau('mm-hall', [-1004, 1608, 3], [-1000, 2.6, 1606.5], [-1000, 2.7, 1604.6], [-1000, 4.2, 1593], [-1000, 4.6, 1593], { fov: 68, expo: 1.25 }),
+  tableau('mi-eye', [-2, 50, 2], [-10, 22, 40], [-8.4, 20.8, 37], [16, 3, -10], [16, 3.5, -10], { fov: 68 }),
+  tableau('mi-eye2', [-2, 50, 2], [12, 4, 30], [12, 4.2, 28.4], [12, 2, 5], [12, 2.6, 5], { fov: 68 }),
+  beside('mi-cyclops', [37, 9, 2.9], { kind: 'cyclops', near: [32, 4] }, { r: 17.1, deg: 180, camH: 3.15, lookUp: 4.95, push: 0.07 }, { fov: 68, expo: 1.25 }),
+  beside('mi-bloodeye', [-20, -26, 6], { kind: 'blood-eye', near: [-18, -57], put: [-34, -55.6, 5] }, { r: 14.4, deg: 0, camH: 0.8, lookUp: 3.3, push: 0.07, front: true, hold: true }, { fov: 68, expo: 1.6 }),
+  tableau('mi-falls', [-20, -26, 6], [8.5, 26.5, -70], [7.0, 26.7, -67.4], [-21.5, 28, -18], [-21.5, 28.6, -18], { fov: 68, expo: 1.15 }),
+  tableau('mi-facetree', [-42, 3, 4], [-44.74, 3.0, -14.8], [-44.88, 3.0, -14.03], [-47, 7.6, -2], [-47, 7.6, -2], { fov: 68, expo: 1.7 }),
+  tableau('mi-facetree2', [-42, 3, 4], [-59.73, 3.2, -14.73], [-58.96, 3.2, -13.96], [-47, 7, -2], [-47, 7.0, -2], { fov: 68 }),
+  tableau('mi-hollowking', [41, -141, 4], [68.5, 4.5, -146.0], [66.88, 4.5, -146.0], [36, 15.75, -146], [36, 15.75, -146], { fov: 68, expo: 1.3 }),
+  beside('mi-yeti', [77, -89, 3.1], { kind: 'yeti', near: [72, -94] }, { r: 6.08, deg: 0, camH: 1.12, lookUp: 1.76, push: 0.07 }, { fov: 68, expo: 1.3 }),
+  tableau('mi-worldtree', [49, -99, 3], [66.56, 3.64, -81.44], [65.43, 3.64, -82.57], [44, 12, -104], [44, 12.0, -104], { fov: 68, expo: 1.15 }),
+  beside('mi-wyrm', [111, 27, 21.3], { kind: 'wyrm', near: [106, 22] }, { r: 5.7, deg: 60, camH: 1.05, lookUp: 1.65, push: 0.07 }, { fov: 68, expo: 1.5 }),
+  tableau('mi-spire', [-80, -110, 80], [-84.73, 21, -104.73], [-87.34, 21.0, -107.34], [-150, 2.6, -170], [-150, 2.6, -170], { fov: 68, expo: 1.5 }),
+  beside('mi-standard', [-49, -88, 63], { npc: 'standard', near: [-54, -93] }, { r: 4.2, deg: 60, camH: 1.3, lookUp: 1.9, push: 0.07 }, { fov: 68, expo: 1.35 }),
+  beside('mi-demon', [111, -8, 4], { kind: 'marshdemon', near: [106, -13] }, { r: 7.4, deg: 60, camH: 1.3, lookUp: 3.4, push: 0.07 }, { fov: 68, expo: 1.35 }),
+  tableau('mi-head', [5, -141, 6], [26.66, 7.12, -119.34], [25.33, 7.12, -120.67], [0, 21, -146], [0, 21.0, -146], { fov: 68, expo: 1.25 }),
+  tableau('mi-cathedral', [73, -12, 6], [103.89, 8.2, 18.89], [102.09, 8.2, 17.09], [68, 21.5, -17], [68, 21.5, -17], { fov: 68 }),
+  tableau('mi-colossus', [15, -91, 6], [-2.3, 5.44, -83.7], [-1.57, 5.44, -84.43], [10, 10, -96], [10, 10.0, -96], { fov: 68, expo: 1.1 }),
+  tableau('mi-colossus2', [15, -91, 6], [22.3, 5.44, -108.3], [21.57, 5.44, -107.57], [10, 10, -96], [10, 10.0, -96], { fov: 68, expo: 1.4 }),
+  beside('mi-king', [-89, 13.3, 6.7], { npc: 'king', near: [-94, 8.3] }, { r: 4.2, deg: 60, camH: 1.3, lookUp: 1.1, push: 0.07 }, { fov: 68, expo: 2.0 }),
+  tableau('mi-gate', [4, -98, 5], [-12.46, 4.08, -91.54], [-11.77, 4.08, -92.23], [-1, 7.5, -103], [-1, 7.5, -103], { fov: 68 }),
+  beside('mi-loggiant', [-42, 38, 6], { kind: 'loggiant', near: [-47, 33], put: [-47, 33, 23] }, { r: 8.0, deg: 16, camH: 1.5, lookUp: 2.6, push: 0.07, front: true, hold: true }, { fov: 68, expo: 1.7 }),
+  beside('mi-snail', [93, -101, 5], { kind: 'moonsnail', near: [88, -106] }, { r: 17.1, deg: 240, camH: 3.15, lookUp: 4.95, push: 0.07 }, { fov: 68 }),
+];
+
 const THREE_V = G.camera.position.constructor;
 for (const e of C.enemies) if (e.brain) e.brain.p.aggroRange = 0;
-for (const s of SHOTS) await shoot(s);
+for (const s of [...SHOTS, ...SONG]) await shoot(s);
 return { log };
