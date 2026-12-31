@@ -262,7 +262,9 @@ The user dragged `01-bip-01-everything-breaks.mp4` into TikTok Studio and said "
   the silent song clips from `for the song (no music)/`, not the contest clips. Both sets are numbered 01 up, so
   "9 and 10" meant either; the song folder was also the Finder window left open. Next time a second set of files
   gets a different kind of name. The two drafts (`dw07jXhgRR8`, `m_K8SqtN12c`; which is which was not read) are
-  private and wait for the user's word to be deleted.
+  private and wait for the user's word to be deleted. The user said "yes delete those 2 drafts from youtube"
+  at 16:40: both rows ticked, More actions > Delete forever, YouTube's own box ("2 videos are about to be
+  deleted", one tick) confirmed; the list is back to eleven rows (ten clips and the reel).
 - The user could not find the YouTube tab (it sits in the session's tab group). `open -a "Google Chrome" <the
   upload URL>` puts the upload box in front in a new tab of their own window, and `open -R` on the two files shows
   them in Finder. A tab opened that way is outside the session's group: the drop lands there, and the drafts are
@@ -281,6 +283,9 @@ The user dragged `01-bip-01-everything-breaks.mp4` into TikTok Studio and said "
   04 2026-12-31 19:00, 05 and 06 on 1 Jan 13:00 and 19:00, 07 and 08 on 2 Jan, 09 2027-01-03 13:00, 10 19:00 (UTC,
   which is UK time in winter). Views at 16:15: clip 01 560, clip 02 79, clip 03 104 after three hours, the reel 395.
 - Two more one-shots hand the links to Meshy: 3 Jan 13:06 (09) and 19:06 (10). With those, all ten places are used.
+- The user asked what to write on the song posts: `for the song (no music)/SONG CAPTIONS.txt` (a hook, the game's
+  name, three tags, each line under 100 characters for a Short's title; no artist or song name in the text, the
+  attached sound shows it; none of the contest's tags).
 
 ## How it was done (for the next time)
 
