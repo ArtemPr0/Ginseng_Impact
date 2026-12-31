@@ -287,6 +287,29 @@ The user dragged `01-bip-01-everything-breaks.mp4` into TikTok Studio and said "
   name, three tags, each line under 100 characters for a Short's title; no artist or song name in the text, the
   attached sound shows it; none of the contest's tags).
 
+## The first song post (2026-12-31, 16:25; checked 16:55 to 17:05)
+
+The user posted `01-the-eye` themselves from the phone on all three, the song added in each app. Not contest posts:
+no contest tag, no Meshy tag, no paid label on any of them, and none goes to Meshy.
+
+| Where | Id | Text as posted | Sound attached | At the check |
+|---|---|---|---|---|
+| YouTube Short | `phb-NcF_vnk` | "Something is watching the island #darkfantasy #dreamcore #indiegame", the game line as description | "Yung lean - Ginseng strip 2002 (instrumental)", taken from another channel's video | Public, 17 s, no notices, 2 views |
+| Instagram reel | `DhnpCXuqY32` | "Free Open World MMORPG in your browser #games #ginsengstrip2002" | "ginseng strip 2023 (slowed)" by yvng | 5 views |
+| TikTok | `7725505148180647207` | "FREE Open World MMORPG in your browser #games #ginseng" | "ginseng stripe 2002", a user's original sound | Public, 27 views, 6 likes, 6 saves, 4 shares, 4 comments |
+
+- TikTok's earlier posts had 3 and 2 views, so the sound is doing what the user hoped. A viewer asked whether it is
+  co-op or single player; the user answered (solo or up to four, PvP too).
+- All three sounds are fan uploads, not the official release: if a platform takes one down the post goes silent.
+- "MMORPG" is not accurate (1 to 4 players); the same hook with "co-op RPG" was offered for the next ones.
+- How it was read without playing sound in the user's Chrome: YouTube from the channel's Shorts tab with a
+  same-origin `fetch('/shorts/<id>')` and a search for the sound's title; TikTok from TikTok Studio with a fetch of
+  the video page and its `__UNIVERSAL_DATA_FOR_REHYDRATION__` (`itemStruct.music`, `.stats`, `.isAd`); Instagram
+  needs the reel page itself (the sound is only in the page), so every `video` was muted and paused by script at
+  once.
+- Advice given: one clip a day on all three around 16:30, strongest first (05, 04, 07, 02, 12, 11, 08, 03, 10, 09,
+  06 last), two a day only if one passes about 1,000 views in a day. Written into `SONG CAPTIONS.txt`.
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
