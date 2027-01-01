@@ -351,6 +351,32 @@ no contest tag, no Meshy tag, no paid label on any of them, and none goes to Mes
   427, the user's song Short 57.
 - Next one-shots: 2 Jan 13:06 (07 `jxX75jS84DA`) and 19:06 (08 `lvP2YtMFgxg`).
 
+## Every post read (2027-01-01, 19:30)
+
+The user asked for the state of every post. Read from YouTube Studio, Meshy's step 4, TikTok Studio (plus a fetch
+of the two song posts' pages) and Instagram's reels tab (one reel page opened with every `video` muted and paused).
+
+| Post | YouTube | TikTok | Instagram |
+|---|---|---|---|
+| Trailer (16:9) `CQFA1411tOI` | 8 views, 2 comments | | |
+| Reel (32 s) | 427 | 2 | 108 |
+| Clip 01 everything breaks | 566, 2 comments | 3 | |
+| Clip 02 octopus boss | 162 | | |
+| Clip 03 the typos | 126 | | |
+| Clip 04 mushroom walk | 66 | | |
+| Clip 05 three heroes | 87 | | |
+| Clip 06 endless halls | 9 (half an hour old) | | |
+| Song post 1, `01-the-eye` (31 Dec) | 57 | 529, 20 likes, 4 comments, 7 saves, 4 shares | 59 |
+| Song post 2, `02-moonsap-court` (1 Jan 19:26) | 0 (`JyN4eOrCmMg`) | 3 (`7725923420906491169`) | 0 (`DhqitH5KUOK`) |
+
+- Meshy: six rows (1160795, 1160816, 1160975, 1161061, 1161217, 1161285), all "Идет проверка"; earned, credits
+  and payout columns all empty. Its view column: 565, 153, 126, 1, 11, none.
+- Clips 07 to 10 "Scheduled" on YouTube for 2 and 3 Jan; no restrictions on any row.
+- Song post 2 as posted: "the court never sleeps | Cobalt Reverie #darkfantasy #dreamcore #indiegame" on all
+  three, sound attached on each (the same three fan uploads as post 1), no paid label, `isAd` false on TikTok, no
+  description on the YouTube Short. It went out at 19:26, the contest clip's hour; 16:30 was the advice.
+- Instagram: 3 posts, 2 followers.
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
