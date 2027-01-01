@@ -323,6 +323,20 @@ no contest tag, no Meshy tag, no paid label on any of them, and none goes to Mes
   1160816 (clip 02) 79, 1160975 (clip 03) 104, the new row none yet.
 - Next one-shots: 1 Jan 13:06 (05 `RLR2lS8ED9k`) and 19:06 (06 `hZ-l0xknuBw`).
 
+## Clip 05's link (2027-01-01, 13:06)
+
+- The 13:06 one-shot fired. YouTube's Shorts list: `RLR2lS8ED9k` Public, "1 Jan 2027 Published" (the 13:00
+  schedule worked); 06 to 10 "Scheduled".
+- Step 4: four rows were there (01 to 04), so only 05 was missing. Link typed (read back, 42 characters); the
+  dialog showed the same two statements and the right link; both ticked and sent. Meshy: "Отправлено! Ваша
+  публикация прошла все автоматические проверки." Row 1161217 "Three heroes, 52 spells. Which...", published
+  Jan 1 13:00 UTC, sent 13:06 UTC, "Идет проверка".
+- Five rows now, all "Идет проверка"; 5 of 10 places used. Meshy's own view column: clip 01 560, clip 02 79,
+  clip 03 104, clip 04 1, the new row none yet (its counts lag YouTube's).
+- YouTube's counts at 13:06: clip 01 565, clip 02 142, clip 03 126, clip 04 50, clip 05 3, the reel 427, the
+  user's song Short `phb-NcF_vnk` 56.
+- Next one-shot: 1 Jan 19:06 (06 `hZ-l0xknuBw`).
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
