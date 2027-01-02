@@ -377,6 +377,22 @@ of the two song posts' pages) and Instagram's reels tab (one reel page opened wi
   description on the YouTube Short. It went out at 19:26, the contest clip's hour; 16:30 was the advice.
 - Instagram: 3 posts, 2 followers.
 
+## Clip 07's link (2027-01-02, 13:07)
+
+- The 13:06 one-shot fired. YouTube's Shorts list: `jxX75jS84DA` Public, "2 Jan 2027 Published" (the 13:00
+  schedule worked); 08 to 10 "Scheduled".
+- Step 4: the tab had been reloaded the evening before, so the link field sat off screen (y 2045);
+  `scrollIntoView({block:'center'})` on it puts the field and the button back at (797,400) and (1306,398). Six
+  rows were there (01 to 06). Link typed (read back, 42 characters); the dialog showed the same two statements and
+  the right link; both ticked and sent. Meshy: "Отправлено! Ваша публикация прошла все автоматические проверки."
+  Row 1161463 "4-player online co-op in a...", published Jan 2 13:00 UTC, sent 13:07 UTC, "Идет проверка".
+- Seven rows now, all "Идет проверка"; 7 of 10 places used. Meshy's own view column: 565, 153, 126, 62, 11, 4,
+  the new row none yet.
+- YouTube's counts at 13:06: clip 01 566, clip 02 165, clip 03 199, clip 04 82, clip 05 87, clip 06 92, clip 07 1.
+- The user posted a third song Short on 1 Jan at 23:45: `TuWjR8hjH1A` "the house walks at night | Cobalt Reverie
+  #darkfantasy #dreamcore #indiegame" (`03-snow-quarter`), 113 views by 13:06; the first two song Shorts 58 and 55.
+- Next one-shot: 2 Jan 19:06 (08 `lvP2YtMFgxg`).
+
 ## How it was done (for the next time)
 
 - The pictures must sit in a folder shared with the session (`~/Movies/Cobalt Reverie trailer/`).
